@@ -36,11 +36,3 @@ artifacts produced from untagged development revisions.
   script depends on that heading.
 - Run `pixi run --frozen bash docs/tutorial/build.sh`, then open the page in a
   browser and check that each language tab shows its snippet.
-
-## Experimental question CLI
-
-All commands in `experimental/vibe/quent-cli` can include benchmark database
-runs as query sources. Database runs can be used alone, combined with other
-runs, or mixed with an explicitly configured local API. Follow the nested
-`experimental/vibe/quent-cli/AGENTS.md` instructions when changing or invoking
-that CLI.
