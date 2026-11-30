@@ -552,9 +552,10 @@ export function PerspectiveOperatorTable({
                 emptyMessage="No group fields found"
                 noneSelectedText="No grouping"
                 optionClassName="font-mono"
-                className="flex-wrap gap-x-2 gap-y-2 border-0 p-0"
+                selectedBadgesLayout="wrap"
+                className="gap-x-2 gap-y-2 border-0 p-0"
                 triggerClassName="min-w-0 flex-1"
-                badgesClassName="basis-full flex-none pt-1"
+                badgesClassName="pt-1"
               />
               <OptionMultiSelect
                 label="Columns"
@@ -573,9 +574,10 @@ export function PerspectiveOperatorTable({
                 emptyMessage="No columns found"
                 noneSelectedText="None selected"
                 optionClassName="font-mono"
-                className="flex-wrap gap-x-2 gap-y-2 border-0 p-0"
+                selectedBadgesLayout="wrap"
+                className="gap-x-2 gap-y-2 border-0 p-0"
                 triggerClassName="min-w-0 flex-1"
-                badgesClassName="basis-full flex-none pt-1"
+                badgesClassName="pt-1"
               />
             </div>
           </aside>

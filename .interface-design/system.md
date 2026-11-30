@@ -21,6 +21,6 @@ Use this pattern for settings that belong to one chart, table, or inspector pane
 - Give the primary content `min-width: 0` and notify imperative visualizations after the sidebar
   changes their available size.
 - Stack control groups vertically with 24px separation.
-- Within a multi-select control, keep the label and dropdown on one row and place selected badges
-  on a full-width row beneath them.
+- Within a multi-select control, use `selectedBadgesLayout="wrap"` to keep the label and dropdown
+  on one row and place every selected badge on a wrapping full-width row beneath them.
 - Preserve badge order with drag-and-drop when order affects the visualization.

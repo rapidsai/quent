@@ -35,6 +35,7 @@ interface OptionMultiSelectProps {
   noneSelectedText?: string;
   maxVisibleBadges?: number;
   showSelectedBadges?: boolean;
+  selectedBadgesLayout?: 'inline' | 'wrap';
   className?: string;
   triggerClassName?: string;
   badgesClassName?: string;
@@ -65,6 +66,7 @@ export function OptionMultiSelect({
   noneSelectedText = 'None selected',
   maxVisibleBadges = 6,
   showSelectedBadges = true,
+  selectedBadgesLayout = 'inline',
   className,
   triggerClassName,
   badgesClassName,
@@ -125,6 +127,7 @@ export function OptionMultiSelect({
       className={cn(
         'flex items-center gap-1',
         label ? 'px-3 py-1.5 border-t border-border/50' : 'min-w-0',
+        selectedBadgesLayout === 'wrap' && 'flex-wrap',
         className
       )}
     >
@@ -257,13 +260,23 @@ export function OptionMultiSelect({
         </PopoverContent>
       </Popover>
       {showSelectedBadges && (
-        <div className={cn('flex-1 min-w-0', badgesClassName)}>
+        <div
+          className={cn(
+            'flex-1 min-w-0',
+            selectedBadgesLayout === 'wrap' && 'w-full flex-none',
+            badgesClassName
+          )}
+        >
           {selectedOptions.length === 0 ? (
             <span className="text-xs text-muted-foreground italic">{noneSelectedText}</span>
           ) : (
             <TruncatedBadgeList
               items={selectedOptions}
-              maxVisible={onReorderOptions ? selectedOptions.length : maxVisibleBadges}
+              maxVisible={
+                onReorderOptions || selectedBadgesLayout === 'wrap'
+                  ? selectedOptions.length
+                  : maxVisibleBadges
+              }
               getItemKey={option => option.value}
               getItemLabel={optionLabel}
               overflowBadgeClassName="px-1.5 py-0"

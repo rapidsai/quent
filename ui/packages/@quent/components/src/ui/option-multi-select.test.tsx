@@ -69,24 +69,27 @@ describe('OptionMultiSelect', () => {
     expect(onReorderOptions).toHaveBeenCalledWith(['A', 'C', 'B']);
   });
 
-  it('allows selected badges to use a separate layout row', () => {
+  it('wraps all selected badges on a separate layout row', () => {
+    const options = 'ABCDEFG'.split('').map(value => ({ value }));
     render(
       <OptionMultiSelect
         ariaLabel="Columns"
         triggerText="Choose columns"
-        options={[{ value: 'A' }]}
-        selectedOptionIds={new Set(['A'])}
+        options={options}
+        selectedOptionIds={new Set(options.map(option => option.value))}
         onToggleOption={vi.fn()}
         onSelectAllOptions={vi.fn()}
         onSelectNoOptions={vi.fn()}
-        badgesClassName="basis-full"
+        selectedBadgesLayout="wrap"
       />
     );
 
+    expect(screen.getByRole('combobox').parentElement).toHaveClass('flex-wrap');
     const badge = screen
       .getAllByText('A')
       .find(element => element.closest('[data-slot="badge"]'))
       ?.closest('[data-slot="badge"]');
-    expect(badge?.parentElement?.parentElement).toHaveClass('basis-full');
+    expect(badge?.parentElement?.parentElement).toHaveClass('w-full', 'flex-none');
+    expect(screen.queryByText('+1 more')).not.toBeInTheDocument();
   });
 });
