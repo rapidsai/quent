@@ -1,0 +1,65 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+import type { OptionMultiSelectOption } from '@quent/components';
+
+const DEFAULT_GROUP_BY = ['Worker', 'Plan', 'Physical Operator Type', 'Physical Operator Instance'];
+const HIDDEN_GROUP_BY_COLUMNS = new Set(['Plan ID', 'Operator ID']);
+const NUMERIC_TYPES = new Set(['float', 'integer']);
+const STATISTIC_PREFIX = 'Statistic: ';
+
+export interface PerspectiveControls {
+  groupByOptions: OptionMultiSelectOption[];
+  columnOptions: OptionMultiSelectOption[];
+  groupBy: string[];
+  columns: string[];
+}
+
+export function defaultPerspectiveGroupBy(options: OptionMultiSelectOption[]): string[] {
+  const available = new Set(options.map(option => option.value));
+  return DEFAULT_GROUP_BY.filter(name => available.has(name));
+}
+
+export function displayPerspectiveColumnName(name: string): string {
+  return name.startsWith(STATISTIC_PREFIX) ? name.slice(STATISTIC_PREFIX.length) : name;
+}
+
+function perspectiveColumnOption(value: string): OptionMultiSelectOption {
+  const label = displayPerspectiveColumnName(value);
+  return label === value ? { value, label } : { value, label, title: value };
+}
+
+export function buildPerspectiveControls(schema: Record<string, string>): PerspectiveControls {
+  const entries = Object.entries(schema);
+  const dimensions = entries
+    .filter(([name, type]) => !NUMERIC_TYPES.has(type) && !HIDDEN_GROUP_BY_COLUMNS.has(name))
+    .map(([name]) => name);
+  const measures = entries.filter(([, type]) => NUMERIC_TYPES.has(type)).map(([name]) => name);
+  const groupByOptions = dimensions.map(perspectiveColumnOption);
+  const columnOptions = measures.map(perspectiveColumnOption);
+
+  return {
+    groupByOptions,
+    columnOptions,
+    groupBy: defaultPerspectiveGroupBy(groupByOptions),
+    columns: measures,
+  };
+}
+
+export function buildPerspectiveColumnConfig(columns: string[]) {
+  return Object.fromEntries(
+    columns.map(column => [
+      column,
+      {
+        fg_mode: 'disabled' as const,
+        bg_mode: 'disabled' as const,
+      },
+    ])
+  );
+}
+
+export function togglePerspectiveControl(selected: string[], value: string): string[] {
+  return selected.includes(value)
+    ? selected.filter(option => option !== value)
+    : [...selected, value];
+}
