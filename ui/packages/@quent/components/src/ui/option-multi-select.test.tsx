@@ -126,4 +126,27 @@ describe('OptionMultiSelect', () => {
     expect(screen.getByText('Columns').parentElement).toHaveClass('flex-col', 'items-stretch');
     expect(screen.getByRole('combobox', { name: 'Columns' })).toHaveClass('w-full', 'flex-none');
   });
+
+  it('shows every selected option in the vertical list layout', async () => {
+    const user = userEvent.setup();
+    const onToggleOption = vi.fn();
+    const options = 'ABCDEFG'.split('').map(value => ({ value }));
+    render(
+      <OptionMultiSelect
+        ariaLabel="Columns"
+        triggerText="Choose columns"
+        options={options}
+        selectedOptionIds={new Set(options.map(option => option.value))}
+        onToggleOption={onToggleOption}
+        onSelectAllOptions={vi.fn()}
+        onSelectNoOptions={vi.fn()}
+        selectedBadgesLayout="list"
+      />
+    );
+
+    expect(screen.getAllByRole('listitem')).toHaveLength(options.length);
+    expect(screen.queryByText(/more$/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Remove G' }));
+    expect(onToggleOption).toHaveBeenCalledWith('G');
+  });
 });

@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 export type DragReorderPosition = 'before' | 'after';
+export type DragReorderOrientation = 'horizontal' | 'vertical';
 
 interface DropIndicator {
   id: string;
@@ -11,7 +12,8 @@ interface DropIndicator {
 }
 
 export function useDragReorder(
-  onDropCommit: (draggedId: string, targetId: string, position: DragReorderPosition) => void
+  onDropCommit: (draggedId: string, targetId: string, position: DragReorderPosition) => void,
+  orientation: DragReorderOrientation = 'horizontal'
 ) {
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dropIndicator, setDropIndicator] = useState<DropIndicator | null>(null);
@@ -26,9 +28,12 @@ export function useDragReorder(
   const getDropPosition = useCallback(
     (event: React.DragEvent<HTMLElement>): DragReorderPosition => {
       const rect = event.currentTarget.getBoundingClientRect();
-      return event.clientX - rect.left < rect.width / 2 ? 'before' : 'after';
+      const offset =
+        orientation === 'vertical' ? event.clientY - rect.top : event.clientX - rect.left;
+      const size = orientation === 'vertical' ? rect.height : rect.width;
+      return offset < size / 2 ? 'before' : 'after';
     },
-    []
+    [orientation]
   );
 
   const handleDragStart = useCallback((event: React.DragEvent<HTMLElement>, itemId: string) => {

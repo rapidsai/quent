@@ -8,6 +8,7 @@ import { Badge } from './badge';
 import { Button } from './button';
 import { Input } from './input';
 import { Popover, PopoverContent, PopoverTrigger } from './popover';
+import { SelectedItemList } from './selected-item-list';
 import { TruncatedBadgeList } from './truncated-badge-list';
 import { useDragReorder, type DragReorderPosition } from './use-drag-reorder';
 
@@ -37,7 +38,7 @@ interface OptionMultiSelectProps {
   noneSelectedText?: string;
   maxVisibleBadges?: number;
   showSelectedBadges?: boolean;
-  selectedBadgesLayout?: 'inline' | 'wrap';
+  selectedBadgesLayout?: 'inline' | 'wrap' | 'list';
   className?: string;
   triggerClassName?: string;
   badgesClassName?: string;
@@ -131,7 +132,7 @@ export function OptionMultiSelect({
         'flex gap-1',
         labelPosition === 'above' ? 'flex-col items-stretch' : 'items-center',
         label ? 'px-3 py-1.5 border-t border-border/50' : 'min-w-0',
-        selectedBadgesLayout === 'wrap' && 'flex-wrap',
+        selectedBadgesLayout !== 'inline' && 'flex-wrap',
         className
       )}
     >
@@ -278,12 +279,22 @@ export function OptionMultiSelect({
         <div
           className={cn(
             'flex-1 min-w-0',
-            selectedBadgesLayout === 'wrap' && 'w-full flex-none',
+            selectedBadgesLayout !== 'inline' && 'w-full flex-none',
             badgesClassName
           )}
         >
           {selectedOptions.length === 0 ? (
             <span className="text-xs text-muted-foreground italic">{noneSelectedText}</span>
+          ) : selectedBadgesLayout === 'list' ? (
+            <SelectedItemList
+              items={selectedOptions}
+              getItemId={option => option.value}
+              getItemLabel={optionLabel}
+              getItemTitle={optionTitle}
+              onRemoveItem={onToggleOption}
+              onReorderItems={onReorderOptions}
+              itemClassName={optionClassName}
+            />
           ) : (
             <TruncatedBadgeList
               items={selectedOptions}
