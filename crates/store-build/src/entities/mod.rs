@@ -20,6 +20,7 @@ mod fsm;
 mod handles;
 pub(crate) mod namespaces;
 pub(crate) mod ordering;
+mod resource;
 mod store;
 
 #[cfg(test)]
@@ -49,9 +50,10 @@ pub(super) fn generate(
     stores: &EntityStoreImplementations,
 ) -> Result<(), GenerateError> {
     let mut names = BTreeMap::new();
+    let resources = resource::Resources::new(schema);
     for entity in schema.entities() {
         let items = namespaces::for_entity(events, entity, &mut names)?;
-        let generated = generate_entity(entity, opts, stores)?;
+        let generated = generate_entity(entity, opts, stores, &resources)?;
         namespaces::extend(items, generated, entity)?;
     }
     Ok(())
@@ -62,6 +64,7 @@ fn generate_entity(
     entity: &Entity,
     opts: &Options,
     stores: &EntityStoreImplementations,
+    resources: &resource::Resources<'_>,
 ) -> Result<syn::File, GenerateError> {
     let mut namespace = entity.path().namespace().to_vec();
     let module = module_ident(entity.path().name());
@@ -146,6 +149,7 @@ fn generate_entity(
         .as_ref()
         .map(|fsm| fsm::generate(entity, fsm, opts, &marker, &original));
     let fsm_declarations = fsm.as_ref().map(|fsm| &fsm.declarations);
+    let resource_declarations = resources.generate(entity, &namespace, &marker, &original)?;
     let native_store = stores.native.then(|| {
         store::generate_entity(
             entity,
@@ -161,6 +165,7 @@ fn generate_entity(
         pub mod #module {
             #(#handles)*
             #fsm_declarations
+            #resource_declarations
             #[doc = #docs]
             pub trait #access: ::quent_store::entity::EntityHandle<Entity = #marker> {
                 #(#methods)*

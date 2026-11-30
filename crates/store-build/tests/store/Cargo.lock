@@ -688,6 +688,7 @@ dependencies = [
  "quent-events-build",
  "quent-fsm",
  "quent-ref-target",
+ "quent-resource",
  "quent-schema",
  "quote",
  "syn 3.0.6",
@@ -700,6 +701,7 @@ version = "0.2.0"
 dependencies = [
  "quent-fsm",
  "quent-instrumentation-build-example",
+ "quent-resource",
  "quent-schema",
  "quent-store",
  "quent-store-build",

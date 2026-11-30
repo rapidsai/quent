@@ -7,6 +7,8 @@ use quent_events::EntityMarker;
 
 use crate::{EntityHandle, Id, TimeUnixNanoSec, fsm::TransitionHandle};
 
+pub mod native;
+
 /// Provides capacity metadata and recorded bounds for a resource entity.
 pub trait ResourceHandle: EntityHandle {
     /// Returns the capacity declarations shared by this resource type.

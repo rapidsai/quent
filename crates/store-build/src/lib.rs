@@ -144,14 +144,29 @@ pub struct Options {
     /// Generate the selected entity stores and typed access to their events.
     ///
     /// Generates a model-wide `<Model>Store` with typed entity access.
-    /// Defaults to a native in-memory store. Disabling all stores also disables
-    /// typed entity event access.
+    /// The native in-memory store is enabled by default and provides the
+    /// access described below. Disabling all stores also disables typed entity
+    /// event access.
+    ///
+    /// ## Entity events
     ///
     /// Access traits and event handles are available in each entity's module,
     /// such as `model::connection`.
-    /// When native stores are enabled, FSM entities also provide
-    /// `quent_store::fsm::FsmHandle` access with typed transition handles,
-    /// ordered by timestamp and sequence number.
+    ///
+    /// ## Reference targets
+    ///
+    /// Event field accessors preserve the target entity type of references
+    /// declared with the ref-target constraint.
+    ///
+    /// ## Finite-state machines
+    ///
+    /// FSM entities implement `quent_store::fsm::FsmHandle` and provide typed
+    /// transitions ordered by timestamp and sequence number.
+    ///
+    /// ## Resources
+    ///
+    /// Resource entity handles expose capacity declarations and recorded
+    /// bounds. FSM transition handles expose claims by resource type.
     pub entity_store: EntityStoreImplementations,
 
     /// Directory the generated file is written into.
@@ -205,6 +220,23 @@ pub enum GenerateError {
     EventModel(#[from] quent_events_build::Error),
     #[error(transparent)]
     InvalidFsm(#[from] quent_fsm::FsmError),
+    #[error(transparent)]
+    InvalidResource(#[from] Box<quent_resource::ResourceError>),
+    #[error(
+        "resource record `{record}` field `{field}` must be an unsigned integer or an optional unsigned integer"
+    )]
+    InvalidResourceQuantity {
+        record: quent_schema::Path,
+        field: quent_schema::Identifier,
+    },
+    #[error(
+        "resource claim in `{location}` targets `{target}` but its usage record names `{resource}`"
+    )]
+    ResourceClaimTargetMismatch {
+        location: String,
+        target: String,
+        resource: String,
+    },
     #[error("generated stored-event retrieval code did not form a valid Rust file")]
     InvalidGeneratedCode(#[source] syn::Error),
     #[error("failed to write generated stored-event retrieval source")]
@@ -223,13 +255,15 @@ fn validate_schema(schema: &Schema) -> Result<Vec<String>, GenerateError> {
     let report = quent_constraints::validate::<(
         quent_ref_target::RefTargetConstraint,
         quent_fsm::FsmConstraint,
+        quent_resource::ResourceConstraint,
     )>(schema);
     report
         .base_constraints
         .map_err(quent_events_build::Error::from)?;
-    let (ref_target, fsm) = report.results;
+    let (ref_target, fsm, resource) = report.results;
     ref_target.map_err(quent_events_build::Error::from)?;
     fsm?;
+    resource.map_err(Box::new)?;
     Ok(report.unregistered_constraints)
 }
 

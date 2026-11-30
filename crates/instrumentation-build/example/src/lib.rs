@@ -89,6 +89,7 @@ fn emit_events(context: Context<Demo>) -> Result<Uuid, Box<dyn std::error::Error
 
     const MIB: u64 = 1024 * 1024;
     let mut memory = context.observer::<MemoryPool>().handle();
+    // Record the pool's capacity once. Each running state carries its own claim.
     memory.created(MemoryPoolBounds { bytes: 256 * MIB })?;
 
     // FSM transitions consume the prior handle and return the target state's

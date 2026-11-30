@@ -115,6 +115,23 @@ impl Resource {
     /// Constraint identifier.
     pub const NAME: &'static str = "quent.resource.v0.1.0";
 
+    /// Decodes the resource constraint attached to these annotations, if any.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the constraint payload is missing or invalid.
+    pub fn try_from_annotations(annotations: &Annotations) -> Result<Option<Self>, String> {
+        let Some(constraint) = annotations.constraint(Self::NAME) else {
+            return Ok(None);
+        };
+        let raw = constraint
+            .data()
+            .ok_or_else(|| "constraint data is missing".to_string())?;
+        serde_json::from_str(raw)
+            .map(Some)
+            .map_err(|error| format!("failed to decode resource: {error}"))
+    }
+
     /// Encode this resource as a constraint payload.
     ///
     /// # Errors
@@ -463,35 +480,21 @@ impl ResourceConstraint {
         cursor: &Cursor,
         annotations: &Annotations,
     ) -> Option<Resource> {
-        match parse_resource_annotation(annotations) {
-            None => None,
-            Some(Err(message)) => {
+        match Resource::try_from_annotations(annotations) {
+            Ok(resource) => resource,
+            Err(message) => {
                 self.errors.push(ResourceError::InvalidData {
                     location: cursor.to_string(),
                     message,
                 });
                 None
             }
-            Some(Ok(resource)) => Some(resource),
         }
     }
 }
 
 impl Constraint for ResourceConstraint {
     const NAME: &'static str = Resource::NAME;
-}
-
-/// Parse the [`Resource`] variant attached to `annotations`.
-///
-/// Return `None` when no resource constraint is attached and an error when its
-/// data is missing or invalid.
-fn parse_resource_annotation(annotations: &Annotations) -> Option<Result<Resource, String>> {
-    let constraint = annotations.constraint(Resource::NAME)?;
-    Some(match constraint.data() {
-        None => Err("constraint data is missing".to_string()),
-        Some(raw) => serde_json::from_str::<Resource>(raw)
-            .map_err(|e| format!("failed to decode resource: {e}")),
-    })
 }
 
 /// Decode a valid FSM topology, leaving malformed data to [`FsmConstraint`].

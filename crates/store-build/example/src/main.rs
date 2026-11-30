@@ -16,8 +16,6 @@ use crate::demo::{
     query::QueryTransitionHandle, server::ServerEvents,
 };
 
-mod resource;
-
 #[allow(unused_imports, dead_code)]
 mod demo {
     include!(concat!(env!("OUT_DIR"), "/demo.rs"));
@@ -132,6 +130,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 println!("\t\trows processed: {}", running.rows());
             }
 
+            // A claim on the opening transition applies for the whole state.
+            // A unit resource such as a thread contributes one implicit unit.
             for claim in ResourceClaims::<Thread>::claims(opening) {
                 let id = claim.resource_id();
                 for value in claim.values() {
@@ -143,10 +143,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     );
                 }
                 if let Some(thread) = store.entity(id)? {
-                    let _capacities = resource::DemoResource(thread).capacities();
+                    let _capacities = thread.capacities();
                 }
             }
 
+            // The claim names a pool and carries the number of bytes the query uses.
+            // The pool records its available capacity on a separate event.
             for claim in ResourceClaims::<MemoryPool>::claims(opening) {
                 let id = claim.resource_id();
                 for value in claim.values() {
@@ -158,7 +160,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     );
                 }
                 if let Some(pool) = store.entity(id)? {
-                    let _recorded_bound = resource::DemoResource(pool).bound_updates().next();
+                    let _recorded_bound = pool.bound_updates().next();
                 }
             }
         }

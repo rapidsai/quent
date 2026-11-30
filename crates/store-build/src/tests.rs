@@ -201,3 +201,25 @@ fn registers_fsm_validation_and_preserves_unknown_constraint_warnings() {
     .unwrap();
     assert_eq!(generated.warnings, ["example.unknown.v1"]);
 }
+
+#[test]
+fn reports_invalid_resource_annotations_during_generation() {
+    let memory = EntityBuilder::try_new("Memory")
+        .unwrap()
+        .with_event(event("created", []))
+        .with_annotations(
+            AnnotationsBuilder::new()
+                .with_constraint(quent_resource::Resource::NAME, None)
+                .build()
+                .unwrap(),
+        )
+        .build()
+        .unwrap();
+    let schema = quent_schema::test_utils::schema("Demo", [memory], []);
+
+    assert!(matches!(
+        generate_str(&schema, &Options::default()),
+        Err(GenerateError::InvalidResource(error))
+            if matches!(*error, quent_resource::ResourceError::InvalidData { .. })
+    ));
+}

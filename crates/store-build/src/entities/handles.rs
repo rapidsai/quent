@@ -22,6 +22,27 @@ pub(super) fn ident(event: &Event) -> syn::Ident {
     quote::format_ident!("{}Handle", variant.to_string().trim_start_matches("r#"))
 }
 
+pub(super) fn field_accessor_ident(field: &Identifier, is_fsm: bool) -> syn::Ident {
+    const EVENT_ACCESSORS: &[&str] = &["timestamp"];
+    const FSM_ACCESSORS: &[&str] = &[
+        "name",
+        "sequence",
+        "is_initial",
+        "is_final",
+        "is_valid_next",
+    ];
+
+    let field = module_ident(field);
+    let name = field.to_string();
+    if EVENT_ACCESSORS.contains(&name.as_str())
+        || (is_fsm && FSM_ACCESSORS.contains(&name.as_str()))
+    {
+        quote::format_ident!("field_{}", field)
+    } else {
+        field
+    }
+}
+
 /// Generates a borrowing event handle with timestamp and field accessors and
 /// checked conversion from a raw event.
 pub(super) fn generate(
@@ -41,17 +62,7 @@ pub(super) fn generate(
     let mut methods = Vec::new();
     for field in event.fields() {
         let field_ident = module_ident(field.name());
-        let reserved = field_ident == "timestamp"
-            || (is_fsm
-                && matches!(
-                    field_ident.to_string().as_str(),
-                    "name" | "sequence" | "is_initial" | "is_final" | "is_valid_next"
-                ));
-        let method = if reserved {
-            quote::format_ident!("field_{}", field_ident)
-        } else {
-            field_ident.clone()
-        };
+        let method = field_accessor_ident(field.name(), is_fsm);
         if let Some(first) = names.insert(method.to_string(), field.name().to_string()) {
             return Err(GenerateError::EntityEventsNameConflict {
                 name: method.to_string(),

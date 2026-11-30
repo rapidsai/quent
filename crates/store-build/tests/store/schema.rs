@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+use quent_resource::{Capacity, CapacityKind, Resource, ResourceBuilder};
 use quent_schema::{
     Cardinality, DataType, Schema,
-    builder::AnnotationsBuilder,
-    test_utils::{entity, event, event_with, field, record, record_type},
+    builder::{AnnotationsBuilder, EntityBuilder, RecordBuilder},
+    test_utils::{entity, event, event_with, field, ident, path, record, record_type},
 };
 
 fn task() -> quent_schema::Entity {
@@ -39,6 +40,66 @@ fn task() -> quent_schema::Entity {
         )
         .build()
         .unwrap()
+}
+
+pub(super) fn resource_schema() -> Schema {
+    let annotation = |resource: Resource| {
+        AnnotationsBuilder::new()
+            .with_constraint(Resource::NAME, Some(resource.constraint_data().unwrap()))
+            .build()
+            .unwrap()
+    };
+    let memory_path = path("Hardware::Memory");
+    let parts =
+        ResourceBuilder::with_record_paths(memory_path.clone(), path("Usage"), path("Limits"))
+            .with_capacity(ident("bytes"), Capacity::new(CapacityKind::Occupancy, true))
+            .with_capacity(ident("ops"), Capacity::new(CapacityKind::Rate, false))
+            .build()
+            .unwrap();
+    let memory = EntityBuilder::new(memory_path.clone())
+        .with_annotations(annotation(parts.definition))
+        .with_event(event("created", [field("limit", record_type("Limits"))]))
+        .with_event(event_with(
+            "updated",
+            Cardinality::Multi,
+            [field(
+                "limit",
+                DataType::Option(Box::new(record_type("Limits"))),
+            )],
+        ))
+        .build()
+        .unwrap();
+    let limits = parts.bounds.unwrap();
+    let usage = RecordBuilder::new(path("Usage"))
+        .with_annotations(annotation(Resource::Usage {
+            resource: memory_path,
+        }))
+        .with_field(field("bytes", DataType::Option(Box::new(DataType::U16))))
+        .with_field(field("ops", DataType::U64))
+        .build()
+        .unwrap();
+    let reference = DataType::EntityRef {
+        data: Some(Box::new(DataType::Option(Box::new(record_type("Usage"))))),
+        annotations: Default::default(),
+    };
+    let worker = quent_fsm::FsmEntityBuilder::new(path("Worker"))
+        .with_states([
+            quent_fsm::StateDecl {
+                name: ident("acquired"),
+                attributes: vec![field("claims", DataType::List(Box::new(reference)))],
+                to: vec![ident("done")],
+                initial: true,
+            },
+            quent_fsm::StateDecl {
+                name: ident("done"),
+                attributes: vec![],
+                to: vec![],
+                initial: false,
+            },
+        ])
+        .build()
+        .unwrap();
+    quent_schema::test_utils::schema("ResourceDemo", [worker, memory], [limits, usage])
 }
 
 fn reference(data: Option<DataType>) -> DataType {
