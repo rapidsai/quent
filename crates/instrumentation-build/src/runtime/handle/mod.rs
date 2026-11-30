@@ -5,10 +5,11 @@
 
 use convert_case::Case;
 use proc_macro2::{Literal, TokenStream};
+use quent_events_build::event_type_path;
 use quent_schema::{Cardinality, Entity, Event, Schema};
 use quote::quote;
 
-use super::{event_ident, marker_ident};
+use super::marker_ident;
 use crate::{
     GenerateError,
     common::{doc_attr_or, raw_ident, relative_root_type, to_case},
@@ -34,24 +35,26 @@ pub(super) fn fsm_handle_type(schema: &Schema) -> TokenStream {
 
 /// Generates entity-specific methods on the generic handle.
 pub(super) fn entity_handle(
+    schema: &Schema,
     entity: &Entity,
     timestamped_methods: bool,
 ) -> Result<GeneratedHandle, GenerateError> {
-    if let Some(handle) = fsm::entity_handle(entity, timestamped_methods)? {
+    if let Some(handle) = fsm::entity_handle(schema, entity, timestamped_methods)? {
         return Ok(handle);
     }
     let handle_ty = relative_root_type("Handle", entity.path().namespace());
     Ok(GeneratedHandle {
-        tokens: ordinary_handle(entity, timestamped_methods)?,
+        tokens: ordinary_handle(schema, entity, timestamped_methods)?,
         associated_type: quote! { #handle_ty<Self> },
     })
 }
 
 fn ordinary_handle(
+    schema: &Schema,
     entity: &Entity,
     timestamped_methods: bool,
 ) -> Result<TokenStream, GenerateError> {
-    let event_ty = event_ident(entity);
+    let event_ty = event_type_path(entity, entity.path().namespace())?;
     let marker_ty = marker_ident(entity);
     let handle_ty = relative_root_type("Handle", entity.path().namespace());
 
@@ -87,7 +90,7 @@ fn ordinary_handle(
             let docs = doc_attr_or(event.annotations().docs(), &fallback);
             let at_docs = timestamped_docs(&docs);
 
-            let params = event_params(entity, event, None)?;
+            let params = event_params(schema, entity, event, None)?;
             let fields = event_fields(event, None);
             let construct = event_construct(&event_ty, &variant, &fields);
 
@@ -185,6 +188,7 @@ fn timestamped_docs(docs: &TokenStream) -> TokenStream {
 }
 
 fn event_params(
+    schema: &Schema,
     entity: &Entity,
     event: &Event,
     omitted_field: Option<&str>,
@@ -195,6 +199,7 @@ fn event_params(
         .map(|field| {
             let name = raw_ident(to_case(field.name(), Case::Snake));
             let ty = map_data_type(
+                schema,
                 field.ty(),
                 0,
                 entity.path().namespace(),
@@ -219,7 +224,7 @@ fn event_fields(event: &Event, replaced_field: Option<(&str, &TokenStream)>) -> 
 }
 
 fn event_construct(
-    event_ty: &syn::Ident,
+    event_ty: &TokenStream,
     variant: &syn::Ident,
     fields: &[TokenStream],
 ) -> TokenStream {
@@ -241,6 +246,11 @@ mod tests {
     use super::ordinary_handle;
     use crate::pretty;
 
+    fn source(entity: &quent_schema::Entity, timestamped_methods: bool) -> String {
+        let schema = quent_schema::test_utils::schema("Demo", [entity.clone()], []);
+        pretty(ordinary_handle(&schema, entity, timestamped_methods).unwrap())
+    }
+
     #[test]
     fn schema_docs_apply_to_regular_and_timestamped_methods() {
         for cardinality in [Cardinality::Once, Cardinality::Multi] {
@@ -259,7 +269,7 @@ mod tests {
                 .build()
                 .unwrap();
 
-            let source = pretty(ordinary_handle(&entity, true).unwrap());
+            let source = source(&entity, true);
             assert_eq!(
                 source
                     .matches("Application-defined event documentation.")
@@ -299,7 +309,7 @@ mod tests {
             .build()
             .unwrap();
 
-        let source = pretty(ordinary_handle(&entity, true).unwrap());
+        let source = source(&entity, true);
         assert!(source.contains("Emit the once-cardinality `created` event for this instance."));
         let source = source.split_whitespace().collect::<String>();
         assert!(source.contains("pubfncreated_at(&mutself,timestamp_ns:u64,size:u64,)"));
@@ -329,7 +339,7 @@ mod tests {
             .build()
             .unwrap();
 
-        let source = pretty(ordinary_handle(&entity, false).unwrap());
+        let source = source(&entity, false);
         assert!(source.contains("pub fn created("));
         assert!(source.contains("pub fn updated("));
         assert!(!source.contains("_at("));
