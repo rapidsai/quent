@@ -95,13 +95,13 @@ fn borrows_predefined_records_from_local_events() {
 }
 
 #[test]
-fn indexes_predefined_fsm_payloads() {
+fn indexes_predefined_fsm_payloads_in_sequence_order() {
     let id = Uuid::from_u128(3);
     let store = NativeStore::<Task>::try_from_events([
         Event::new(id, 20, TaskEvent::Finished { seq: 1 }),
         Event::new(
             id,
-            10,
+            20,
             TaskEvent::Started {
                 seq: 0,
                 message: Message {
@@ -114,4 +114,8 @@ fn indexes_predefined_fsm_payloads() {
     let entity = store.entity(id).unwrap().unwrap();
     assert_eq!(entity.started().unwrap().message().text, "task");
     assert_eq!(entity.finished().unwrap().timestamp(), 20);
+    assert!(matches!(
+        entity.event_sequence().events()[0].data,
+        TaskEvent::Started { .. }
+    ));
 }

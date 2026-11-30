@@ -149,6 +149,8 @@ pub struct Options {
     ///
     /// Access traits and event handles are available in each entity's module,
     /// such as `model::connection`.
+    /// Extern payload owners must implement `quent_store::OrderKey` and, for
+    /// FSM payloads, `quent_store::fsm::Sequence` with the sequence as the order key.
     /// When native stores are enabled, FSM entities also provide
     /// `quent_store::fsm::FsmHandle` access with typed transition handles,
     /// ordered by timestamp and sequence number.

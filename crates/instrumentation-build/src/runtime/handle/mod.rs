@@ -246,6 +246,11 @@ mod tests {
     use super::ordinary_handle;
     use crate::pretty;
 
+    fn source(entity: &quent_schema::Entity, timestamped_methods: bool) -> String {
+        let schema = quent_schema::test_utils::schema("Demo", [entity.clone()], []);
+        pretty(ordinary_handle(&schema, entity, timestamped_methods).unwrap())
+    }
+
     #[test]
     fn schema_docs_apply_to_regular_and_timestamped_methods() {
         for cardinality in [Cardinality::Once, Cardinality::Multi] {
@@ -264,7 +269,7 @@ mod tests {
                 .build()
                 .unwrap();
 
-            let source = pretty(ordinary_handle(&entity, true).unwrap());
+            let source = source(&entity, true);
             assert_eq!(
                 source
                     .matches("Application-defined event documentation.")
@@ -304,7 +309,7 @@ mod tests {
             .build()
             .unwrap();
 
-        let source = pretty(ordinary_handle(&entity, true).unwrap());
+        let source = source(&entity, true);
         assert!(source.contains("Emit the once-cardinality `created` event for this instance."));
         let source = source.split_whitespace().collect::<String>();
         assert!(source.contains("pubfncreated_at(&mutself,timestamp_ns:u64,size:u64,)"));
@@ -334,7 +339,7 @@ mod tests {
             .build()
             .unwrap();
 
-        let source = pretty(ordinary_handle(&entity, false).unwrap());
+        let source = source(&entity, false);
         assert!(source.contains("pub fn created("));
         assert!(source.contains("pub fn updated("));
         assert!(!source.contains("_at("));

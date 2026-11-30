@@ -13,6 +13,9 @@ use crate::GenerateError;
 pub(crate) fn generate(schema: &Schema) -> Result<TokenStream, GenerateError> {
     let mut implementations = Vec::new();
     for entity in schema.entities() {
+        if quent_events_build::extern_type(entity)?.is_some() {
+            continue;
+        }
         let payload = relative_type_path(entity.path(), &[], "Event");
         let implementation = if quent_fsm::Fsm::try_from_entity(entity)?.is_some() {
             let sequence_field = quote::format_ident!("{}", quent_fsm::SEQUENCE_FIELD_NAME);
