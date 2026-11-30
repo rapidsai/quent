@@ -19,6 +19,8 @@ const NUMERIC_TEXT_MARKER = 'quentNumericText';
 const STATISTIC_TITLE_MARKER = 'quentStatisticTitle';
 const COLUMN_REORDER_MARKER = 'quentColumnReorder';
 const COLUMN_REORDER_ATTRIBUTE = 'data-quent-column-reorder';
+const COLUMN_HIGHLIGHT_MARKER = 'quentColumnHighlight';
+const COLUMN_HIGHLIGHT_BACKGROUND_MARKER = 'quentColumnHighlightBackground';
 
 interface PerspectiveCellMetadata {
   type: 'row_header' | 'column_header' | 'corner' | 'body';
@@ -86,6 +88,21 @@ function clearNumericBackground(cell: HTMLTableCellElement) {
     cell.style.removeProperty('background-color');
     cell.style.removeProperty('background-clip');
     delete cell.dataset[NUMERIC_BACKGROUND_MARKER];
+  }
+}
+
+function setColumnHighlight(cell: HTMLTableCellElement, active: boolean) {
+  if (active) {
+    if (cell.dataset[COLUMN_HIGHLIGHT_MARKER] !== 'true') {
+      cell.dataset[COLUMN_HIGHLIGHT_BACKGROUND_MARKER] = cell.style.backgroundImage;
+    }
+    cell.style.backgroundImage =
+      'linear-gradient(hsl(var(--primary) / 0.07), hsl(var(--primary) / 0.07))';
+    cell.dataset[COLUMN_HIGHLIGHT_MARKER] = 'true';
+  } else if (cell.dataset[COLUMN_HIGHLIGHT_MARKER] === 'true') {
+    cell.style.backgroundImage = cell.dataset[COLUMN_HIGHLIGHT_BACKGROUND_MARKER] ?? '';
+    delete cell.dataset[COLUMN_HIGHLIGHT_MARKER];
+    delete cell.dataset[COLUMN_HIGHLIGHT_BACKGROUND_MARKER];
   }
 }
 
@@ -181,7 +198,8 @@ export function installPerspectiveCellStyles(
   ) => void,
   resolveOperatorTypeColor: (value: string) => string,
   formatNumericValue: (value: number, column: string) => string,
-  getColorScale: () => PerspectiveColorScale
+  getColorScale: () => PerspectiveColorScale,
+  onHoverColumn: (column: string | null) => void
 ): PerspectiveCellStyleHandle | undefined {
   const plugin = viewer.getPlugin('Datagrid') as
     HTMLPerspectiveViewerDatagridPluginElement | undefined;
@@ -198,6 +216,7 @@ export function installPerspectiveCellStyles(
   let dropTargetShadow = '';
   let didDrag = false;
   let replayingMouseDown = false;
+  let hoveredColumn: string | undefined;
 
   const clearDropTarget = () => {
     if (dropTarget) {
@@ -228,6 +247,26 @@ export function installPerspectiveCellStyles(
   };
 
   const getColumn = (cell: HTMLTableCellElement) => cell.dataset[COLUMN_REORDER_MARKER];
+
+  const getCell = (target: EventTarget | null): HTMLTableCellElement | undefined => {
+    if (!(target instanceof Element)) {
+      return undefined;
+    }
+    const cell = target.closest<HTMLTableCellElement>('th, td');
+    return cell && table.contains(cell) ? cell : undefined;
+  };
+
+  const getHoverColumn = (cell: HTMLTableCellElement | undefined): string | undefined => {
+    if (!cell) {
+      return undefined;
+    }
+    const metadata = table.getMeta(cell) as PerspectiveCellMetadata | undefined;
+    if (metadata?.type !== 'column_header' && metadata?.type !== 'body') {
+      return undefined;
+    }
+    const column = getPerspectiveCellColumn(metadata, getGroupBy());
+    return column && getColumns().includes(column) ? column : undefined;
+  };
 
   const getDropPosition = (
     event: DragEvent,
@@ -354,11 +393,33 @@ export function installPerspectiveCellStyles(
     }
   };
 
+  const setHoveredColumn = (column: string | undefined) => {
+    if (hoveredColumn === column) {
+      return;
+    }
+    hoveredColumn = column;
+    onHoverColumn(column ?? null);
+    restyle();
+  };
+
+  const onPointerOver = (event: PointerEvent) => {
+    setHoveredColumn(getHoverColumn(getCell(event.target)));
+  };
+
+  const onPointerOut = (event: PointerEvent) => {
+    const relatedColumn = getHoverColumn(getCell(event.relatedTarget));
+    if (relatedColumn !== hoveredColumn) {
+      setHoveredColumn(relatedColumn);
+    }
+  };
+
   table.addEventListener('dragstart', onDragStart);
   table.addEventListener('dragover', onDragOver);
   table.addEventListener('dragleave', onDragLeave);
   table.addEventListener('drop', onDrop);
   table.addEventListener('dragend', resetDrag);
+  table.addEventListener('pointerover', onPointerOver);
+  table.addEventListener('pointerout', onPointerOut);
   window.addEventListener('mousedown', onMouseDown, true);
   window.addEventListener('click', onClick, true);
   window.addEventListener('keydown', onKeyDown);
@@ -389,6 +450,13 @@ export function installPerspectiveCellStyles(
         ? getPerspectiveCellBackground(metadata, groupBy, getColorScale())
         : undefined;
       setPerspectiveCellBackground(cell, background);
+      setColumnHighlight(
+        cell,
+        hoveredColumn !== undefined &&
+          metadata?.type !== 'row_header' &&
+          metadata?.type !== 'corner' &&
+          column === hoveredColumn
+      );
 
       const text = metadata
         ? getPerspectiveCellText(metadata, groupBy, formatNumericValue)
@@ -427,6 +495,8 @@ export function installPerspectiveCellStyles(
       table.removeEventListener('dragleave', onDragLeave);
       table.removeEventListener('drop', onDrop);
       table.removeEventListener('dragend', resetDrag);
+      table.removeEventListener('pointerover', onPointerOver);
+      table.removeEventListener('pointerout', onPointerOut);
       window.removeEventListener('mousedown', onMouseDown, true);
       window.removeEventListener('click', onClick, true);
       window.removeEventListener('keydown', onKeyDown);
@@ -435,6 +505,7 @@ export function installPerspectiveCellStyles(
       )) {
         clearOperatorTypeColor(cell);
         clearNumericBackground(cell);
+        setColumnHighlight(cell, false);
         if (cell.dataset[NUMERIC_TEXT_MARKER] === 'true') {
           const metadata = table.getMeta(cell) as PerspectiveCellMetadata | undefined;
           cell.textContent = (metadata?.user ?? metadata?.value)?.toString() ?? '';
@@ -442,6 +513,10 @@ export function installPerspectiveCellStyles(
         }
         clearStatisticTitle(cell);
         clearColumnReorder(cell);
+      }
+      if (hoveredColumn !== undefined) {
+        hoveredColumn = undefined;
+        onHoverColumn(null);
       }
     },
   };

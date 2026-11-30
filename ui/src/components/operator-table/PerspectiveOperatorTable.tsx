@@ -16,8 +16,11 @@ import {
   useNodeColorPalette,
   useSelectedPlanId,
   useSelectedScaleType,
+  useSetHoveredStat,
+  type HoveredStatInfo,
 } from '@quent/hooks';
 import {
+  computeScaleRange,
   statisticFieldName,
   type EntityRef,
   type QueryBundle,
@@ -125,6 +128,47 @@ async function computePerspectiveColorRanges(
   }
 }
 
+async function computePerspectiveHoveredStats(
+  table: Table,
+  columns: readonly string[],
+  includedPlanIds: readonly string[]
+): Promise<Map<string, HoveredStatInfo>> {
+  if (columns.length === 0) {
+    return new Map();
+  }
+
+  const view = await table.view({
+    columns: ['Operator ID', ...columns],
+    filter: [['Plan ID', 'in', [...includedPlanIds]]],
+  });
+  try {
+    const rows = (await view.to_json()) as Array<Record<string, unknown>>;
+    return new Map(
+      columns.flatMap(column => {
+        const values = new Map<string, number>();
+        for (const row of rows) {
+          const operatorId = row['Operator ID'];
+          const value = row[column];
+          if (
+            typeof operatorId === 'string' &&
+            typeof value === 'number' &&
+            Number.isFinite(value)
+          ) {
+            values.set(operatorId, value);
+          }
+        }
+        if (values.size === 0) {
+          return [];
+        }
+        const range = computeScaleRange([...values.values()]);
+        return [[column, { name: column, values, ...range, aggMode: 'sum' as const }]];
+      })
+    );
+  } finally {
+    view.free();
+  }
+}
+
 interface PerspectiveOperatorTableProps {
   engineId: string;
   queryId: string;
@@ -148,6 +192,7 @@ export function PerspectiveOperatorTable({
   const groupByRef = useRef<string[]>([]);
   const columnsRef = useRef<string[]>([]);
   const colorRangesRef = useRef<ReadonlyMap<string, ScaleRange>>(new Map());
+  const hoveredStatsRef = useRef<ReadonlyMap<string, HoveredStatInfo>>(new Map());
   const colorRangeGenerationRef = useRef(0);
   const cellStylesRef = useRef<PerspectiveCellStyleHandle | null>(null);
   const { theme } = useTheme();
@@ -155,6 +200,7 @@ export function PerspectiveOperatorTable({
   const perspectiveTheme = isDark ? 'Pro Dark' : 'Pro Light';
   const [nodeColorPalette] = useNodeColorPalette();
   const [selectedScaleType] = useSelectedScaleType();
+  const setHoveredStat = useSetHoveredStat();
   const resolveOperatorTypeColor = useColorResolver(COLOR_REGISTRY_KEYS.OPERATOR_TYPES);
   const resolveOperatorTypeColorRef = useRef(resolveOperatorTypeColor);
   const nodeColorPaletteRef = useRef(nodeColorPalette);
@@ -283,19 +329,24 @@ export function PerspectiveOperatorTable({
     const generation = ++colorRangeGenerationRef.current;
     if (!table) {
       colorRangesRef.current = new Map();
+      hoveredStatsRef.current = new Map();
       return;
     }
 
-    const ranges = await computePerspectiveColorRanges(
-      table,
-      columnsRef.current,
-      groupByRef.current,
-      includedPlanIdsRef.current
-    );
+    const [ranges, hoveredStats] = await Promise.all([
+      computePerspectiveColorRanges(
+        table,
+        columnsRef.current,
+        groupByRef.current,
+        includedPlanIdsRef.current
+      ),
+      computePerspectiveHoveredStats(table, columnsRef.current, includedPlanIdsRef.current),
+    ]);
     if (generation !== colorRangeGenerationRef.current || table !== tableRef.current) {
       return;
     }
     colorRangesRef.current = ranges;
+    hoveredStatsRef.current = hoveredStats;
     cellStylesRef.current?.restyle();
   }, []);
 
@@ -397,7 +448,8 @@ export function PerspectiveOperatorTable({
             scaleType: selectedScaleTypeRef.current,
             palette: nodeColorPaletteRef.current,
             darkMode: darkModeRef.current,
-          })
+          }),
+          column => setHoveredStat(column ? (hoveredStatsRef.current.get(column) ?? null) : null)
         ) ?? null;
       await refreshColorRanges();
     };
@@ -413,6 +465,7 @@ export function PerspectiveOperatorTable({
       loadedRef.current = false;
       tableRef.current = undefined;
       colorRangesRef.current = new Map();
+      hoveredStatsRef.current = new Map();
       cellStylesRef.current?.dispose();
       cellStylesRef.current = null;
       if (viewerLoaded) {
@@ -421,7 +474,7 @@ export function PerspectiveOperatorTable({
         client?.terminate();
       }
     };
-  }, [data, engineId, queryId, refreshColorRanges]);
+  }, [data, engineId, queryId, refreshColorRanges, setHoveredStat]);
 
   useEffect(() => {
     const viewer = viewerRef.current;

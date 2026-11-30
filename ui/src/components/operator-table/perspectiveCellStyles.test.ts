@@ -87,7 +87,8 @@ describe('Perspective cell styles', () => {
         scaleType: SCALE_TYPE.LINEAR,
         palette: 'blue',
         darkMode: false,
-      })
+      }),
+      vi.fn()
     );
 
     expect(workerCell.style.color).toBe('');
@@ -200,6 +201,57 @@ describe('Perspective cell styles', () => {
     ).toBeUndefined();
   });
 
+  it('highlights a hovered statistic column and reports it for DAG coloring', () => {
+    const table = document.createElement('table');
+    const headerRow = table.createTHead().insertRow();
+    const rowsHeader = document.createElement('th');
+    const bytesHeader = document.createElement('th');
+    headerRow.append(rowsHeader, bytesHeader);
+    const bodyRow = table.createTBody().insertRow();
+    const rowsCell = bodyRow.insertCell();
+    const bytesCell = bodyRow.insertCell();
+    const metadata = new Map([
+      [rowsHeader, { type: 'column_header', value: 'rows', column_header: ['rows'] }],
+      [bytesHeader, { type: 'column_header', value: 'bytes', column_header: ['bytes'] }],
+      [rowsCell, { type: 'body', value: 10, column_header: ['rows'] }],
+      [bytesCell, { type: 'body', value: 20, column_header: ['bytes'] }],
+    ]);
+    Object.assign(table, {
+      getMeta: (cell: HTMLTableCellElement) => metadata.get(cell),
+      addStyleListener: () => vi.fn(),
+    });
+    const onHoverColumn = vi.fn();
+    const handle = installPerspectiveCellStyles(
+      { getPlugin: () => ({ regular_table: table }) } as never,
+      () => [],
+      () => ['rows', 'bytes'],
+      vi.fn(),
+      () => '',
+      value => String(value),
+      () => ({
+        ranges: new Map(),
+        scaleType: SCALE_TYPE.LINEAR,
+        palette: 'blue',
+        darkMode: false,
+      }),
+      onHoverColumn
+    );
+
+    fireEvent.pointerOver(rowsHeader);
+    expect(onHoverColumn).toHaveBeenLastCalledWith('rows');
+    expect(rowsHeader.style.backgroundImage).toContain('linear-gradient');
+    expect(rowsCell.style.backgroundImage).toContain('linear-gradient');
+    expect(bytesHeader.style.backgroundImage).toBe('');
+    expect(bytesCell.style.backgroundImage).toBe('');
+
+    fireEvent.pointerOut(rowsHeader, { relatedTarget: document.body });
+    expect(onHoverColumn).toHaveBeenLastCalledWith(null);
+    expect(rowsHeader.style.backgroundImage).toBe('');
+    expect(rowsCell.style.backgroundImage).toBe('');
+
+    handle?.dispose();
+  });
+
   it('reorders draggable data headers with a before/after indicator', () => {
     const table = document.createElement('table');
     const headerRow = table.createTHead().insertRow();
@@ -235,7 +287,8 @@ describe('Perspective cell styles', () => {
         scaleType: SCALE_TYPE.LINEAR,
         palette: 'blue',
         darkMode: false,
-      })
+      }),
+      vi.fn()
     );
     vi.spyOn(bytesHeader, 'getBoundingClientRect').mockReturnValue({
       left: 0,
