@@ -11,13 +11,14 @@ pub mod fsm;
 
 /// Event types and traits used by generated stores and event loaders.
 pub use quent_events as events;
+pub use quent_events::Id;
 pub use quent_time::{OrderKey, TimeUnixNanoSec, Timestamp};
 /// Serde traits and derives used by generated types; requires the `serde` feature.
 #[cfg(feature = "serde")]
 pub use serde;
 
 pub use crate::{
-    entity::{EntityHandle, EntityStore, Id},
+    entity::{EntityHandle, EntityStore},
     error::Error,
     event::Timestamped,
 };
