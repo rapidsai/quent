@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
 import { cn } from '@quent/utils';
 import { Badge } from './badge';
@@ -9,6 +9,7 @@ import { Button } from './button';
 import { Input } from './input';
 import { Popover, PopoverContent, PopoverTrigger } from './popover';
 import { TruncatedBadgeList } from './truncated-badge-list';
+import { useDragReorder, type DragReorderPosition } from './use-drag-reorder';
 
 export interface OptionMultiSelectOption {
   value: string;
@@ -28,6 +29,7 @@ interface OptionMultiSelectProps {
   onToggleOption: (optionId: string) => void;
   onSelectAllOptions: () => void;
   onSelectNoOptions: () => void;
+  onReorderOptions?: (orderedOptionIds: string[]) => void;
   searchPlaceholder?: string;
   emptyMessage?: string;
   noneSelectedText?: string;
@@ -35,6 +37,7 @@ interface OptionMultiSelectProps {
   showSelectedBadges?: boolean;
   className?: string;
   triggerClassName?: string;
+  badgesClassName?: string;
   /** className applied to each option's label and its selected badge. */
   optionClassName?: string;
 }
@@ -56,6 +59,7 @@ export function OptionMultiSelect({
   onToggleOption,
   onSelectAllOptions,
   onSelectNoOptions,
+  onReorderOptions,
   searchPlaceholder = 'Search options…',
   emptyMessage = 'No options found',
   noneSelectedText = 'None selected',
@@ -63,6 +67,7 @@ export function OptionMultiSelect({
   showSelectedBadges = true,
   className,
   triggerClassName,
+  badgesClassName,
   optionClassName,
 }: OptionMultiSelectProps) {
   const [search, setSearch] = useState('');
@@ -70,11 +75,33 @@ export function OptionMultiSelect({
   const isSelected = (value: string): boolean =>
     selectedOptionIds ? selectedOptionIds.has(value) : true;
 
-  const selectedOptions = useMemo(
-    () =>
-      options.filter(option => (selectedOptionIds ? selectedOptionIds.has(option.value) : true)),
-    [options, selectedOptionIds]
+  const selectedOptions = useMemo(() => {
+    if (!selectedOptionIds) {
+      return options;
+    }
+    const optionsById = new Map(options.map(option => [option.value, option]));
+    return [...selectedOptionIds]
+      .map(optionId => optionsById.get(optionId))
+      .filter((option): option is OptionMultiSelectOption => option !== undefined);
+  }, [options, selectedOptionIds]);
+
+  const commitDrop = useCallback(
+    (draggedId: string, targetId: string, position: DragReorderPosition) => {
+      if (!onReorderOptions || draggedId === targetId) {
+        return;
+      }
+      const ordered = selectedOptions.map(option => option.value);
+      const withoutDragged = ordered.filter(optionId => optionId !== draggedId);
+      const targetIndex = withoutDragged.indexOf(targetId);
+      if (targetIndex < 0) {
+        return;
+      }
+      withoutDragged.splice(targetIndex + (position === 'after' ? 1 : 0), 0, draggedId);
+      onReorderOptions(withoutDragged);
+    },
+    [onReorderOptions, selectedOptions]
   );
+  const dragDrop = useDragReorder(commitDrop);
 
   const filteredOptions = useMemo(() => {
     if (!search) {
@@ -230,40 +257,62 @@ export function OptionMultiSelect({
         </PopoverContent>
       </Popover>
       {showSelectedBadges && (
-        <div className="flex-1 min-w-0">
+        <div className={cn('flex-1 min-w-0', badgesClassName)}>
           {selectedOptions.length === 0 ? (
             <span className="text-xs text-muted-foreground italic">{noneSelectedText}</span>
           ) : (
             <TruncatedBadgeList
               items={selectedOptions}
-              maxVisible={maxVisibleBadges}
+              maxVisible={onReorderOptions ? selectedOptions.length : maxVisibleBadges}
               getItemKey={option => option.value}
               getItemLabel={optionLabel}
               overflowBadgeClassName="px-1.5 py-0"
-              renderBadge={option => (
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    'px-1.5 py-0 text-data bg-foreground/10 border-foreground/40 hover:bg-primary/15',
-                    optionClassName
-                  )}
-                >
-                  <span className="truncate" title={optionTitle(option)}>
-                    {optionLabel(option)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={e => {
-                      e.stopPropagation();
-                      onToggleOption(option.value);
-                    }}
-                    aria-label={`Remove ${optionLabel(option)}`}
-                    className="ml-0.5 rounded-sm opacity-70 hover:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer"
+              renderBadge={option => {
+                const dropPosition = dragDrop.getDropTargetPosition(option.value);
+                return (
+                  <Badge
+                    variant="outline"
+                    draggable={onReorderOptions !== undefined}
+                    onDragStart={event => dragDrop.handleDragStart(event, option.value)}
+                    onDragOver={event => dragDrop.handleDragOver(event, option.value)}
+                    onDragLeave={event => dragDrop.handleDragLeave(event, option.value)}
+                    onDrop={event => dragDrop.handleDrop(event, option.value)}
+                    onDragEnd={dragDrop.handleDragEnd}
+                    className={cn(
+                      'px-1.5 py-0 text-data bg-foreground/10 border-foreground/40 hover:bg-primary/15',
+                      onReorderOptions && 'cursor-grab select-none active:cursor-grabbing',
+                      dragDrop.draggedId === option.value && 'opacity-45',
+                      optionClassName
+                    )}
+                    style={
+                      dropPosition
+                        ? {
+                            boxShadow:
+                              dropPosition === 'before'
+                                ? 'inset 3px 0 0 hsl(var(--primary))'
+                                : 'inset -3px 0 0 hsl(var(--primary))',
+                          }
+                        : undefined
+                    }
                   >
-                    <X className="size-2.5" />
-                  </button>
-                </Badge>
-              )}
+                    <span className="truncate" title={optionTitle(option)}>
+                      {optionLabel(option)}
+                    </span>
+                    <button
+                      type="button"
+                      draggable={false}
+                      onClick={e => {
+                        e.stopPropagation();
+                        onToggleOption(option.value);
+                      }}
+                      aria-label={`Remove ${optionLabel(option)}`}
+                      className="ml-0.5 rounded-sm opacity-70 hover:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-pointer"
+                    >
+                      <X className="size-2.5" />
+                    </button>
+                  </Badge>
+                );
+              }}
             />
           )}
         </div>
