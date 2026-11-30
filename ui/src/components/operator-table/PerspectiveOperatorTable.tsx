@@ -210,7 +210,7 @@ export function PerspectiveOperatorTable({
   const { data, isLoading, error } = useOperatorTable({ engineId, queryId });
   const [renderError, setRenderError] = useState<Error | null>(null);
   const [controls, setControls] = useState<PerspectiveControls | null>(null);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(true);
   const slots = useTabActionSlots();
   const setViewerRef = useCallback(
     (viewer: HTMLPerspectiveViewerElement | null) => {
@@ -613,6 +613,7 @@ export function PerspectiveOperatorTable({
             <div className="space-y-6">
               <OptionMultiSelect
                 label="Group by"
+                labelPosition="above"
                 triggerText="Select groups"
                 options={controls.groupByOptions}
                 selectedOptionIds={new Set(controls.groupBy)}
@@ -630,11 +631,12 @@ export function PerspectiveOperatorTable({
                 optionClassName="font-mono"
                 selectedBadgesLayout="wrap"
                 className="gap-x-2 gap-y-2 border-0 p-0"
-                triggerClassName="min-w-0 flex-1"
+                triggerClassName="min-w-0"
                 badgesClassName="pt-1"
               />
               <OptionMultiSelect
                 label="Columns"
+                labelPosition="above"
                 triggerText="Select columns"
                 options={controls.columnOptions}
                 selectedOptionIds={new Set(controls.columns)}
@@ -652,7 +654,7 @@ export function PerspectiveOperatorTable({
                 optionClassName="font-mono"
                 selectedBadgesLayout="wrap"
                 className="gap-x-2 gap-y-2 border-0 p-0"
-                triggerClassName="min-w-0 flex-1"
+                triggerClassName="min-w-0"
                 badgesClassName="pt-1"
               />
             </div>
