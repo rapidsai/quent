@@ -92,4 +92,38 @@ describe('OptionMultiSelect', () => {
     expect(badge?.parentElement?.parentElement).toHaveClass('w-full', 'flex-none');
     expect(screen.queryByText('+1 more')).not.toBeInTheDocument();
   });
+
+  it('optionally places the label above a full-width trigger', () => {
+    const { rerender } = render(
+      <OptionMultiSelect
+        label="Columns"
+        triggerText="Choose columns"
+        options={[]}
+        selectedOptionIds={new Set()}
+        onToggleOption={vi.fn()}
+        onSelectAllOptions={vi.fn()}
+        onSelectNoOptions={vi.fn()}
+        triggerClassName="flex-1"
+      />
+    );
+
+    expect(screen.getByText('Columns:').parentElement).toHaveClass('items-center');
+
+    rerender(
+      <OptionMultiSelect
+        label="Columns"
+        labelPosition="above"
+        triggerClassName="flex-1"
+        triggerText="Choose columns"
+        options={[]}
+        selectedOptionIds={new Set()}
+        onToggleOption={vi.fn()}
+        onSelectAllOptions={vi.fn()}
+        onSelectNoOptions={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('Columns').parentElement).toHaveClass('flex-col', 'items-stretch');
+    expect(screen.getByRole('combobox', { name: 'Columns' })).toHaveClass('w-full', 'flex-none');
+  });
 });

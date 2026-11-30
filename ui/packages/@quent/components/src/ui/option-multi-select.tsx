@@ -21,6 +21,8 @@ export interface OptionMultiSelectOption {
 interface OptionMultiSelectProps {
   /** Prefix label rendered before the trigger, e.g. "Columns:". Omit when the field already has an external label (e.g. via a wrapping <FieldWrapper>). */
   label?: string;
+  /** Places the visible label before the trigger by default, or above it for stacked forms. */
+  labelPosition?: 'inline' | 'above';
   /** Accessible label for the trigger button when the visible label is rendered externally. */
   ariaLabel?: string;
   triggerText: string;
@@ -53,6 +55,7 @@ function optionTitle(option: OptionMultiSelectOption): string {
 
 export function OptionMultiSelect({
   label,
+  labelPosition = 'inline',
   ariaLabel,
   triggerText,
   options,
@@ -125,13 +128,24 @@ export function OptionMultiSelect({
   return (
     <div
       className={cn(
-        'flex items-center gap-1',
+        'flex gap-1',
+        labelPosition === 'above' ? 'flex-col items-stretch' : 'items-center',
         label ? 'px-3 py-1.5 border-t border-border/50' : 'min-w-0',
         selectedBadgesLayout === 'wrap' && 'flex-wrap',
         className
       )}
     >
-      {label && <label className="text-xs text-muted-foreground shrink-0 mr-1">{label}:</label>}
+      {label && (
+        <label
+          className={cn(
+            'shrink-0 text-xs text-muted-foreground',
+            labelPosition === 'inline' && 'mr-1'
+          )}
+        >
+          {label}
+          {labelPosition === 'inline' && ':'}
+        </label>
+      )}
       <Popover
         onOpenChange={open => {
           if (!open) {
@@ -147,7 +161,8 @@ export function OptionMultiSelect({
             aria-label={ariaLabel ?? label}
             className={cn(
               'h-7 min-w-36 cursor-pointer justify-between gap-2 px-2 text-xs font-normal hover:bg-background hover:text-foreground',
-              triggerClassName
+              triggerClassName,
+              labelPosition === 'above' && 'w-full flex-none'
             )}
           >
             <span
