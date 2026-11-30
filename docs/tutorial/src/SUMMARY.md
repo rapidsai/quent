@@ -23,6 +23,7 @@
       - [Resource capacities](instrumentation/modules/resource/resource-capacities.md)
       - [Bounded resources](instrumentation/modules/resource/bounded-resources.md)
     - [Log Sink](instrumentation/modules/log-sink/index.md)
+    - [Metric Streams](instrumentation/modules/metric-stream/index.md)
     - [Operating System](instrumentation/modules/operating-system/index.md)
     - [Combining modules](instrumentation/modules/combining/index.md)
     - [Directed Acyclic Graph](instrumentation/modules/dag/index.md)
