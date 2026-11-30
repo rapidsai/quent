@@ -36,6 +36,7 @@ fn looks_up_entities_by_id_and_reference() {
                 string: "name".to_owned(),
             },
         ),
+        Event::new(id.uuid(), 15, WorkerEvent::ParentId),
     ])
     .unwrap();
     assert_eq!(store.entities().unwrap().collect::<Vec<_>>(), [id]);
@@ -45,6 +46,7 @@ fn looks_up_entities_by_id_and_reference() {
     );
     let entity = store.entity(id).unwrap().unwrap();
     assert_eq!(entity.renamed().unwrap().string(), "name");
+    assert_eq!(entity.parent_id().unwrap().timestamp(), 15);
     assert_eq!(entity.update().next().unwrap().timestamp(), 20);
     let reference = EntityRef::<Worker, _>::new(id.uuid(), "reference data".to_owned());
     assert!(std::ptr::eq(
@@ -61,7 +63,7 @@ fn looks_up_entities_by_id_and_reference() {
     ));
     assert_eq!(entity.earliest_timestamp(), 10);
     assert_eq!(entity.latest_timestamp(), 20);
-    assert_eq!(entity.num_events().get(), 2);
+    assert_eq!(entity.num_events().get(), 3);
 }
 
 // Checks field accessors preserve values and borrow the original string

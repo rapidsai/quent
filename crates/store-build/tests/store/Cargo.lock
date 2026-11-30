@@ -631,6 +631,7 @@ version = "0.2.0"
 dependencies = [
  "petgraph",
  "quent-constraints",
+ "quent-events",
  "quent-ref-target",
  "quent-schema",
  "rustc-hash",
@@ -669,6 +670,7 @@ dependencies = [
  "quent-build-info",
  "quent-events",
  "quent-io",
+ "quent-ref-tree",
  "quent-time",
  "rustc-hash",
  "serde",
@@ -688,6 +690,7 @@ dependencies = [
  "quent-events-build",
  "quent-fsm",
  "quent-ref-target",
+ "quent-ref-tree",
  "quent-schema",
  "quote",
  "syn 3.0.6",
@@ -700,6 +703,7 @@ version = "0.2.0"
 dependencies = [
  "quent-fsm",
  "quent-instrumentation-build-example",
+ "quent-ref-tree",
  "quent-schema",
  "quent-store",
  "quent-store-build",

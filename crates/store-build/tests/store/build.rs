@@ -70,4 +70,22 @@ fn main() {
         modules,
     )
     .unwrap();
+
+    // Generate the types required by the ref tree traversal fixture
+    generate(
+        &schema::tree_schema(),
+        &Options {
+            events: EventOptions {
+                serde: false,
+                combined_event: false,
+                event_derives: &["Clone"],
+                record_derives: &["Clone"],
+                ..Options::default().events
+            },
+            filesystem: false,
+            file_name: Some("tree_model.rs".to_owned()),
+            ..Options::default()
+        },
+    )
+    .unwrap();
 }

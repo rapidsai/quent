@@ -99,6 +99,12 @@ where
     }
 }
 
+impl<E: NativeEntityMarker> NativeStore<E> {
+    pub(crate) fn handles(&self) -> impl Iterator<Item = &NativeEntity<E>> {
+        self.entities.values()
+    }
+}
+
 impl<E: EntityMarker, T: EntityHandle<Entity = E>> EntityStore<E> for EntityMap<E, T> {
     type Error = Error;
     type Handle<'a>
