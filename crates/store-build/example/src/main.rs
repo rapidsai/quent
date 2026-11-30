@@ -8,12 +8,15 @@ use quent_store::{
     entity::EntityHandle,
     event::{EventLoader, filesystem},
     fsm::{FsmHandle, Sequence, TransitionHandle},
+    resource::{ResourceClaim, ResourceClaims, ResourceHandle},
 };
 
 use crate::demo::{
-    Connection, Demo, DemoStore, Query, connection::ConnectionEvents, query::QueryTransitionHandle,
-    server::ServerEvents,
+    Connection, Demo, DemoStore, MemoryPool, Query, Thread, connection::ConnectionEvents,
+    query::QueryTransitionHandle, server::ServerEvents,
 };
+
+mod resource;
 
 #[allow(unused_imports, dead_code)]
 mod demo {
@@ -127,6 +130,36 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // We can inspect type-safe state attributes
             if let QueryTransitionHandle::Running(running) = opening {
                 println!("\t\trows processed: {}", running.rows());
+            }
+
+            for claim in ResourceClaims::<Thread>::claims(opening) {
+                let id = claim.resource_id();
+                for value in claim.values() {
+                    println!(
+                        "\t\tclaimed {} {} from thread {}",
+                        value.value,
+                        value.capacity,
+                        id.uuid()
+                    );
+                }
+                if let Some(thread) = store.entity(id)? {
+                    let _capacities = resource::DemoResource(thread).capacities();
+                }
+            }
+
+            for claim in ResourceClaims::<MemoryPool>::claims(opening) {
+                let id = claim.resource_id();
+                for value in claim.values() {
+                    println!(
+                        "\t\tclaimed {} {} from memory pool {}",
+                        value.value,
+                        value.capacity,
+                        id.uuid()
+                    );
+                }
+                if let Some(pool) = store.entity(id)? {
+                    let _recorded_bound = resource::DemoResource(pool).bound_updates().next();
+                }
             }
         }
     }
