@@ -8,6 +8,9 @@
 //! event records a timestamped value for that series. The stream's optional
 //! unit is preserved as supplied and applies to every sample.
 //!
+//! The metric stream defines no relative order for samples from the same
+//! entity instance that share a timestamp.
+//!
 //! Instrumentation generation treats sample events as ordinary repeatable
 //! events. Consumers can inspect [`MetricDefinition`] to identify the sample
 //! events and read their shared unit.
