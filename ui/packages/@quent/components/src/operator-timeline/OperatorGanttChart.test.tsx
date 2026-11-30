@@ -98,6 +98,43 @@ function SelectionControls() {
 }
 
 describe('OperatorGanttChart', () => {
+  it('shows the hovered timestamp alongside the active operator', () => {
+    const operator = makeOperator('scan');
+    const operators: OperatorActiveSpanEntry[] = [
+      {
+        operatorId: operator.id,
+        label: operator.id,
+        typeName: 'test',
+        startMs: 1000,
+        endMs: 2000,
+        rowIndex: 0,
+        planId: 'plan',
+        statistics: [],
+      },
+    ];
+
+    render(
+      <Provider store={createStore()}>
+        <OperatorGanttChart
+          operators={operators}
+          allOperators={[operator]}
+          durationSeconds={2}
+          isDark={false}
+        />
+      </Provider>
+    );
+    render(
+      mocks.ganttChart.mock.lastCall?.[0].renderTooltip({
+        timestampMs: 1250,
+        clientX: 10,
+        clientY: 10,
+      })
+    );
+
+    expect(screen.getByText('scan')).toBeVisible();
+    expect(screen.getByText('1.25s')).toBeVisible();
+  });
+
   it.each(['plan', 'worker'])(
     'filters and opens details when an operator is selected from the %s timeline',
     scope => {

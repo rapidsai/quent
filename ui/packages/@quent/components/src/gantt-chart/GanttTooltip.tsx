@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { formatDuration } from '@quent/utils';
 import { ColorSwatch } from '../ui/color-swatch';
 import { DataText } from '../ui/data-text';
 import { PointerTooltipPortal } from '../ui/pointer-tooltip-portal';
@@ -31,6 +32,9 @@ export function GanttTooltipPortal({
   return (
     <PointerTooltipPortal hover={hover}>
       <div className="max-h-[50vh] min-w-40 overflow-y-auto rounded bg-popover px-2 py-1.5 text-[11px] leading-tight text-foreground shadow-md">
+        <DataText as="div" className="mb-1.5 font-semibold text-muted-foreground">
+          {formatDuration(hover.timestampMs)}
+        </DataText>
         <ul className="space-y-1">
           {visibleItems.map(item => (
             <li key={item.id} className="flex min-w-0 flex-col gap-0.5">
