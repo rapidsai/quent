@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildPerspectiveColumnConfig,
   buildPerspectiveControls,
+  reorderPerspectiveColumns,
   togglePerspectiveControl,
 } from './perspectiveControls';
 
@@ -58,5 +59,20 @@ describe('Perspective controls', () => {
       'Plan',
     ]);
     expect(togglePerspectiveControl(['Worker', 'Plan'], 'Worker')).toEqual(['Plan']);
+  });
+
+  it('reorders columns before or after the drop target', () => {
+    const columns = ['rows', 'bytes', 'tasks'];
+
+    expect(reorderPerspectiveColumns(columns, 'rows', 'bytes', 'after')).toEqual([
+      'bytes',
+      'rows',
+      'tasks',
+    ]);
+    expect(reorderPerspectiveColumns(columns, 'tasks', 'bytes', 'before')).toEqual([
+      'rows',
+      'tasks',
+      'bytes',
+    ]);
   });
 });

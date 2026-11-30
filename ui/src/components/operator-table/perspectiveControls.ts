@@ -15,6 +15,8 @@ export interface PerspectiveControls {
   columns: string[];
 }
 
+export type PerspectiveDropPosition = 'before' | 'after';
+
 export function defaultPerspectiveGroupBy(options: OptionMultiSelectOption[]): string[] {
   const available = new Set(options.map(option => option.value));
   return DEFAULT_GROUP_BY.filter(name => available.has(name));
@@ -62,4 +64,22 @@ export function togglePerspectiveControl(selected: string[], value: string): str
   return selected.includes(value)
     ? selected.filter(option => option !== value)
     : [...selected, value];
+}
+
+export function reorderPerspectiveColumns(
+  columns: readonly string[],
+  draggedColumn: string,
+  targetColumn: string,
+  position: PerspectiveDropPosition
+): string[] {
+  if (draggedColumn === targetColumn || !columns.includes(draggedColumn)) {
+    return [...columns];
+  }
+  const reordered = columns.filter(column => column !== draggedColumn);
+  const targetIndex = reordered.indexOf(targetColumn);
+  if (targetIndex < 0) {
+    return [...columns];
+  }
+  reordered.splice(targetIndex + (position === 'after' ? 1 : 0), 0, draggedColumn);
+  return reordered;
 }

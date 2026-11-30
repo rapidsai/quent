@@ -10,13 +10,15 @@ import {
   type ScaleRange,
   type ScaleType,
 } from '@quent/utils';
-import { displayPerspectiveColumnName } from './perspectiveControls';
+import { displayPerspectiveColumnName, type PerspectiveDropPosition } from './perspectiveControls';
 
 const OPERATOR_TYPE_COLUMNS = new Set(['Logical Operator Type', 'Physical Operator Type']);
 const OPERATOR_TYPE_COLOR_MARKER = 'quentOperatorTypeColor';
 const NUMERIC_BACKGROUND_MARKER = 'quentNumericBackground';
 const NUMERIC_TEXT_MARKER = 'quentNumericText';
 const STATISTIC_TITLE_MARKER = 'quentStatisticTitle';
+const COLUMN_REORDER_MARKER = 'quentColumnReorder';
+const COLUMN_REORDER_ATTRIBUTE = 'data-quent-column-reorder';
 
 interface PerspectiveCellMetadata {
   type: 'row_header' | 'column_header' | 'corner' | 'body';
@@ -155,6 +157,14 @@ function clearStatisticTitle(cell: HTMLTableCellElement) {
   }
 }
 
+function clearColumnReorder(cell: HTMLTableCellElement) {
+  if (cell.dataset[COLUMN_REORDER_MARKER] !== undefined) {
+    cell.removeAttribute('draggable');
+    cell.style.removeProperty('cursor');
+    delete cell.dataset[COLUMN_REORDER_MARKER];
+  }
+}
+
 export interface PerspectiveCellStyleHandle {
   restyle: () => void;
   dispose: () => void;
@@ -163,6 +173,12 @@ export interface PerspectiveCellStyleHandle {
 export function installPerspectiveCellStyles(
   viewer: HTMLPerspectiveViewerElement,
   getGroupBy: () => readonly string[],
+  getColumns: () => readonly string[],
+  onReorderColumn: (
+    draggedColumn: string,
+    targetColumn: string,
+    position: PerspectiveDropPosition
+  ) => void,
   resolveOperatorTypeColor: (value: string) => string,
   formatNumericValue: (value: number, column: string) => string,
   getColorScale: () => PerspectiveColorScale
@@ -174,8 +190,150 @@ export function installPerspectiveCellStyles(
     return undefined;
   }
 
+  let draggedColumn: string | undefined;
+  let draggedCell: HTMLTableCellElement | undefined;
+  let draggedCellOpacity = '';
+  let dropTarget: HTMLTableCellElement | undefined;
+  let dropTargetPosition: PerspectiveDropPosition | undefined;
+  let dropTargetShadow = '';
+  let suppressClick = false;
+
+  const clearDropTarget = () => {
+    if (dropTarget) {
+      dropTarget.style.boxShadow = dropTargetShadow;
+    }
+    dropTarget = undefined;
+    dropTargetPosition = undefined;
+    dropTargetShadow = '';
+  };
+
+  const resetDrag = () => {
+    clearDropTarget();
+    if (draggedCell) {
+      draggedCell.style.opacity = draggedCellOpacity;
+    }
+    draggedColumn = undefined;
+    draggedCell = undefined;
+    draggedCellOpacity = '';
+  };
+
+  const getHeader = (event: Event): HTMLTableCellElement | undefined => {
+    const target = event.target;
+    if (!(target instanceof Element)) {
+      return undefined;
+    }
+    const header = target.closest<HTMLTableCellElement>(`th[${COLUMN_REORDER_ATTRIBUTE}]`);
+    return header && table.contains(header) ? header : undefined;
+  };
+
+  const getColumn = (cell: HTMLTableCellElement) => cell.dataset[COLUMN_REORDER_MARKER];
+
+  const getDropPosition = (
+    event: DragEvent,
+    cell: HTMLTableCellElement
+  ): PerspectiveDropPosition => {
+    const rect = cell.getBoundingClientRect();
+    return event.clientX - rect.left < rect.width / 2 ? 'before' : 'after';
+  };
+
+  const showDropTarget = (cell: HTMLTableCellElement, position: PerspectiveDropPosition) => {
+    if (dropTarget !== cell) {
+      clearDropTarget();
+      dropTarget = cell;
+      dropTargetShadow = cell.style.boxShadow;
+    }
+    dropTargetPosition = position;
+    const indicator =
+      position === 'before'
+        ? 'inset 3px 0 0 hsl(var(--primary))'
+        : 'inset -3px 0 0 hsl(var(--primary))';
+    cell.style.boxShadow = [dropTargetShadow, indicator].filter(Boolean).join(', ');
+  };
+
+  const onDragStart = (event: DragEvent) => {
+    const cell = getHeader(event);
+    const column = cell ? getColumn(cell) : undefined;
+    if (!cell || !column) {
+      return;
+    }
+    draggedColumn = column;
+    draggedCell = cell;
+    draggedCellOpacity = cell.style.opacity;
+    cell.style.opacity = '0.5';
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', column);
+    }
+  };
+
+  const onDragOver = (event: DragEvent) => {
+    const cell = getHeader(event);
+    const column = cell ? getColumn(cell) : undefined;
+    if (!cell || !column || !draggedColumn || column === draggedColumn) {
+      clearDropTarget();
+      return;
+    }
+    event.preventDefault();
+    showDropTarget(cell, getDropPosition(event, cell));
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'move';
+    }
+  };
+
+  const onDragLeave = (event: DragEvent) => {
+    const cell = getHeader(event);
+    const related = event.relatedTarget;
+    if (cell && (!(related instanceof Node) || !cell.contains(related))) {
+      clearDropTarget();
+    }
+  };
+
+  const onDrop = (event: DragEvent) => {
+    const cell = getHeader(event);
+    const targetColumn = cell ? getColumn(cell) : undefined;
+    if (cell && targetColumn && draggedColumn && draggedColumn !== targetColumn) {
+      event.preventDefault();
+      onReorderColumn(
+        draggedColumn,
+        targetColumn,
+        dropTarget === cell && dropTargetPosition
+          ? dropTargetPosition
+          : getDropPosition(event, cell)
+      );
+      suppressClick = true;
+      window.setTimeout(() => {
+        suppressClick = false;
+      });
+    }
+    resetDrag();
+  };
+
+  const onClick = (event: MouseEvent) => {
+    if (suppressClick && getHeader(event)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      suppressClick = false;
+    }
+  };
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && draggedColumn) {
+      event.preventDefault();
+      resetDrag();
+    }
+  };
+
+  table.addEventListener('dragstart', onDragStart);
+  table.addEventListener('dragover', onDragOver);
+  table.addEventListener('dragleave', onDragLeave);
+  table.addEventListener('drop', onDrop);
+  table.addEventListener('dragend', resetDrag);
+  table.addEventListener('click', onClick, true);
+  window.addEventListener('keydown', onKeyDown);
+
   const restyle = () => {
     const groupBy = getGroupBy();
+    const columns = new Set(getColumns());
     for (const cell of table.querySelectorAll<HTMLTableCellElement>(
       'thead th, tbody th, tbody td'
     )) {
@@ -213,6 +371,14 @@ export function installPerspectiveCellStyles(
       if (metadata?.type === 'column_header') {
         styleStatisticTitle(cell, metadata);
       }
+
+      if (metadata?.type === 'column_header' && column && columns.has(column)) {
+        cell.draggable = true;
+        cell.style.cursor = 'grab';
+        cell.dataset[COLUMN_REORDER_MARKER] = column;
+      } else {
+        clearColumnReorder(cell);
+      }
     }
   };
 
@@ -223,6 +389,14 @@ export function installPerspectiveCellStyles(
     restyle,
     dispose: () => {
       unsubscribe();
+      resetDrag();
+      table.removeEventListener('dragstart', onDragStart);
+      table.removeEventListener('dragover', onDragOver);
+      table.removeEventListener('dragleave', onDragLeave);
+      table.removeEventListener('drop', onDrop);
+      table.removeEventListener('dragend', resetDrag);
+      table.removeEventListener('click', onClick, true);
+      window.removeEventListener('keydown', onKeyDown);
       for (const cell of table.querySelectorAll<HTMLTableCellElement>(
         'thead th, tbody th, tbody td'
       )) {
@@ -234,6 +408,7 @@ export function installPerspectiveCellStyles(
           delete cell.dataset[NUMERIC_TEXT_MARKER];
         }
         clearStatisticTitle(cell);
+        clearColumnReorder(cell);
       }
     },
   };

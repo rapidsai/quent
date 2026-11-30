@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, expect, it } from 'vitest';
+import { fireEvent } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { gradientBg } from '@quent/components';
 import { computeScaleRange, SCALE_TYPE } from '@quent/utils';
 import {
@@ -9,6 +10,7 @@ import {
   getPerspectiveCellBackground,
   getPerspectiveCellColumn,
   getPerspectiveCellText,
+  installPerspectiveCellStyles,
   setPerspectiveCellBackground,
 } from './perspectiveCellStyles';
 
@@ -139,5 +141,59 @@ describe('Perspective cell styles', () => {
         format
       )
     ).toBeUndefined();
+  });
+
+  it('reorders draggable data headers with a before/after indicator', () => {
+    const table = document.createElement('table');
+    const headerRow = table.createTHead().insertRow();
+    const rowsHeader = document.createElement('th');
+    const bytesHeader = document.createElement('th');
+    headerRow.append(rowsHeader, bytesHeader);
+    const metadata = new Map([
+      [rowsHeader, { type: 'column_header', value: 'rows', column_header: ['rows'] }],
+      [bytesHeader, { type: 'column_header', value: 'bytes', column_header: ['bytes'] }],
+    ]);
+    const unsubscribe = vi.fn();
+    Object.assign(table, {
+      getMeta: (cell: HTMLTableCellElement) => metadata.get(cell),
+      addStyleListener: () => unsubscribe,
+    });
+    const onReorderColumn = vi.fn();
+    const handle = installPerspectiveCellStyles(
+      { getPlugin: () => ({ regular_table: table }) } as never,
+      () => [],
+      () => ['rows', 'bytes'],
+      onReorderColumn,
+      () => '',
+      value => String(value),
+      () => ({
+        ranges: new Map(),
+        scaleType: SCALE_TYPE.LINEAR,
+        palette: 'blue',
+        darkMode: false,
+      })
+    );
+    vi.spyOn(bytesHeader, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      width: 100,
+    } as DOMRect);
+    const dataTransfer = {
+      effectAllowed: 'none',
+      dropEffect: 'none',
+      setData: vi.fn(),
+    } as unknown as DataTransfer;
+
+    expect(rowsHeader).toHaveAttribute('draggable', 'true');
+    fireEvent.dragStart(rowsHeader, { dataTransfer });
+    fireEvent.dragOver(bytesHeader, { clientX: 75, dataTransfer });
+    expect(bytesHeader.style.boxShadow).toContain('inset -3px 0 0');
+    fireEvent.drop(bytesHeader, { clientX: 75, dataTransfer });
+
+    expect(onReorderColumn).toHaveBeenCalledWith('rows', 'bytes', 'after');
+    expect(bytesHeader.style.boxShadow).toBe('');
+
+    handle?.dispose();
+    expect(unsubscribe).toHaveBeenCalledOnce();
+    expect(rowsHeader).not.toHaveAttribute('draggable');
   });
 });

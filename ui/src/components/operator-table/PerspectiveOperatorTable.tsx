@@ -34,6 +34,7 @@ import {
   buildPerspectiveControls,
   defaultPerspectiveGroupBy,
   displayPerspectiveColumnName,
+  reorderPerspectiveColumns,
   togglePerspectiveControl,
   type PerspectiveControls,
 } from './perspectiveControls';
@@ -365,6 +366,20 @@ export function PerspectiveOperatorTable({
         installPerspectiveCellStyles(
           viewer,
           () => groupByRef.current,
+          () => columnsRef.current,
+          (draggedColumn, targetColumn, position) => {
+            const columns = reorderPerspectiveColumns(
+              columnsRef.current,
+              draggedColumn,
+              targetColumn,
+              position
+            );
+            columnsRef.current = columns;
+            setControls(current => (current ? { ...current, columns } : current));
+            void viewer.restore({ columns }).catch(cause => {
+              setRenderError(cause instanceof Error ? cause : new Error(String(cause)));
+            });
+          },
           value => resolveOperatorTypeColorRef.current(value),
           (value, column) => {
             const displayName = displayPerspectiveColumnName(column);
