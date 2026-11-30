@@ -44,6 +44,63 @@ describe('Perspective cell styles', () => {
     ).toBe('Physical Operator Type');
   });
 
+  it('colors operator-type group text with the shared operator palette', () => {
+    const table = document.createElement('table');
+    const row = table.createTBody().insertRow();
+    const workerCell = document.createElement('th');
+    const operatorTypeCell = document.createElement('th');
+    const bodyCell = document.createElement('td');
+    row.append(workerCell, operatorTypeCell, bodyCell);
+    const metadata = new Map([
+      [workerCell, { type: 'row_header', value: 'worker-0', row_header_x: 1 }],
+      [
+        operatorTypeCell,
+        {
+          type: 'row_header',
+          value: { toString: (): string => 'Scan' },
+          row_header_x: 2,
+        },
+      ],
+      [
+        bodyCell,
+        {
+          type: 'body',
+          value: 'Scan',
+          column_header: ['Physical Operator Type'],
+        },
+      ],
+    ]);
+    Object.assign(table, {
+      getMeta: (cell: HTMLTableCellElement) => metadata.get(cell),
+      addStyleListener: () => vi.fn(),
+    });
+    const resolveOperatorTypeColor = vi.fn(() => 'red');
+    const handle = installPerspectiveCellStyles(
+      { getPlugin: () => ({ regular_table: table }) } as never,
+      () => ['Worker', 'Physical Operator Type'],
+      () => [],
+      vi.fn(),
+      resolveOperatorTypeColor,
+      value => String(value),
+      () => ({
+        ranges: new Map(),
+        scaleType: SCALE_TYPE.LINEAR,
+        palette: 'blue',
+        darkMode: false,
+      })
+    );
+
+    expect(workerCell.style.color).toBe('');
+    expect(operatorTypeCell.style.color).toBe('red');
+    expect(operatorTypeCell.style.backgroundColor).toBe('');
+    expect(bodyCell.style.color).toBe('');
+    expect(resolveOperatorTypeColor).toHaveBeenCalledOnce();
+    expect(resolveOperatorTypeColor).toHaveBeenCalledWith('Scan');
+
+    handle?.dispose();
+    expect(operatorTypeCell.style.color).toBe('');
+  });
+
   it('uses the leaf column header for body cells', () => {
     expect(
       getPerspectiveCellColumn(
@@ -161,7 +218,11 @@ describe('Perspective cell styles', () => {
     });
     const onReorderColumn = vi.fn();
     const onSort = vi.fn();
-    bytesHeader.addEventListener('click', onSort);
+    bytesHeader.addEventListener('mousedown', event => {
+      if (event.which === 1) {
+        onSort();
+      }
+    });
     const handle = installPerspectiveCellStyles(
       { getPlugin: () => ({ regular_table: table }) } as never,
       () => [],
@@ -187,6 +248,12 @@ describe('Perspective cell styles', () => {
     } as unknown as DataTransfer;
 
     expect(rowsHeader).toHaveAttribute('draggable', 'true');
+    fireEvent.mouseDown(bytesHeader, { button: 0 });
+    expect(onSort).not.toHaveBeenCalled();
+    fireEvent.click(bytesHeader, { button: 0 });
+    expect(onSort).toHaveBeenCalledOnce();
+
+    fireEvent.mouseDown(rowsHeader, { button: 0 });
     fireEvent.dragStart(rowsHeader, { dataTransfer });
     fireEvent.dragOver(bytesHeader, { clientX: 75, dataTransfer });
     expect(bytesHeader.style.boxShadow).toContain('inset -3px 0 0');
@@ -194,12 +261,12 @@ describe('Perspective cell styles', () => {
 
     expect(onReorderColumn).toHaveBeenCalledWith('rows', 'bytes', 'after');
     expect(bytesHeader.style.boxShadow).toBe('');
-    fireEvent.click(bytesHeader);
-    expect(onSort).not.toHaveBeenCalled();
-
-    fireEvent.pointerDown(bytesHeader);
-    fireEvent.click(bytesHeader);
+    fireEvent.click(bytesHeader, { button: 0 });
     expect(onSort).toHaveBeenCalledOnce();
+
+    fireEvent.mouseDown(bytesHeader, { button: 0 });
+    fireEvent.click(bytesHeader, { button: 0 });
+    expect(onSort).toHaveBeenCalledTimes(2);
 
     handle?.dispose();
     table.remove();

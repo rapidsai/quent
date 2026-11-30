@@ -196,7 +196,8 @@ export function installPerspectiveCellStyles(
   let dropTarget: HTMLTableCellElement | undefined;
   let dropTargetPosition: PerspectiveDropPosition | undefined;
   let dropTargetShadow = '';
-  let suppressClick = false;
+  let didDrag = false;
+  let replayingMouseDown = false;
 
   const clearDropTarget = () => {
     if (dropTarget) {
@@ -256,6 +257,7 @@ export function installPerspectiveCellStyles(
     if (!cell || !column) {
       return;
     }
+    didDrag = true;
     draggedColumn = column;
     draggedCell = cell;
     draggedCellOpacity = cell.style.opacity;
@@ -300,22 +302,48 @@ export function installPerspectiveCellStyles(
           ? dropTargetPosition
           : getDropPosition(event, cell)
       );
-      suppressClick = true;
     }
     resetDrag();
   };
 
-  const onClick = (event: MouseEvent) => {
-    if (suppressClick && getHeader(event)) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      suppressClick = false;
+  const onMouseDown = (event: MouseEvent) => {
+    if (replayingMouseDown || event.button !== 0 || !getHeader(event)) {
+      return;
     }
+    didDrag = false;
+    event.stopImmediatePropagation();
   };
 
-  const onPointerDown = (event: PointerEvent) => {
-    if (suppressClick && getHeader(event)) {
-      suppressClick = false;
+  const onClick = (event: MouseEvent) => {
+    const header = getHeader(event);
+    if (!header || event.button !== 0) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (didDrag) {
+      didDrag = false;
+      return;
+    }
+
+    const mouseDown = new MouseEvent('mousedown', {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      button: 0,
+      buttons: 1,
+      ctrlKey: event.ctrlKey,
+      shiftKey: event.shiftKey,
+      altKey: event.altKey,
+      metaKey: event.metaKey,
+    });
+    Object.defineProperty(mouseDown, 'which', { value: 1 });
+    replayingMouseDown = true;
+    try {
+      header.dispatchEvent(mouseDown);
+    } finally {
+      replayingMouseDown = false;
     }
   };
 
@@ -331,8 +359,8 @@ export function installPerspectiveCellStyles(
   table.addEventListener('dragleave', onDragLeave);
   table.addEventListener('drop', onDrop);
   table.addEventListener('dragend', resetDrag);
+  window.addEventListener('mousedown', onMouseDown, true);
   window.addEventListener('click', onClick, true);
-  window.addEventListener('pointerdown', onPointerDown, true);
   window.addEventListener('keydown', onKeyDown);
 
   const restyle = () => {
@@ -344,14 +372,14 @@ export function installPerspectiveCellStyles(
       const metadata = table.getMeta(cell) as PerspectiveCellMetadata | undefined;
       const column = metadata ? getPerspectiveCellColumn(metadata, groupBy) : undefined;
       const rawValue = metadata?.user ?? metadata?.value;
+      const operatorType = rawValue == null ? '' : String(rawValue);
       if (
         metadata &&
-        metadata.type !== 'column_header' &&
+        metadata.type === 'row_header' &&
         OPERATOR_TYPE_COLUMNS.has(column ?? '') &&
-        typeof rawValue === 'string' &&
-        rawValue.length > 0
+        operatorType.length > 0
       ) {
-        cell.style.color = resolveOperatorTypeColor(rawValue);
+        cell.style.color = resolveOperatorTypeColor(operatorType);
         cell.dataset[OPERATOR_TYPE_COLOR_MARKER] = 'true';
       } else {
         clearOperatorTypeColor(cell);
@@ -399,8 +427,8 @@ export function installPerspectiveCellStyles(
       table.removeEventListener('dragleave', onDragLeave);
       table.removeEventListener('drop', onDrop);
       table.removeEventListener('dragend', resetDrag);
+      window.removeEventListener('mousedown', onMouseDown, true);
       window.removeEventListener('click', onClick, true);
-      window.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('keydown', onKeyDown);
       for (const cell of table.querySelectorAll<HTMLTableCellElement>(
         'thead th, tbody th, tbody td'
