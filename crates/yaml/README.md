@@ -340,6 +340,45 @@ Run the example from the repository root:
 cargo run --manifest-path crates/yaml/examples/Cargo.toml --bin log-sink
 ```
 
+## Metric streams
+
+A `metrics:` entry declares an entity whose instances each identify a time
+series. The application records samples by calling the generated event
+methods. Every entry under `samples` generates a repeatable event with a
+required `value` attribute of the stream's declared `type`.
+
+```yaml
+entities:
+  Worker:
+    events:
+      started: {}
+
+metrics:
+  QueueDepth:
+    type: u64
+    unit: '{item}'
+    events:
+      initialized:
+        attributes:
+          worker: { scope-ref: Worker }
+    samples:
+      enqueued:
+        attributes:
+          priority: u8
+      dequeued:
+        attributes:
+          context: dynamic
+```
+
+The `type` must be a signed integer, unsigned integer, or floating-point type.
+An optional `unit` describes the values in the stream. Each sample can add
+its own typed or dynamic attributes. The generated `value` name is reserved
+within sample attributes. A stream must declare at least one sample event.
+
+Entries under `events` use the ordinary event syntax. For example,
+`initialized` establishes the parent relationship once per queue. Event
+names are shared across `events` and `samples` within each stream.
+
 ## Type reference
 
 Scalar attributes support `bool`, `string`, `uuid`, `dynamic`, `u8`, `u16`,
