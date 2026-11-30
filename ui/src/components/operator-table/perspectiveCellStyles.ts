@@ -82,8 +82,22 @@ function clearOperatorTypeColor(cell: HTMLTableCellElement) {
 function clearNumericBackground(cell: HTMLTableCellElement) {
   if (cell.dataset[NUMERIC_BACKGROUND_MARKER] === 'true') {
     cell.style.removeProperty('background-color');
+    cell.style.removeProperty('background-clip');
     delete cell.dataset[NUMERIC_BACKGROUND_MARKER];
   }
+}
+
+export function setPerspectiveCellBackground(
+  cell: HTMLTableCellElement,
+  background: string | undefined
+) {
+  if (!background) {
+    clearNumericBackground(cell);
+    return;
+  }
+  cell.style.backgroundColor = background;
+  cell.style.backgroundClip = 'padding-box';
+  cell.dataset[NUMERIC_BACKGROUND_MARKER] = 'true';
 }
 
 export function getPerspectiveCellBackground(
@@ -184,12 +198,7 @@ export function installPerspectiveCellStyles(
       const background = metadata
         ? getPerspectiveCellBackground(metadata, groupBy, getColorScale())
         : undefined;
-      if (background) {
-        cell.style.backgroundColor = background;
-        cell.dataset[NUMERIC_BACKGROUND_MARKER] = 'true';
-      } else {
-        clearNumericBackground(cell);
-      }
+      setPerspectiveCellBackground(cell, background);
 
       const text = metadata
         ? getPerspectiveCellText(metadata, groupBy, formatNumericValue)

@@ -9,6 +9,7 @@ import {
   getPerspectiveCellBackground,
   getPerspectiveCellColumn,
   getPerspectiveCellText,
+  setPerspectiveCellBackground,
 } from './perspectiveCellStyles';
 
 describe('Perspective cell styles', () => {
@@ -73,6 +74,18 @@ describe('Perspective cell styles', () => {
     );
 
     expect(background).toBe(gradientBg(5, range, SCALE_TYPE.LINEAR, 'blue', false));
+  });
+
+  it('keeps native borders above custom cell backgrounds', () => {
+    const cell = document.createElement('td');
+
+    setPerspectiveCellBackground(cell, 'rgb(10, 20, 30)');
+    expect(cell.style.backgroundColor).toBe('rgb(10, 20, 30)');
+    expect(cell.style.backgroundClip).toBe('padding-box');
+
+    setPerspectiveCellBackground(cell, undefined);
+    expect(cell.style.backgroundColor).toBe('');
+    expect(cell.style.backgroundClip).toBe('');
   });
 
   it('does not color headers or non-numeric body cells', () => {
