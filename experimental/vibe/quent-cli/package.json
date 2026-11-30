@@ -29,7 +29,7 @@
   "devDependencies": {
     "@types/node": "^26.6.6",
     "@types/react": "catalog:",
-    "prettier": "^3.9.10",
+    "prettier": "^3.10.1",
     "tsx": "^4.23.12",
     "typescript": "catalog:",
     "vitest": "^5.1.0"
