@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import type { Client, Table } from '@perspective-dev/client';
 import type { HTMLPerspectiveViewerElement } from '@perspective-dev/viewer';
 import '@perspective-dev/viewer/dist/css/themes.css';
@@ -23,6 +24,7 @@ import {
   type ScaleRange,
 } from '@quent/utils';
 import { RotateCcw, Settings2 } from 'lucide-react';
+import { useTabActionSlots } from '@/components/TabActionSlots';
 import { THEME_DARK, useTheme } from '@/contexts/ThemeContext';
 import {
   computePerspectiveLeafRanges,
@@ -51,6 +53,7 @@ const PERSPECTIVE_THEME_PROPERTIES = {
   '--psp-box-shadow--color': 'hsl(var(--foreground) / 0.12)',
   '--psp-datagrid--hover--border-color': 'hsl(var(--muted-foreground))',
   '--psp-datagrid--zebra--color': 'hsl(var(--muted) / 0.35)',
+  '--psp-panel-titlebar--height': '0px',
 } as const;
 const PERSPECTIVE_THEME_STYLE = PERSPECTIVE_THEME_PROPERTIES as CSSProperties;
 
@@ -85,7 +88,7 @@ function hidePanelChrome(viewer: HTMLPerspectiveViewerElement) {
 
     const style = document.createElement('style');
     style.id = PANEL_CHROME_STYLE_ID;
-    style.textContent = '.psp-tab-title, .psp-tab-settings { display: none !important; }';
+    style.textContent = ':host { display: none !important; }';
     root.append(style);
   }
 }
@@ -162,6 +165,7 @@ export function PerspectiveOperatorTable({
   const [renderError, setRenderError] = useState<Error | null>(null);
   const [controls, setControls] = useState<PerspectiveControls | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const slots = useTabActionSlots();
   const setViewerRef = useCallback(
     (viewer: HTMLPerspectiveViewerElement | null) => {
       viewerRef.current = viewer;
@@ -510,32 +514,36 @@ export function PerspectiveOperatorTable({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex shrink-0 items-center justify-end gap-1 border-b border-border bg-card px-2 py-1.5">
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          onClick={resetControls}
-          title="Reset table"
-          aria-label="Reset table"
-          disabled={!controls}
-        >
-          <RotateCcw />
-        </Button>
-        <Button
-          type="button"
-          variant={settingsOpen ? 'secondary' : 'ghost'}
-          size="xs"
-          onClick={() => setSettingsOpen(open => !open)}
-          title={settingsOpen ? 'Close table settings' : 'Open table settings'}
-          aria-label={settingsOpen ? 'Close table settings' : 'Open table settings'}
-          aria-controls="perspective-table-settings"
-          aria-expanded={settingsOpen}
-          disabled={!controls}
-        >
-          <Settings2 />
-        </Button>
-      </div>
+      {slots?.rightSlot &&
+        createPortal(
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              onClick={resetControls}
+              title="Reset table"
+              aria-label="Reset table"
+              disabled={!controls}
+            >
+              <RotateCcw />
+            </Button>
+            <Button
+              type="button"
+              variant={settingsOpen ? 'secondary' : 'ghost'}
+              size="icon-xs"
+              onClick={() => setSettingsOpen(open => !open)}
+              title={settingsOpen ? 'Close table settings' : 'Open table settings'}
+              aria-label={settingsOpen ? 'Close table settings' : 'Open table settings'}
+              aria-controls="perspective-table-settings"
+              aria-expanded={settingsOpen}
+              disabled={!controls}
+            >
+              <Settings2 />
+            </Button>
+          </>,
+          slots.rightSlot
+        )}
       <div className="flex min-h-0 flex-1">
         <perspective-viewer
           ref={setViewerRef}
