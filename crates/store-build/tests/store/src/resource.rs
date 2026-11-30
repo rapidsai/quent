@@ -27,7 +27,7 @@ fn reads_present_claims_from_a_list_of_references() {
         Event::new(
             worker_id,
             10,
-            WorkerEvent::Acquired {
+            WorkerEvent::Claim {
                 seq: 0,
                 claims: vec![
                     EntityRef::new(

@@ -85,7 +85,7 @@ pub(super) fn resource_schema() -> Schema {
     let worker = quent_fsm::FsmEntityBuilder::new(path("Worker"))
         .with_states([
             quent_fsm::StateDecl {
-                name: ident("acquired"),
+                name: ident("claim"),
                 attributes: vec![field("claims", DataType::List(Box::new(reference)))],
                 to: vec![ident("done")],
                 initial: true,

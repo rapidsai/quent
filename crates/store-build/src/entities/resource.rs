@@ -207,7 +207,9 @@ impl<'a> Resources<'a> {
                     type Claim<'a> = ::quent_store::resource::native::NativeResourceClaim<#marker, #capacity_count>
                     where Self: 'a;
 
-                    fn claims(&self) -> impl Iterator<Item = Self::Claim<'_>> {
+                    fn claims(&self) -> impl Iterator<
+                        Item = <Self as ::quent_store::resource::ResourceClaims<#marker>>::Claim<'_>,
+                    > {
                         ::core::iter::empty() #(.chain(#claims))*
                     }
                 }
