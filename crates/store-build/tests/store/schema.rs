@@ -58,9 +58,9 @@ pub(super) fn resource_schema() -> Schema {
             .unwrap();
     let memory = EntityBuilder::new(memory_path.clone())
         .with_annotations(annotation(parts.definition))
-        .with_event(event("created", [field("limit", record_type("Limits"))]))
+        .with_event(event("capacities", [field("limit", record_type("Limits"))]))
         .with_event(event_with(
-            "updated",
+            "bound_updates",
             Cardinality::Multi,
             [field(
                 "limit",

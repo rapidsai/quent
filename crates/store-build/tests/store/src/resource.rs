@@ -15,7 +15,7 @@ mod model {
 
 use model::{
     EntityRef, Event, Limits, Usage, Uuid, Worker, WorkerEvent,
-    hardware::{Memory, MemoryEvent},
+    hardware::{Memory, MemoryEvent, memory::MemoryEvents},
 };
 
 #[test]
@@ -85,21 +85,23 @@ fn reads_declared_capacities_and_bounds_in_event_order() {
         Event::new(
             id,
             20,
-            MemoryEvent::Updated {
+            MemoryEvent::BoundUpdates {
                 limit: Some(Limits { bytes: 200 }),
             },
         ),
         Event::new(
             id,
             10,
-            MemoryEvent::Created {
+            MemoryEvent::Capacities {
                 limit: Limits { bytes: 100 },
             },
         ),
-        Event::new(id, 15, MemoryEvent::Updated { limit: None }),
+        Event::new(id, 15, MemoryEvent::BoundUpdates { limit: None }),
     ])
     .unwrap();
     let memory = store.entity(id).unwrap().unwrap();
+    assert_eq!(memory.event_capacities().unwrap().limit().bytes, 100);
+    assert_eq!(memory.event_bound_updates().count(), 2);
     let capacities = memory
         .capacities()
         .iter()

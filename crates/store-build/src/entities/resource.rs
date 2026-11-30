@@ -42,6 +42,10 @@ impl<'a> Resources<'a> {
         Self { schema, roles }
     }
 
+    pub(super) fn is_resource(&self, entity: &Entity) -> bool {
+        matches!(self.roles.get(entity.path()), Some(Resource::Definition(_)))
+    }
+
     pub(super) fn generate(
         &self,
         entity: &Entity,

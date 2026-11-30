@@ -162,11 +162,16 @@ pub struct Options {
     ///
     /// FSM entities implement `quent_store::fsm::FsmHandle` and provide typed
     /// transitions ordered by timestamp and sequence number.
+    /// A field whose accessor would collide with a transition method gets a
+    /// `field_` prefix, such as `field_name()` for a field named `name`.
     ///
     /// ## Resources
     ///
     /// Resource entity handles expose capacity declarations and recorded
     /// bounds. FSM transition handles expose claims by resource type.
+    ///
+    /// Resource events named `capacities` or `bound_updates` use the
+    /// `event_capacities()` or `event_bound_updates()` accessor, respectively.
     pub entity_store: EntityStoreImplementations,
 
     /// Directory the generated file is written into.

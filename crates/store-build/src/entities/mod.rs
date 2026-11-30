@@ -81,6 +81,7 @@ fn generate_entity(
     let access = quote::format_ident!("{}Events", entity_name);
     let event_index_ident = quote::format_ident!("{}EventIndex", entity_name);
     let fsm = quent_fsm::Fsm::try_from_entity(entity)?;
+    let is_resource = resources.is_resource(entity);
     let mut type_names = BTreeMap::new();
     if fsm.is_some() {
         type_names.insert(
@@ -127,7 +128,7 @@ fn generate_entity(
     let mut code = Vec::new();
     for event in entity.events() {
         let handle = handles::ident(event);
-        let method = module_ident(event.name());
+        let method = accessors::ident(event, is_resource);
         let origin = format!("event {}::{}", entity.path(), event.name());
         for (names, name) in [
             (&mut type_names, handle.to_string()),
@@ -141,7 +142,9 @@ fn generate_entity(
                 });
             }
         }
-        code.push(generate_event(entity, event, &namespace, opts, &original)?);
+        code.push(generate_event(
+            entity, event, &namespace, opts, &original, &method,
+        )?);
     }
     let handles = code.iter().map(|event| &event.handle_type_def);
     let methods = code.iter().map(|event| &event.accessor_method_decl);
@@ -184,17 +187,18 @@ fn generate_event(
     namespace: &[Identifier],
     opts: &Options,
     original: &TokenStream,
+    method: &syn::Ident,
 ) -> Result<EventCode, GenerateError> {
     let handle = handles::ident(event);
     let handle_type_def = handles::generate(entity, event, namespace, opts, original)?;
     let variant_pattern = handles::variant_pattern(event, original);
     let handle = quote! { #handle };
-    let accessor = accessors::generate(entity, event, &handle);
+    let accessor = accessors::generate(entity, event, &handle, method);
     let store = store::generate_event(
         entity,
         event,
         &handle,
-        &accessor.method_ident,
+        method,
         &variant_pattern,
         &accessor.method_signature,
     );
