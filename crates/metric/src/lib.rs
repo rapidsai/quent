@@ -19,8 +19,8 @@
 //!
 //! For every entity carrying this constraint:
 //!
-//! 1. The stream declares at least one sample event by [`Identifier`]. Repeated
-//!    names refer to the same event.
+//! 1. The stream declares at least one sample event by [`Identifier`]. Sample
+//!    event names are unique within the definition.
 //! 2. Every sample name identifies an event on the entity.
 //! 3. Every sample event has [`Cardinality::Multi`].
 //! 4. Every sample event has a required `value` field. The field has the same
@@ -63,12 +63,18 @@ impl MetricDefinition {
     ///
     /// # Errors
     ///
-    /// Returns an error if there are no sample event names.
+    /// Returns an error if there are no sample event names or a name is repeated.
     pub fn new(
-        samples: impl IntoIterator<Item = Identifier>,
+        sample_names: impl IntoIterator<Item = Identifier>,
         unit: Option<String>,
     ) -> Result<Self, MetricDefinitionError> {
-        let samples: BTreeSet<_> = samples.into_iter().collect();
+        let mut samples = BTreeSet::new();
+        for name in sample_names {
+            if samples.contains(&name) {
+                return Err(MetricDefinitionError::DuplicateSample { name });
+            }
+            samples.insert(name);
+        }
         if samples.is_empty() {
             return Err(MetricDefinitionError::EmptySamples);
         }
@@ -122,6 +128,8 @@ pub enum MetricDefinitionError {
     MalformedData(#[from] serde_json::Error),
     #[error("a metric stream must declare at least one sample event")]
     EmptySamples,
+    #[error("sample event \"{name}\" is declared more than once")]
+    DuplicateSample { name: Identifier },
 }
 
 /// Validates metric stream entity annotations against their sample events.

@@ -49,7 +49,7 @@ fn check(entity: Entity) -> Result<(), MetricError> {
 #[test]
 fn samples_share_one_value_type_and_can_have_different_attributes() {
     let definition = MetricDefinition::new(
-        [ident("enqueued"), ident("dequeued"), ident("enqueued")],
+        [ident("enqueued"), ident("dequeued")],
         Some(" {item} ".to_owned()),
     )
     .unwrap();
@@ -99,7 +99,7 @@ fn accepts_numeric_scalar_types_and_unspecified_units() {
         DataType::F64,
     ] {
         for data in [
-            r#"{"samples":["sample","sample"]}"#,
+            r#"{"samples":["sample"]}"#,
             r#"{"samples":["sample"],"unit":null}"#,
         ] {
             let stream = entity([sample("sample", ty.clone())], annotations(Some(data)));
@@ -157,6 +157,25 @@ fn rejects_invalid_definition_data() {
     assert!(matches!(
         MetricDefinition::new([], None),
         Err(MetricDefinitionError::EmptySamples)
+    ));
+}
+
+#[test]
+fn rejects_repeated_sample_names_in_definitions_and_annotations() {
+    let error = MetricDefinition::new([ident("sample"), ident("sample")], None).unwrap_err();
+    assert!(matches!(error, MetricDefinitionError::DuplicateSample { name } if name == "sample"));
+
+    let error = check(entity(
+        [sample("sample", DataType::U64)],
+        annotations(Some(r#"{"samples":["sample","sample"]}"#)),
+    ))
+    .unwrap_err();
+    assert!(matches!(
+        error,
+        MetricError::InvalidData {
+            source: MetricDefinitionError::DuplicateSample { name },
+            ..
+        } if name == "sample"
     ));
 }
 
