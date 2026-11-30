@@ -13,6 +13,16 @@ import type { EntityRef, QueryBundle } from '@quent/utils';
 import { THEME_DARK, useTheme } from '@/contexts/ThemeContext';
 
 const DEFAULT_GROUP_BY = ['Worker', 'Plan', 'Physical Operator Type', 'Physical Operator Instance'];
+const TOOLBAR_STYLE_ID = 'quent-perspective-toolbar';
+const PANEL_TITLE_STYLE_ID = 'quent-perspective-panel-title';
+const TOOLBAR_STYLE = `
+  #status_bar > .section:not(#menu-bar),
+  #status_bar > #global_filter_bar,
+  #menu-bar > #plugin-settings,
+  #menu-bar > .hover-target:not(:has(#reset)) {
+    display: none !important;
+  }
+`;
 
 let perspectiveReady: Promise<typeof import('@perspective-dev/client').default> | undefined;
 
@@ -29,6 +39,32 @@ function initializePerspective() {
     return perspectiveModule.default;
   });
   return perspectiveReady;
+}
+
+function showOnlyResetControl(viewer: HTMLPerspectiveViewerElement) {
+  const root = viewer.shadowRoot;
+  if (!root || root.getElementById(TOOLBAR_STYLE_ID)) {
+    return;
+  }
+
+  const style = document.createElement('style');
+  style.id = TOOLBAR_STYLE_ID;
+  style.textContent = TOOLBAR_STYLE;
+  root.append(style);
+}
+
+function hidePanelTitle(viewer: HTMLPerspectiveViewerElement) {
+  for (const tab of viewer.querySelectorAll<HTMLElement>('perspective-viewer-tab')) {
+    const root = tab.shadowRoot;
+    if (!root || root.getElementById(PANEL_TITLE_STYLE_ID)) {
+      continue;
+    }
+
+    const style = document.createElement('style');
+    style.id = PANEL_TITLE_STYLE_ID;
+    style.textContent = '.psp-tab-title { display: none !important; }';
+    root.append(style);
+  }
 }
 
 interface PerspectiveOperatorTableProps {
@@ -98,6 +134,7 @@ export function PerspectiveOperatorTable({
         return;
       }
 
+      showOnlyResetControl(viewer);
       client = await perspective.worker();
       const tableName = `operators-${engineId}-${queryId}`;
       const bytes = data.slice().buffer as ArrayBuffer;
@@ -123,6 +160,7 @@ export function PerspectiveOperatorTable({
         settings: true,
         theme: viewer.getAttribute('theme') ?? 'Pro Light',
       });
+      hidePanelTitle(viewer);
     };
 
     void load().catch(cause => {

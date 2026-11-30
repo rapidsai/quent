@@ -24,7 +24,6 @@ const PHYSICAL_OPERATOR_TYPE: &str = "Physical Operator Type";
 const PHYSICAL_OPERATOR_INSTANCE: &str = "Physical Operator Instance";
 const DURATION_SECONDS: &str = "Duration (s)";
 const ATTRIBUTE_PREFIX: &str = "Attribute: ";
-const STATISTIC_PREFIX: &str = "Statistic: ";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ColumnKind {
@@ -173,7 +172,7 @@ fn dynamic_cells(operator: &Operator) -> HashMap<String, CellValue> {
             .custom_statistics
             .iter()
             .map(|statistic| &statistic.value);
-        insert_attributes_iter(&mut values, STATISTIC_PREFIX, attributes);
+        insert_attributes_iter(&mut values, "", attributes);
     }
     values
 }
@@ -364,7 +363,7 @@ mod tests {
                     "Attribute: format".into(),
                     CellValue::String("parquet".into()),
                 ),
-                ("Statistic: rows".into(), CellValue::Number(42.0)),
+                ("rows".into(), CellValue::Number(42.0)),
             ]),
         }])
         .unwrap();
@@ -396,7 +395,7 @@ mod tests {
         );
         assert_eq!(
             batch
-                .column_by_name("Statistic: rows")
+                .column_by_name("rows")
                 .unwrap()
                 .as_any()
                 .downcast_ref::<Float64Array>()
