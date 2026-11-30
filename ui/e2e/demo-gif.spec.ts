@@ -293,38 +293,6 @@ async function selectOperatorType(page: Page, type: string) {
   await beat(page);
 }
 
-async function hoverStatHeaders(page: Page) {
-  const headers = page.getByRole('columnheader').filter({ hasText: /duration|input|output/i });
-  await expect(headers.first()).toBeVisible();
-
-  const nodeSurface = page.locator('.react-flow__node > div > div').first();
-  const initialColor = await nodeSurface.evaluate(
-    element => getComputedStyle(element).backgroundColor
-  );
-  let observedHeatmap = false;
-  for (let index = 0; index < Math.min(await headers.count(), 3); index += 1) {
-    const header = headers.nth(index);
-    await header.hover();
-    await beat(page, 700);
-    const color = await nodeSurface.evaluate(element => getComputedStyle(element).backgroundColor);
-    observedHeatmap ||= color !== initialColor;
-  }
-  expect(observedHeatmap).toBe(true);
-}
-
-async function selectOnlyRequestedGroupFacets(page: Page, toolbar: Locator) {
-  const facets = toolbar.getByRole('button');
-  for (let index = 0; index < (await facets.count()); index += 1) {
-    const facet = facets.nth(index);
-    const name = (await facet.innerText()).replace(/\s+/g, ' ').trim();
-    const shouldBePressed = /Worker \/ Plan/i.test(name) || /logical Operator Type/i.test(name);
-    const isPressed = (await facet.getAttribute('aria-pressed')) === 'true';
-    if (isPressed !== shouldBePressed) {
-      await humanClick(page, facet);
-    }
-  }
-}
-
 test('exercises and records the README demo flow with generated simulator data', async ({
   page,
 }) => {
@@ -393,18 +361,25 @@ test('exercises and records the README demo flow with generated simulator data',
   await expect(page.getByText('Entity details', { exact: true })).toHaveCount(0);
 
   await humanClick(page, page.getByRole('link', { name: 'Operators' }));
-  const groupToolbar = page.getByText('Group by:', { exact: true }).locator('..');
-  await expect(groupToolbar).toBeVisible();
-  await selectOnlyRequestedGroupFacets(page, groupToolbar);
-  await expect(groupToolbar.getByRole('button', { name: /Worker \/ Plan/i })).toHaveAttribute(
-    'aria-pressed',
-    'true'
-  );
-  await expect(
-    groupToolbar.getByRole('button', { name: /logical\s+Operator Type/i })
-  ).toHaveAttribute('aria-pressed', 'true');
-  await expect(groupToolbar.getByRole('button', { pressed: true })).toHaveCount(2);
-  await hoverStatHeaders(page);
+  const operatorPivot = page.locator('perspective-viewer');
+  await expect(operatorPivot).toBeVisible();
+  const pivotConfig = await operatorPivot.evaluate(async element => {
+    const viewer = element as HTMLElement & {
+      flush(): Promise<void>;
+      restore(config: Record<string, unknown>): Promise<void>;
+      save(): Promise<{ group_by?: string[]; split_by?: string[] }>;
+    };
+    await viewer.restore({
+      group_by: ['Worker', 'Logical Operator Type'],
+      split_by: ['Physical Operator Type'],
+      settings: true,
+    });
+    await viewer.flush();
+    return viewer.save();
+  });
+  expect(pivotConfig.group_by).toEqual(['Worker', 'Logical Operator Type']);
+  expect(pivotConfig.split_by).toEqual(['Physical Operator Type']);
+  await beat(page, 1_200);
 
   await humanClick(page, page.getByRole('link', { name: 'Entities' }));
   const minUsage = page.getByRole('spinbutton', { name: 'Min usage (s)' });

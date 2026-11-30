@@ -4,6 +4,8 @@
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
+    http::header,
+    response::{IntoResponse, Response},
     routing::{get, post},
 };
 
@@ -176,6 +178,38 @@ where
     Ok(Json(state.query(engine_id, query_id).await?))
 }
 
+/// Stream operator facts as Arrow IPC for the Perspective pivot table.
+#[cfg_attr(feature = "swagger", utoipa::path(
+    get,
+    path = "/api/engines/{engine_id}/query/{query_id}/operators.arrow",
+    tag = "engines",
+    params(
+        ("engine_id" = Uuid, Path, description = "The engine ID"),
+        ("query_id" = Uuid, Path, description = "The query ID")
+    ),
+    responses(
+        (status = 200, description = "Operator facts encoded as an Arrow IPC stream", content_type = "application/vnd.apache.arrow.stream")
+    )
+))]
+#[tracing::instrument(skip_all, err)]
+async fn operator_table<A>(
+    State(state): State<ServiceState<A>>,
+    Path((engine_id, query_id)): Path<(Uuid, Uuid)>,
+) -> ServerResult<Response>
+where
+    A: UiAnalyzer + Send + Sync + 'static,
+{
+    let bytes = state.operator_table_arrow(engine_id, query_id).await?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "application/vnd.apache.arrow.stream"),
+            (header::CACHE_CONTROL, "private, no-cache"),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
 /// Fetch a single resource or resource-group timeline.
 #[cfg_attr(feature = "swagger", utoipa::path(
     post,
@@ -289,6 +323,7 @@ where
         engine_contexts,
         list_queries,
         query,
+        operator_table,
         single_timeline,
         bulk_timelines,
         data_flow_timeline,
@@ -312,6 +347,10 @@ where
         .route("/{engine_id}/contexts", get(engine_contexts))
         .route("/{engine_id}/queries", get(list_queries))
         .route("/{engine_id}/query/{query_id}", get(query))
+        .route(
+            "/{engine_id}/query/{query_id}/operators.arrow",
+            get(operator_table),
+        )
         .route("/{engine_id}/timeline/single", post(single_timeline))
         .route("/{engine_id}/timeline/bulk", post(bulk_timelines))
         .route("/{engine_id}/timeline/data-flow", post(data_flow_timeline))

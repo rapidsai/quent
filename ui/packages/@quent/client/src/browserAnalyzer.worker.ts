@@ -12,6 +12,7 @@ interface BrowserServer {
   engineContexts(engineId: string): Promise<string>;
   queries(engineId: string): Promise<string>;
   query(engineId: string, queryId: string): Promise<string>;
+  operatorTable(engineId: string, queryId: string): Promise<Uint8Array>;
   singleTimeline(engineId: string, request: string): Promise<string>;
   bulkTimelines(engineId: string, request: string): Promise<string>;
   dataFlowTimeline(engineId: string, request: string): Promise<string>;
@@ -53,7 +54,7 @@ self.onmessage = async ({ data }: MessageEvent<BrowserAnalyzerWorkerRequest>) =>
       throw new Error('browser analyzer is not initialized');
     }
 
-    let response: string;
+    let response: string | Uint8Array;
     switch (data.operation) {
       case 'listEngines':
         response = await server.listEngines();
@@ -66,6 +67,9 @@ self.onmessage = async ({ data }: MessageEvent<BrowserAnalyzerWorkerRequest>) =>
         break;
       case 'queryBundle':
         response = await server.query(data.engineId, data.queryId);
+        break;
+      case 'operatorTable':
+        response = await server.operatorTable(data.engineId, data.queryId);
         break;
       case 'singleTimeline':
         response = await server.singleTimeline(data.engineId, JSON.stringify(data.request));

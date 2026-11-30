@@ -4,7 +4,11 @@ version.workspace = true
 edition.workspace =  true
 publish.workspace = true
 [dependencies]
+arrow-array = "60.2.0"
+arrow-ipc = "60.2.0"
+arrow-schema = "60.2.0"
 quent-analyzer = { path = "../../../crates/analyzer" }
+quent-dynamic-attributes.workspace = true
 quent-events = { path = "../../../crates/events" }
 quent-io-types = { path = "../../../crates/io/types" }
 quent-query-engine-ui = { path = "../ui" }

@@ -76,6 +76,17 @@ where
         serialize(ServerContract::query(self, parse_uuid(engine_id)?, parse_uuid(query_id)?).await)
     }
 
+    /// Parse IDs and encode operator facts as Arrow IPC.
+    pub async fn operator_table_arrow(
+        &self,
+        engine_id: &str,
+        query_id: &str,
+    ) -> Result<Vec<u8>, BrowserError> {
+        Ok(self
+            .analyzer_for(parse_uuid(engine_id)?)?
+            .operator_table_arrow(parse_uuid(query_id)?)?)
+    }
+
     /// Parse and execute one single-timeline request.
     pub async fn single_timeline_json(
         &self,
@@ -396,6 +407,18 @@ macro_rules! export_wasm_browser_server {
             ) -> Result<String, $crate::__wasm_bindgen::JsValue> {
                 self.inner
                     .query_json(engine_id, query_id)
+                    .await
+                    .map_err(|error| error.to_js_value())
+            }
+
+            #[wasm_bindgen(wasm_bindgen = $crate::__wasm_bindgen, js_name = operatorTable)]
+            pub async fn operator_table_js(
+                &self,
+                engine_id: &str,
+                query_id: &str,
+            ) -> Result<Vec<u8>, $crate::__wasm_bindgen::JsValue> {
+                self.inner
+                    .operator_table_arrow(engine_id, query_id)
                     .await
                     .map_err(|error| error.to_js_value())
             }

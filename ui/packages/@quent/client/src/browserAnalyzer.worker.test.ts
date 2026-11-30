@@ -46,6 +46,31 @@ describe('browser analyzer worker init', () => {
 });
 
 describe('browser analyzer worker operations', () => {
+  it('forwards operator Arrow bytes without serializing them', async () => {
+    const moduleUrl = `${self.location.origin}/arrow-analyzer.js`;
+    vi.doMock(moduleUrl, () => ({
+      default: async () => {},
+      BrowserServer: class {
+        operatorTable() {
+          return Promise.resolve(new Uint8Array([7, 8, 9]));
+        }
+      },
+    }));
+    fetchSpy.mockResolvedValueOnce(new Response(new Uint8Array([1])));
+
+    await send({ id: 1, type: 'init', moduleUrl, dataUrl: 'trace.quent-browser' });
+    postMessage.mockClear();
+    const reply = await send({
+      id: 2,
+      type: 'operation',
+      operation: 'operatorTable',
+      engineId: 'engine',
+      queryId: 'query',
+    });
+
+    expect(reply).toEqual({ id: 2, response: new Uint8Array([7, 8, 9]) });
+  });
+
   it('replies invalid-request for an operation it does not know', async () => {
     const moduleUrl = `${self.location.origin}/analyzer.js`;
     vi.doMock(moduleUrl, () => ({ default: async () => {}, BrowserServer: class {} }));

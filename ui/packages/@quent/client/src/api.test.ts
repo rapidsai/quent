@@ -3,7 +3,13 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import type { DataFlowTimelineBinned, TimelineConfig } from '@quent/utils/query-engine';
-import { createHttpApiClient, fetchDataFlow, fetchListEngines, fetchListQueries } from './api';
+import {
+  createHttpApiClient,
+  fetchDataFlow,
+  fetchListEngines,
+  fetchListQueries,
+  fetchOperatorTable,
+} from './api';
 
 const CONFIG: TimelineConfig = { start: 0, end: 8, num_bins: 4 };
 
@@ -104,6 +110,22 @@ describe('fetchDataFlow', () => {
           app_params: { query_id: 'q-1' },
         }),
       })
+    );
+  });
+});
+
+describe('fetchOperatorTable', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('returns the Arrow IPC response bytes', async () => {
+    const fetchMock = stubFetch(new Response(new Uint8Array([4, 5, 6]), { status: 200 }));
+
+    await expect(fetchOperatorTable('e-1', 'q-1')).resolves.toEqual(new Uint8Array([4, 5, 6]));
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/engines/e-1/query/q-1/operators.arrow'),
+      expect.any(Object)
     );
   });
 });

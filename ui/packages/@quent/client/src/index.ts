@@ -25,6 +25,7 @@ export type {
 // Fetch functions
 export {
   fetchQueryBundle,
+  fetchOperatorTable,
   fetchListEngines,
   fetchListQueries,
   fetchSingleTimeline,
@@ -38,6 +39,7 @@ export {
 
 // queryOptions factories
 export { queryBundleQueryOptions } from './queryBundle';
+export { operatorTableQueryOptions } from './operatorTable';
 export { enginesQueryOptions } from './engines';
 export { queriesQueryOptions } from './queries';
 export { singleTimelineQueryOptions } from './timeline';
@@ -57,6 +59,7 @@ export type { NvtxCategoryFilter } from './nvtx';
 
 // Hooks
 export { useQueryBundle } from './queryBundle';
+export { useOperatorTable } from './operatorTable';
 export { useEngines } from './engines';
 export { useQueries } from './queries';
 export { useTimeline } from './timeline';

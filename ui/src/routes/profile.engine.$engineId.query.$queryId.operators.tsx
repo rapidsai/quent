@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { createFileRoute } from '@tanstack/react-router';
-import { OperatorTable } from '@/components/operator-table/OperatorTable';
+import { PerspectiveOperatorTable } from '@/components/operator-table/PerspectiveOperatorTable';
 import { Route as QueryRoute } from './profile.engine.$engineId.query.$queryId';
 
 export const Route = createFileRoute('/profile/engine/$engineId/query/$queryId/operators')({
@@ -10,10 +10,11 @@ export const Route = createFileRoute('/profile/engine/$engineId/query/$queryId/o
 });
 
 function OperatorsTab() {
+  const { engineId, queryId } = Route.useParams();
   const queryBundle = QueryRoute.useLoaderData();
   return (
     <div className="h-full pt-2">
-      <OperatorTable queryBundle={queryBundle} />
+      <PerspectiveOperatorTable engineId={engineId} queryId={queryId} queryBundle={queryBundle} />
     </div>
   );
 }
