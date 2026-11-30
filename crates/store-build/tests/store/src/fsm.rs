@@ -59,6 +59,16 @@ fn orders_fsm_events_and_borrows_typed_state_transitions() {
     assert!(!task.is_empty());
     assert!(task.is_valid());
     assert_eq!(task.states().len(), 3);
+    let mut transitions = task.transitions();
+    assert_eq!(transitions.len(), 4);
+    assert_eq!(transitions.next().unwrap().name(), "type");
+    assert_eq!(transitions.len(), 3);
+    assert_eq!(
+        transitions
+            .map(|transition| (transition.name(), transition.sequence()))
+            .collect::<Vec<_>>(),
+        [("running", 1), ("running", 2), ("done", 3)]
+    );
     assert_eq!(
         task.states().map(|state| state.name()).collect::<Vec<_>>(),
         ["type", "running", "running"]
@@ -162,6 +172,11 @@ fn accepts_partial_recordings_and_all_final_states() {
         assert!(task.first().is_none());
         assert!(task.last().is_none());
         assert_eq!(task.states().count(), 0);
+        assert_eq!(task.transitions().len(), 1);
+        assert_eq!(
+            task.transitions().next().unwrap().name(),
+            task.transition(0).unwrap().name()
+        );
         let transition = task.transition(0).unwrap();
         assert_eq!(transition.is_initial(), transition.name() == "type");
         assert_eq!(

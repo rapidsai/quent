@@ -112,6 +112,7 @@ fn generate_entity(
             "is_valid",
             "is_empty",
             "transition",
+            "transitions",
             "state",
             "states",
             "first",

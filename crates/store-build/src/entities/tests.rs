@@ -199,6 +199,7 @@ fn rejects_fsm_accessor_and_transition_handle_name_conflicts() {
         "is_valid",
         "is_empty",
         "transition",
+        "transitions",
         "state",
         "states",
         "first",

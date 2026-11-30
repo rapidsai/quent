@@ -67,12 +67,13 @@ pub trait FsmHandle: EntityHandle {
     /// Returns whether the recording has initial and final transitions, legal
     /// topology edges, and unique `(timestamp, sequence)` keys.
     fn is_valid(&self) -> bool {
-        let mut previous = self.transition(0).unwrap();
+        let mut transitions = self.transitions();
+        // `num_events()` is nonzero, and `transitions()` yields every recorded event.
+        let mut previous = transitions.next().unwrap();
         if !previous.is_initial() {
             return false;
         }
-        for index in 1..self.num_events().get() {
-            let next = self.transition(index).unwrap();
+        for next in transitions {
             if !previous.is_valid_next(&next) {
                 return false;
             }
@@ -86,6 +87,11 @@ pub trait FsmHandle: EntityHandle {
     /// Returns `Some` for every index below [`EntityHandle::num_events`] and
     /// `None` otherwise.
     fn transition(&self, index: usize) -> Option<Self::Transition<'_>>;
+
+    /// Returns an iterator over all recorded transitions in timestamp and sequence order.
+    fn transitions(&self) -> impl ExactSizeIterator<Item = Self::Transition<'_>> {
+        (0..self.num_events().get()).map(|index| self.transition(index).unwrap())
+    }
 
     /// Returns a handle to the state at the given index.
     ///
@@ -139,6 +145,10 @@ impl<T: FsmHandle + ?Sized> FsmHandle for &T {
 
     fn transition(&self, index: usize) -> Option<Self::Transition<'_>> {
         T::transition(self, index)
+    }
+
+    fn transitions(&self) -> impl ExactSizeIterator<Item = Self::Transition<'_>> {
+        T::transitions(self)
     }
 
     fn state(&self, index: usize) -> Option<FsmStateHandle<Self::Transition<'_>>> {
@@ -257,7 +267,7 @@ mod tests {
 
     #[derive(Default)]
     struct TestFsm {
-        calls: Cell<[u8; 8]>,
+        calls: Cell<[u8; 9]>,
     }
 
     impl TestFsm {
@@ -312,6 +322,10 @@ mod tests {
             self.record(2, (index < 2).then_some(TestTransition(index as u16)))
         }
 
+        fn transitions(&self) -> impl ExactSizeIterator<Item = Self::Transition<'_>> {
+            self.record(8, [TestTransition(0), TestTransition(1)].into_iter())
+        }
+
         fn state(&self, index: usize) -> Option<FsmStateHandle<Self::Transition<'_>>> {
             self.record(3, (index == 0).then(Self::state_handle))
         }
@@ -336,6 +350,13 @@ mod tests {
             assert!(!handle.is_empty());
             assert!(handle.is_valid());
             assert_eq!(handle.transition(0).unwrap().sequence(), 0);
+            assert_eq!(
+                handle
+                    .transitions()
+                    .map(|transition| transition.sequence())
+                    .collect::<Vec<_>>(),
+                [0, 1]
+            );
             assert_eq!(handle.state(0).unwrap().span().duration(), 1);
             assert_eq!(handle.states().count(), 1);
             assert_eq!(handle.first().unwrap().opening_transition().sequence(), 0);
@@ -344,6 +365,6 @@ mod tests {
 
         let fsm = TestFsm::default();
         check(&fsm);
-        assert_eq!(fsm.calls.get(), [1; 8]);
+        assert_eq!(fsm.calls.get(), [1; 9]);
     }
 }
