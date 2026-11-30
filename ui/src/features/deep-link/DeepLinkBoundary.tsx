@@ -131,7 +131,7 @@ function captureEntitiesState(
   durationSeconds: number
 ): DeepLinkEntitiesState | null {
   const filters = tableState.filters ?? defaultEntityFilters(durationSeconds);
-  if (validateEntityFilters(filters).errors.length > 0) {
+  if (validateEntityFilters(filters, durationSeconds).errors.length > 0) {
     return null;
   }
 

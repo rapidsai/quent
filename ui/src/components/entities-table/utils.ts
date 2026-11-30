@@ -47,7 +47,10 @@ export interface EntityFilterValidation {
   invalidFields: Set<EntityNumberFilterField>;
 }
 
-export function validateEntityFilters(filters: EntityFilters): EntityFilterValidation {
+export function validateEntityFilters(
+  filters: EntityFilters,
+  durationS: number
+): EntityFilterValidation {
   const windowStart = parseOptionalNumber(filters.windowStart);
   const windowEnd = parseOptionalNumber(filters.windowEnd);
   const minUsageS = parseOptionalNumber(filters.minUsageS);
@@ -74,7 +77,8 @@ export function validateEntityFilters(filters: EntityFilters): EntityFilterValid
     errors.push('Window end cannot be negative.');
     invalidFields.add('windowEnd');
   }
-  if (windowStart !== null && windowEnd !== null && windowStart > windowEnd) {
+  const effectiveWindowEnd = filters.windowEnd.trim() === '' ? durationS : windowEnd;
+  if (windowStart !== null && effectiveWindowEnd !== null && windowStart > effectiveWindowEnd) {
     errors.push('Window start must not exceed window end.');
     invalidFields.add('windowStart');
     invalidFields.add('windowEnd');

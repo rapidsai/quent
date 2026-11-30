@@ -240,8 +240,8 @@ export function useEntityTable({ engineId, queryId, queryBundle }: UseEntityTabl
     [entities.resources]
   );
   const { errors: validationErrors, invalidFields: invalidFilterFields } = useMemo(
-    () => validateEntityFilters(filters),
-    [filters]
+    () => validateEntityFilters(filters, durationS),
+    [filters, durationS]
   );
 
   // Only text inputs need debouncing. Dropdowns, page, and sort fire immediately.
@@ -261,7 +261,15 @@ export function useEntityTable({ engineId, queryId, queryBundle }: UseEntityTabl
     () => buildEntityRequest({ filters: effectiveFilters, operatorIds, page, queryId, durationS }),
     [durationS, effectiveFilters, operatorIds, page, queryId]
   );
-  const query = useEntities({ engineId, request }, { enabled: validationErrors.length === 0 });
+  // Keep fetching disabled while the debounced inputs still hold an invalid value.
+  const query = useEntities(
+    { engineId, request },
+    {
+      enabled:
+        validationErrors.length === 0 &&
+        validateEntityFilters(effectiveFilters, durationS).errors.length === 0,
+    }
+  );
   const requestPending = query.isFetching;
   const rows = useMemo(() => entityRows(query.data), [query.data]);
   useEffect(() => {
