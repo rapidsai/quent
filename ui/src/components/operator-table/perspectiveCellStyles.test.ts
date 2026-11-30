@@ -92,7 +92,9 @@ describe('Perspective cell styles', () => {
     );
 
     expect(workerCell.style.color).toBe('');
-    expect(operatorTypeCell.style.color).toBe('red');
+    expect(operatorTypeCell.style.color).toBe(
+      'color-mix(in srgb, red 75%, hsl(var(--muted-foreground)))'
+    );
     expect(operatorTypeCell.style.backgroundColor).toBe('');
     expect(bodyCell.style.color).toBe('');
     expect(resolveOperatorTypeColor).toHaveBeenCalledOnce();

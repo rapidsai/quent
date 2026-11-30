@@ -440,7 +440,9 @@ export function installPerspectiveCellStyles(
         OPERATOR_TYPE_COLUMNS.has(column ?? '') &&
         operatorType.length > 0
       ) {
-        cell.style.color = resolveOperatorTypeColor(operatorType);
+        cell.style.color = `color-mix(in srgb, ${resolveOperatorTypeColor(
+          operatorType
+        )} 75%, hsl(var(--muted-foreground)))`;
         cell.dataset[OPERATOR_TYPE_COLOR_MARKER] = 'true';
       } else {
         clearOperatorTypeColor(cell);
