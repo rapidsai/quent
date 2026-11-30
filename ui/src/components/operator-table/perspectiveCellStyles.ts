@@ -301,9 +301,6 @@ export function installPerspectiveCellStyles(
           : getDropPosition(event, cell)
       );
       suppressClick = true;
-      window.setTimeout(() => {
-        suppressClick = false;
-      });
     }
     resetDrag();
   };
@@ -312,6 +309,12 @@ export function installPerspectiveCellStyles(
     if (suppressClick && getHeader(event)) {
       event.preventDefault();
       event.stopImmediatePropagation();
+      suppressClick = false;
+    }
+  };
+
+  const onPointerDown = (event: PointerEvent) => {
+    if (suppressClick && getHeader(event)) {
       suppressClick = false;
     }
   };
@@ -328,7 +331,8 @@ export function installPerspectiveCellStyles(
   table.addEventListener('dragleave', onDragLeave);
   table.addEventListener('drop', onDrop);
   table.addEventListener('dragend', resetDrag);
-  table.addEventListener('click', onClick, true);
+  window.addEventListener('click', onClick, true);
+  window.addEventListener('pointerdown', onPointerDown, true);
   window.addEventListener('keydown', onKeyDown);
 
   const restyle = () => {
@@ -395,7 +399,8 @@ export function installPerspectiveCellStyles(
       table.removeEventListener('dragleave', onDragLeave);
       table.removeEventListener('drop', onDrop);
       table.removeEventListener('dragend', resetDrag);
-      table.removeEventListener('click', onClick, true);
+      window.removeEventListener('click', onClick, true);
+      window.removeEventListener('pointerdown', onPointerDown, true);
       window.removeEventListener('keydown', onKeyDown);
       for (const cell of table.querySelectorAll<HTMLTableCellElement>(
         'thead th, tbody th, tbody td'

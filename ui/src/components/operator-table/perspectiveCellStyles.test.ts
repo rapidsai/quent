@@ -149,6 +149,7 @@ describe('Perspective cell styles', () => {
     const rowsHeader = document.createElement('th');
     const bytesHeader = document.createElement('th');
     headerRow.append(rowsHeader, bytesHeader);
+    document.body.append(table);
     const metadata = new Map([
       [rowsHeader, { type: 'column_header', value: 'rows', column_header: ['rows'] }],
       [bytesHeader, { type: 'column_header', value: 'bytes', column_header: ['bytes'] }],
@@ -159,6 +160,8 @@ describe('Perspective cell styles', () => {
       addStyleListener: () => unsubscribe,
     });
     const onReorderColumn = vi.fn();
+    const onSort = vi.fn();
+    bytesHeader.addEventListener('click', onSort);
     const handle = installPerspectiveCellStyles(
       { getPlugin: () => ({ regular_table: table }) } as never,
       () => [],
@@ -191,8 +194,15 @@ describe('Perspective cell styles', () => {
 
     expect(onReorderColumn).toHaveBeenCalledWith('rows', 'bytes', 'after');
     expect(bytesHeader.style.boxShadow).toBe('');
+    fireEvent.click(bytesHeader);
+    expect(onSort).not.toHaveBeenCalled();
+
+    fireEvent.pointerDown(bytesHeader);
+    fireEvent.click(bytesHeader);
+    expect(onSort).toHaveBeenCalledOnce();
 
     handle?.dispose();
+    table.remove();
     expect(unsubscribe).toHaveBeenCalledOnce();
     expect(rowsHeader).not.toHaveAttribute('draggable');
   });
