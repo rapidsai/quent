@@ -3,7 +3,16 @@
 
 import type { OptionMultiSelectOption } from '@quent/components';
 
-const DEFAULT_GROUP_BY = ['Worker', 'Plan', 'Physical Operator Type', 'Physical Operator Instance'];
+const GROUP_BY_ORDER = [
+  'Plan',
+  'Worker',
+  'Logical Operator Type',
+  'Logical Operator Instance',
+  'Physical Operator Type',
+  'Physical Operator Instance',
+];
+const DEFAULT_GROUP_BY = ['Plan', 'Worker', 'Physical Operator Type'];
+const GROUP_BY_ORDER_INDEX = new Map(GROUP_BY_ORDER.map((name, index) => [name, index]));
 const HIDDEN_GROUP_BY_COLUMNS = new Set(['Plan ID', 'Operator ID']);
 const NUMERIC_TYPES = new Set(['float', 'integer']);
 const STATISTIC_PREFIX = 'Statistic: ';
@@ -35,7 +44,12 @@ export function buildPerspectiveControls(schema: Record<string, string>): Perspe
   const entries = Object.entries(schema);
   const dimensions = entries
     .filter(([name, type]) => !NUMERIC_TYPES.has(type) && !HIDDEN_GROUP_BY_COLUMNS.has(name))
-    .map(([name]) => name);
+    .map(([name]) => name)
+    .sort(
+      (left, right) =>
+        (GROUP_BY_ORDER_INDEX.get(left) ?? Number.MAX_SAFE_INTEGER) -
+        (GROUP_BY_ORDER_INDEX.get(right) ?? Number.MAX_SAFE_INTEGER)
+    );
   const measures = entries.filter(([, type]) => NUMERIC_TYPES.has(type)).map(([name]) => name);
   const groupByOptions = dimensions.map(perspectiveColumnOption);
   const columnOptions = measures.map(perspectiveColumnOption);

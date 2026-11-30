@@ -610,6 +610,7 @@ export function PerspectiveOperatorTable({
             aria-label="Table settings"
             className="w-80 shrink-0 overflow-y-auto border-l border-border bg-card p-3"
           >
+            <h2 className="mb-4 text-sm font-semibold text-foreground">Table Settings</h2>
             <div className="space-y-6">
               <OptionMultiSelect
                 label="Group by"
@@ -629,7 +630,7 @@ export function PerspectiveOperatorTable({
                 emptyMessage="No group fields found"
                 noneSelectedText="No grouping"
                 optionClassName="font-mono"
-                selectedBadgesLayout="wrap"
+                selectedBadgesLayout="list"
                 className="gap-x-2 gap-y-2 border-0 p-0"
                 triggerClassName="min-w-0"
                 badgesClassName="pt-1"
@@ -652,7 +653,7 @@ export function PerspectiveOperatorTable({
                 emptyMessage="No columns found"
                 noneSelectedText="None selected"
                 optionClassName="font-mono"
-                selectedBadgesLayout="wrap"
+                selectedBadgesLayout="list"
                 className="gap-x-2 gap-y-2 border-0 p-0"
                 triggerClassName="min-w-0"
                 badgesClassName="pt-1"

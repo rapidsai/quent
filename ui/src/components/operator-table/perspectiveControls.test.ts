@@ -13,27 +13,26 @@ describe('Perspective controls', () => {
   it('separates group fields from numeric columns and hides internal ids', () => {
     const controls = buildPerspectiveControls({
       Worker: 'string',
-      Plan: 'string',
       'Plan ID': 'string',
       'Operator ID': 'string',
-      'Physical Operator Type': 'string',
       'Physical Operator Instance': 'string',
+      'Logical Operator Instance': 'string',
+      Plan: 'string',
+      'Physical Operator Type': 'string',
+      'Logical Operator Type': 'string',
       'Duration (s)': 'float',
       'Statistic: rows': 'integer',
     });
 
     expect(controls.groupByOptions.map(option => option.value)).toEqual([
-      'Worker',
       'Plan',
+      'Worker',
+      'Logical Operator Type',
+      'Logical Operator Instance',
       'Physical Operator Type',
       'Physical Operator Instance',
     ]);
-    expect(controls.groupBy).toEqual([
-      'Worker',
-      'Plan',
-      'Physical Operator Type',
-      'Physical Operator Instance',
-    ]);
+    expect(controls.groupBy).toEqual(['Plan', 'Worker', 'Physical Operator Type']);
     expect(controls.columnOptions).toEqual([
       { value: 'Duration (s)', label: 'Duration (s)' },
       {
