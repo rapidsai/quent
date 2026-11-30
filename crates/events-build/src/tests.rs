@@ -4,12 +4,12 @@
 use quent_constraints::Constraint;
 use quent_ref_target::{RefTargetConstraint, RefTargetError};
 use quent_schema::{
-    DataType,
+    DataType, Schema,
     builder::{AnnotationsBuilder, SchemaBuilder},
-    test_utils::{entity, event, field, record, schema},
+    test_utils::{entity, event, field, ident, path, record, schema},
 };
 
-use crate::{Error, Options, generate_str};
+use crate::{Error, NameScope, Options, generate_str};
 
 /// Checks that generation rejects schema references to entities that do not
 /// exist.
@@ -43,6 +43,171 @@ fn rejects_unknown_reference_targets_before_generating_code() {
             RefTargetError::UnknownTarget { .. }
         ))
     ));
+}
+
+/// Checks that generation rejects distinct schema names that generate the same
+/// Rust identifier.
+#[test]
+fn rejects_names_that_generate_the_same_rust_identifier() {
+    let combined = Options {
+        combined_event: true,
+        ..Options::default()
+    };
+    let cases: [(Schema, Options, NameScope, &str, &str, &str); 8] = [
+        (
+            schema(
+                "Demo",
+                [entity(
+                    "Task",
+                    [event(
+                        "started",
+                        [field("byte", DataType::U8), field("Byte", DataType::U8)],
+                    )],
+                )],
+                [],
+            ),
+            Options::default(),
+            NameScope::EventFields {
+                entity: path("Task"),
+                event: ident("started"),
+            },
+            "field `byte`",
+            "field `Byte`",
+            "byte",
+        ),
+        (
+            schema(
+                "Demo",
+                [entity(
+                    "Task",
+                    [event(
+                        "started",
+                        [field("self", DataType::U8), field("self_", DataType::U8)],
+                    )],
+                )],
+                [],
+            ),
+            Options::default(),
+            NameScope::EventFields {
+                entity: path("Task"),
+                event: ident("started"),
+            },
+            "field `self`",
+            "field `self_`",
+            "self_",
+        ),
+        (
+            schema(
+                "Demo",
+                [entity(
+                    "Task",
+                    [event("was_paused", []), event("wasPaused", [])],
+                )],
+                [],
+            ),
+            Options::default(),
+            NameScope::Events {
+                entity: path("Task"),
+            },
+            "event `was_paused`",
+            "event `wasPaused`",
+            "WasPaused",
+        ),
+        (
+            schema(
+                "Demo",
+                [],
+                [record(
+                    "Meta::Info",
+                    [
+                        field("fooBar", DataType::U8),
+                        field("foo_bar", DataType::U8),
+                    ],
+                )],
+            ),
+            Options::default(),
+            NameScope::RecordFields {
+                record: path("Meta::Info"),
+            },
+            "field `fooBar`",
+            "field `foo_bar`",
+            "foo_bar",
+        ),
+        (
+            schema(
+                "Demo",
+                [entity("Meta::task", [event("started", [])])],
+                [record("Meta::Task", [])],
+            ),
+            Options::default(),
+            NameScope::Types {
+                namespace: vec![ident("Meta")],
+            },
+            "record `Task`",
+            "entity `task`",
+            "Task",
+        ),
+        (
+            schema(
+                "job_trace",
+                [entity("JobTrace", [event("started", [])])],
+                [],
+            ),
+            Options::default(),
+            NameScope::Types { namespace: vec![] },
+            "model `job_trace`",
+            "entity `JobTrace`",
+            "JobTrace",
+        ),
+        (
+            schema(
+                "Demo",
+                [
+                    entity("Foo::Task", [event("started", [])]),
+                    entity("foo::Worker", [event("started", [])]),
+                ],
+                [],
+            ),
+            Options::default(),
+            NameScope::Modules { namespace: vec![] },
+            "namespace `Foo`",
+            "namespace `foo`",
+            "foo",
+        ),
+        (
+            schema(
+                "Demo",
+                [
+                    entity("A1::Left", [event("started", [])]),
+                    entity("A_1::Right", [event("started", [])]),
+                ],
+                [],
+            ),
+            combined,
+            NameScope::CombinedEventVariants { namespace: vec![] },
+            "namespace `A1`",
+            "namespace `A_1`",
+            "A1",
+        ),
+    ];
+
+    for (schema, opts, expected_scope, expected_first, expected_second, expected_generated) in cases
+    {
+        match generate_str(&schema, &opts, &runtime()) {
+            Err(Error::NameCollision {
+                scope,
+                first,
+                second,
+                generated,
+            }) => {
+                assert_eq!(*scope, expected_scope);
+                assert_eq!(first.to_string(), expected_first);
+                assert_eq!(second.to_string(), expected_second);
+                assert_eq!(generated, expected_generated);
+            }
+            other => panic!("expected a name collision, got {other:?}"),
+        }
+    }
 }
 
 pub(crate) fn runtime() -> crate::Runtime {
