@@ -40,6 +40,10 @@ use quent_schema::{
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+mod builder;
+
+pub use builder::{MetricEntityBuilder, MetricEntityBuilderError, SampleDecl};
+
 /// Definition carried by a metric stream entity's constraint annotation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct MetricDefinition {

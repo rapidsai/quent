@@ -4,11 +4,8 @@
 //! Metric stream forms and their schema elaboration.
 
 use indexmap::IndexMap;
-use quent_metric::MetricDefinition;
-use quent_schema::{
-    Annotations, Cardinality, Entity, Field, Identifier,
-    builder::{EntityBuilder, EventBuilder},
-};
+use quent_metric::{MetricEntityBuilder, MetricEntityBuilderError, SampleDecl};
+use quent_schema::Entity;
 use serde::Deserialize;
 
 use crate::ast::{self, AnnotationMap};
@@ -63,9 +60,10 @@ pub(crate) fn elaborate(
         .events
         .iter()
         .filter_map(|(name, event)| event_of(name, event, &path, &context, extensions, sink));
-    let mut entity = EntityBuilder::new(id).with_events(events);
-    let mut names = Vec::with_capacity(spec.samples.len());
-    let value = Identifier::try_new("value").unwrap();
+    let mut builder = MetricEntityBuilder::new(id, value_type).with_events(events);
+    if let Some(unit) = &spec.unit {
+        builder = builder.with_unit(unit.clone());
+    }
 
     for (name, sample) in &spec.samples {
         let path = format!("{path}.samples.{name}");
@@ -86,33 +84,13 @@ pub(crate) fn elaborate(
             sink,
         );
         let annotations = build_or_diagnose(annotations.build(), &path, sink)?;
-        let event = EventBuilder::new(name.clone(), Cardinality::Multi)
-            .with_field(Field::new(
-                value.clone(),
-                value_type.clone(),
-                Annotations::default(),
-            ))
-            .with_fields(attributes)
-            .with_annotations(annotations)
-            .build();
-        entity = entity.with_event(build_or_diagnose(event, &path, sink)?);
-        names.push(name);
+        builder = builder.with_sample(SampleDecl {
+            name,
+            annotations,
+            attributes,
+        });
     }
 
-    let definition = match MetricDefinition::new(names, spec.unit.clone()) {
-        Ok(definition) => definition,
-        Err(error) => {
-            sink.error(&format!("{path}.samples"), error.to_string(), None);
-            return None;
-        }
-    };
-    let data = match definition.constraint_data() {
-        Ok(data) => data,
-        Err(error) => {
-            sink.error(&path, error.to_string(), None);
-            return None;
-        }
-    };
     let annotations = annotations_builder(
         &spec.doc,
         &spec.constraints,
@@ -121,8 +99,21 @@ pub(crate) fn elaborate(
         &path,
         sink,
     )
-    .with_constraint(MetricDefinition::NAME, Some(data))
     .build();
     let annotations = build_or_diagnose(annotations, &path, sink)?;
-    build_or_diagnose(entity.with_annotations(annotations).build(), &path, sink)
+    match builder.with_annotations(annotations).build() {
+        Ok(entity) => Some(entity),
+        Err(MetricEntityBuilderError::Definition(error)) => {
+            sink.error(&format!("{path}.samples"), error.to_string(), None);
+            None
+        }
+        Err(MetricEntityBuilderError::Sample { name, source }) => {
+            sink.error(&format!("{path}.samples.{name}"), source.to_string(), None);
+            None
+        }
+        Err(error) => {
+            sink.error(&path, error.to_string(), None);
+            None
+        }
+    }
 }
