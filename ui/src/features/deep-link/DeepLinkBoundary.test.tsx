@@ -406,9 +406,9 @@ describe('DeepLinkBoundary', () => {
           playheadS: 25,
         },
         operatorTable: {
-          groupingOrder: ['partition', 'item_type', 'item'],
-          enabledGroups: ['partition', 'item_type'],
-          visibleStats: ['duration_s', 'spill_bytes'],
+          groupingOrder: ['Plan', 'Worker', 'Physical Operator Type', 'Physical Operator Instance'],
+          enabledGroups: ['Plan', 'Worker', 'Physical Operator Type'],
+          visibleStats: ['Duration (s)', 'spill_bytes'],
           aggregation: 'max',
           sort: [{ id: 'spill_bytes', desc: true }],
         },

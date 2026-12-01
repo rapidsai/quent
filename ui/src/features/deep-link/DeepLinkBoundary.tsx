@@ -42,8 +42,11 @@ import {
 } from '@/features/resource-filter/resourceFilter';
 import {
   DEFAULT_OPERATOR_TABLE_ENABLED,
+  normalizeOperatorTableGroups,
+  normalizeOperatorTableStat,
   OPERATOR_TABLE_INDEX_ORDER,
   OPERATOR_TABLE_PERSIST_KEY,
+  type OperatorTableIndexKey,
 } from '@/components/operator-table/types';
 import {
   DEFAULT_PAGE_SIZE,
@@ -64,7 +67,6 @@ import { readDeepLinkFields, type DeepLinkFields } from './deepLink.fields';
 import { normalizeZoomRange, resolveCapturedZoomRange } from './deepLink.normalize';
 import { showDeepLinkErrorToasts } from './deepLink.toasts';
 import {
-  OperatorGroupSchema,
   type DeepLinkEntitiesState,
   type DeepLinkStateV3,
   type DeepLinkTab,
@@ -99,8 +101,35 @@ function copyFailure(message: string): CopyLinkResult {
   return { ok: false, message, messages: [message] };
 }
 
-function isOperatorGroup(value: string): value is (typeof OperatorGroupSchema.options)[number] {
-  return OperatorGroupSchema.validate(value);
+function isOperatorGroup(value: string): value is OperatorTableIndexKey {
+  return OPERATOR_TABLE_INDEX_ORDER.includes(value as OperatorTableIndexKey);
+}
+
+function normalizeOperatorTableState(
+  table: DeepLinkStateV3['operatorTable']
+): DeepLinkStateV3['operatorTable'] {
+  if (!table) {
+    return undefined;
+  }
+  return {
+    ...table,
+    ...(table.groupingOrder && {
+      groupingOrder: normalizeOperatorTableGroups(table.groupingOrder),
+    }),
+    ...(table.enabledGroups && {
+      enabledGroups: normalizeOperatorTableGroups(table.enabledGroups),
+    }),
+    ...(table.visibleStats && {
+      visibleStats: table.visibleStats.map(normalizeOperatorTableStat),
+    }),
+    ...(table.aggregation === 'value' && { aggregation: 'sum' }),
+    ...(table.sort && {
+      sort: table.sort.map(sort => ({
+        ...sort,
+        id: normalizeOperatorTableStat(sort.id),
+      })),
+    }),
+  };
 }
 
 function hydrateEntitiesState(
@@ -384,7 +413,7 @@ export function DeepLinkBoundary({
               playheadS: intake.fields.dataFlow.playheadS,
             }
           : undefined,
-        operatorTable: intake.fields.operatorTable,
+        operatorTable: normalizeOperatorTableState(intake.fields.operatorTable),
       });
       if (intake.fields.entities) {
         store.set(

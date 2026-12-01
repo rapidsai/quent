@@ -10,7 +10,7 @@ import {
   AGG_MODES,
 } from '@quent/utils';
 import { MAX_PAGE_SIZE } from '@/components/entities-table/utils';
-import { OPERATOR_TABLE_INDEX_ORDER } from '@/components/operator-table/types';
+import { OPERATOR_TABLE_DEEP_LINK_GROUPS } from '@/components/operator-table/types';
 import { MAX_RESOURCE_FILTER_QUERY_LENGTH } from '@/features/resource-filter/resourceFilter';
 
 export const MAX_ENCODED_STATE_LENGTH = 4096;
@@ -250,7 +250,7 @@ const DataFlowSchema = z
   })
   .strip();
 
-export const OperatorGroupSchema = z.enum(OPERATOR_TABLE_INDEX_ORDER);
+export const OperatorGroupSchema = z.enum(OPERATOR_TABLE_DEEP_LINK_GROUPS);
 
 const OperatorTableSchema = z
   .object({

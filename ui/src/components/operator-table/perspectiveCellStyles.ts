@@ -6,6 +6,7 @@ import type { HTMLPerspectiveViewerDatagridPluginElement } from '@perspective-de
 import { gradientBg } from '@quent/components';
 import {
   computeScaleRange,
+  continuousColor,
   type ContinuousPaletteName,
   type ScaleRange,
   type ScaleType,
@@ -21,6 +22,7 @@ const COLUMN_REORDER_MARKER = 'quentColumnReorder';
 const COLUMN_REORDER_ATTRIBUTE = 'data-quent-column-reorder';
 const COLUMN_HIGHLIGHT_MARKER = 'quentColumnHighlight';
 const COLUMN_HIGHLIGHT_BACKGROUND_MARKER = 'quentColumnHighlightBackground';
+const DRAG_DISTANCE_THRESHOLD_PX = 4;
 
 interface PerspectiveCellMetadata {
   type: 'row_header' | 'column_header' | 'corner' | 'body';
@@ -38,31 +40,43 @@ export interface PerspectiveColorScale {
 }
 
 export function computePerspectiveLeafRanges(
-  rows: ReadonlyArray<Record<string, unknown>>,
+  columnsData: Readonly<Record<string, ReadonlyArray<unknown>>>,
   columns: readonly string[],
   groupDepth: number
 ): Map<string, ScaleRange> {
-  const leafRows =
-    groupDepth === 0
-      ? rows
-      : rows.filter(row => {
-          const path = row.__ROW_PATH__;
-          return Array.isArray(path) && path.length === groupDepth;
-        });
-  const valuesByColumn = new Map(columns.map(column => [column, [] as number[]]));
-  for (const row of leafRows) {
-    for (const column of columns) {
-      const value = row[column];
-      if (typeof value === 'number' && Number.isFinite(value)) {
-        valuesByColumn.get(column)!.push(value);
+  const rowPaths = groupDepth > 0 ? (columnsData.__ROW_PATH__ ?? []) : undefined;
+  const leafIndices = rowPaths
+    ? rowPaths.flatMap((path, index) =>
+        Array.isArray(path) && path.length === groupDepth ? [index] : []
+      )
+    : undefined;
+
+  const ranges = new Map<string, ScaleRange>();
+  for (const column of columns) {
+    const columnValues = columnsData[column];
+    if (!columnValues) {
+      continue;
+    }
+    const values: number[] = [];
+    if (leafIndices) {
+      for (const index of leafIndices) {
+        const value = columnValues[index];
+        if (typeof value === 'number' && Number.isFinite(value)) {
+          values.push(value);
+        }
+      }
+    } else {
+      for (const value of columnValues) {
+        if (typeof value === 'number' && Number.isFinite(value)) {
+          values.push(value);
+        }
       }
     }
+    if (values.length > 0) {
+      ranges.set(column, computeScaleRange(values));
+    }
   }
-  return new Map(
-    [...valuesByColumn]
-      .filter((entry): entry is [string, number[]] => entry[1].length > 0)
-      .map(([column, values]) => [column, computeScaleRange(values)])
-  );
+  return ranges;
 }
 
 export function getPerspectiveCellColumn(
@@ -130,9 +144,13 @@ export function getPerspectiveCellBackground(
   }
   const column = getPerspectiveCellColumn(metadata, groupBy);
   const range = column ? colorScale.ranges.get(column) : undefined;
-  return range
-    ? gradientBg(value, range, colorScale.scaleType, colorScale.palette, colorScale.darkMode)
-    : undefined;
+  if (!range) {
+    return undefined;
+  }
+  if (range.min === range.max) {
+    return continuousColor(1, colorScale.palette, colorScale.darkMode);
+  }
+  return gradientBg(value, range, colorScale.scaleType, colorScale.palette, colorScale.darkMode);
 }
 
 export function getPerspectiveCellText(
@@ -148,12 +166,25 @@ export function getPerspectiveCellText(
   return column ? formatNumericValue(value, column) : undefined;
 }
 
+function getHeaderLabelTarget(cell: HTMLTableCellElement): HTMLElement {
+  for (const child of cell.children) {
+    if (
+      child instanceof HTMLElement &&
+      child.tagName === 'SPAN' &&
+      !child.classList.contains('rt-column-resize')
+    ) {
+      return child;
+    }
+  }
+  return cell;
+}
+
 function styleStatisticTitle(cell: HTMLTableCellElement, metadata: PerspectiveCellMetadata) {
   const column = getPerspectiveCellColumn(metadata, []);
   if (column) {
     const label = displayPerspectiveColumnName(column);
     if (label !== column) {
-      cell.textContent = label;
+      getHeaderLabelTarget(cell).textContent = label;
       cell.title = column;
       cell.dataset[STATISTIC_TITLE_MARKER] = 'true';
       return;
@@ -168,7 +199,7 @@ function styleStatisticTitle(cell: HTMLTableCellElement, metadata: PerspectiveCe
 
 function clearStatisticTitle(cell: HTMLTableCellElement) {
   if (cell.dataset[STATISTIC_TITLE_MARKER] === 'true') {
-    cell.textContent = cell.title;
+    getHeaderLabelTarget(cell).textContent = cell.title;
     cell.removeAttribute('title');
     delete cell.dataset[STATISTIC_TITLE_MARKER];
   }
@@ -184,6 +215,7 @@ function clearColumnReorder(cell: HTMLTableCellElement) {
 
 export interface PerspectiveCellStyleHandle {
   restyle: () => void;
+  fitColumnsToContent: () => Promise<void>;
   dispose: () => void;
 }
 
@@ -215,7 +247,10 @@ export function installPerspectiveCellStyles(
   let dropTargetPosition: PerspectiveDropPosition | undefined;
   let dropTargetShadow = '';
   let didDrag = false;
-  let replayingMouseDown = false;
+  let pressedResizeHandle = false;
+  let pressedHeader: HTMLTableCellElement | undefined;
+  let pressOrigin: { x: number; y: number } | undefined;
+  let replayingHeaderPress = false;
   let hoveredColumn: string | undefined;
 
   const clearDropTarget = () => {
@@ -237,12 +272,18 @@ export function installPerspectiveCellStyles(
     draggedCellOpacity = '';
   };
 
+  const getTargetElement = (event: Event): Element | undefined => {
+    const target = event.composedPath()[0] ?? event.target;
+    return target instanceof Element ? target : undefined;
+  };
+
+  const isResizeHandle = (event: Event): boolean =>
+    Boolean(getTargetElement(event)?.closest('.rt-column-resize'));
+
   const getHeader = (event: Event): HTMLTableCellElement | undefined => {
-    const target = event.target;
-    if (!(target instanceof Element)) {
-      return undefined;
-    }
-    const header = target.closest<HTMLTableCellElement>(`th[${COLUMN_REORDER_ATTRIBUTE}]`);
+    const header = getTargetElement(event)?.closest<HTMLTableCellElement>(
+      `th[${COLUMN_REORDER_ATTRIBUTE}]`
+    );
     return header && table.contains(header) ? header : undefined;
   };
 
@@ -261,7 +302,7 @@ export function installPerspectiveCellStyles(
       return undefined;
     }
     const metadata = table.getMeta(cell) as PerspectiveCellMetadata | undefined;
-    if (metadata?.type !== 'column_header' && metadata?.type !== 'body') {
+    if (metadata?.type !== 'column_header') {
       return undefined;
     }
     const column = getPerspectiveCellColumn(metadata, getGroupBy());
@@ -291,6 +332,10 @@ export function installPerspectiveCellStyles(
   };
 
   const onDragStart = (event: DragEvent) => {
+    if (pressedResizeHandle || isResizeHandle(event)) {
+      event.preventDefault();
+      return;
+    }
     const cell = getHeader(event);
     const column = cell ? getColumn(cell) : undefined;
     if (!cell || !column) {
@@ -345,44 +390,126 @@ export function installPerspectiveCellStyles(
     resetDrag();
   };
 
-  const onMouseDown = (event: MouseEvent) => {
-    if (replayingMouseDown || event.button !== 0 || !getHeader(event)) {
+  const onPointerDown = (event: PointerEvent) => {
+    if (replayingHeaderPress || event.button !== 0) {
       return;
     }
+    if (isResizeHandle(event)) {
+      pressedResizeHandle = true;
+      pressedHeader = undefined;
+      pressOrigin = undefined;
+      return;
+    }
+    const header = getHeader(event);
+    if (!header) {
+      return;
+    }
+    pressedResizeHandle = false;
     didDrag = false;
+    pressedHeader = header;
+    pressOrigin = { x: event.clientX, y: event.clientY };
     event.stopImmediatePropagation();
   };
 
-  const onClick = (event: MouseEvent) => {
+  const onMouseDown = (event: MouseEvent) => {
+    if (replayingHeaderPress || event.button !== 0) {
+      return;
+    }
+    if (isResizeHandle(event)) {
+      pressedResizeHandle = true;
+      pressedHeader = undefined;
+      pressOrigin = undefined;
+      return;
+    }
     const header = getHeader(event);
-    if (!header || event.button !== 0) {
+    if (!header) {
+      return;
+    }
+    if (pressedHeader !== header) {
+      pressedResizeHandle = false;
+      didDrag = false;
+      pressedHeader = header;
+      pressOrigin = { x: event.clientX, y: event.clientY };
+    }
+    event.stopImmediatePropagation();
+  };
+
+  const onPressMove = (event: MouseEvent) => {
+    if (
+      !pressOrigin ||
+      didDrag ||
+      Math.hypot(event.clientX - pressOrigin.x, event.clientY - pressOrigin.y) <
+        DRAG_DISTANCE_THRESHOLD_PX
+    ) {
+      return;
+    }
+    didDrag = true;
+  };
+
+  const onPointerCancel = () => {
+    pressedResizeHandle = false;
+    pressedHeader = undefined;
+    pressOrigin = undefined;
+  };
+
+  const onClick = (event: MouseEvent) => {
+    if (event.button !== 0) {
+      return;
+    }
+    if (pressedResizeHandle || isResizeHandle(event)) {
+      pressedResizeHandle = false;
+      pressedHeader = undefined;
+      pressOrigin = undefined;
+      return;
+    }
+    const header = getHeader(event);
+    if (!header) {
+      pressedHeader = undefined;
+      pressOrigin = undefined;
       return;
     }
 
     event.preventDefault();
     event.stopImmediatePropagation();
-    if (didDrag) {
-      didDrag = false;
+    const movedPastThreshold =
+      pressOrigin !== undefined &&
+      Math.hypot(event.clientX - pressOrigin.x, event.clientY - pressOrigin.y) >=
+        DRAG_DISTANCE_THRESHOLD_PX;
+    const switchedHeaders = pressedHeader !== undefined && pressedHeader !== header;
+    const suppressSort = didDrag || movedPastThreshold || switchedHeaders;
+    didDrag = false;
+    pressedHeader = undefined;
+    pressOrigin = undefined;
+    if (suppressSort) {
       return;
     }
 
-    const mouseDown = new MouseEvent('mousedown', {
+    const pressInit: PointerEventInit = {
       bubbles: true,
       cancelable: true,
       composed: true,
       button: 0,
       buttons: 1,
+      clientX: event.clientX,
+      clientY: event.clientY,
       ctrlKey: event.ctrlKey,
       shiftKey: event.shiftKey,
       altKey: event.altKey,
       metaKey: event.metaKey,
-    });
+    };
+    const pointerDown =
+      typeof PointerEvent === 'function'
+        ? new PointerEvent('pointerdown', pressInit)
+        : new MouseEvent('pointerdown', pressInit);
+    const mouseDown = new MouseEvent('mousedown', pressInit);
+    Object.defineProperty(pointerDown, 'which', { value: 1 });
     Object.defineProperty(mouseDown, 'which', { value: 1 });
-    replayingMouseDown = true;
+    replayingHeaderPress = true;
     try {
+      header.dispatchEvent(pointerDown);
       header.dispatchEvent(mouseDown);
     } finally {
-      replayingMouseDown = false;
+      replayingHeaderPress = false;
     }
   };
 
@@ -393,17 +520,41 @@ export function installPerspectiveCellStyles(
     }
   };
 
+  const applyColumnHighlight = (groupBy?: readonly string[]) => {
+    const resolvedGroupBy = hoveredColumn !== undefined ? (groupBy ?? getGroupBy()) : undefined;
+    for (const cell of table.querySelectorAll<HTMLTableCellElement>(
+      'thead th, tbody th, tbody td'
+    )) {
+      if (hoveredColumn === undefined) {
+        if (cell.dataset[COLUMN_HIGHLIGHT_MARKER] === 'true') {
+          setColumnHighlight(cell, false);
+        }
+        continue;
+      }
+
+      const metadata = table.getMeta(cell) as PerspectiveCellMetadata | undefined;
+      const column =
+        metadata && resolvedGroupBy
+          ? getPerspectiveCellColumn(metadata, resolvedGroupBy)
+          : undefined;
+      setColumnHighlight(
+        cell,
+        metadata?.type !== 'row_header' && metadata?.type !== 'corner' && column === hoveredColumn
+      );
+    }
+  };
+
   const setHoveredColumn = (column: string | undefined) => {
     if (hoveredColumn === column) {
       return;
     }
     hoveredColumn = column;
+    applyColumnHighlight();
     onHoverColumn(column ?? null);
-    restyle();
   };
 
   const onPointerOver = (event: PointerEvent) => {
-    setHoveredColumn(getHoverColumn(getCell(event.target)));
+    setHoveredColumn(getHoverColumn(getCell(getTargetElement(event) ?? null)));
   };
 
   const onPointerOut = (event: PointerEvent) => {
@@ -413,6 +564,29 @@ export function installPerspectiveCellStyles(
     }
   };
 
+  // Fast cursor exits, window focus loss, or tab switches can skip table pointerout.
+  const onDocumentPointerOut = (event: PointerEvent) => {
+    if (event.relatedTarget == null) {
+      setHoveredColumn(undefined);
+    }
+  };
+
+  const onWindowBlur = () => {
+    onPointerCancel();
+    setHoveredColumn(undefined);
+  };
+
+  const onVisibilityChange = () => {
+    if (document.visibilityState !== 'visible') {
+      setHoveredColumn(undefined);
+    }
+  };
+
+  // Attach press/click capture listeners directly on `table` inside the datagrid ShadowRoot;
+  // listeners on `window` see `event.target` retargeted to the shadow host instead of `<th>`.
+  table.addEventListener('pointerdown', onPointerDown, true);
+  table.addEventListener('mousedown', onMouseDown, true);
+  table.addEventListener('click', onClick, true);
   table.addEventListener('dragstart', onDragStart);
   table.addEventListener('dragover', onDragOver);
   table.addEventListener('dragleave', onDragLeave);
@@ -420,13 +594,22 @@ export function installPerspectiveCellStyles(
   table.addEventListener('dragend', resetDrag);
   table.addEventListener('pointerover', onPointerOver);
   table.addEventListener('pointerout', onPointerOut);
-  window.addEventListener('mousedown', onMouseDown, true);
-  window.addEventListener('click', onClick, true);
+  document.addEventListener('pointerout', onDocumentPointerOut);
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  window.addEventListener('blur', onWindowBlur);
+  window.addEventListener('pointermove', onPressMove, { passive: true });
+  window.addEventListener('mousemove', onPressMove, { passive: true });
+  window.addEventListener('pointercancel', onPointerCancel);
   window.addEventListener('keydown', onKeyDown);
 
   const restyle = () => {
     const groupBy = getGroupBy();
     const columns = new Set(getColumns());
+    if (hoveredColumn !== undefined && !columns.has(hoveredColumn)) {
+      hoveredColumn = undefined;
+      onHoverColumn(null);
+    }
+    const colorScale = getColorScale();
     for (const cell of table.querySelectorAll<HTMLTableCellElement>(
       'thead th, tbody th, tbody td'
     )) {
@@ -449,7 +632,7 @@ export function installPerspectiveCellStyles(
       }
 
       const background = metadata
-        ? getPerspectiveCellBackground(metadata, groupBy, getColorScale())
+        ? getPerspectiveCellBackground(metadata, groupBy, colorScale)
         : undefined;
       setPerspectiveCellBackground(cell, background);
       setColumnHighlight(
@@ -489,9 +672,17 @@ export function installPerspectiveCellStyles(
 
   return {
     restyle,
+    fitColumnsToContent: async () => {
+      table.resetAutoSize();
+      await table.draw();
+    },
     dispose: () => {
       unsubscribe();
       resetDrag();
+      onPointerCancel();
+      table.removeEventListener('pointerdown', onPointerDown, true);
+      table.removeEventListener('mousedown', onMouseDown, true);
+      table.removeEventListener('click', onClick, true);
       table.removeEventListener('dragstart', onDragStart);
       table.removeEventListener('dragover', onDragOver);
       table.removeEventListener('dragleave', onDragLeave);
@@ -499,8 +690,12 @@ export function installPerspectiveCellStyles(
       table.removeEventListener('dragend', resetDrag);
       table.removeEventListener('pointerover', onPointerOver);
       table.removeEventListener('pointerout', onPointerOut);
-      window.removeEventListener('mousedown', onMouseDown, true);
-      window.removeEventListener('click', onClick, true);
+      document.removeEventListener('pointerout', onDocumentPointerOut);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('blur', onWindowBlur);
+      window.removeEventListener('pointermove', onPressMove);
+      window.removeEventListener('mousemove', onPressMove);
+      window.removeEventListener('pointercancel', onPointerCancel);
       window.removeEventListener('keydown', onKeyDown);
       for (const cell of table.querySelectorAll<HTMLTableCellElement>(
         'thead th, tbody th, tbody td'

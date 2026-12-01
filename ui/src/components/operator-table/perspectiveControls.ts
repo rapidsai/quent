@@ -2,33 +2,68 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { OptionMultiSelectOption } from '@quent/components';
+import type { Filter } from '@perspective-dev/client';
+import type { SortingState } from '@tanstack/react-table';
+import type { AggMode } from '@quent/utils';
+import {
+  DEFAULT_OPERATOR_TABLE_ENABLED,
+  OPERATOR_TABLE_INDEX_ORDER,
+  type OperatorTableIndexKey,
+} from './types';
 
-const GROUP_BY_ORDER = [
-  'Plan',
-  'Worker',
-  'Logical Operator Type',
-  'Logical Operator Instance',
-  'Physical Operator Type',
-  'Physical Operator Instance',
-];
-const DEFAULT_GROUP_BY = ['Plan', 'Worker', 'Physical Operator Type'];
-const GROUP_BY_ORDER_INDEX = new Map(GROUP_BY_ORDER.map((name, index) => [name, index]));
-const HIDDEN_GROUP_BY_COLUMNS = new Set(['Plan ID', 'Operator ID']);
 const NUMERIC_TYPES = new Set(['float', 'integer']);
 const STATISTIC_PREFIX = 'Statistic: ';
+const HAS_VISIBLE_VALUE_EXPRESSION = '__quent_has_visible_value';
+const PERSPECTIVE_AGGREGATES = {
+  value: 'sum',
+  sum: 'sum',
+  mean: 'avg',
+  min: 'min',
+  max: 'max',
+  stdev: 'stddev',
+} as const satisfies Record<AggMode, string>;
 
 export interface PerspectiveControls {
   groupByOptions: OptionMultiSelectOption[];
   columnOptions: OptionMultiSelectOption[];
-  groupBy: string[];
-  columns: string[];
 }
 
 export type PerspectiveDropPosition = 'before' | 'after';
+export type PerspectiveAggregate = (typeof PERSPECTIVE_AGGREGATES)[AggMode];
+export type PerspectiveSort = [string, 'asc' | 'desc'];
 
 export function defaultPerspectiveGroupBy(options: OptionMultiSelectOption[]): string[] {
   const available = new Set(options.map(option => option.value));
-  return DEFAULT_GROUP_BY.filter(name => available.has(name));
+  return OPERATOR_TABLE_INDEX_ORDER.filter(
+    name => available.has(name) && DEFAULT_OPERATOR_TABLE_ENABLED[name]
+  );
+}
+
+export function resolvePerspectiveGroupBy(
+  options: readonly OptionMultiSelectOption[],
+  activeIndexKeys: readonly string[]
+): string[] {
+  const available = new Set(options.map(option => option.value));
+  return activeIndexKeys.filter(key => available.has(key));
+}
+
+export function resolvePerspectiveColumns(
+  options: readonly OptionMultiSelectOption[],
+  selectedStats: ReadonlySet<string> | null,
+  statOrder: readonly string[] | null
+): string[] {
+  const allColumns = options.map(option => option.value);
+  let ordered = allColumns;
+  if (statOrder) {
+    const available = new Set(allColumns);
+    ordered = statOrder.filter(column => available.has(column));
+    for (const column of allColumns) {
+      if (!ordered.includes(column)) {
+        ordered.push(column);
+      }
+    }
+  }
+  return selectedStats ? ordered.filter(column => selectedStats.has(column)) : ordered;
 }
 
 export function displayPerspectiveColumnName(name: string): string {
@@ -41,24 +76,16 @@ function perspectiveColumnOption(value: string): OptionMultiSelectOption {
 }
 
 export function buildPerspectiveControls(schema: Record<string, string>): PerspectiveControls {
-  const entries = Object.entries(schema);
-  const dimensions = entries
-    .filter(([name, type]) => !NUMERIC_TYPES.has(type) && !HIDDEN_GROUP_BY_COLUMNS.has(name))
-    .map(([name]) => name)
-    .sort(
-      (left, right) =>
-        (GROUP_BY_ORDER_INDEX.get(left) ?? Number.MAX_SAFE_INTEGER) -
-        (GROUP_BY_ORDER_INDEX.get(right) ?? Number.MAX_SAFE_INTEGER)
-    );
-  const measures = entries.filter(([, type]) => NUMERIC_TYPES.has(type)).map(([name]) => name);
-  const groupByOptions = dimensions.map(perspectiveColumnOption);
-  const columnOptions = measures.map(perspectiveColumnOption);
+  const dimensions = OPERATOR_TABLE_INDEX_ORDER.filter(
+    name => name in schema && !NUMERIC_TYPES.has(schema[name])
+  );
+  const measures = Object.entries(schema)
+    .filter(([, type]) => NUMERIC_TYPES.has(type))
+    .map(([name]) => name);
 
   return {
-    groupByOptions,
-    columnOptions,
-    groupBy: defaultPerspectiveGroupBy(groupByOptions),
-    columns: measures,
+    groupByOptions: dimensions.map(perspectiveColumnOption),
+    columnOptions: measures.map(perspectiveColumnOption),
   };
 }
 
@@ -72,6 +99,51 @@ export function buildPerspectiveColumnConfig(columns: string[]) {
       },
     ])
   );
+}
+
+export function buildPerspectiveAggregates(
+  columns: readonly string[],
+  aggMode: AggMode
+): Record<string, PerspectiveAggregate> {
+  return Object.fromEntries(
+    columns.map(column => [column, PERSPECTIVE_AGGREGATES[aggMode]])
+  ) as Record<string, PerspectiveAggregate>;
+}
+
+export function buildPerspectiveSort(sorting: SortingState): PerspectiveSort[] {
+  return sorting.map(({ id, desc }) => [id, desc ? 'desc' : 'asc']);
+}
+
+export function buildPerspectiveRowFilter(
+  columns: readonly string[],
+  includedPlanIds: readonly string[]
+): { expressions: Record<string, string>; filter: Filter[] } {
+  const visibleValueExpression =
+    columns.length > 0
+      ? columns
+          .map(column => `is_not_null("${column.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}")`)
+          .join(' or ')
+      : 'false';
+  return {
+    expressions: { [HAS_VISIBLE_VALUE_EXPRESSION]: visibleValueExpression },
+    filter: [
+      ['Plan ID', 'in', [...includedPlanIds]],
+      [HAS_VISIBLE_VALUE_EXPRESSION, '==', true],
+    ],
+  };
+}
+
+export function parsePerspectiveSort(
+  sort: readonly (readonly [string, string])[] | undefined
+): SortingState {
+  return (sort ?? []).map(([id, direction]) => ({
+    id,
+    desc: direction.startsWith('desc'),
+  }));
+}
+
+export function isOperatorTableIndexKey(value: string): value is OperatorTableIndexKey {
+  return OPERATOR_TABLE_INDEX_ORDER.includes(value as OperatorTableIndexKey);
 }
 
 export function togglePerspectiveControl(selected: string[], value: string): string[] {

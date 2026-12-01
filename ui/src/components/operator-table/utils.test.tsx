@@ -11,7 +11,12 @@ import {
   type QueryEntities,
   type QuantitySpec,
 } from '@quent/utils';
-import { buildOperatorRows } from './utils';
+import {
+  areOperatorRowsAggregating,
+  buildOperatorGroupRows,
+  buildOperatorNumericFormats,
+  buildOperatorRows,
+} from './utils';
 import type { OperatorTableRow } from './types';
 
 function makeEntities(statistics: NonNullable<Operator['statistics']>): QueryEntities {
@@ -237,5 +242,43 @@ describe('operator table structured statistics', () => {
     };
     renderRows(buildOperatorRows(entities, new Set(['plan'])), true, []);
     expect(screen.getByRole('cell', { name: expected })).toBeInTheDocument();
+  });
+
+  it('extracts lightweight group keys and consistent numeric formats without materializing full rows', () => {
+    const entities = makeEntities({
+      custom_statistics: [
+        { value: { key: 'input_bytes', value: 1024 }, quantity: 'bytes' },
+        { value: { key: 'mixed', value: 1 }, quantity: 'bytes' },
+      ],
+    });
+    entities.plans.plan.worker_id = 'missing-worker';
+    entities.operators.other = {
+      ...entities.operators.scan,
+      id: 'other',
+      instance_name: 'Scan 2',
+      statistics: {
+        custom_statistics: [
+          { value: { key: 'input_bytes', value: 2048 }, quantity: 'bytes' },
+          { value: { key: 'mixed', value: 2 }, quantity: 'seconds' },
+        ],
+      },
+    };
+
+    const groupRows = buildOperatorGroupRows(entities, new Set(['plan']));
+    expect(groupRows).toHaveLength(2);
+    expect(groupRows[0]).toMatchObject({
+      worker: 'missing-worker',
+      plan: 'plan',
+      physicalOperatorType: 'Scan',
+      physicalOperatorInstance: 'Scan',
+    });
+    expect(
+      areOperatorRowsAggregating(groupRows, ['Plan', 'Worker', 'Physical Operator Type'])
+    ).toBe(true);
+    expect(areOperatorRowsAggregating(groupRows, ['Physical Operator Instance'])).toBe(false);
+
+    const formats = buildOperatorNumericFormats(entities, new Set(['plan']));
+    expect(formats.get('input_bytes')).toEqual({ fieldName: 'input_bytes', quantity: 'bytes' });
+    expect(formats.get('mixed')).toEqual({ fieldName: 'mixed' });
   });
 });
