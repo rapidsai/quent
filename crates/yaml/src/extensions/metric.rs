@@ -52,22 +52,37 @@ pub(crate) fn elaborate(
     extensions: &Elaborator,
     sink: &mut Diagnostics,
 ) -> Option<Entity> {
+    // Track diagnostics from this stream separately from earlier declarations.
     let path = format!("metrics.{name}");
-    let id = type_decl_ident(name, "metrics", sink)?;
-    let value_type = type_of(&spec.r#type, &format!("{path}.type"), extensions, sink)?;
+    let initial_errors = sink.iter().count();
+
+    // Check the entity name, value type, and annotations independently.
+    let id = type_decl_ident(name, "metrics", sink);
+    let value_type = type_of(&spec.r#type, &format!("{path}.type"), extensions, sink);
+    let annotations = annotations_builder(
+        &spec.doc,
+        &spec.constraints,
+        &spec.metadata,
+        extensions,
+        &path,
+        sink,
+    )
+    .build();
+    let annotations = build_or_diagnose(annotations, &path, sink);
+
+    // Lower ordinary events through the same path as other YAML entities.
     let context = EventContext::default();
     let events = spec
         .events
         .iter()
-        .filter_map(|(name, event)| event_of(name, event, &path, &context, extensions, sink));
-    let mut builder = MetricEntityBuilder::new(id, value_type).with_events(events);
-    if let Some(unit) = &spec.unit {
-        builder = builder.with_unit(unit.clone());
-    }
+        .filter_map(|(name, event)| event_of(name, event, &path, &context, extensions, sink))
+        .collect::<Vec<_>>();
 
+    // Check each sample event's name, attributes, and annotations independently.
+    let mut samples = Vec::with_capacity(spec.samples.len());
     for (name, sample) in &spec.samples {
         let path = format!("{path}.samples.{name}");
-        let name = ident(name, &path, sink)?;
+        let name = ident(name, &path, sink);
         let attributes = event_fields(
             &sample.attributes,
             &format!("{path}.attributes"),
@@ -83,25 +98,32 @@ pub(crate) fn elaborate(
             &path,
             sink,
         );
-        let annotations = build_or_diagnose(annotations.build(), &path, sink)?;
-        builder = builder.with_sample(SampleDecl {
-            name,
-            annotations,
-            attributes,
-        });
+        let annotations = build_or_diagnose(annotations.build(), &path, sink);
+        if let (Some(name), Some(annotations)) = (name, annotations) {
+            samples.push(SampleDecl {
+                name,
+                annotations,
+                attributes,
+            });
+        }
     }
 
-    let annotations = annotations_builder(
-        &spec.doc,
-        &spec.constraints,
-        &spec.metadata,
-        extensions,
-        &path,
-        sink,
-    )
-    .build();
-    let annotations = build_or_diagnose(annotations, &path, sink)?;
-    match builder.with_annotations(annotations).build() {
+    // Skip assembly if lowering failed to avoid errors caused by incomplete input.
+    if sink.iter().count() != initial_errors {
+        return None;
+    }
+
+    // Pass the lowered declaration to the builder to generate the sample events.
+    let mut builder = MetricEntityBuilder::new(id?, value_type?)
+        .with_annotations(annotations?)
+        .with_events(events)
+        .with_samples(samples);
+    if let Some(unit) = &spec.unit {
+        builder = builder.with_unit(unit.clone());
+    }
+
+    // Attach each builder error to the most specific YAML path available.
+    match builder.build() {
         Ok(entity) => Some(entity),
         Err(MetricEntityBuilderError::Definition(error)) => {
             sink.error(&format!("{path}.samples"), error.to_string(), None);

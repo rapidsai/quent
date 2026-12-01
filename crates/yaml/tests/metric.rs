@@ -7,7 +7,7 @@ use quent_schema::{
     Cardinality, DataType, Schema,
     test_utils::{ident, path},
 };
-use quent_yaml::{Error, parse_from_str};
+use quent_yaml::{Error, Origin, parse_from_str};
 
 const MODEL: &str = "
 quent: '0.2.0'
@@ -165,6 +165,45 @@ fn rejects_invalid_stream_declarations() {
         ),
     ] {
         assert_invalid(&format!("{prefix}{declaration}"), expected);
+    }
+}
+
+#[test]
+fn reports_independent_metric_lowering_errors_in_one_parse() {
+    let source = "
+quent: '0.2.0'
+model: m
+metrics:
+  Metric:
+    type: u64
+    constraints:
+      quent.metric.v0.1.0: '{}'
+    samples:
+      bad-sample: {}
+      later:
+        attributes:
+          bad-attribute: u8
+";
+
+    let Err(Error::Invalid(diagnostics)) = parse_from_str(source, None) else {
+        panic!("expected invalid metric declaration");
+    };
+    assert_eq!(diagnostics.iter().count(), 3, "{diagnostics}");
+    for (path, message) in [
+        ("metrics.Metric", "`metrics:` declaration"),
+        ("metrics.Metric.samples.bad-sample", "invalid name"),
+        (
+            "metrics.Metric.samples.later.attributes.bad-attribute",
+            "invalid name",
+        ),
+    ] {
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                matches!(&diagnostic.origin, Origin::Path(found) if found == path)
+                    && diagnostic.message.contains(message)
+            }),
+            "{diagnostics}"
+        );
     }
 }
 
