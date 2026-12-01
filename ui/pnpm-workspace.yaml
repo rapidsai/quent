@@ -44,3 +44,4 @@ overrides:
 
 minimumReleaseAgeExclude:
   - undici@8.12.2
+  - cross-spawn@7.1.0
