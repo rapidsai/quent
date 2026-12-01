@@ -176,12 +176,17 @@ impl RefTreeIndex {
     }
 }
 
+// `TypeId` lets the builder check resolved parent types directly from their
+// markers, avoiding generated trait implementations that would map each marker
+// to a model-specific type tag.
 struct EntityType {
     marker: TypeId,
     parent: TypeId,
 }
 
-struct PendingEntity {
+// Entities added together share one type-table entry. Keeping the parent UUID
+// lets the builder resolve parents even when they are added after their children.
+struct Entity {
     id: Uuid,
     kind: usize,
     parent: Option<Uuid>,
@@ -191,8 +196,11 @@ struct PendingEntity {
 #[doc(hidden)]
 #[derive(Default)]
 pub struct RefTreeIndexBuilder {
+    /// Maps UUIDs to indices in `entities` for duplicate detection and parent lookup.
     positions: HashMap<Uuid, usize>,
-    entities: Vec<PendingEntity>,
+    /// Holds entities in insertion order, with parent UUIDs resolved at build time.
+    entities: Vec<Entity>,
+    /// Stores one entry per `extend` call, indexed directly by each entity's `kind`.
     types: Vec<EntityType>,
 }
 
@@ -223,7 +231,7 @@ impl RefTreeIndexBuilder {
                     entry.insert(self.entities.len());
                 }
             }
-            self.entities.push(PendingEntity {
+            self.entities.push(Entity {
                 id,
                 kind,
                 parent: parent.map(|parent| parent.uuid()),
