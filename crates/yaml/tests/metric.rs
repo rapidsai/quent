@@ -116,6 +116,10 @@ fn lowers_stream_with_sample_attributes_and_scoped_initialization() {
 #[test]
 fn generates_repeatable_sample_methods_with_value_first() {
     let source = generate_str(&schema_of(MODEL), &Options::default()).unwrap();
+    assert_eq!(
+        source.matches("Sample value measured in `{item}`.").count(),
+        2
+    );
     for (name, attribute) in [("enqueued", "priority: u8"), ("dequeued", "context:")] {
         let signature = source
             .split_once(&format!("pub fn {name}("))

@@ -123,16 +123,19 @@ impl MetricEntityBuilder {
                 });
             }
         }
+        let value_annotations = match definition.unit() {
+            Some(unit) => AnnotationsBuilder::new()
+                .with_docs(format!("Sample value measured in `{unit}`."))
+                .build()?,
+            None => Annotations::default(),
+        };
+        let value_field = Field::new(value, value_type, value_annotations);
         let mut entity = EntityBuilder::new(path)
             .with_events(events)
             .with_annotations(annotations);
         for sample in samples {
             let event = EventBuilder::new(sample.name.clone(), Cardinality::Multi)
-                .with_field(Field::new(
-                    value.clone(),
-                    value_type.clone(),
-                    Annotations::default(),
-                ))
+                .with_field(value_field.clone())
                 .with_fields(attributes.iter().cloned())
                 .with_fields(sample.attributes)
                 .with_annotations(sample.annotations)
