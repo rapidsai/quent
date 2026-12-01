@@ -149,11 +149,12 @@ impl<'a> Resources<'a> {
         }
 
         let bound_updates = (!updates.is_empty()).then(|| {
+            let updates = chain_iterators(&updates);
             quote! {
                 fn bound_updates(events: &[::quent_store::Timestamped<#payload>]) -> impl Iterator<Item = ::quent_store::resource::BoundUpdate> + '_ {
                     events.iter().flat_map(|event| {
                         let timestamp = event.timestamp;
-                        ::core::iter::empty() #(.chain(#updates))*
+                        #updates
                     })
                 }
             }
@@ -206,6 +207,7 @@ impl<'a> Resources<'a> {
             for (_, event, field) in fields {
                 claims.push(claim(entity, event, field, resource, unit, capacity_count)?);
             }
+            let claims = chain_iterators(&claims);
             implementations.extend(quote! {
                 impl ::quent_store::resource::ResourceClaims<#marker> for #transition<'_> {
                     type Claim<'a> = ::quent_store::resource::native::NativeResourceClaim<#marker, #capacity_count>
@@ -214,7 +216,7 @@ impl<'a> Resources<'a> {
                     fn claims(&self) -> impl Iterator<
                         Item = <Self as ::quent_store::resource::ResourceClaims<#marker>>::Claim<'_>,
                     > {
-                        ::core::iter::empty() #(.chain(#claims))*
+                        #claims
                     }
                 }
             });
@@ -257,6 +259,22 @@ fn project(mut values: TokenStream, wrappers: &[Wrapper<'_>]) -> TokenStream {
         };
     }
     values
+}
+
+fn chain_iterators(iterators: &[TokenStream]) -> TokenStream {
+    match iterators {
+        [] => quote! { ::core::iter::empty() },
+        [iterator] => iterator.clone(),
+        _ => {
+            // An unusually large number of fields can exhaust rustc's trait
+            // recursion limit with a linear chain. Balancing keeps nesting
+            // logarithmic.
+            let (left, right) = iterators.split_at(iterators.len() / 2);
+            let left = chain_iterators(left);
+            let right = chain_iterators(right);
+            quote! { #left.chain(#right) }
+        }
+    }
 }
 
 fn claim(
