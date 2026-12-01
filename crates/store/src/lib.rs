@@ -8,14 +8,11 @@ pub mod entity;
 pub mod error;
 pub mod event;
 pub mod fsm;
-mod ref_tree;
+pub mod ref_tree;
 
 /// Event types and traits used by generated stores and event loaders.
 pub use quent_events as events;
 pub use quent_events::Id;
-pub use quent_ref_tree::analysis::{
-    RefTreeChildOf, RefTreeEntityMarker, RefTreeIndex, RefTreeNode,
-};
 pub use quent_time::{OrderKey, TimeUnixNanoSec, Timestamp};
 /// Serde traits and derives used by generated types; requires the `serde` feature.
 #[cfg(feature = "serde")]

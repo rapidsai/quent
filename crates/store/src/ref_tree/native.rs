@@ -3,8 +3,9 @@
 
 //! Reference Tree access for native entity stores.
 
+use super::RefTreeEntityMarker;
 use crate::{
-    EntityHandle, Error, Id, RefTreeEntityMarker, RefTreeIndexBuilder,
+    EntityHandle, Error, Id, RefTreeIndexBuilder,
     entity::native::{NativeEntity, NativeEntityMarker, NativeStore},
 };
 
@@ -41,9 +42,10 @@ impl<E: NativeEntityMarker + RefTreeEntityMarker> NativeEntity<E> {
 #[cfg(test)]
 mod tests {
     use crate::{
-        Error, Id, RefTreeEntityMarker, RefTreeIndexBuilder, Result,
+        Error, Id, RefTreeIndexBuilder, Result,
         entity::native::{EventIndex, NativeEntityMarker, NativeStore},
         event::{EventIterator, EventLoader},
+        ref_tree::RefTreeEntityMarker,
     };
     use quent_events::{EntityMarker, Event, EventPayload, Uuid};
     use quent_time::{OrderKey, TimeUnixNanoSec};

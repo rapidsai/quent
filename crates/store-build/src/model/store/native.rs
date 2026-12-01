@@ -50,7 +50,7 @@ pub(super) fn generate(
             ///
             /// Returns an error if entity IDs overlap across types, or a parent
             /// is absent or has the wrong type.
-            pub fn build_ref_tree_index(&self) -> ::quent_store::Result<::quent_store::RefTreeIndex> {
+            pub fn build_ref_tree_index(&self) -> ::quent_store::Result<::quent_store::ref_tree::RefTreeIndex> {
                 let mut index = ::quent_store::RefTreeIndexBuilder::default();
                 #(self.#fields.index_ref_tree(&mut index)?;)*
                 index.build().map_err(::quent_store::Error::from)

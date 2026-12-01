@@ -703,7 +703,6 @@ version = "0.2.0"
 dependencies = [
  "quent-fsm",
  "quent-instrumentation-build-example",
- "quent-ref-tree",
  "quent-schema",
  "quent-store",
  "quent-store-build",

@@ -307,12 +307,12 @@ fn ref_tree_generation_requires_native_store_and_schema_constraint() {
             let generates_ref_tree = native && ref_tree;
             assert_eq!(
                 source
-                    .matches("::quent_store::RefTreeEntityMarker for")
+                    .matches("::quent_store::ref_tree::RefTreeEntityMarker")
                     .count(),
                 if generates_ref_tree { 2 } else { 0 }
             );
             assert_eq!(
-                source.contains("::quent_store::RefTreeIndex"),
+                source.contains("::quent_store::ref_tree::RefTreeIndex"),
                 generates_ref_tree
             );
             assert_eq!(

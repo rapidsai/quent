@@ -4,3 +4,7 @@
 //! Reference Tree integration for stored entities.
 
 mod native;
+
+pub use quent_ref_tree::analysis::{
+    Error as RefTreeError, RefTreeChildOf, RefTreeEntityMarker, RefTreeIndex, RefTreeNode,
+};

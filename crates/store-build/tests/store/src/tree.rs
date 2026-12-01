@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use quent_ref_tree::analysis::Error as RefTreeError;
 use quent_store::{
     Error, Id,
     event::{EventIterator, EventLoader},
+    ref_tree::RefTreeError,
 };
 
 #[allow(unused_imports, dead_code)]

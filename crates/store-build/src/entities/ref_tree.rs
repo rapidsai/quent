@@ -47,7 +47,7 @@ pub(super) fn generate(
     };
     let child_impl = is_child.then(|| {
         quote! {
-            impl ::quent_store::RefTreeChildOf<#parent> for #marker {}
+            impl ::quent_store::ref_tree::RefTreeChildOf<#parent> for #marker {}
         }
     });
     let arms = entity.events().map(|event| {
@@ -72,7 +72,7 @@ pub(super) fn generate(
     quote! {
         #child_impl
 
-        impl ::quent_store::RefTreeEntityMarker for #marker {
+        impl ::quent_store::ref_tree::RefTreeEntityMarker for #marker {
             type Parent = #parent;
 
             fn parent_id(payload: &Self::Payload) -> Option<::quent_store::Id<Self::Parent>> {

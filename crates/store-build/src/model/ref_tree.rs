@@ -58,7 +58,7 @@ pub(super) fn generate(schema: &Schema, ids: &ModelEntityIds<'_>) -> TokenStream
         };
         quote! {
             fn #walk(
-                node: ::quent_store::RefTreeNode<'_, #marker>,
+                node: ::quent_store::ref_tree::RefTreeNode<'_, #marker>,
                 depth: usize,
                 visit: &mut impl FnMut(#entity_id, usize) -> bool,
             ) {
@@ -85,7 +85,7 @@ pub(super) fn generate(schema: &Schema, ids: &ModelEntityIds<'_>) -> TokenStream
         ///
         /// Returns an error if the root is absent or has the wrong type.
         pub fn walk_tree(
-            index: &::quent_store::RefTreeIndex,
+            index: &::quent_store::ref_tree::RefTreeIndex,
             root: #entity_id,
             mut visit: impl FnMut(#entity_id, usize) -> bool,
         ) -> ::quent_store::Result<()> {
