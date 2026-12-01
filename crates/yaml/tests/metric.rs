@@ -140,14 +140,6 @@ fn rejects_invalid_stream_declarations() {
             "must declare at least one sample event",
         ),
         (
-            "    type: string\n    samples: { sample: {} }\n",
-            "numeric scalar",
-        ),
-        (
-            "    type: { option: u64 }\n    samples: { sample: {} }\n",
-            "numeric scalar",
-        ),
-        (
             "    type: u64\n    samples: { sample: { multi: false } }\n",
             "unknown field",
         ),
@@ -165,6 +157,28 @@ fn rejects_invalid_stream_declarations() {
         ),
     ] {
         assert_invalid(&format!("{prefix}{declaration}"), expected);
+    }
+}
+
+#[test]
+fn reports_invalid_sample_type_once_at_the_type_key() {
+    for ty in ["string", "{ option: u64 }"] {
+        let source = format!(
+            "quent: '0.2.0'\nmodel: m\nmetrics:\n  Metric:\n    type: {ty}\n    samples: {{ first: {{}}, second: {{}} }}\n"
+        );
+        let Err(Error::Invalid(diagnostics)) = parse_from_str(source, None) else {
+            panic!("expected invalid metric type {ty}");
+        };
+        assert_eq!(diagnostics.iter().count(), 1, "{diagnostics}");
+        let diagnostic = diagnostics.iter().next().unwrap();
+        assert_eq!(
+            diagnostic.origin,
+            Origin::Path("metrics.Metric.type".into())
+        );
+        assert!(
+            diagnostic.message.contains("numeric scalar"),
+            "{diagnostic}"
+        );
     }
 }
 

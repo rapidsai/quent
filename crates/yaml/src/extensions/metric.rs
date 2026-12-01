@@ -4,7 +4,9 @@
 //! Metric stream forms and their schema elaboration.
 
 use indexmap::IndexMap;
-use quent_metric::{MetricEntityBuilder, MetricEntityBuilderError, SampleDecl};
+use quent_metric::{
+    MetricEntityBuilder, MetricEntityBuilderError, SampleDecl, is_sample_value_type,
+};
 use quent_schema::Entity;
 use serde::Deserialize;
 
@@ -58,7 +60,18 @@ pub(crate) fn elaborate(
 
     // Check the entity name, value type, and annotations independently.
     let id = type_decl_ident(name, "metrics", sink);
-    let value_type = type_of(&spec.r#type, &format!("{path}.type"), extensions, sink);
+    let type_path = format!("{path}.type");
+    let value_type = type_of(&spec.r#type, &type_path, extensions, sink).filter(|ty| {
+        let supported = is_sample_value_type(ty);
+        if !supported {
+            sink.error(
+                &type_path,
+                "metric stream `type` must be a numeric scalar",
+                None,
+            );
+        }
+        supported
+    });
     let annotations = annotations_builder(
         &spec.doc,
         &spec.constraints,

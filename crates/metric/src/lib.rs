@@ -180,6 +180,23 @@ impl Visitor for MetricConstraint {
     }
 }
 
+/// Return whether a schema type is valid for a metric sample's `value` field.
+pub fn is_sample_value_type(ty: &DataType) -> bool {
+    matches!(
+        ty,
+        DataType::U8
+            | DataType::U16
+            | DataType::U32
+            | DataType::U64
+            | DataType::I8
+            | DataType::I16
+            | DataType::I32
+            | DataType::I64
+            | DataType::F32
+            | DataType::F64
+    )
+}
+
 fn check_samples(entity: &Entity, definition: &MetricDefinition, errors: &mut Vec<MetricError>) {
     let value = Identifier::try_new("value").unwrap();
     let mut value_type = None;
@@ -205,19 +222,7 @@ fn check_samples(entity: &Entity, definition: &MetricDefinition, errors: &mut Ve
             continue;
         };
         let found = field.ty();
-        if !matches!(
-            found,
-            DataType::U8
-                | DataType::U16
-                | DataType::U32
-                | DataType::U64
-                | DataType::I8
-                | DataType::I16
-                | DataType::I32
-                | DataType::I64
-                | DataType::F32
-                | DataType::F64
-        ) {
+        if !is_sample_value_type(found) {
             errors.push(MetricError::NonnumericValue {
                 entity: entity.path().clone(),
                 event: name.clone(),
