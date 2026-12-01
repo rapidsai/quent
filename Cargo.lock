@@ -3037,6 +3037,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "quent-simulator-showcase"
+version = "0.2.0"
+dependencies = [
+ "postcard",
+ "quent-dynamic-attributes",
+ "quent-events",
+ "quent-instrumentation",
+ "quent-io",
+ "quent-query-engine-analyzer",
+ "quent-query-engine-ui",
+ "quent-simulator-analyzer",
+ "quent-simulator-instrumentation",
+ "quent-simulator-store",
+ "quent-store",
+ "quent-time",
+ "quent-ui",
+ "tempfile",
+ "uuid",
+]
+
+[[package]]
 name = "quent-simulator-store"
 version = "0.2.0"
 dependencies = [
@@ -3057,9 +3078,9 @@ dependencies = [
  "quent-browser-bundle-build",
  "quent-instrumentation",
  "quent-query-engine-browser",
- "quent-simulator",
  "quent-simulator-analyzer",
  "quent-simulator-instrumentation",
+ "quent-simulator-showcase",
  "quent-simulator-store",
  "sha2",
  "tempfile",

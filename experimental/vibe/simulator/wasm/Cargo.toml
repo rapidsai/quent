@@ -8,8 +8,8 @@ publish = false
 generate = [
     "dep:quent-instrumentation",
     "dep:quent-browser-bundle-build",
-    "dep:quent-simulator",
     "dep:quent-simulator-instrumentation",
+    "dep:quent-simulator-showcase",
     "dep:tempfile",
     "quent-simulator-store/filesystem",
 ]
@@ -29,8 +29,8 @@ quent-instrumentation = { path = "../../../../crates/instrumentation", optional 
 quent-query-engine-browser = { workspace = true, features = ["wasm"] }
 quent-simulator-analyzer = { path = "../analyzer", default-features = false }
 quent-simulator-instrumentation = { path = "../instrumentation", optional = true }
+quent-simulator-showcase = { path = "../showcase", optional = true }
 quent-simulator-store = { path = "../store", default-features = false }
-quent-simulator = { path = "../application", optional = true }
 wasm-bindgen-futures = "=0.4.80"
 tempfile = { version = "3", optional = true }
 

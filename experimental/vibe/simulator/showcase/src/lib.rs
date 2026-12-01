@@ -1,0 +1,1023 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+//! Deterministic, presentation-scale query-engine telemetry.
+//!
+//! The scenario uses explicit IDs and logical timestamps. It keeps the demo
+//! visually rich without inheriting runtime scheduling or random-number entropy.
+
+use quent_dynamic_attributes::DynamicAttribute;
+use quent_simulator_instrumentation as instr;
+use uuid::Uuid;
+
+type SimulatorContext = instr::Context<instr::Simulator>;
+
+pub const CONTEXT_ID: Uuid = Uuid::from_u128(0x01a07b4c86ab797197c1000000000001);
+pub const ENGINE_ID: Uuid = Uuid::from_u128(0x01a07b4c86ab797197c124879c41910e);
+pub const QUERY_ID: Uuid = Uuid::from_u128(0x01a07b4c86ab797197c128ffb10dde0d);
+
+const ID_NAMESPACE: u128 = 0x51f7ca5e000070008000000000000000;
+const LOGICAL_PLAN_ID: Uuid = Uuid::from_u128(ID_NAMESPACE | (20_u128 << 48));
+const NETWORK_ID: Uuid = Uuid::from_u128(ID_NAMESPACE | (10_u128 << 48));
+
+const WORKER_COUNT: usize = 4;
+const THREADS_PER_WORKER: usize = 4;
+const TASKS_PER_OPERATOR: usize = 4;
+const GIB: u64 = 1024 * 1024 * 1024;
+
+const LOGICAL_TYPES: [&str; 25] = [
+    "Scan",
+    "Project",
+    "Scan",
+    "Project",
+    "Join",
+    "Aggregate",
+    "Scan",
+    "Project",
+    "Scan",
+    "Project",
+    "Join",
+    "Aggregate",
+    "Join",
+    "Aggregate",
+    "Filter",
+    "Udf",
+    "Scan",
+    "Project",
+    "Join",
+    "Filter",
+    "Udf",
+    "Aggregate",
+    "Sort",
+    "Limit",
+    "Output",
+];
+
+const PHYSICAL_TYPES: [&str; 11] = [
+    "FileSystemScan",
+    "GpuDecode",
+    "FileSystemScan",
+    "GpuDecode",
+    "JoinPartition",
+    "JoinLocal",
+    "Aggregate",
+    "Filter",
+    "Sort",
+    "Limit",
+    "Output",
+];
+
+const PHYSICAL_EDGES: [(usize, usize, &str, &str); 10] = [
+    (0, 1, "out", "in"),
+    (2, 3, "out", "in"),
+    (1, 4, "out", "left"),
+    (3, 4, "out", "right"),
+    (4, 5, "out", "partitioned_in"),
+    (5, 6, "out", "in"),
+    (6, 7, "out", "in"),
+    (7, 8, "out", "in"),
+    (8, 9, "out", "in"),
+    (9, 10, "out", "in"),
+];
+
+macro_rules! ts {
+    ($timestamp:expr, $expression:expr) => {{
+        ::quent_time::set_timestamp($timestamp);
+        $expression
+    }};
+}
+
+fn id(group: u16, index: usize) -> Uuid {
+    Uuid::from_u128(ID_NAMESPACE | ((group as u128) << 48) | index as u128)
+}
+
+fn entity_ref<E>(id: Uuid) -> instr::EntityRef<E> {
+    instr::EntityRef::new(id, ())
+}
+
+#[derive(Clone, Copy)]
+struct WorkerResources {
+    worker: Uuid,
+    host_memory: Uuid,
+    storage: Uuid,
+    storage_to_host: Uuid,
+    executor: Uuid,
+    threads: [Uuid; THREADS_PER_WORKER],
+    gpu: Uuid,
+    gpu_memory: Uuid,
+    host_to_gpu: Uuid,
+    network_channel: Uuid,
+}
+
+struct OperatorSpec {
+    id: Uuid,
+    instance_name: String,
+    type_name: &'static str,
+    parents: Vec<Uuid>,
+}
+
+#[derive(Clone, Copy)]
+struct EdgeSpec {
+    source_operator: Uuid,
+    target_operator: Uuid,
+    source_port: Uuid,
+    target_port: Uuid,
+    source_name: &'static str,
+    target_name: &'static str,
+}
+
+struct PlanSpec {
+    id: Uuid,
+    operators: Vec<OperatorSpec>,
+    edges: Vec<EdgeSpec>,
+}
+
+/// Emit the deterministic showcase into `context`.
+pub fn emit(context: &SimulatorContext) {
+    let mut engine = context
+        .observer::<instr::Engine>()
+        .handle_with_id(ENGINE_ID);
+    ts!(
+        0,
+        engine
+            .init(
+                instr::EngineImplementationAttributes {
+                    name: Some("Quent Showcase".into()),
+                    version: Some("1".into()),
+                    custom_attributes: vec![DynamicAttribute::string(
+                        "scenario",
+                        "deterministic-showcase-v1",
+                    )]
+                    .into(),
+                },
+                Some("showcase-engine".into()),
+                instr::EngineConfiguration {
+                    workers: WORKER_COUNT as u64,
+                    threads_per_worker: THREADS_PER_WORKER as u64,
+                    gpus_per_worker: 1,
+                    num_workloads: 1,
+                    num_queries: 1,
+                },
+            )
+            .unwrap()
+    );
+
+    let workers = declare_resources(context);
+    let query = context.observer::<instr::Query>().handle_with_id(QUERY_ID);
+    let query = ts!(
+        1_000_000_000,
+        query.init(
+            "Q42".into(),
+            entity_ref(ENGINE_ID),
+            "Showcase workload".into(),
+            0,
+        )
+    );
+    let query = ts!(1_100_000_000, query.planning());
+
+    let logical = declare_logical_plan(context);
+    let physical = workers
+        .iter()
+        .enumerate()
+        .map(|(worker_index, worker)| declare_physical_plan(context, worker_index, worker.worker))
+        .collect::<Vec<_>>();
+
+    let query = ts!(2_000_000_000, query.executing());
+    for (worker_index, worker) in workers.iter().enumerate() {
+        emit_worker_tasks(context, worker_index, worker, &physical[worker_index]);
+    }
+    emit_statistics(context, &logical, &physical);
+
+    ts!(18_300_000_000, drop(query.done()));
+    for worker in workers.iter().rev() {
+        ts!(
+            18_500_000_000,
+            context
+                .observer::<instr::Worker>()
+                .handle_with_id(worker.worker)
+                .exit()
+                .unwrap()
+        );
+    }
+    ts!(18_600_000_000, engine.exit().unwrap());
+}
+
+fn declare_resources(context: &SimulatorContext) -> [WorkerResources; WORKER_COUNT] {
+    ts!(
+        100_000_000,
+        context
+            .observer::<instr::Network>()
+            .handle_with_id(NETWORK_ID)
+            .declaration("400 GbE fabric".into(), entity_ref(ENGINE_ID))
+            .unwrap()
+    );
+
+    std::array::from_fn(|worker_index| {
+        let resources = WorkerResources {
+            worker: id(1, worker_index),
+            host_memory: id(2, worker_index),
+            storage: id(3, worker_index),
+            storage_to_host: id(4, worker_index),
+            executor: id(5, worker_index),
+            threads: std::array::from_fn(|thread| id(6, worker_index * 10 + thread)),
+            gpu: id(7, worker_index),
+            gpu_memory: id(8, worker_index),
+            host_to_gpu: id(9, worker_index),
+            network_channel: id(11, worker_index),
+        };
+        let timestamp = 200_000_000 + worker_index as u64 * 10_000_000;
+
+        ts!(
+            timestamp,
+            context
+                .observer::<instr::Worker>()
+                .handle_with_id(resources.worker)
+                .init(entity_ref(ENGINE_ID), format!("worker-{worker_index}"))
+                .unwrap()
+        );
+        ts!(
+            timestamp,
+            context
+                .observer::<instr::HostMemory>()
+                .handle_with_id(resources.host_memory)
+                .declaration("Host memory".into(), entity_ref(resources.worker))
+                .unwrap()
+        );
+        ts!(
+            timestamp,
+            context
+                .observer::<instr::Storage>()
+                .handle_with_id(resources.storage)
+                .declaration("NVMe RAID".into(), entity_ref(resources.worker))
+                .unwrap()
+        );
+        ts!(
+            timestamp,
+            context
+                .observer::<instr::StorageChannel>()
+                .handle_with_id(resources.storage_to_host)
+                .declaration("NVMe → host".into(), entity_ref(resources.worker))
+                .unwrap()
+        );
+        ts!(
+            timestamp,
+            context
+                .observer::<instr::TaskExecutor>()
+                .handle_with_id(resources.executor)
+                .declaration("GPU task executor".into(), entity_ref(resources.worker))
+                .unwrap()
+        );
+        for (thread_index, thread) in resources.threads.iter().enumerate() {
+            ts!(
+                timestamp,
+                context
+                    .observer::<instr::TaskExecutorThread>()
+                    .handle_with_id(*thread)
+                    .declaration(
+                        format!("thread-{thread_index}"),
+                        entity_ref(resources.executor),
+                    )
+                    .unwrap()
+            );
+        }
+        ts!(
+            timestamp,
+            context
+                .observer::<instr::Gpu>()
+                .handle_with_id(resources.gpu)
+                .declaration("GPU 0".into(), entity_ref(resources.worker))
+                .unwrap()
+        );
+        ts!(
+            timestamp,
+            context
+                .observer::<instr::GpuMemory>()
+                .handle_with_id(resources.gpu_memory)
+                .declaration("GPU 0 memory".into(), entity_ref(resources.gpu))
+                .unwrap()
+        );
+        ts!(
+            timestamp,
+            context
+                .observer::<instr::PcieChannel>()
+                .handle_with_id(resources.host_to_gpu)
+                .declaration("Host → GPU 0".into(), entity_ref(resources.gpu))
+                .unwrap()
+        );
+        ts!(
+            timestamp,
+            context
+                .observer::<instr::NetworkChannel>()
+                .handle_with_id(resources.network_channel)
+                .declaration(
+                    format!("worker-{worker_index} shuffle"),
+                    entity_ref(NETWORK_ID),
+                )
+                .unwrap()
+        );
+        resources
+    })
+}
+
+fn logical_operator_id(index: usize) -> Uuid {
+    id(21, index)
+}
+
+fn declare_logical_plan(context: &SimulatorContext) -> PlanSpec {
+    let operators = LOGICAL_TYPES
+        .iter()
+        .enumerate()
+        .map(|(index, type_name)| OperatorSpec {
+            id: logical_operator_id(index),
+            instance_name: format!("{index}:{type_name}"),
+            type_name,
+            parents: Vec::new(),
+        })
+        .collect::<Vec<_>>();
+    let pairs = [
+        (0, 1, "out", "in"),
+        (2, 3, "out", "in"),
+        (1, 4, "out", "left"),
+        (3, 4, "out", "right"),
+        (4, 5, "out", "in"),
+        (6, 7, "out", "in"),
+        (8, 9, "out", "in"),
+        (7, 10, "out", "left"),
+        (9, 10, "out", "right"),
+        (10, 11, "out", "in"),
+        (5, 12, "out", "left"),
+        (11, 12, "out", "right"),
+        (12, 13, "out", "in"),
+        (13, 14, "out", "in"),
+        (14, 15, "out", "in"),
+        (16, 17, "out", "in"),
+        (15, 18, "out", "left"),
+        (17, 18, "out", "right"),
+        (18, 19, "out", "in"),
+        (19, 20, "out", "in"),
+        (20, 21, "out", "in"),
+        (21, 22, "out", "in"),
+        (22, 23, "out", "in"),
+        (23, 24, "out", "in"),
+    ];
+    let edges = pairs
+        .into_iter()
+        .enumerate()
+        .map(
+            |(edge_index, (source, target, source_name, target_name))| EdgeSpec {
+                source_operator: operators[source].id,
+                target_operator: operators[target].id,
+                source_port: id(22, edge_index * 2),
+                target_port: id(22, edge_index * 2 + 1),
+                source_name,
+                target_name,
+            },
+        )
+        .collect();
+    let plan = PlanSpec {
+        id: LOGICAL_PLAN_ID,
+        operators,
+        edges,
+    };
+    declare_plan(context, &plan, "logical", None, None, 1_200_000_000);
+    plan
+}
+
+fn physical_operator_id(worker_index: usize, operator_index: usize) -> Uuid {
+    id(31, worker_index * 100 + operator_index)
+}
+
+fn declare_physical_plan(
+    context: &SimulatorContext,
+    worker_index: usize,
+    worker_id: Uuid,
+) -> PlanSpec {
+    let parent_indexes: [&[usize]; 11] = [
+        &[0, 1],
+        &[1],
+        &[2, 3],
+        &[3],
+        &[4, 10, 12, 18],
+        &[4, 10, 12, 18],
+        &[21],
+        &[19],
+        &[22],
+        &[23],
+        &[24],
+    ];
+    let operators = PHYSICAL_TYPES
+        .iter()
+        .enumerate()
+        .map(|(index, type_name)| OperatorSpec {
+            id: physical_operator_id(worker_index, index),
+            instance_name: format!("{index}:{type_name}"),
+            type_name,
+            parents: parent_indexes[index]
+                .iter()
+                .map(|logical_index| logical_operator_id(*logical_index))
+                .collect(),
+        })
+        .collect::<Vec<_>>();
+    let edges = PHYSICAL_EDGES
+        .iter()
+        .enumerate()
+        .map(
+            |(edge_index, &(source, target, source_name, target_name))| EdgeSpec {
+                source_operator: operators[source].id,
+                target_operator: operators[target].id,
+                source_port: id(32, worker_index * 100 + edge_index * 2),
+                target_port: id(32, worker_index * 100 + edge_index * 2 + 1),
+                source_name,
+                target_name,
+            },
+        )
+        .collect();
+    let plan = PlanSpec {
+        id: id(30, worker_index),
+        operators,
+        edges,
+    };
+    declare_plan(
+        context,
+        &plan,
+        &format!("physical (worker-{worker_index})"),
+        Some(LOGICAL_PLAN_ID),
+        Some(worker_id),
+        1_400_000_000,
+    );
+    plan
+}
+
+fn declare_plan(
+    context: &SimulatorContext,
+    plan: &PlanSpec,
+    name: &str,
+    parent_plan: Option<Uuid>,
+    worker: Option<Uuid>,
+    timestamp: u64,
+) {
+    let edges = plan
+        .edges
+        .iter()
+        .map(|edge| instr::Edge {
+            source: entity_ref(edge.source_port),
+            target: entity_ref(edge.target_port),
+        })
+        .collect();
+    ts!(
+        timestamp,
+        context
+            .observer::<instr::Plan>()
+            .handle_with_id(plan.id)
+            .declaration(
+                instr::PlanParent {
+                    query_id: entity_ref(QUERY_ID),
+                    plan_id: parent_plan.map(entity_ref),
+                },
+                name.into(),
+                edges,
+                worker.map(entity_ref),
+            )
+            .unwrap()
+    );
+    for operator in &plan.operators {
+        ts!(
+            timestamp,
+            context
+                .observer::<instr::Operator>()
+                .handle_with_id(operator.id)
+                .declaration(
+                    entity_ref(plan.id),
+                    operator.parents.iter().copied().map(entity_ref).collect(),
+                    operator.instance_name.clone(),
+                    operator.type_name.into(),
+                    Default::default(),
+                )
+                .unwrap()
+        );
+    }
+    for edge in &plan.edges {
+        for (port_id, operator_id, port_name) in [
+            (edge.source_port, edge.source_operator, edge.source_name),
+            (edge.target_port, edge.target_operator, edge.target_name),
+        ] {
+            ts!(
+                timestamp,
+                context
+                    .observer::<instr::Port>()
+                    .handle_with_id(port_id)
+                    .declaration(entity_ref(operator_id), port_name.into())
+                    .unwrap()
+            );
+        }
+    }
+}
+
+fn emit_worker_tasks(
+    context: &SimulatorContext,
+    worker_index: usize,
+    resources: &WorkerResources,
+    plan: &PlanSpec,
+) {
+    for (operator_index, operator) in plan.operators.iter().enumerate() {
+        for task_index in 0..TASKS_PER_OPERATOR {
+            let task_id = id(
+                40,
+                worker_index * 10_000 + operator_index * 100 + task_index,
+            );
+            let start = 2_000_000_000
+                + operator_index as u64 * 1_400_000_000
+                + worker_index as u64 * 15_000_000
+                + task_index as u64 * 45_000_000;
+            let straggler = u64::from(
+                (worker_index == 0 || worker_index == WORKER_COUNT - 1)
+                    && operator_index == 5
+                    && task_index == TASKS_PER_OPERATOR - 1,
+            ) * 300_000_000;
+            let end = start + 1_000_000_000 + straggler;
+            let bytes =
+                (512 * 1024 * 1024 / (operator_index as u64 + 1)) * (task_index as u64 + 5) / 5;
+            let thread = resources.threads[task_index % THREADS_PER_WORKER];
+            let task_name = format!("worker-{worker_index}/{}/{task_index}", operator.type_name);
+
+            match operator_index {
+                0 | 2 => emit_scan_task(
+                    context,
+                    resources,
+                    operator.id,
+                    task_id,
+                    thread,
+                    &task_name,
+                    start,
+                    end,
+                    bytes,
+                ),
+                1 | 3 => emit_decode_task(
+                    context,
+                    resources,
+                    operator.id,
+                    task_id,
+                    thread,
+                    &task_name,
+                    start,
+                    end,
+                    bytes,
+                ),
+                4 => emit_shuffle_task(
+                    context,
+                    resources,
+                    operator.id,
+                    task_id,
+                    thread,
+                    &task_name,
+                    start,
+                    end,
+                    bytes,
+                ),
+                10 => emit_output_task(
+                    context,
+                    resources,
+                    operator.id,
+                    task_id,
+                    thread,
+                    &task_name,
+                    start,
+                    end,
+                    bytes,
+                ),
+                _ => emit_gpu_task(
+                    context,
+                    resources,
+                    operator.id,
+                    task_id,
+                    thread,
+                    &task_name,
+                    start,
+                    end,
+                    bytes,
+                ),
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_scan_task(
+    context: &SimulatorContext,
+    resources: &WorkerResources,
+    operator_id: Uuid,
+    task_id: Uuid,
+    thread: Uuid,
+    name: &str,
+    start: u64,
+    end: u64,
+    bytes: u64,
+) {
+    let task = context.observer::<instr::Task>().handle_with_id(task_id);
+    let task = ts!(start, task.queueing(name.into(), entity_ref(operator_id)));
+    let task = ts!(
+        start + 40_000_000,
+        task.allocating(instr::EntityRef::new(
+            thread,
+            instr::TaskExecutorThreadUsage,
+        ))
+    );
+    let task = ts!(
+        start + 100_000_000,
+        task.loading(
+            instr::EntityRef::new(thread, instr::TaskExecutorThreadUsage),
+            Some(instr::EntityRef::new(
+                resources.storage_to_host,
+                instr::StorageChannelUsage { bytes },
+            )),
+            None,
+            Some(instr::EntityRef::new(
+                resources.host_memory,
+                instr::HostMemoryUsage { bytes },
+            )),
+            None,
+        )
+    );
+    let task = ts!(
+        start + 280_000_000,
+        task.computing(
+            "read parquet row groups".into(),
+            bytes,
+            instr::EntityRef::new(thread, instr::TaskExecutorThreadUsage),
+            Some(instr::EntityRef::new(
+                resources.host_memory,
+                instr::HostMemoryUsage { bytes },
+            )),
+            None,
+        )
+    );
+    ts!(end, drop(task.exit()));
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_decode_task(
+    context: &SimulatorContext,
+    resources: &WorkerResources,
+    operator_id: Uuid,
+    task_id: Uuid,
+    thread: Uuid,
+    name: &str,
+    start: u64,
+    end: u64,
+    bytes: u64,
+) {
+    let task = context.observer::<instr::Task>().handle_with_id(task_id);
+    let task = ts!(start, task.queueing(name.into(), entity_ref(operator_id)));
+    let task = ts!(
+        start + 40_000_000,
+        task.allocating(instr::EntityRef::new(
+            thread,
+            instr::TaskExecutorThreadUsage,
+        ))
+    );
+    let task = ts!(
+        start + 100_000_000,
+        task.loading(
+            instr::EntityRef::new(thread, instr::TaskExecutorThreadUsage),
+            None,
+            Some(instr::EntityRef::new(
+                resources.host_to_gpu,
+                instr::PcieChannelUsage { bytes },
+            )),
+            None,
+            Some(instr::EntityRef::new(
+                resources.gpu_memory,
+                instr::GpuMemoryUsage { bytes },
+            )),
+        )
+    );
+    let task = ts!(
+        start + 230_000_000,
+        task.computing(
+            "decode columns".into(),
+            bytes,
+            instr::EntityRef::new(thread, instr::TaskExecutorThreadUsage),
+            None,
+            Some(instr::EntityRef::new(
+                resources.gpu_memory,
+                instr::GpuMemoryUsage { bytes: bytes * 2 },
+            )),
+        )
+    );
+    ts!(end, drop(task.exit()));
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_gpu_task(
+    context: &SimulatorContext,
+    resources: &WorkerResources,
+    operator_id: Uuid,
+    task_id: Uuid,
+    thread: Uuid,
+    name: &str,
+    start: u64,
+    end: u64,
+    bytes: u64,
+) {
+    let task = context.observer::<instr::Task>().handle_with_id(task_id);
+    let task = ts!(start, task.queueing(name.into(), entity_ref(operator_id)));
+    let task = ts!(
+        start + 45_000_000,
+        task.allocating(instr::EntityRef::new(
+            thread,
+            instr::TaskExecutorThreadUsage,
+        ))
+    );
+    let task = ts!(
+        start + 150_000_000,
+        task.computing(
+            name.into(),
+            bytes,
+            instr::EntityRef::new(thread, instr::TaskExecutorThreadUsage),
+            Some(instr::EntityRef::new(
+                resources.host_memory,
+                instr::HostMemoryUsage { bytes: bytes / 8 },
+            )),
+            Some(instr::EntityRef::new(
+                resources.gpu_memory,
+                instr::GpuMemoryUsage { bytes },
+            )),
+        )
+    );
+    ts!(end, drop(task.exit()));
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_shuffle_task(
+    context: &SimulatorContext,
+    resources: &WorkerResources,
+    operator_id: Uuid,
+    task_id: Uuid,
+    thread: Uuid,
+    name: &str,
+    start: u64,
+    end: u64,
+    bytes: u64,
+) {
+    let task = context.observer::<instr::Task>().handle_with_id(task_id);
+    let task = ts!(start, task.queueing(name.into(), entity_ref(operator_id)));
+    let task = ts!(
+        start + 45_000_000,
+        task.allocating(instr::EntityRef::new(
+            thread,
+            instr::TaskExecutorThreadUsage,
+        ))
+    );
+    let task = ts!(
+        start + 150_000_000,
+        task.computing(
+            "partition join keys".into(),
+            bytes,
+            instr::EntityRef::new(thread, instr::TaskExecutorThreadUsage),
+            Some(instr::EntityRef::new(
+                resources.host_memory,
+                instr::HostMemoryUsage { bytes: bytes / 8 },
+            )),
+            Some(instr::EntityRef::new(
+                resources.gpu_memory,
+                instr::GpuMemoryUsage { bytes },
+            )),
+        )
+    );
+    let task = ts!(
+        start + 720_000_000,
+        task.sending(
+            instr::EntityRef::new(thread, instr::TaskExecutorThreadUsage),
+            instr::EntityRef::new(
+                resources.network_channel,
+                instr::NetworkChannelUsage { bytes: bytes / 2 },
+            ),
+        )
+    );
+    ts!(end, drop(task.exit()));
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_output_task(
+    context: &SimulatorContext,
+    resources: &WorkerResources,
+    operator_id: Uuid,
+    task_id: Uuid,
+    thread: Uuid,
+    name: &str,
+    start: u64,
+    end: u64,
+    bytes: u64,
+) {
+    let task = context.observer::<instr::Task>().handle_with_id(task_id);
+    let task = ts!(start, task.queueing(name.into(), entity_ref(operator_id)));
+    let task = ts!(
+        start + 45_000_000,
+        task.allocating(instr::EntityRef::new(
+            thread,
+            instr::TaskExecutorThreadUsage,
+        ))
+    );
+    let task = ts!(
+        start + 150_000_000,
+        task.computing(
+            "assemble result".into(),
+            bytes,
+            instr::EntityRef::new(thread, instr::TaskExecutorThreadUsage),
+            Some(instr::EntityRef::new(
+                resources.host_memory,
+                instr::HostMemoryUsage { bytes },
+            )),
+            None,
+        )
+    );
+    let task = ts!(
+        start + 700_000_000,
+        task.spilling(
+            instr::EntityRef::new(thread, instr::TaskExecutorThreadUsage),
+            instr::EntityRef::new(
+                resources.storage_to_host,
+                instr::StorageChannelUsage { bytes },
+            ),
+        )
+    );
+    let task = ts!(
+        start + 850_000_000,
+        task.allocating(instr::EntityRef::new(
+            thread,
+            instr::TaskExecutorThreadUsage,
+        ))
+    );
+    let task = ts!(
+        start + 900_000_000,
+        task.computing(
+            "finalize output".into(),
+            0,
+            instr::EntityRef::new(thread, instr::TaskExecutorThreadUsage),
+            Some(instr::EntityRef::new(
+                resources.host_memory,
+                instr::HostMemoryUsage { bytes: 0 },
+            )),
+            None,
+        )
+    );
+    ts!(end, drop(task.exit()));
+}
+
+fn emit_statistics(context: &SimulatorContext, logical: &PlanSpec, physical: &[PlanSpec]) {
+    for operator in logical
+        .operators
+        .iter()
+        .chain(physical.iter().flat_map(|plan| &plan.operators))
+    {
+        ts!(
+            18_000_000_000,
+            context
+                .observer::<instr::Operator>()
+                .handle_with_id(operator.id)
+                .statistics(
+                    vec![
+                        DynamicAttribute::string("type", operator.type_name),
+                        DynamicAttribute::u64("tasks_processed", TASKS_PER_OPERATOR as u64),
+                        DynamicAttribute::u64("input_bytes", 2 * GIB),
+                        DynamicAttribute::u64("output_bytes", GIB),
+                    ]
+                    .into(),
+                )
+                .unwrap()
+        );
+    }
+    for edge in logical
+        .edges
+        .iter()
+        .chain(physical.iter().flat_map(|plan| &plan.edges))
+    {
+        for port in [edge.source_port, edge.target_port] {
+            ts!(
+                18_000_000_000,
+                context
+                    .observer::<instr::Port>()
+                    .handle_with_id(port)
+                    .statistics(
+                        vec![
+                            DynamicAttribute::u64("bytes", GIB),
+                            DynamicAttribute::u64("rows", 4_000_000),
+                        ]
+                        .into(),
+                    )
+                    .unwrap()
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use quent_events::Event;
+    use quent_instrumentation::{ExporterOptions, FileSystemExporterOptions, FileSystemFormat};
+    use quent_query_engine_analyzer::ui::UiAnalyzer;
+    use quent_query_engine_ui::{OperatorFilter, QueryFilter};
+    use quent_simulator_analyzer::SimulatorUiAnalyzer;
+    use quent_simulator_store::{Simulator, SimulatorEvent};
+    use quent_store::event::{CombinedEventLoader, filesystem::Loader};
+    use quent_ui::{
+        entities::request::{
+            EntityListEntry, EntityListFilter, EntityListRequest, EntityScope, EntitySortKey, Sort,
+            SortDir, TimeWindow,
+        },
+        paginate::PageParams,
+    };
+
+    fn events() -> Vec<Event<SimulatorEvent>> {
+        let output = tempfile::tempdir().unwrap();
+        let context = SimulatorContext::try_with_id(
+            CONTEXT_ID,
+            ExporterOptions::FileSystem(FileSystemExporterOptions::new(
+                FileSystemFormat::Ndjson,
+                output.path().to_path_buf(),
+            )),
+        )
+        .unwrap();
+        emit(&context);
+        drop(context);
+        let mut events = Loader::<Simulator>::new(
+            output.path(),
+            quent_store::context::ContextSet::one(CONTEXT_ID),
+        )
+        .combined_events()
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+        events.sort_by_key(|event| (event.timestamp, event.id));
+        events
+    }
+
+    fn analyzer() -> SimulatorUiAnalyzer {
+        SimulatorUiAnalyzer::try_new(ENGINE_ID, events().into_iter()).unwrap()
+    }
+
+    #[test]
+    fn emits_identical_event_payloads() {
+        assert_eq!(
+            postcard::to_allocvec(&events()).unwrap(),
+            postcard::to_allocvec(&events()).unwrap()
+        );
+    }
+
+    #[test]
+    fn satisfies_the_demo_contract() {
+        let analyzer = analyzer();
+        let bundle = analyzer.query_bundle(QUERY_ID).unwrap();
+
+        assert_eq!(bundle.entities.workers.len(), WORKER_COUNT);
+        assert_eq!(bundle.entities.plans.len(), WORKER_COUNT + 1);
+        assert!(
+            bundle
+                .unique_operator_names
+                .iter()
+                .any(|name| name == "Join")
+        );
+        assert!(
+            bundle
+                .unique_operator_names
+                .iter()
+                .any(|name| name == "Project")
+        );
+        assert!(bundle.duration_s > 17.0);
+
+        let response = analyzer
+            .list_entities(EntityListRequest {
+                entry: EntityListEntry {
+                    window: TimeWindow {
+                        start: 0.0,
+                        end: bundle.duration_s,
+                    },
+                    filter: EntityListFilter {
+                        scope: Some(EntityScope::Resource {
+                            resource_id: id(8, 0),
+                        }),
+                        entity_type_name: None,
+                        min_usage_s: Some(0.5),
+                    },
+                    sort: Sort {
+                        key: EntitySortKey::UsageDuration,
+                        dir: SortDir::Desc,
+                    },
+                    page: Some(PageParams { max: 100, page: 0 }),
+                    application: OperatorFilter {
+                        operator_ids: Vec::new(),
+                    },
+                },
+                app_params: QueryFilter { query_id: QUERY_ID },
+            })
+            .unwrap();
+        assert!(response.total >= 20);
+        assert!(
+            response
+                .items
+                .iter()
+                .any(|entry| entry.usage_duration_s >= 1.0)
+        );
+    }
+}

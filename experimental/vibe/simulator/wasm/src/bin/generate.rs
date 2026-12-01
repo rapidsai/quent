@@ -6,9 +6,10 @@
 use std::path::PathBuf;
 
 use quent_browser_bundle::Capabilities;
-use quent_browser_bundle_build::{BuildOptions, generate_bundle};
+use quent_browser_bundle_build::{BuildOptions, GenerationSummary, generate_bundle};
 use quent_instrumentation::{ExporterOptions, FileSystemExporterOptions, FileSystemFormat};
 use quent_simulator_instrumentation as instrumentation;
+use quent_simulator_showcase::{CONTEXT_ID, emit};
 use quent_simulator_store::{Simulator, SimulatorEvent};
 use quent_simulator_wasm::{MODEL_NAME, SCHEMA_DIGEST};
 
@@ -21,14 +22,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err("usage: generate-demo <output>".into());
     }
 
+    let summary = generate(&output)?;
+    println!(
+        "wrote {} events for engine {} to {}",
+        summary.event_count,
+        summary.engine_id,
+        output.display()
+    );
+    Ok(())
+}
+
+fn generate(output: &std::path::Path) -> Result<GenerationSummary, Box<dyn std::error::Error>> {
     let event_dir = tempfile::tempdir()?;
-    let context = SimulatorContext::try_new(ExporterOptions::FileSystem(
-        FileSystemExporterOptions::new(FileSystemFormat::Ndjson, event_dir.path().to_path_buf()),
-    ))?;
-    quent_simulator::simulate(context, Default::default());
+    let context = SimulatorContext::try_with_id(
+        CONTEXT_ID,
+        ExporterOptions::FileSystem(FileSystemExporterOptions::new(
+            FileSystemFormat::Ndjson,
+            event_dir.path().to_path_buf(),
+        )),
+    )?;
+    emit(&context);
+    drop(context);
     let summary = generate_bundle::<Simulator>(
         event_dir.path(),
-        &output,
+        output,
         &BuildOptions {
             model_name: MODEL_NAME,
             schema_digest: SCHEMA_DIGEST,
@@ -40,11 +57,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
         |event| matches!(event.data, SimulatorEvent::Engine(_)).then_some(event.id),
     )?;
-    println!(
-        "wrote {} events for engine {} to {}",
-        summary.event_count,
-        summary.engine_id,
-        output.display()
-    );
-    Ok(())
+    Ok(summary)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generates_identical_bundles() {
+        let output = tempfile::tempdir().unwrap();
+        let first = output.path().join("first.quent-browser");
+        let second = output.path().join("second.quent-browser");
+
+        generate(&first).unwrap();
+        generate(&second).unwrap();
+
+        assert_eq!(
+            std::fs::read(first).unwrap(),
+            std::fs::read(second).unwrap()
+        );
+    }
 }
