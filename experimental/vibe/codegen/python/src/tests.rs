@@ -660,6 +660,11 @@ fn sanitizes_python_stub_docs() {
     let content = python_stubs(
         r#"quent: '0.1.0'
 model: Test
+records:
+  Hi:
+    doc: 'Say "hi"'
+  Path:
+    doc: 'bad \x1 and \u12 and \n end'
 entities:
   Worker:
     doc: "Reads logs \"\"\" here.\r\nSplit line \u202e\u0007end.  \n \nLast."
@@ -678,4 +683,14 @@ entities:
     assert!(!content.contains('\u{0007}'));
     assert!(content.contains("def started(self) -> None: ...\n"));
     assert!(!content.contains("\"\"\"\"\"\""));
+    assert!(
+        content.contains("class HiDict(TypedDict):\n    \"\"\"Say \"hi\\\"\"\"\"\n"),
+        "{content}"
+    );
+    assert!(
+        content.contains(
+            "class PathDict(TypedDict):\n    \"\"\"bad \\\\x1 and \\\\u12 and \\\\n end\"\"\"\n"
+        ),
+        "{content}"
+    );
 }

@@ -399,9 +399,10 @@ fn emit_docstring_text(output: &mut String, text: &str, indent: &str) {
 
 /// Schema text safe to place inside a Python docstring.
 ///
-/// Control characters and bidirectional marks are dropped, and a literal
-/// `"""` is broken, so the generated stub stays valid Python. Empty and
-/// whitespace-only docs emit nothing.
+/// Control characters and bidirectional marks are dropped. A literal `"""`
+/// is broken, every backslash is doubled, and a one-line doc that ends in
+/// `"` escapes that quote, so the generated stub stays valid Python. Empty
+/// and whitespace-only docs emit nothing.
 fn usable_docs(docs: Option<&str>) -> Option<String> {
     let docs = docs?;
     let mut docs = docs.replace("\r\n", "\n").replace('\r', "\n");
@@ -443,7 +444,7 @@ fn escape_docstring(docs: &str) -> String {
             index += 3;
             continue;
         }
-        if chars[index] == '\\' && (index + 1 == chars.len() || chars[index + 1] == '\n') {
+        if chars[index] == '\\' {
             escaped.push('\\');
             escaped.push('\\');
             index += 1;
@@ -451,6 +452,11 @@ fn escape_docstring(docs: &str) -> String {
         }
         escaped.push(chars[index]);
         index += 1;
+    }
+    // A one-line docstring is wrapped as """...""". A trailing quote would
+    // close that literal early ("""Say "hi""""). Escape just that quote.
+    if !escaped.contains('\n') && escaped.ends_with('"') {
+        escaped.insert(escaped.len() - 1, '\\');
     }
     escaped
 }
