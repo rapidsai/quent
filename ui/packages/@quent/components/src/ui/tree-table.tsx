@@ -37,6 +37,8 @@ interface TreeTableDataItem {
    * the parent is open. Virtualized trees and pinned rows honor this.
    */
   rendersInParent?: boolean;
+  /** The row stays beneath its parent without participating in the parent's disclosure. */
+  attachedToParent?: boolean;
 }
 
 type TreeTableRenderItemParams = {
@@ -649,11 +651,14 @@ function flattenVisibleRows(
       if (node.rendersInParent) {
         continue;
       }
-      const hasChildren = !!node.children?.length;
+      const visibleChildren = (node.children ?? []).filter(child => !child.rendersInParent);
+      const hasChildren = visibleChildren.some(child => !child.attachedToParent);
       const isOpen = hasChildren && expandedIds.has(node.id);
       rows.push({ item: node, level, hasChildren, isOpen });
-      if (isOpen) {
-        walk(node.children!, level + 1);
+      for (const child of visibleChildren) {
+        if (isOpen || child.attachedToParent) {
+          walk([child], level + 1);
+        }
       }
     }
   };

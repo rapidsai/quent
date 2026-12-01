@@ -18,7 +18,6 @@ import type {
   NvtxCatalog,
 } from '@quent/utils';
 import {
-  DEFAULT_TIMELINE_HEIGHT,
   LONG_ENTITIES_ROW_TYPE,
   NVTX_LANE_ROW_TYPE,
   NVTX_SECTION_ROW_TYPE,
@@ -32,7 +31,7 @@ import {
   selectedTimelineEntityIdAtom,
 } from '@/atoms/resourceTree';
 import { EMPTY_RESOURCE_FILTER } from '@/features/resource-filter/resourceFilter';
-import { TIMELINE_SUB_ROW_DISCLOSURE_HEIGHT, type ResourceTimelineSubRow } from './sub-rows';
+import type { ResourceTimelineSubRow } from './sub-rows';
 
 // ---------------------------------------------------------------------------
 // Mock heavy/visual dependencies so tests run without a real browser/canvas
@@ -78,7 +77,6 @@ let capturedPinnedExpansion:
 let capturedClearPinned: (() => void) | undefined;
 let capturedBulkExtraItems: TreeTableItem[] | undefined;
 let capturedOnExpandChange: ((itemId: string, isExpanded: boolean) => void) | undefined;
-let capturedGetRowHeight: ((item: TreeTableItem) => number) | undefined;
 let capturedInlineSelectors: Array<{
   id: string;
   value: string;
@@ -144,7 +142,6 @@ vi.mock('@quent/components', async importOriginal => {
         capturedHighlightedIds = props.highlightedItemIds ?? new Set();
         capturedExpandedIds = props.controlledExpandedIds ?? new Set();
         capturedOnExpandChange = props.onExpandChange;
-        capturedGetRowHeight = props.getRowHeight;
       }
       const longEntityElement = props.columns[1]?.render?.({
         item: {
@@ -337,7 +334,6 @@ beforeEach(() => {
   capturedClearPinned = undefined;
   capturedBulkExtraItems = undefined;
   capturedOnExpandChange = undefined;
-  capturedGetRowHeight = undefined;
   capturedLongEntityProps = undefined;
   vi.mocked(clientApi.useNvtxStream).mockReturnValue({
     contextId: undefined,
@@ -680,7 +676,7 @@ describe('QueryResourceTree — configurable resource subrows', () => {
     expect(rowTypes).toContain(LONG_ENTITIES_ROW_TYPE);
   });
 
-  it('renders disclosure headers more compactly than timeline rows', () => {
+  it('omits inactive disclosure rows from layout', () => {
     renderWithQuery(
       <JotaiProvider store={createStore()}>
         <QueryResourceTree engineId="engine-1" queryBundle={makeBundle()} />
@@ -691,11 +687,11 @@ describe('QueryResourceTree — configurable resource subrows', () => {
     const disclosure = resource?.children?.[0];
     expect(resource).toBeDefined();
     expect(disclosure).toBeDefined();
-    expect(capturedGetRowHeight?.(resource!)).toBe(DEFAULT_TIMELINE_HEIGHT);
-    expect(capturedGetRowHeight?.(disclosure!)).toBe(TIMELINE_SUB_ROW_DISCLOSURE_HEIGHT);
+    expect(disclosure?.attachedToParent).toBe(true);
+    expect(disclosure?.rendersInParent).toBe(true);
   });
 
-  it('makes an open disclosure row as tall as its chart, since the chart is drawn in it', async () => {
+  it('attaches an active disclosure row and hides it again when closed', async () => {
     const store = createStore();
     store.set(showNestedChartRowsAtom, true);
     renderWithQuery(
@@ -706,23 +702,47 @@ describe('QueryResourceTree — configurable resource subrows', () => {
 
     const entitiesDisclosureId = '__long_entities_disclosure__res-1';
     await waitFor(() => expect(capturedExpandedIds).toContain(entitiesDisclosureId));
-    const disclosure = capturedTreeData[0]?.children?.[0]?.children?.[0];
-    expect(disclosure?.id).toBe(entitiesDisclosureId);
-    expect(capturedGetRowHeight?.(disclosure!)).toBe(DEFAULT_TIMELINE_HEIGHT);
+    expect(capturedTreeData[0]?.children?.[0]?.children?.[0]).toMatchObject({
+      id: entitiesDisclosureId,
+      attachedToParent: true,
+      rendersInParent: false,
+    });
 
     act(() => capturedOnExpandChange?.(entitiesDisclosureId, false));
     await waitFor(() => expect(capturedExpandedIds).not.toContain(entitiesDisclosureId));
-    expect(capturedGetRowHeight?.(disclosure!)).toBe(TIMELINE_SUB_ROW_DISCLOSURE_HEIGHT);
+    expect(capturedTreeData[0]?.children?.[0]?.children?.[0]?.rendersInParent).toBe(true);
   });
 
-  it('shows the Entities row but keeps its chart closed by default', async () => {
+  it('toggles attached lanes from the resource Views menu', async () => {
+    const user = userEvent.setup();
+    const { getByRole } = renderWithQuery(
+      <JotaiProvider store={createStore()}>
+        <QueryResourceTree engineId="engine-1" queryBundle={makeBundle()} />
+      </JotaiProvider>
+    );
+
+    await user.click(getByRole('button', { name: 'Timeline views, 0 shown' }));
+    const entities = getByRole('menuitemcheckbox', { name: 'Entities' });
+    expect(entities).not.toBeChecked();
+
+    await user.click(entities);
+
+    const disclosureId = '__long_entities_disclosure__res-1';
+    await waitFor(() => expect(capturedExpandedIds).toContain(disclosureId));
+    expect(capturedTreeData[0]?.children?.[0]?.children?.[0]).toMatchObject({
+      id: disclosureId,
+      attachedToParent: true,
+      rendersInParent: false,
+    });
+  });
+
+  it('keeps attached charts inactive by default', async () => {
     renderWithQuery(
       <JotaiProvider store={createStore()}>
         <QueryResourceTree engineId="engine-1" queryBundle={withPlanWorker(makeWorkerBundle())} />
       </JotaiProvider>
     );
 
-    // The resource is open so the Entities row shows, but the chart under it is closed.
     await waitFor(() => expect(capturedExpandedIds).toContain(RESOURCE_ID));
     expect(capturedExpandedIds).toContain(ENGINE_ID);
     expect(capturedExpandedIds).not.toContain('__long_entities_disclosure__res-1');
@@ -1339,7 +1359,9 @@ describe('QueryResourceTree — pin buttons', () => {
     expect(unpinButtons).toHaveLength(2);
     unpinButtons.forEach(button => expect(button).toHaveAttribute('aria-pressed', 'true'));
 
-    await userEvent.click(within(getByTestId('pinned-row')).getByRole('button'));
+    await userEvent.click(
+      within(getByTestId('pinned-row')).getByRole('button', { name: 'Unpin GPU 0' })
+    );
 
     expect(store.get(pinnedIdsAtom).size).toBe(0);
     expect(queryAllByTestId('pinned-row')).toHaveLength(0);
