@@ -212,6 +212,24 @@ export function useStatGroupTableControls<TIndexKey extends string, TRow = unkno
     [setIndexOrderRaw, baseIndexOrder]
   );
 
+  const handleSetIndexOrder = useCallback(
+    (order: TIndexKey[]) => setIndexOrderRaw(order),
+    [setIndexOrderRaw]
+  );
+
+  const handleSetEnabledIndices = useCallback(
+    (enabledKeys: readonly TIndexKey[]) => {
+      const enabled = new Set(enabledKeys);
+      setEnabledIndicesRaw(
+        Object.fromEntries(baseIndexOrder.map(key => [key, enabled.has(key)])) as Record<
+          TIndexKey,
+          boolean
+        >
+      );
+    },
+    [baseIndexOrder, setEnabledIndicesRaw]
+  );
+
   const handleToggleStat = useCallback(
     (stat: string) => {
       setSelectedStats(prev => {
@@ -230,11 +248,31 @@ export function useStatGroupTableControls<TIndexKey extends string, TRow = unkno
 
   const handleSelectAllStats = useCallback(() => setSelectedStats(null), [setSelectedStats]);
   const handleSelectNoStats = useCallback(() => setSelectedStats(new Set()), [setSelectedStats]);
+  const handleSetStatOrder = useCallback((order: string[]) => setStatOrder(order), [setStatOrder]);
+
+  const resetControls = useCallback(() => {
+    setIndexOrderRaw(null);
+    setEnabledIndicesRaw(null);
+    setSelectedStats(null);
+    setStatOrder(null);
+    setAggMode(null);
+    setAppliedDefaultKey(null);
+    setSortingRaw(null);
+  }, [
+    setAggMode,
+    setAppliedDefaultKey,
+    setEnabledIndicesRaw,
+    setIndexOrderRaw,
+    setSelectedStats,
+    setSortingRaw,
+    setStatOrder,
+  ]);
 
   return {
     aggMode,
     setAggMode,
     selectedStats,
+    statOrder,
     orderedStatNames,
     visibleStats,
     visibleIndexOrder,
@@ -243,10 +281,14 @@ export function useStatGroupTableControls<TIndexKey extends string, TRow = unkno
     enabledIndices,
     handleToggleIndex,
     handleReorderIndex,
+    handleSetIndexOrder,
+    handleSetEnabledIndices,
     handleToggleStat,
     handleSelectAllStats,
     handleSelectNoStats,
+    handleSetStatOrder,
     sorting,
     setSorting,
+    resetControls,
   };
 }
