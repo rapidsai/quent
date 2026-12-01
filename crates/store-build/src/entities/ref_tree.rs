@@ -17,7 +17,7 @@ pub(crate) fn uses_constraint(schema: &Schema) -> bool {
         type Output = bool;
 
         fn visit(&mut self, cursor: &Cursor) {
-            if let Element::Annotations(annotations) = cursor.current() {
+            if let Element::DataType(DataType::EntityRef { annotations, .. }) = cursor.current() {
                 self.0 |= annotations.has_constraint("quent.ref-tree.v0.1.0");
             }
         }

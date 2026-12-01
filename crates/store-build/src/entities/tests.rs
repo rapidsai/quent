@@ -324,12 +324,24 @@ fn ref_tree_generation_requires_native_store_and_schema_constraint() {
 }
 
 #[test]
-fn parent_id_event_is_available_without_ref_tree_support() {
-    generate_str(
-        &schema("Demo", [entity("Task", [event("parent_id", [])])], []),
-        &Options::default(),
-    )
-    .unwrap();
+fn entity_annotation_does_not_enable_ref_tree_generation() {
+    use quent_schema::builder::{AnnotationsBuilder, EntityBuilder};
+
+    let task = EntityBuilder::try_new("Task")
+        .unwrap()
+        .with_event(event("parent_id", []))
+        .with_annotations(
+            AnnotationsBuilder::new()
+                .with_constraint("quent.ref-tree.v0.1.0", None)
+                .build()
+                .unwrap(),
+        )
+        .build()
+        .unwrap();
+    let source = generate_str(&schema("Demo", [task], []), &Options::default()).unwrap();
+
+    assert!(source.contains("fn parent_id(&self)"));
+    assert!(!source.contains("pub fn build_ref_tree_index"));
 }
 
 #[test]
