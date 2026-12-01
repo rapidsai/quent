@@ -66,7 +66,6 @@ spikes between samples may go unrecorded.
 - [C++ source][cpp-source]
 - [Python source][python-source]
 
-[Entity references]: ../../schema/entity-references.md
 [resource]: ../resource/index.md
 [Schema annotations]: https://github.com/rapidsai/quent/blob/main/crates/schema/src/lib.rs#L50-L68
 [yaml-model]: https://github.com/rapidsai/quent/blob/main/crates/yaml/examples/metric-stream/model.yaml
