@@ -1,0 +1,23 @@
+quent: '0.2.0'
+model: queue_metrics
+
+entities:
+  Worker:
+    events:
+      started: {}
+
+metrics:
+  QueueDepth:
+    type: u64
+    unit: '{item}'
+    events:
+      initialized:
+        attributes:
+          worker: { scope-ref: Worker }
+    samples:
+      enqueued:
+        attributes:
+          priority: u8
+      dequeued:
+        attributes:
+          context: dynamic
