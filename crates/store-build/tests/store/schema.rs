@@ -136,7 +136,7 @@ pub(super) fn tree_schema() -> Schema {
             entity("Root", [event("created", [])]),
             entity("OtherRoot", [event("created", [])]),
             entity(
-                "ZBranch",
+                "Z::Branch",
                 [event("created", [field("parent", parent("Root"))])],
             ),
             entity(

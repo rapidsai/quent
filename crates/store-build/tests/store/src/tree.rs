@@ -3,7 +3,7 @@
 
 use quent_ref_tree::analysis::Error as RefTreeError;
 use quent_store::{
-    Error, Id, RefTreeEntityMarker, RefTreeNode,
+    Error, Id,
     event::{EventIterator, EventLoader},
 };
 
@@ -14,7 +14,8 @@ mod model {
 
 use model::{
     Branch, BranchEvent, EntityRef, Event, Leaf, LeafEvent, OtherRoot, OtherRootEvent, Root,
-    RootEvent, TreeStore, TreeTree, TreeTreeVisitor, Uuid, ZBranch, ZBranchEvent,
+    RootEvent, TreeEntityId, TreeStore, Uuid, walk_tree,
+    z::{Branch as ZBranch, BranchEvent as ZBranchEvent},
 };
 
 #[derive(Default)]
@@ -130,91 +131,62 @@ fn typed_root_selects_one_tree_across_entity_types() {
 }
 
 #[test]
-fn walks_child_types_in_schema_order_with_typed_callbacks() {
-    struct Visitor<'a> {
-        store: &'a TreeStore,
-        entered: Vec<(&'static str, Uuid)>,
-        left: Vec<Uuid>,
-        parents: Vec<Id<Root>>,
-    }
-
-    impl TreeTreeVisitor for Visitor<'_> {
-        fn visit<'a, E: RefTreeEntityMarker>(&mut self, node: RefTreeNode<'a, E>)
-        where
-            RefTreeNode<'a, E>: TreeTree,
-        {
-            self.entered
-                .push((node.type_name(), node.entity_id().uuid()));
-            node.walk_children(self);
-            self.left.push(node.entity_id().uuid());
-        }
-
-        fn visit_branch(&mut self, node: RefTreeNode<'_, Branch>) {
-            let entity = self.store.entity(node.entity_id()).unwrap().unwrap();
-            self.parents.push(entity.parent_id().unwrap());
-            self.visit(node);
-        }
-    }
-
+fn walks_child_types_in_schema_order_with_typed_ids() {
     let store = TreeStore::try_from_loader(&loader()).unwrap();
     let index = store.build_ref_tree_index().unwrap();
-    let mut visitor = Visitor {
-        store: &store,
-        entered: Vec::new(),
-        left: Vec::new(),
-        parents: Vec::new(),
-    };
-    index
-        .ref_tree(Id::<Root>::new(id(1)))
-        .unwrap()
-        .walk(&mut visitor);
+    let mut visited = Vec::new();
+    walk_tree(&index, TreeEntityId::Root(Id::new(id(1))), |node, depth| {
+        visited.push((node, depth));
+        if matches!(node, TreeEntityId::ZBranch(_)) {
+            assert_eq!(node.type_name(), "Z::Branch");
+        }
+        if let TreeEntityId::Branch(branch) = node {
+            let entity = store.entity(branch).unwrap().unwrap();
+            assert_eq!(entity.parent_id(), Some(Id::<Root>::new(id(1))));
+        }
+        true
+    })
+    .unwrap();
     assert_eq!(
-        visitor.entered,
+        visited,
         [
-            ("Root", id(1)),
-            ("ZBranch", id(4)),
-            ("Branch", id(2)),
-            ("Leaf", id(3))
+            (TreeEntityId::Root(Id::new(id(1))), 0),
+            (TreeEntityId::ZBranch(Id::new(id(4))), 1),
+            (TreeEntityId::Branch(Id::new(id(2))), 1),
+            (TreeEntityId::Leaf(Id::new(id(3))), 2),
         ]
     );
-    assert_eq!(visitor.left, [id(4), id(3), id(2), id(1)]);
-    assert_eq!(visitor.parents[0].uuid(), id(1));
 
-    visitor.entered.clear();
-    visitor.left.clear();
-    index
-        .ref_tree(Id::<Branch>::new(id(2)))
-        .unwrap()
-        .walk(&mut visitor);
-    assert_eq!(visitor.entered, [("Branch", id(2)), ("Leaf", id(3))]);
-    assert_eq!(visitor.left, [id(3), id(2)]);
+    visited.clear();
+    walk_tree(
+        &index,
+        TreeEntityId::Branch(Id::new(id(2))),
+        |node, depth| {
+            visited.push((node, depth));
+            true
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        visited,
+        [
+            (TreeEntityId::Branch(Id::new(id(2))), 0),
+            (TreeEntityId::Leaf(Id::new(id(3))), 1),
+        ]
+    );
 }
 
 #[test]
-fn visitor_can_skip_a_subtree() {
-    #[derive(Default)]
-    struct Visitor(Vec<Uuid>);
-
-    impl TreeTreeVisitor for Visitor {
-        fn visit<'a, E: RefTreeEntityMarker>(&mut self, node: RefTreeNode<'a, E>)
-        where
-            RefTreeNode<'a, E>: TreeTree,
-        {
-            self.0.push(node.entity_id().uuid());
-            if node.type_name() != "Branch" {
-                node.walk_children(self);
-            }
-        }
-    }
-
+fn walk_can_skip_descendants() {
     let store = TreeStore::try_from_loader(&loader()).unwrap();
     let index = store.build_ref_tree_index().unwrap();
-    let mut visitor = Visitor::default();
-    index
-        .ref_tree(Id::<Root>::new(id(1)))
-        .unwrap()
-        .walk(&mut visitor);
-    assert_eq!(visitor.0, [id(1), id(4), id(2)]);
+    let mut visited = Vec::new();
+    walk_tree(&index, TreeEntityId::Root(Id::new(id(1))), |node, _| {
+        visited.push(node.uuid());
+        !matches!(node, TreeEntityId::Branch(_))
+    })
+    .unwrap();
+    assert_eq!(visited, [id(1), id(4), id(2)]);
 }
 
 #[test]

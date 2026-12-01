@@ -105,16 +105,17 @@ fn generate_str_unvalidated(schema: &Schema, opts: &Options) -> Result<String, G
     let events = quent_events_build::generate_str(schema, event_opts, &event_runtime())?;
     let mut events =
         syn::parse_str::<syn::File>(&events).map_err(GenerateError::InvalidGeneratedCode)?;
-    if opts.entity_store.native {
-        entities::generate(schema, event_opts, &mut events, &opts.entity_store)?;
-    }
+    let ids = opts
+        .entity_store
+        .native
+        .then(|| entities::generate(schema, event_opts, &mut events, &opts.entity_store))
+        .transpose()?;
 
     let ordering = entities::ordering::generate(schema)?;
     let loaders = event_loaders::generate(schema, opts.filesystem);
-    let model_store = opts
-        .entity_store
-        .native
-        .then(|| model::generate(schema, &events))
+    let model_store = ids
+        .as_ref()
+        .map(|ids| model::generate(schema, &events, ids))
         .transpose()?;
 
     let file = syn::parse2::<syn::File>(quote! {
@@ -143,7 +144,7 @@ pub struct Options {
 
     /// Generate the selected entity stores and typed access to their events.
     ///
-    /// Generates a model-wide `<Model>Store` with typed entity access.
+    /// Generates a model-wide `<Model>Store` and `<Model>EntityId`.
     /// Defaults to a native in-memory store. Disabling all stores also disables
     /// typed entity event access.
     ///

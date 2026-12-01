@@ -9,7 +9,7 @@ use proc_macro2::TokenStream;
 use quent_events_build::common::module_ident;
 use quent_schema::Schema;
 
-use crate::GenerateError;
+use crate::{GenerateError, entities::id::ModelEntityIds};
 
 mod ref_tree;
 mod store;
@@ -18,10 +18,14 @@ mod store;
 mod tests;
 
 /// Generates model-wide stores and typed tree traversal.
-pub(super) fn generate(schema: &Schema, events: &syn::File) -> Result<TokenStream, GenerateError> {
+pub(super) fn generate(
+    schema: &Schema,
+    events: &syn::File,
+    ids: &ModelEntityIds<'_>,
+) -> Result<TokenStream, GenerateError> {
     let code = store::generate(schema, events)?;
     let store = store::generate_model(&code);
-    let tree = ref_tree::generate(schema, events)?;
+    let tree = ref_tree::generate(schema, ids);
     Ok(quote::quote! { #store #tree })
 }
 

@@ -18,6 +18,7 @@ use crate::{EntityStoreImplementations, GenerateError, entities::store::EventSto
 mod accessors;
 mod fsm;
 mod handles;
+pub(crate) mod id;
 pub(crate) mod namespaces;
 pub(crate) mod ordering;
 pub(crate) mod ref_tree;
@@ -41,14 +42,13 @@ struct EventCode {
     store: EventStoreCode,
 }
 
-/// Generates event handles, access traits, and indices in their schema
-/// namespaces.
-pub(super) fn generate(
-    schema: &Schema,
+/// Generates the model entity ID, event handles, access traits, and indices.
+pub(super) fn generate<'a>(
+    schema: &'a Schema,
     opts: &Options,
     events: &mut syn::File,
     stores: &EntityStoreImplementations,
-) -> Result<(), GenerateError> {
+) -> Result<id::ModelEntityIds<'a>, GenerateError> {
     let mut names = BTreeMap::new();
     let generate_ref_tree = ref_tree::uses_constraint(schema);
     for entity in schema.entities() {
@@ -56,7 +56,11 @@ pub(super) fn generate(
         let generated = generate_entity(schema, entity, opts, stores, generate_ref_tree)?;
         namespaces::extend(items, generated, entity)?;
     }
-    Ok(())
+    let ids = id::ModelEntityIds::new(schema, events)?;
+    let declaration =
+        syn::parse2::<syn::File>(ids.declaration()).map_err(GenerateError::InvalidGeneratedCode)?;
+    events.items.extend(declaration.items);
+    Ok(ids)
 }
 
 /// Generates event handles, an access trait, and indices for one entity.
