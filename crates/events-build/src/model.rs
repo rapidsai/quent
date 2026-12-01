@@ -10,8 +10,11 @@ use quote::quote;
 use syn::Ident;
 
 use crate::{
-    Error, Options, Runtime,
-    common::{derive_attr, module_ident, path_name_pascal, raw_ident, relative_type_path, to_case},
+    DeclarationKind, Error, NameScope, Options, Runtime,
+    common::{
+        check_unique_idents, derive_attr, module_ident, path_name_pascal, raw_ident,
+        relative_type_path, to_case, type_ident,
+    },
     namespace::Namespace,
 };
 
@@ -48,6 +51,22 @@ fn generate_combined(
     opts: &Options,
     event_runtime: &Runtime,
 ) -> Result<TokenStream, Error> {
+    check_unique_idents(
+        namespace
+            .entities()
+            .iter()
+            .map(|entity| (DeclarationKind::Entity, entity.path().name()))
+            .chain(
+                namespace
+                    .children_with_entities()
+                    .filter_map(|child| child.path().last())
+                    .map(|segment| (DeclarationKind::Namespace, segment)),
+            ),
+        type_ident,
+        || NameScope::CombinedEventVariants {
+            namespace: namespace.path().to_vec(),
+        },
+    )?;
     let event = event_ident(schema, namespace);
     let docs = if namespace.path().is_empty() {
         format!("Events emitted by the `{}` model.", schema.name())
