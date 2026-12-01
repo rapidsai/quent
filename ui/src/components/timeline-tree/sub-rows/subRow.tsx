@@ -5,13 +5,11 @@ import type { ReactNode } from 'react';
 import type { TreeTableItem } from '@quent/components';
 import type { TimelineTreeItem } from '../TimelineTreeTable';
 
-export const TIMELINE_SUB_ROW_DISCLOSURE_HEIGHT = 28;
-
 export interface ResourceTimelineSubRow {
   id: string;
   /** Short name of the row, as plain text. */
   label: string;
-  /** Row type for the always-visible disclosure that owns the chart row. */
+  /** Row type used to store the attached lane's visibility state. */
   disclosureRowType: string;
   /** Whether adding this disclosure turns a former leaf into an initially expanded owner. */
   expandOwnerByDefault: boolean;

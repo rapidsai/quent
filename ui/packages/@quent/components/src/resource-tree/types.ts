@@ -13,4 +13,6 @@ export type TreeTableItem<TEntity = EntityTypeValue> = {
   availableResourceTypes?: string[];
   /** The row is not drawn on its own; its parent's row draws its content while the parent is open. */
   rendersInParent?: boolean;
+  /** The row remains visible directly beneath its parent without making the parent expandable. */
+  attachedToParent?: boolean;
 };

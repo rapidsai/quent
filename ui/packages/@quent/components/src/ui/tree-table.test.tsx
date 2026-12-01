@@ -10,6 +10,7 @@ interface Row {
   id: string;
   name: string;
   rendersInParent?: boolean;
+  attachedToParent?: boolean;
   children?: Row[];
 }
 
@@ -120,6 +121,26 @@ describe('TreeTable rows drawn by their parent', () => {
 
     expect(screen.getByText('Row x')).toBeInTheDocument();
     expect(screen.queryByText('Row x-chart')).not.toBeInTheDocument();
+  });
+
+  it('shows an attached row without opening the parent or revealing regular children', () => {
+    render(
+      <TreeTable<Row>
+        data={[
+          {
+            ...row('a'),
+            children: [{ ...row('a-lane'), attachedToParent: true }, row('a-child')],
+          },
+        ]}
+        columns={columns}
+        virtualized
+        rowHeight={ROW_HEIGHT}
+        controlledExpandedIds={new Set()}
+      />
+    );
+
+    expect(screen.getByText('Row a-lane')).toBeInTheDocument();
+    expect(screen.queryByText('Row a-child')).not.toBeInTheDocument();
   });
 });
 
