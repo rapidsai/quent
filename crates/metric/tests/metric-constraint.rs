@@ -3,8 +3,8 @@
 
 use quent_constraints::validate;
 use quent_metric::{
-    MetricConstraint, MetricDefinition, MetricDefinitionError, MetricEntityBuilder, MetricError,
-    SampleDecl,
+    MetricConstraint, MetricDefinition, MetricDefinitionError, MetricEntityBuilder,
+    MetricEntityBuilderError, MetricError, SampleDecl,
 };
 use quent_schema::{
     Annotations, Cardinality, DataType, Entity, Event, Field,
@@ -83,6 +83,24 @@ fn builder_generates_repeatable_samples_alongside_ordinary_events() {
         assert_eq!(event.field(&ident("value")).unwrap().ty(), &DataType::U64);
     }
     check(stream).unwrap();
+}
+
+#[test]
+fn builder_rejects_repeated_shared_attributes() {
+    let error = MetricEntityBuilder::new(path("QueueDepth"), DataType::U64)
+        .with_attributes([field("thread", DataType::String)])
+        .with_attributes([field("thread", DataType::String)])
+        .with_sample(SampleDecl {
+            name: ident("sample"),
+            annotations: Annotations::default(),
+            attributes: vec![],
+        })
+        .build()
+        .unwrap_err();
+    assert!(matches!(
+        error,
+        MetricEntityBuilderError::CommonAttributeCollision { name } if name == "thread"
+    ));
 }
 
 #[test]

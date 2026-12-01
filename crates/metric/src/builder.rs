@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+use std::collections::HashSet;
+
 use quent_schema::{
     Annotations, Cardinality, DataType, Entity, Event, Field, Identifier, Path,
     builder::{AnnotationsBuilder, BuilderError, EntityBuilder, EventBuilder},
@@ -29,6 +31,8 @@ pub struct MetricEntityBuilder {
     annotations: AnnotationsBuilder,
     /// Ordinary events included before the generated sample events.
     events: Vec<Event>,
+    /// Fields shared by every generated sample event.
+    attributes: Vec<Field>,
     /// Sample declarations in generated event order.
     samples: Vec<SampleDecl>,
 }
@@ -42,6 +46,7 @@ impl MetricEntityBuilder {
             unit: None,
             annotations: AnnotationsBuilder::new(),
             events: Vec::new(),
+            attributes: Vec::new(),
             samples: Vec::new(),
         }
     }
@@ -70,6 +75,12 @@ impl MetricEntityBuilder {
         self
     }
 
+    /// Add fields shared by every sample event, after its `value` field.
+    pub fn with_attributes(mut self, attributes: impl IntoIterator<Item = Field>) -> Self {
+        self.attributes.extend(attributes);
+        self
+    }
+
     /// Add a sample event.
     pub fn with_sample(mut self, sample: SampleDecl) -> Self {
         self.samples.push(sample);
@@ -95,6 +106,7 @@ impl MetricEntityBuilder {
             unit,
             annotations,
             events,
+            attributes,
             samples,
         } = self;
         let definition =
@@ -103,6 +115,14 @@ impl MetricEntityBuilder {
             .with_constraint(MetricDefinition::NAME, Some(definition.constraint_data()?))
             .build()?;
         let value = Identifier::try_new("value").unwrap();
+        let mut names = HashSet::from([&value]);
+        for field in &attributes {
+            if !names.insert(field.name()) {
+                return Err(MetricEntityBuilderError::CommonAttributeCollision {
+                    name: field.name().clone(),
+                });
+            }
+        }
         let mut entity = EntityBuilder::new(path)
             .with_events(events)
             .with_annotations(annotations);
@@ -113,6 +133,7 @@ impl MetricEntityBuilder {
                     value_type.clone(),
                     Annotations::default(),
                 ))
+                .with_fields(attributes.iter().cloned())
                 .with_fields(sample.attributes)
                 .with_annotations(sample.annotations)
                 .build()
@@ -139,6 +160,8 @@ impl MetricEntityBuilder {
 pub enum MetricEntityBuilderError {
     #[error(transparent)]
     Definition(#[from] MetricDefinitionError),
+    #[error("common metric attribute `{name}` conflicts with another event field")]
+    CommonAttributeCollision { name: Identifier },
     #[error("sample event \"{name}\": {source}")]
     Sample {
         name: Identifier,

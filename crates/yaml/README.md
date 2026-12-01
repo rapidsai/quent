@@ -340,12 +340,14 @@ Run the example from the repository root:
 cargo run --manifest-path crates/yaml/examples/Cargo.toml --bin log-sink
 ```
 
-## Metric streams
+## Metrics
 
-A `metrics:` entry declares an entity whose instances each identify a time
-series. The application records samples by calling the generated event
-methods. Every entry under `samples` generates a repeatable event with a
-required `value` attribute of the stream's declared `type`.
+An entry under `metrics:` declares a metric entity. A metric entity represents
+a time series of values.
+
+The application records samples of the value by calling the generated event
+methods. Each entry under `samples` generates a repeatable event with a required
+`value` attribute of the metric's declared `type`.
 
 ```yaml
 entities:
@@ -356,7 +358,9 @@ entities:
 metrics:
   QueueDepth:
     type: u64
-    unit: '{item}'
+    unit: "{item}"
+    attributes:
+      average_batch_size: f64
     events:
       initialized:
         attributes:
@@ -371,13 +375,19 @@ metrics:
 ```
 
 The `type` must be a signed integer, unsigned integer, or floating-point type.
-An optional `unit` describes the values in the stream. Each sample can add
-its own typed or dynamic attributes. The generated `value` name is reserved
-within sample attributes. A stream must declare at least one sample event.
+An optional `unit` describes the sample values. A metric must declare at
+least one sample event.
+
+Declare shared fields under the metric's `attributes` key to add them to every
+sample event. Here, `average_batch_size` records the average number of items
+per operation over an interval chosen by the application.
+Each sample can also declare its own typed or dynamic attributes. Shared and
+sample-specific attribute names must be distinct, and `value` is reserved for
+the generated sample field.
 
 Entries under `events` use the ordinary event syntax. For example,
 `initialized` establishes the parent relationship once per queue. Event
-names are shared across `events` and `samples` within each stream.
+names are shared across `events` and `samples` within each metric.
 
 ## Type reference
 
@@ -443,12 +453,12 @@ cargo run --manifest-path crates/yaml/examples/Cargo.toml --bin dag
 
 An entity's `dag` declaration assigns its graph role:
 
-| YAML | Meaning |
-| --- | --- |
-| `dag: true` | DAG entity |
-| `dag: false` | No DAG role; equivalent to omitting `dag` |
-| `dag: vertex` | Vertex entity |
-| `dag: edge` | Directed-edge entity |
+| YAML          | Meaning                                   |
+| ------------- | ----------------------------------------- |
+| `dag: true`   | DAG entity                                |
+| `dag: false`  | No DAG role; equivalent to omitting `dag` |
+| `dag: vertex` | Vertex entity                             |
+| `dag: edge`   | Directed-edge entity                      |
 
 These declarations are accepted on ordinary entities and FSM entities. On an
 FSM, topology fields are state attributes.
@@ -456,9 +466,9 @@ FSM, topology fields are state attributes.
 Vertex and edge events declare topology through fields whose `dag` mappings
 also create targeted entity references:
 
-| YAML | Meaning |
-| --- | --- |
-| `dag: { in: Plan }` | Reference to the containing `Plan` DAG |
+| YAML                        | Meaning                                          |
+| --------------------------- | ------------------------------------------------ |
+| `dag: { in: Plan }`         | Reference to the containing `Plan` DAG           |
 | `dag: { source: Operator }` | Reference to the edge's source `Operator` vertex |
 | `dag: { target: Operator }` | Reference to the edge's target `Operator` vertex |
 

@@ -23,6 +23,8 @@ metrics:
       owner: platform
     type: u64
     unit: '{item}'
+    attributes:
+      average_batch_size: f64
     events:
       initialized:
         attributes:
@@ -95,6 +97,7 @@ fn lowers_stream_with_sample_attributes_and_scoped_initialization() {
                 .collect::<Vec<_>>(),
             [
                 (&ident("value"), &DataType::U64),
+                (&ident("average_batch_size"), &DataType::F64),
                 (&ident(attribute), &attribute_type)
             ]
         );
@@ -123,7 +126,9 @@ fn generates_repeatable_sample_methods_with_value_first() {
             .0;
         let signature = signature.split_whitespace().collect::<Vec<_>>().join(" ");
         assert!(
-            signature.starts_with(&format!("&self, value: u64, {attribute}")),
+            signature.starts_with(&format!(
+                "&self, value: u64, average_batch_size: f64, {attribute}"
+            )),
             "{signature}"
         );
     }
@@ -150,6 +155,14 @@ fn rejects_invalid_stream_declarations() {
         (
             "    type: u64\n    samples: { sample: { attributes: { value: u64 } } }\n",
             "duplicate name \"value\"",
+        ),
+        (
+            "    type: u64\n    attributes: { value: u64 }\n    samples: { sample: {} }\n",
+            "common metric attribute `value` conflicts",
+        ),
+        (
+            "    type: u64\n    attributes: { thread: string }\n    samples: { sample: { attributes: { thread: string } } }\n",
+            "duplicate name \"thread\"",
         ),
         (
             "    type: u64\n    samples: { sample: {} }\n    events: { sample: {} }\n",

@@ -31,6 +31,8 @@ pub(crate) struct MetricSpec {
     events: IndexMap<String, ast::Event>,
     r#type: ast::TypeExpr,
     unit: Option<String>,
+    #[serde(default)]
+    attributes: IndexMap<String, ast::Field>,
     samples: IndexMap<String, SampleSpec>,
 }
 
@@ -91,6 +93,15 @@ pub(crate) fn elaborate(
         .filter_map(|(name, event)| event_of(name, event, &path, &context, extensions, sink))
         .collect::<Vec<_>>();
 
+    // Lower shared attributes for the generated sample events.
+    let attributes = event_fields(
+        &spec.attributes,
+        &format!("{path}.attributes"),
+        &context,
+        extensions,
+        sink,
+    );
+
     // Check each sample event's name, attributes, and annotations independently.
     let mut samples = Vec::with_capacity(spec.samples.len());
     for (name, sample) in &spec.samples {
@@ -130,6 +141,7 @@ pub(crate) fn elaborate(
     let mut builder = MetricEntityBuilder::new(id?, value_type?)
         .with_annotations(annotations?)
         .with_events(events)
+        .with_attributes(attributes)
         .with_samples(samples);
     if let Some(unit) = &spec.unit {
         builder = builder.with_unit(unit.clone());
@@ -140,6 +152,10 @@ pub(crate) fn elaborate(
         Ok(entity) => Some(entity),
         Err(MetricEntityBuilderError::Definition(error)) => {
             sink.error(&format!("{path}.samples"), error.to_string(), None);
+            None
+        }
+        Err(error @ MetricEntityBuilderError::CommonAttributeCollision { .. }) => {
+            sink.error(&format!("{path}.attributes"), error.to_string(), None);
             None
         }
         Err(MetricEntityBuilderError::Sample { name, source }) => {
