@@ -27,7 +27,7 @@ pub fn write(schema: &Schema, writer: impl Write) -> Result<(), Error> {
             schema,
         },
     )
-    .map_err(Error::from_codec)
+    .map_err(Into::into)
 }
 
 /// Reads one complete schema document, preserving declaration order.
@@ -66,8 +66,8 @@ pub enum Error {
     UnsupportedVersion(Version),
 }
 
-impl Error {
-    fn from_codec(error: serde_json::Error) -> Self {
+impl From<serde_json::Error> for Error {
+    fn from(error: serde_json::Error) -> Self {
         if error.is_io() {
             Self::Io(error.into())
         } else {
@@ -99,10 +99,8 @@ fn read_object<T: DeserializeOwned>(reader: impl Read) -> Result<T, Error> {
     }
 
     let mut decoder = serde_json::Deserializer::from_reader(reader);
-    let value = decoder
-        .deserialize_map(Object(PhantomData))
-        .map_err(Error::from_codec)?;
-    decoder.end().map_err(Error::from_codec)?;
+    let value = decoder.deserialize_map(Object(PhantomData))?;
+    decoder.end()?;
     Ok(value)
 }
 
