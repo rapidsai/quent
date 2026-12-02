@@ -54,7 +54,7 @@ pub fn read(reader: impl Read) -> Result<Schema, Error> {
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("schema document I/O failed: {0}")]
-    Io(#[source] io::Error),
+    Io(#[from] io::Error),
     #[error("invalid schema document: {0}")]
     InvalidDocument(#[source] Box<dyn std::error::Error + Send + Sync>),
     #[error("invalid schema version {version:?}: {source}")]
