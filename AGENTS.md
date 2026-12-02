@@ -26,3 +26,13 @@ contract; older and unrelated branch revisions use the preserved contract.
 Once releases are available, prefer the first release tag containing a new
 wrapper contract as its compatibility boundary. Keep full-SHA boundaries for
 artifacts produced from untagged development revisions.
+
+## Tutorial pages
+
+- Add the page to `docs/tutorial/src/SUMMARY.md` and follow the structure of
+  neighboring lessons.
+- Put YAML under `## YAML model` and include the Rust, C++, and Python examples
+  as fenced blocks under the exact heading `## Instrumentation API`. The tab
+  script depends on that heading.
+- Run `pixi run --frozen bash docs/tutorial/build.sh`, then open the page in a
+  browser and check that each language tab shows its snippet.

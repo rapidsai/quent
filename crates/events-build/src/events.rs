@@ -3,14 +3,16 @@
 
 //! Generation of per-entity event payload enums.
 
-use convert_case::Case;
 use proc_macro2::TokenStream;
 use quent_schema::Entity;
 use quote::quote;
 
 use crate::{
-    Error, Options, Runtime,
-    common::{derive_attr, doc_attr, doc_attr_or, path_name_pascal, raw_ident, to_case},
+    DeclarationKind, Error, NameScope, Options, Runtime,
+    common::{
+        check_unique_idents, derive_attr, doc_attr, doc_attr_or, field_ident, path_name_pascal,
+        raw_ident, type_ident,
+    },
     data_type::map_data_type,
 };
 
@@ -69,10 +71,29 @@ pub(crate) fn entity_event_payload_enum(
         opts.serde,
         event_runtime.serde.as_ref(),
     )?;
+    check_unique_idents(
+        entity
+            .events()
+            .map(|event| (DeclarationKind::Event, event.name())),
+        type_ident,
+        || NameScope::Events {
+            entity: entity.path().clone(),
+        },
+    )?;
     let variants = entity
         .events()
         .map(|event| {
-            let variant = raw_ident(to_case(event.name(), Case::Pascal));
+            check_unique_idents(
+                event
+                    .fields()
+                    .map(|field| (DeclarationKind::Field, field.name())),
+                field_ident,
+                || NameScope::EventFields {
+                    entity: entity.path().clone(),
+                    event: event.name().clone(),
+                },
+            )?;
+            let variant = type_ident(event.name());
             let variant_docs = doc_attr_or(
                 event.annotations().docs(),
                 &format!("The `{}` event.", event.name()),
@@ -80,7 +101,7 @@ pub(crate) fn entity_event_payload_enum(
             let fields = event
                 .fields()
                 .map(|field| {
-                    let name = raw_ident(to_case(field.name(), Case::Snake));
+                    let name = field_ident(field.name());
                     let ty =
                         map_data_type(field.ty(), 0, entity.path().namespace(), event_runtime)?;
                     let field_docs = doc_attr(field.annotations().docs());

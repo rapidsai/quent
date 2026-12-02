@@ -93,7 +93,11 @@ fn assert_name_conflict(schema: quent_schema::Schema) {
         },
     );
     assert!(
-        matches!(result, Err(GenerateError::EntityEventsNameConflict { .. })),
+        matches!(
+            result,
+            Err(GenerateError::EntityEventsNameConflict { .. }
+                | GenerateError::EventModel(quent_events_build::Error::NameCollision { .. }))
+        ),
         "expected a name conflict, got {result:?}"
     );
 }

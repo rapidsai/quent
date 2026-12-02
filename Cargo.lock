@@ -3143,6 +3143,7 @@ dependencies = [
  "quent-fsm",
  "quent-instrumentation-build",
  "quent-log",
+ "quent-metric",
  "quent-os",
  "quent-ref-target",
  "quent-ref-tree",
