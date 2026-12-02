@@ -139,11 +139,14 @@ where
     })
 }
 
-/// Load a browser bundle into a [`BrowserService`] for the model's analyzer.
+/// Load a [`BrowserService`] by decoding and validating `bytes`.
 ///
 /// This is the loader that [`export_wasm_browser_server!`](crate::export_wasm_browser_server)
-/// expects, once a model has bound its [`BundleIdentity`] and engine detection. See
-/// [`decode_bundle`] for the checks it performs.
+/// expects. `identity` specifies the model name and schema digest expected by this analyzer
+/// build. The `engine_id_of` callback returns the engine ID for
+/// identity-defining events and `None` for all others. It must report exactly
+/// one distinct ID, matching the bundle metadata. Events for which it returns
+/// `None` are not checked for engine ownership.
 pub fn load_browser_service<A>(
     bytes: &[u8],
     identity: &BundleIdentity<'_>,
