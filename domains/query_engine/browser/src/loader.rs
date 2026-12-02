@@ -17,9 +17,9 @@ use crate::{BrowserError, BrowserService};
 #[derive(Debug, Clone, Copy)]
 pub struct BundleIdentity<'a> {
     /// Model name recorded in bundle metadata.
-    pub model_name: &'a str,
+    model_name: &'a str,
     /// `sha256:<hex>` digest of the schema the analyzer was compiled from.
-    pub schema_digest: &'a str,
+    schema_digest: &'a str,
 }
 
 impl<'a> BundleIdentity<'a> {
