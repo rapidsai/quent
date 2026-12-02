@@ -10,6 +10,9 @@ import {
   type QueryListResponse,
 } from '@quent/utils';
 import type { DiscoveryApi, SelectFromList } from './askSelection';
+import type { CliOptionDescriptor } from './askCommand.types';
+import { isNonInteractive } from './cliContext';
+import { missingSelection } from './cliErrors';
 import { inputWithInk } from './inkSelectorRunner';
 import { launchQuentOpenDbRuns, stopQuentOpenDbRuns, type QuentOpenDbHandle } from './quentOpenDb';
 
@@ -39,15 +42,51 @@ export const querySourceOptions = {
   'db-trust-all': { type: 'boolean' as const },
 };
 
-export const querySourceUsage = `  --api-base URL          Local Quent REST API; with --db-run, adds the local source
-                          (default outside DB mode: QUENT_API_BASE_URL or http://localhost:8080/api)
-  --db                    Prompt for comma-separated database run IDs
-  --db-run RUN            Database run to add; repeat for multiple runs
-  --db-api-base-url URL   Benchmarking API used to resolve --db-run
-                          (default: QUENT_OPEN_API_BASE_URL)
-  --db-token TOKEN        Benchmarking API bearer token (default: QUENT_OPEN_TOKEN)
-  --db-trust REMOTE       Trust a git remote for quent-open; repeatable
-  --db-trust-all          Trust every source opened from the database`;
+export const querySourceOptionDescriptors: readonly CliOptionDescriptor[] = [
+  {
+    name: 'api-base',
+    type: 'string',
+    valueName: 'URL',
+    description: 'Local Quent REST API; adds local alongside database runs.',
+  },
+  {
+    name: 'db',
+    type: 'boolean',
+    description: 'Prompt for database run IDs; unavailable in non-interactive mode.',
+  },
+  {
+    name: 'db-run',
+    type: 'string',
+    valueName: 'RUN',
+    multiple: true,
+    description: 'Database run to add.',
+  },
+  {
+    name: 'db-api-base-url',
+    type: 'string',
+    valueName: 'URL',
+    description: 'Benchmarking API used to resolve database runs.',
+  },
+  {
+    name: 'db-token',
+    type: 'string',
+    valueName: 'TOKEN',
+    sensitive: true,
+    description: 'Benchmarking API bearer token; prefer QUENT_OPEN_TOKEN.',
+  },
+  {
+    name: 'db-trust',
+    type: 'string',
+    valueName: 'REMOTE',
+    multiple: true,
+    description: 'Git remote trusted by quent-open.',
+  },
+  {
+    name: 'db-trust-all',
+    type: 'boolean',
+    description: 'Trust every source opened from the database.',
+  },
+];
 
 export function optionalId(value: QuerySourceCliValue): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
@@ -83,6 +122,9 @@ export async function resolveDatabaseRunIds(
   }
   if (!values.db) {
     return [];
+  }
+  if (isNonInteractive()) {
+    throw missingSelection('Database run selection requires explicit --db-run values.');
   }
   const entered = await inputText(
     'Enter database run IDs',
@@ -395,7 +437,9 @@ export async function withQuerySources<T>(
     if (databaseMode) {
       handles = await runtime.launch(databaseRuns, {
         apiBaseUrl: optionalId(values['db-api-base-url']),
-        interactive: Boolean(!values.json && process.stdin.isTTY && process.stderr.isTTY),
+        interactive: Boolean(
+          !isNonInteractive() && !values.json && process.stdin.isTTY && process.stderr.isTTY
+        ),
         token: optionalId(values['db-token']),
         trust: ids(values['db-trust']),
         trustAll: Boolean(values['db-trust-all']),

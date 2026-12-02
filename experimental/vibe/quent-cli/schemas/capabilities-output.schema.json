@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://quent.dev/schemas/cli/capabilities-output.schema.json",
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "title": "Quent CLI capabilities output",
+  "type": "object",
+  "required": ["schemaVersion", "command", "data"],
+  "properties": {
+    "schemaVersion": { "const": 3 },
+    "command": { "const": "capabilities" },
+    "data": {
+      "type": "object",
+      "required": [
+        "schemaVersion",
+        "machineOutputSchemaVersion",
+        "globalOptions",
+        "commands",
+        "exitCodes",
+        "schemas"
+      ],
+      "properties": {
+        "schemaVersion": { "const": 1 },
+        "machineOutputSchemaVersion": { "const": 3 },
+        "globalOptions": { "type": "array", "items": { "type": "object" } },
+        "commands": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "explanation",
+              "usage",
+              "options",
+              "outputSchema",
+              "promptsWhenOmitted"
+            ],
+            "properties": {
+              "id": { "type": "string" },
+              "explanation": { "type": "string" },
+              "usage": { "type": "string" },
+              "options": { "type": "array", "items": { "type": "object" } },
+              "outputSchema": { "type": "string" },
+              "promptsWhenOmitted": { "type": "array", "items": { "type": "string" } }
+            },
+            "additionalProperties": false
+          }
+        },
+        "exitCodes": { "type": "object" },
+        "schemas": { "type": "object" }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

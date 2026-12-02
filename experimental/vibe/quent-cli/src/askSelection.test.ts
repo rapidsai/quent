@@ -337,11 +337,11 @@ describe('ask CLI selections', () => {
     );
   });
 
-  it('never opens a prompt in JSON mode', async () => {
+  it('never opens a prompt in non-interactive mode', async () => {
     const select = createNonInteractiveSelector();
 
     await expect(select('Select an engine', [])).rejects.toThrow(
-      'Select an engine is required in JSON mode'
+      'Select an engine is required in non-interactive mode'
     );
   });
 });

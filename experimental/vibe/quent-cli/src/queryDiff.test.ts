@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EntityRef, QueryBundle } from '@quent/utils';
 import type { DiscoveryApi, SelectFromList, SelectFromQueryTree } from './askSelection';
+import { setNonInteractive } from './cliContext';
 import {
   createHttpDiscoveryApi,
   resolveDatabaseRunIds,
@@ -14,6 +15,7 @@ import {
 } from './queryDiff';
 
 afterEach(() => {
+  setNonInteractive(false);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -67,6 +69,16 @@ function metricBundle(queryId: string, metrics: string[]): QueryBundle<EntityRef
 }
 
 describe('query diff selections', () => {
+  it('never prompts when global non-interactive mode is enabled', async () => {
+    setNonInteractive(true);
+
+    await expect(
+      runQueryDiffCommand(['--json'], undefined, {
+        createDiscoveryApi: () => discoveryApi(),
+      })
+    ).rejects.toMatchObject({ code: 'missing_selection' });
+  });
+
   it('keeps query and metric selection interactive in JSON mode', async () => {
     const api = discoveryApi();
     api.fetchQueryBundle = vi.fn(async (_engineId, queryId) =>
@@ -95,7 +107,7 @@ describe('query diff selections', () => {
     expect(selectTree).toHaveBeenCalledTimes(2);
     expect(selectMetrics).toHaveBeenCalledOnce();
     const output = JSON.parse(String(write.mock.calls[0]![0]));
-    expect(output.schemaVersion).toBe(2);
+    expect(output.schemaVersion).toBe(3);
     expect(output.command).toBe('query-diff');
   });
 
@@ -368,7 +380,7 @@ describe('query diff selections', () => {
       ['engine-1', 'query-3'],
     ]);
     const output = JSON.parse(String(write.mock.calls[0]![0]));
-    expect(output.schemaVersion).toBe(2);
+    expect(output.schemaVersion).toBe(3);
     expect(output.data.comparisons).toHaveLength(2);
     expect(output.data.metrics).toEqual(['active_span_s']);
   });

@@ -25,12 +25,67 @@ List available commands:
 pixi run pnpm --dir experimental/vibe/quent-cli ask --help
 ```
 
-Pass explicit IDs with `--json` for non-interactive automation:
+<!-- BEGIN GENERATED: QUENT-CLI-CATALOG -->
+
+## Generated CLI catalog
+
+Global automation flag: `--non-interactive`. Machine output schema:
+`schemas/machine-output.schema.json`.
+
+- `engines`: Lists engines available from local or database-backed Quent APIs.
+  Options: `--api-base`, `--db`, `--db-run`, `--db-api-base-url`, `--db-trust`,
+  `--db-trust-all`, `--source`, `--json`. Output:
+  `schemas/discovery-output.schema.json`.
+- `queries`: Lists queries for an engine from a local or database-backed Quent
+  API. Options: `--api-base`, `--db`, `--db-run`, `--db-api-base-url`,
+  `--db-trust`, `--db-trust-all`, `--engine`, `--source`, `--json`. Output:
+  `schemas/discovery-output.schema.json`.
+- `query-lifecycle`: Reports declared query-relative lifecycle offsets and
+  deterministic intervals from one query bundle. Options: `--api-base`, `--db`,
+  `--db-run`, `--db-api-base-url`, `--db-trust`, `--db-trust-all`, `--engine`,
+  `--query`, `--source`, `--base`, `--json`. Output:
+  `schemas/analysis-output.schema.json`.
+- `query-structure`: Projects plans, workers, operators, ports, and edges into a
+  stable query topology with a structural fingerprint. Options: `--api-base`,
+  `--db`, `--db-run`, `--db-api-base-url`, `--db-trust`, `--db-trust-all`,
+  `--engine`, `--query`, `--source`, `--base`, `--json`. Output:
+  `schemas/analysis-output.schema.json`.
+- `operator-facts`: Returns declared identity, plan, lineage, activity,
+  attributes, statistics, and ports for operator instances. Options:
+  `--api-base`, `--db`, `--db-run`, `--db-api-base-url`, `--db-trust`,
+  `--db-trust-all`, `--engine`, `--query`, `--source`, `--operator`, `--base`,
+  `--json`. Output: `schemas/analysis-output.schema.json`.
+- `operator-statistics-summary`: Aggregates numeric operator-statistic leaves by
+  logical or physical operator type, structured path, and quantity. Options:
+  `--api-base`, `--db`, `--db-run`, `--db-api-base-url`, `--db-trust`,
+  `--db-trust-all`, `--engine`, `--query`, `--source`, `--base`, `--json`.
+  Output: `schemas/analysis-output.schema.json`.
+- `query-diff`: Compares numeric operator statistics and active spans from two
+  query bundles. Options: `--api-base`, `--db`, `--db-run`, `--db-api-base-url`,
+  `--db-trust`, `--db-trust-all`, `--engine`, `--baseline-engine`,
+  `--baseline-query`, `--baseline-source`, `--candidate`, `--candidate-engine`,
+  `--candidate-query`, `--candidate-source`, `--metric`, `--combined-table`,
+  `--json`. Output: `schemas/query-diff-output.schema.json`.
+- `capabilities`: Describes commands, options, schemas, prompting, and exit
+  codes. Options: `--json`. Output: `schemas/capabilities-output.schema.json`.
+- `doctor`: Checks CLI runtime, workspace, credentials, and API connectivity.
+  Options: `--api-base`, `--db-run`, `--db-api-base-url`, `--json`. Output:
+  `schemas/doctor-output.schema.json`.
+- `session`: Runs multiple JSON commands with shared query sources. Options:
+  `--api-base`, `--db`, `--db-run`, `--db-api-base-url`, `--db-trust`,
+  `--db-trust-all`, `--json`. Output: `schemas/machine-output.schema.json`.
+
+Exit codes: `0` success, `1` internal, `2` usage, `3` missing_selection, `4`
+trust_auth, `5` connectivity; signals retain `130` and `143`.
+<!-- END GENERATED: QUENT-CLI-CATALOG -->
+
+Pass explicit IDs with `--non-interactive --json` for automation:
 
 ```sh
-pixi run pnpm --silent --dir experimental/vibe/quent-cli ask engines --json
+pixi run pnpm --silent --dir experimental/vibe/quent-cli ask engines \
+  --non-interactive --json
 pixi run pnpm --silent --dir experimental/vibe/quent-cli ask queries \
-  --engine ENGINE_ID --json
+  --engine ENGINE_ID --non-interactive --json
 ```
 
 Question commands use the same interactive query selector when engine or query
@@ -43,7 +98,8 @@ pixi run pnpm --dir experimental/vibe/quent-cli ask operator-facts
 pixi run pnpm --dir experimental/vibe/quent-cli ask operator-statistics-summary
 ```
 
-`--json` changes the output format without disabling interactive selection.
+`--json` changes only the output format. `--non-interactive` disables every
+prompt and returns a typed error when a selection is missing.
 
 Compare one baseline query with one or more candidates:
 

@@ -32,7 +32,7 @@ describe('ask machine output', () => {
     expect(JSON.parse(output)).toEqual({
       schemaVersion: ASK_OUTPUT_SCHEMA_VERSION,
       command: 'query-diff',
-      error: { message: 'Missing ID' },
+      error: { code: 'internal', message: 'Missing ID' },
     });
     expect(output).not.toContain('\u001B[');
   });

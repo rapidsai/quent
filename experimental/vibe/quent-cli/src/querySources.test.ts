@@ -3,9 +3,11 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SelectFromList } from './askSelection';
+import { setNonInteractive } from './cliContext';
 import type { QuentOpenDbHandle } from './quentOpenDb';
 import {
   databaseQuerySources,
+  resolveDatabaseRunIds,
   selectQuerySource,
   withQuerySources,
   withReusableQuerySources,
@@ -15,6 +17,8 @@ import {
 } from './querySources';
 
 const api = {} as QuerySourceApi;
+
+afterEach(() => setNonInteractive(false));
 
 function sources(): QuerySource[] {
   return [
@@ -36,6 +40,16 @@ describe('query sources', () => {
     } else {
       process.env.QUENT_API_BASE_URL = originalApiBaseUrl;
     }
+  });
+
+  it('rejects interactive database selection in non-interactive mode', async () => {
+    setNonInteractive(true);
+    const input = vi.fn();
+
+    await expect(resolveDatabaseRunIds({ db: true }, input)).rejects.toMatchObject({
+      code: 'missing_selection',
+    });
+    expect(input).not.toHaveBeenCalled();
   });
 
   it('resolves an explicit source without prompting', async () => {
