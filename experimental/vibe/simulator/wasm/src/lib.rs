@@ -13,10 +13,7 @@ pub const MODEL_NAME: &str = "quent-simulator";
 /// SHA-256 digest of the simulator schema that this build can decode.
 pub const SCHEMA_DIGEST: &str = env!("QUENT_SIMULATOR_SCHEMA_DIGEST");
 
-const IDENTITY: BundleIdentity<'static> = BundleIdentity::new(
-    MODEL_NAME,
-    SCHEMA_DIGEST,
-);
+const IDENTITY: BundleIdentity<'static> = BundleIdentity::new(MODEL_NAME, SCHEMA_DIGEST);
 
 fn load_browser_service(bytes: &[u8]) -> Result<BrowserService<SimulatorUiAnalyzer>, BrowserError> {
     quent_query_engine_browser::load_browser_service(bytes, &IDENTITY, |event| {
