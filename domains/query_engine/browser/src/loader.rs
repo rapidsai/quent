@@ -101,9 +101,18 @@ where
         )));
     }
 
-    let events: Vec<Event<E>> = postcard::from_bytes(bundle.payload).map_err(|error| {
-        BrowserError::invalid_bundle(format!("unable to decode {model_name} events: {error}"))
-    })?;
+    let (events, remainder): (Vec<Event<E>>, &[u8]) = postcard::take_from_bytes(bundle.payload)
+        .map_err(|error| {
+            BrowserError::invalid_bundle(format!("unable to decode {model_name} events: {error}"))
+        })?;
+
+    if !remainder.is_empty() {
+        return Err(BrowserError::invalid_bundle(format!(
+            "unexpected data after {model_name} events: {}",
+            remainder.len()
+        )));
+    }
+
     let engine_ids = events
         .iter()
         .filter_map(engine_id_of)
@@ -249,6 +258,28 @@ mod tests {
         assert_eq!(error.code(), "invalid-bundle");
         assert!(
             error.to_string().contains("unable to decode toy events"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn rejects_trailing_payload_data() {
+        let id = Uuid::now_v7();
+        let events = [engine(id)];
+        let mut payload = postcard::to_allocvec(events.as_slice()).unwrap();
+        payload.extend_from_slice(&[1, 2, 3]);
+        let bytes = quent_browser_bundle::encode(
+            &metadata(IDENTITY.model_name, IDENTITY.schema_digest, id),
+            &payload,
+        )
+        .unwrap();
+
+        let error = decode(&bytes).unwrap_err();
+        assert_eq!(error.code(), "invalid-bundle");
+        assert!(
+            error
+                .to_string()
+                .contains("unexpected data after toy events: 3"),
             "{error}"
         );
     }
