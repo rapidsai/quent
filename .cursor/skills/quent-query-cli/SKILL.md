@@ -4,8 +4,9 @@ description:
   Discovers and analyzes Quent query-engine captures with MCP and the
   experimental Question CLI, including local APIs, benchmark database runs,
   query structure, lifecycle, operator facts, statistics, timelines, and query
-  diffs. Use when an agent needs deterministic query evidence, capture
-  comparison, regression analysis, or machine-readable Quent analysis.
+  diffs. Produces visual evidence, actionable Quent deep links, and matched
+  slow/normal comparisons. Use when an agent needs deterministic query evidence,
+  capture comparison, regression analysis, or machine-readable Quent analysis.
 ---
 
 <!-- SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved. -->
@@ -166,6 +167,12 @@ entities, and targeted timelines. Use the CLI for deterministic lifecycle,
 structure, statistics, and diff calculations. Present MCP results as observed
 facts and CLI results as derived evidence.
 
+Prefer database-backed CLI discovery and sessions for broad multi-run ranking;
+this avoids starting one MCP server for every run. Start or configure per-run
+MCP viewers only after narrowing the investigation to queries that need raw
+timeline or entity evidence. Keep an explicit run → source → viewer map because
+each MCP server and deep link belongs to one viewer.
+
 For a baseline and candidate:
 
 1. Discover source, engine, and query IDs; never infer IDs from labels.
@@ -178,11 +185,58 @@ For a baseline and candidate:
 6. Classify the result as structural change, work amplification, tail latency,
    or insufficient evidence.
 
+Treat user-supplied query numbers as hypotheses, not a scope restriction. Never
+reuse query, operator, resource, or task IDs from another capture or example.
+
 Report an executive conclusion, comparability checks, ranked regressions,
 structural/lifecycle/operator evidence, confidence, limitations, and the next
 investigation. Distinguish facts from interpretation. Preserve evidence,
 resolution, integrity, and limitation fields, and never print tokens or
 credential-bearing URLs.
+
+## Build a useful evidence report
+
+Do not return only prose. Produce a persistent report or canvas when supported,
+with compact tables or charts at each analytical stage:
+
+1. Benchmark and environment comparability.
+2. Source, engine, and query alignment.
+3. Ranked per-query regressions.
+4. Per-iteration distributions for leading queries.
+5. Structure and lifecycle comparisons.
+6. Largest operator active-span or statistic changes.
+7. Targeted task-state evidence for localized stalls.
+
+For each leading query, provide actionable links to the available Quent views:
+
+- **Entities:** select the decisive task and scope the result to its operator,
+  exact resource, and evidence window.
+- **Operators:** select the implicated physical operators or pipelines.
+- **Timeline:** include both a broad cross-resource view and an exact-task view.
+  Configure every displayed row with a resource type and FSM type. When an
+  entity is evidence, expand its synthetic Entities disclosure row and restore
+  the selected entity.
+
+Every link needs a one-sentence `Look for:` blurb naming the expected visual
+signal. Pair anomalously slow iterations with a verified normal iteration of the
+same query from the same run, using equivalent presentation state so they can be
+opened side by side. Add the matched baseline as another control when available.
+
+Read [deep-links.md](deep-links.md) before generating evidence links. Follow its
+state templates and decode checklist; never create compressed `s=v3...` payloads
+manually.
+
+Treat a long `preparing`, waiting, or similar state as the observed location of
+delay, not proof of the responsible subsystem. Likewise, `active_span_s`
+includes idle gaps and is not execution time.
+
+Use these classifications consistently:
+
+- **Structural change:** topology, operator composition, or fingerprint changed.
+- **Work amplification:** comparable structure performs more measurable work.
+- **Tail latency:** typical/best behavior remains close, but isolated iterations
+  stall.
+- **Insufficient evidence:** available telemetry cannot support the attribution.
 
 ## Reuse database viewers
 
