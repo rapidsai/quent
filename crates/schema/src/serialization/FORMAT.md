@@ -3,8 +3,7 @@
 A serialized Quent schema is a UTF-8 JSON document conforming to [RFC
 8259](https://www.rfc-editor.org/rfc/rfc8259).
 
-The top-level object requires one
-`version` member and one `schema` member.
+The top-level object requires one `version` member and one `schema` member.
 
 - `version` identifies the Quent release that wrote the document.
 - `schema` contains the model's name, entities, records, and annotations.
