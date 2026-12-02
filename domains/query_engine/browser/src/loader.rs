@@ -24,6 +24,15 @@ pub struct BundleIdentity<'a> {
     pub schema_digest: &'a str,
 }
 
+impl<'a> BundleIdentity<'a> {
+    pub const fn new(model_name: &'a str, schema_digest: &'a str) -> Self {
+        Self {
+            model_name,
+            schema_digest,
+        }
+    }
+}
+
 /// The validated contents of a browser bundle.
 #[derive(Debug)]
 pub struct DecodedBundle<E> {
