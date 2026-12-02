@@ -2,15 +2,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { parseArgs } from 'node:util';
-import type { AskCommand } from './askCommand.types';
+import { renderCommandUsage, type AskCommand, type CliOptionDescriptor } from './askCommand.types';
 import { createNonInteractiveSelector, createTerminalSelector, selectEngine } from './askSelection';
+import { isNonInteractive } from './cliContext';
 import { machineResult, serializeMachineOutput } from './machineOutput';
 import {
   findQuerySource,
   inputDatabaseRunIds,
   optionalId,
   querySourceOptions,
-  querySourceUsage,
+  querySourceOptionDescriptors,
   selectQuerySource,
   withQuerySources,
 } from './querySources';
@@ -37,19 +38,27 @@ function formatList(title: string, items: NamedEntity[]): string {
 }
 
 function selector(json: boolean | undefined) {
-  return json ? createNonInteractiveSelector() : createTerminalSelector();
+  return json || isNonInteractive() ? createNonInteractiveSelector() : createTerminalSelector();
 }
+
+const enginesOptions = [
+  ...querySourceOptionDescriptors,
+  {
+    name: 'source',
+    type: 'string',
+    valueName: 'ID',
+    description: 'Limit results to one source.',
+  },
+  { name: 'json', type: 'boolean', description: 'Emit versioned JSON.' },
+] satisfies readonly CliOptionDescriptor[];
 
 export const enginesCommand: AskCommand = {
   id: 'engines',
   explanation: 'Lists engines available from local or database-backed Quent APIs.',
-  usage: `Usage:
-  pnpm ask engines [options]
-
-Options:
-  --source ID             Limit results to one query source
-${querySourceUsage}
-  --json                  Emit versioned JSON`,
+  usage: renderCommandUsage('engines', enginesOptions),
+  options: enginesOptions,
+  outputSchema: 'schemas/discovery-output.schema.json',
+  promptsWhenOmitted: [],
   async run(args) {
     const { values } = parseArgs({
       args,
@@ -96,17 +105,31 @@ ${querySourceUsage}
   },
 };
 
+const queriesOptions = [
+  ...querySourceOptionDescriptors,
+  {
+    name: 'engine',
+    type: 'string',
+    valueName: 'ID',
+    description: 'Engine ID.',
+    requiredInNonInteractive: true,
+  },
+  {
+    name: 'source',
+    type: 'string',
+    valueName: 'ID',
+    description: 'Query source when multiple sources are available.',
+  },
+  { name: 'json', type: 'boolean', description: 'Emit versioned JSON.' },
+] satisfies readonly CliOptionDescriptor[];
+
 export const queriesCommand: AskCommand = {
   id: 'queries',
   explanation: 'Lists queries for an engine from a local or database-backed Quent API.',
-  usage: `Usage:
-  pnpm ask queries [options]
-
-Options:
-  --engine ID             Engine ID (required with --json)
-  --source ID             Query source (required with --json when multiple are available)
-${querySourceUsage}
-  --json                  Emit versioned JSON; never open interactive prompts`,
+  usage: renderCommandUsage('queries', queriesOptions),
+  options: queriesOptions,
+  outputSchema: 'schemas/discovery-output.schema.json',
+  promptsWhenOmitted: ['engine', 'source'],
   async run(args) {
     const { values } = parseArgs({
       args,

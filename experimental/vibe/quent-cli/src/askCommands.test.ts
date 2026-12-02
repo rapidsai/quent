@@ -14,6 +14,9 @@ describe('ask command dispatcher', () => {
       'operator-facts',
       'operator-statistics-summary',
       'query-diff',
+      'capabilities',
+      'doctor',
+      'session',
     ]);
     expect(askUsage).toContain('pnpm ask <command>');
     expect(askUsage).not.toContain('query-groups');
@@ -22,6 +25,9 @@ describe('ask command dispatcher', () => {
     expect(askUsage).toContain('operator-facts');
     expect(askUsage).toContain('operator-statistics-summary');
     expect(askUsage).toContain('query-diff');
+    expect(askUsage).toContain('capabilities');
+    expect(askUsage).toContain('doctor');
+    expect(askUsage).toContain('session');
   });
 
   it('provides command-specific usage', () => {
@@ -35,13 +41,22 @@ describe('ask command dispatcher', () => {
   });
 
   it('supports database-backed sources in every command', () => {
-    for (const command of askCommandRegistry.values()) {
-      expect(command.usage).toContain('--db-run');
-      expect(command.usage).toContain(
-        '--db-api-base-url URL   Benchmarking API used to resolve --db-run'
+    for (const command of [...askCommandRegistry.values()].filter(command =>
+      [
+        'engines',
+        'queries',
+        'query-lifecycle',
+        'query-structure',
+        'operator-facts',
+        'operator-statistics-summary',
+        'query-diff',
+        'session',
+      ].includes(command.id)
+    )) {
+      const options = command.options?.map(option => option.name);
+      expect(options).toEqual(
+        expect.arrayContaining(['db-run', 'db-api-base-url', 'api-base', 'db-token'])
       );
-      expect(command.usage).toContain('--api-base URL          Local Quent REST API');
-      expect(command.usage).toContain('--db-token');
     }
     for (const id of [
       'engines',
@@ -55,12 +70,11 @@ describe('ask command dispatcher', () => {
     }
   });
 
-  it('allows interactive selection with JSON output', () => {
+  it('describes selections that may prompt independently of JSON output', () => {
     for (const command of ['operator-facts', 'query-diff']) {
-      const usage = getAskCommand(command).usage;
-      expect(usage).toContain('--json');
-      expect(usage).toContain('selection may still be interactive');
-      expect(usage).not.toContain('never open interactive prompts');
+      const descriptor = getAskCommand(command);
+      expect(descriptor.options?.map(option => option.name)).toContain('json');
+      expect(descriptor.promptsWhenOmitted?.length).toBeGreaterThan(0);
     }
   });
 
@@ -75,7 +89,7 @@ describe('ask command dispatcher', () => {
 
   it('rejects unknown commands with the supported command list', () => {
     expect(() => getAskCommand('unknown')).toThrow(
-      'Supported commands: engines, queries, query-lifecycle, query-structure, operator-facts, operator-statistics-summary, query-diff'
+      'Supported commands: engines, queries, query-lifecycle, query-structure, operator-facts, operator-statistics-summary, query-diff, capabilities, doctor, session'
     );
   });
 });

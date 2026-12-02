@@ -32,7 +32,7 @@ describe('agent discovery commands', () => {
     await enginesCommand.run(['--json']);
 
     expect(JSON.parse(String(write.mock.calls[0]![0]))).toEqual({
-      schemaVersion: 2,
+      schemaVersion: 3,
       command: 'engines',
       data: [
         { id: 'engine-a', instance_name: 'Alpha' },

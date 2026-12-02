@@ -4,6 +4,7 @@
 import type { AskCommand } from './askCommand.types';
 import { askCommandRegistry, getAskCommand } from './askCommands';
 import type { SelectFromList } from './askSelection';
+import { isNonInteractive } from './cliContext';
 
 const EXIT_COMMAND = '__exit';
 
@@ -15,7 +16,9 @@ export function shouldRunCommandLoop(
   const usesDatabase = args.some(
     arg => arg === '--db' || arg === '--db-run' || arg.startsWith('--db-run=')
   );
-  return Boolean(inputIsTTY && outputIsTTY && usesDatabase && !args.includes('--json'));
+  return Boolean(
+    !isNonInteractive() && inputIsTTY && outputIsTTY && usesDatabase && !args.includes('--json')
+  );
 }
 
 export async function runAskCommandLoop(
@@ -32,10 +35,12 @@ export async function runAskCommandLoop(
     await command.run(args);
 
     commandId = await select('Run another command', [
-      ...[...askCommandRegistry.values()].map(candidate => ({
-        value: candidate.id,
-        label: `${candidate.id} — ${candidate.explanation}`,
-      })),
+      ...[...askCommandRegistry.values()]
+        .filter(candidate => candidate.availableInLoop !== false)
+        .map(candidate => ({
+          value: candidate.id,
+          label: `${candidate.id} — ${candidate.explanation}`,
+        })),
       { value: EXIT_COMMAND, label: 'Exit' },
     ]);
     if (commandId === EXIT_COMMAND) {
