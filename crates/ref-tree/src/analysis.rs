@@ -31,11 +31,14 @@ type Result<T> = std::result::Result<T, Error>;
 
 /// An error from indexing or looking up reference-tree relationships.
 #[derive(Debug, Error)]
+#[non_exhaustive]
 pub enum Error {
     #[error("entity {0} is absent from the reference tree")]
     MissingEntity(Uuid),
     #[error("entity {0} occurs more than once in the reference tree")]
     DuplicateEntity(Uuid),
+    #[error("entity {entity} references parent {parent}, which is absent from the reference tree")]
+    MissingParent { entity: Uuid, parent: Uuid },
     #[error("entity {entity} references parent {parent} with a different entity type")]
     InvalidParentType { entity: Uuid, parent: Uuid },
 }
@@ -257,7 +260,10 @@ impl RefTreeIndexBuilder {
                     .positions
                     .get(&id)
                     .copied()
-                    .ok_or(Error::MissingEntity(id))?;
+                    .ok_or(Error::MissingParent {
+                        entity: entity.id,
+                        parent: id,
+                    })?;
                 if self.types[entity.kind].parent != self.types[self.entities[parent].kind].marker {
                     return Err(Error::InvalidParentType {
                         entity: entity.id,

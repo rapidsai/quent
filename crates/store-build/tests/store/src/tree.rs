@@ -224,9 +224,11 @@ fn index_building_rejects_missing_parents() {
         },
     ));
     let store = TreeStore::try_from_loader(&loader).unwrap();
-    assert!(
-        matches!(store.build_ref_tree_index(), Err(Error::RefTree(RefTreeError::MissingEntity(uuid))) if uuid == id(999))
-    );
+    assert!(matches!(
+        store.build_ref_tree_index(),
+        Err(Error::RefTree(RefTreeError::MissingParent { entity, parent }))
+            if entity == id(50) && parent == id(999)
+    ));
 }
 
 #[test]
