@@ -90,6 +90,7 @@ Quent follows [Semantic Versioning](https://semver.org/). Before 1.0, patch
 releases preserve compatibility and breaking changes require a minor bump.
 This covers publicly exposed interfaces:
 
+- [Persisted schema format](crates/schema/src/serialization/FORMAT.md) (incompatible changes require a minor bump before 1.0 and a major bump from 1.0 onward)
 - YAML model sources
 - Rust, C++, and Python Instrumentation APIs
 - Analysis APIs

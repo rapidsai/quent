@@ -84,10 +84,9 @@
 //! recommended to perform this validation after constructing the schema from
 //! any source that isn't inherently guaranteed to validate.
 //!
-//! ## Binary Format
+//! ## Serialization format
 //!
-//! There is no stable binary format for schemas yet. As a stop-gap solution for
-//! serializing schemas, this crate has a `serde` feature.
+//! The `serialization` feature supports reading and writing versioned schema documents.
 
 pub use schema::{
     Schema,
@@ -106,6 +105,8 @@ pub use schema::{
 
 pub mod builder;
 pub mod schema;
+#[cfg(feature = "serialization")]
+pub mod serialization;
 #[cfg(any(test, feature = "test-utils"))]
 pub mod test_utils;
 #[cfg(feature = "visitor")]
