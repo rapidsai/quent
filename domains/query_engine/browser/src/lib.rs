@@ -3,6 +3,10 @@
 
 //! Shared service and WASM bindings for browser-hosted query-engine analyzers.
 
+mod loader;
+
+pub use loader::{BundleIdentity, load_browser_service};
+
 use quent_analyzer::{AnalyzerError, AnalyzerResult};
 use quent_query_engine_analyzer::{EngineEntity, QueryEngineModel, QueryEntity, ui::UiAnalyzer};
 use quent_query_engine_ui::{
@@ -325,7 +329,8 @@ pub use wasm_bindgen::prelude::wasm_bindgen;
 /// Export the standard `BrowserServer` JavaScript class for a model-specific loader.
 ///
 /// The loader must have the signature
-/// `fn(&[u8]) -> Result<BrowserService<Analyzer>, BrowserError>`.
+/// `fn(&[u8]) -> Result<BrowserService<Analyzer>, BrowserError>`. Implement it with
+/// [`load_browser_service`], which checks the bundle against a [`BundleIdentity`].
 ///
 /// Enable the `wasm` feature of this crate. Generated bindings use the
 /// re-exported `wasm-bindgen`, so the caller does not depend on it directly.

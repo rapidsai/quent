@@ -12,7 +12,10 @@ wasm = ["dep:js-sys", "dep:wasm-bindgen"]
 [dependencies]
 async-trait.workspace = true
 js-sys = { version = "0.3", optional = true }
+postcard.workspace = true
 quent-analyzer = { path = "../../../crates/analyzer" }
+quent-browser-bundle.workspace = true
+quent-events = { path = "../../../crates/events", features = ["serde"] }
 quent-query-engine-analyzer = { path = "../analyzer" }
 quent-query-engine-ui = { path = "../ui" }
 quent-ui = { path = "../../../crates/ui" }

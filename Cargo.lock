@@ -2811,7 +2811,10 @@ version = "0.2.0"
 dependencies = [
  "async-trait",
  "js-sys",
+ "postcard",
  "quent-analyzer",
+ "quent-browser-bundle",
+ "quent-events",
  "quent-query-engine-analyzer",
  "quent-query-engine-ui",
  "quent-ui",
@@ -3048,12 +3051,9 @@ dependencies = [
 name = "quent-simulator-wasm"
 version = "0.2.0"
 dependencies = [
- "postcard",
  "quent-browser-bundle",
  "quent-browser-bundle-build",
- "quent-events",
  "quent-instrumentation",
- "quent-query-engine-analyzer",
  "quent-query-engine-browser",
  "quent-simulator",
  "quent-simulator-analyzer",
