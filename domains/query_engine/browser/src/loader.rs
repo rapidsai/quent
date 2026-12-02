@@ -35,7 +35,7 @@ impl<'a> BundleIdentity<'a> {
 
 /// The validated contents of a browser bundle.
 #[derive(Debug)]
-pub struct DecodedBundle<E> {
+struct DecodedBundle<E> {
     /// The only engine in the bundle, which matches the bundle metadata.
     pub engine_id: Uuid,
     /// Contexts that contributed events, as recorded in the bundle metadata.
@@ -69,7 +69,7 @@ impl From<quent_browser_bundle::Error> for BrowserError {
 /// an event decoding error. `engine_id_of` returns the engine ID for an engine event and `None`
 /// for any other event. The bundle must contain exactly one engine, and it must be the engine
 /// named in the bundle metadata.
-pub fn decode_bundle<E>(
+fn decode_bundle<E>(
     bytes: &[u8],
     identity: &BundleIdentity<'_>,
     engine_id_of: impl Fn(&Event<E>) -> Option<Uuid>,

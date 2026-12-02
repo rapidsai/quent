@@ -5,7 +5,7 @@
 
 mod loader;
 
-pub use loader::{BundleIdentity, DecodedBundle, decode_bundle, load_browser_service};
+pub use loader::{BundleIdentity, load_browser_service};
 
 use quent_analyzer::{AnalyzerError, AnalyzerResult};
 use quent_query_engine_analyzer::{EngineEntity, QueryEngineModel, QueryEntity, ui::UiAnalyzer};
