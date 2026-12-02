@@ -5,15 +5,13 @@
 
 use std::collections::HashSet;
 
+use quent_browser_bundle::POSTCARD_CODEC;
 use quent_events::Event;
 use quent_query_engine_analyzer::ui::UiAnalyzer;
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
 use crate::{BrowserError, BrowserService};
-
-/// Event codec of the payloads this loader decodes.
-const POSTCARD_CODEC: &str = "postcard";
 
 /// The model and schema an analyzer build can decode.
 #[derive(Debug, Clone, Copy)]
@@ -199,7 +197,7 @@ mod tests {
             model_provenance: None,
             analyzer_revision: "test".into(),
             quent_revision: "test".into(),
-            codec: "postcard".into(),
+            codec: POSTCARD_CODEC.into(),
             engine_id,
             context_ids: vec![],
             capabilities: Capabilities::default(),

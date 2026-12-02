@@ -21,6 +21,8 @@ mod error;
 
 pub use error::{Error, Result};
 
+use quent_browser_bundle::POSTCARD_CODEC;
+
 const MAX_ARCHIVE_ENTRIES: usize = 1_000_000;
 const MAX_ARCHIVE_BYTES: u64 = 8 * 1024 * 1024 * 1024;
 
@@ -122,7 +124,7 @@ where
         model_provenance,
         analyzer_revision: options.analyzer_revision.to_owned(),
         quent_revision: quent.commit.unwrap_or(quent.version),
-        codec: "postcard".into(),
+        codec: POSTCARD_CODEC.into(),
         engine_id,
         context_ids: context_ids.clone(),
         capabilities: options.capabilities.clone(),

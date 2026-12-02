@@ -28,7 +28,7 @@ quent_query_engine_browser::export_wasm_browser_server!(SimulatorUiAnalyzer, loa
 
 #[cfg(test)]
 mod tests {
-    use quent_browser_bundle::{Capabilities, FORMAT_VERSION, Metadata};
+    use quent_browser_bundle::{Capabilities, FORMAT_VERSION, Metadata, POSTCARD_CODEC};
     use uuid::Uuid;
 
     use super::*;
@@ -42,7 +42,7 @@ mod tests {
                 model_provenance: None,
                 analyzer_revision: "test".into(),
                 quent_revision: "test".into(),
-                codec: "postcard".into(),
+                codec: POSTCARD_CODEC.to_string(),
                 engine_id: Uuid::nil(),
                 context_ids: vec![],
                 capabilities: Capabilities::default(),
