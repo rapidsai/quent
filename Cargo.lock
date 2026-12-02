@@ -2540,7 +2540,9 @@ version = "0.2.0"
 dependencies = [
  "quent-instrumentation",
  "quent-instrumentation-build",
+ "quent-schema",
  "quent-yaml",
+ "tempfile",
 ]
 
 [[package]]

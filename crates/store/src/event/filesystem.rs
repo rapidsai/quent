@@ -388,6 +388,9 @@ mod tests {
     }
 
     impl ModelSource for TestModel {
+        fn schema_document() -> &'static str {
+            include_str!("../../../schema/src/serialization/schema.json")
+        }
         fn package() -> &'static str {
             "quent-store"
         }
@@ -561,7 +564,7 @@ mod tests {
         let mismatch = Uuid::from_u128(2);
         let context = root.path().join(mismatch.to_string());
         fs::create_dir(&context).unwrap();
-        let mut model = ModelInfo::unknown();
+        let mut model = ModelInfo::unknown(TestModel::schema_document());
         model.name = "Other".to_owned();
         ArtifactInfo::new(model).write_sidecar(&context).unwrap();
         assert!(matches!(

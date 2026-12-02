@@ -508,7 +508,9 @@ version = "0.2.0"
 dependencies = [
  "indexmap",
  "rustc-hash",
+ "semver",
  "serde",
+ "serde_json",
  "smallvec",
  "thiserror",
 ]

@@ -12,8 +12,8 @@
 //!   by this crate's `build.rs`; a downstream crate captures its own by calling
 //!   [`emit_source`] from its `build.rs`. Each field is optional so absent
 //!   provenance stays distinguishable from a real value.
-//! * [`ModelInfo`] — the model's identity and source provenance. A per-model
-//!   [`ModelSource`] impl records the defining package and git source.
+//! * [`ModelInfo`] — the model's identity, source provenance, and
+//!   versioned schema document.
 //!
 //! Keeping the provenance in a sidecar (rather than embedded in the artifacts)
 //! means a single, format-agnostic implementation for all exporters and clean
@@ -70,9 +70,7 @@ pub struct BuildInfo {
     pub built_at: Option<String>,
 }
 
-/// Identity of the model that produced an artifact. The Rust type to build a
-/// viewer from (an analyzer entry point) is supplied by `quent-open`; this only
-/// records provenance to locate & check out the producing crate.
+/// Identity, source provenance, and serialized schema of the producing model.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModelInfo {
@@ -89,6 +87,39 @@ pub struct ModelInfo {
         serde(default, skip_serializing_if = "Option::is_none")
     )]
     pub analyzer_package: Option<String>,
+    /// Complete versioned schema document of the producing model.
+    #[cfg_attr(feature = "serde", serde(with = "schema_document"))]
+    pub schema: std::borrow::Cow<'static, str>,
+}
+
+#[cfg(feature = "serde")]
+mod schema_document {
+    use std::borrow::Cow;
+
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use serde_json::value::RawValue;
+
+    pub(super) fn serialize<S: Serializer>(value: &str, serializer: S) -> Result<S::Ok, S::Error> {
+        let raw: &RawValue = serde_json::from_str(value).map_err(serde::ser::Error::custom)?;
+        if !raw.get().starts_with('{') {
+            return Err(serde::ser::Error::custom(
+                "expected a schema document object",
+            ));
+        }
+        raw.serialize(serializer)
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Cow<'static, str>, D::Error> {
+        let raw = Box::<RawValue>::deserialize(deserializer)?;
+        if !raw.get().starts_with('{') {
+            return Err(serde::de::Error::custom(
+                "expected a schema document object",
+            ));
+        }
+        Ok(Cow::Owned(String::from(Box::<str>::from(raw))))
+    }
 }
 
 impl BuildInfo {
@@ -135,12 +166,13 @@ impl std::fmt::Display for BuildInfo {
 impl ModelInfo {
     /// A [`ModelInfo`] with no provenance, for placeholders (e.g. tests) where
     /// the model identity is irrelevant.
-    pub fn unknown() -> Self {
+    pub fn unknown(schema: &'static str) -> Self {
         Self {
             name: "unknown".to_string(),
             package: "unknown".to_string(),
             source: BuildInfo::unknown(),
             analyzer_package: None,
+            schema: schema.into(),
         }
     }
 }
@@ -245,6 +277,8 @@ pub trait ModelSource {
     fn package() -> &'static str;
     /// Git provenance of the crate defining the model.
     fn source() -> BuildInfo;
+    /// Returns the producing model's versioned schema document.
+    fn schema_document() -> &'static str;
     /// Cargo package providing this model's `QuentViewer` entry, if any.
     /// It shares the model's [`source`](Self::source) git provenance.
     fn analyzer_package() -> Option<&'static str> {
@@ -259,6 +293,7 @@ pub fn model_info<M: ModelSource + ?Sized>(name: &str) -> ModelInfo {
         package: M::package().to_string(),
         source: M::source(),
         analyzer_package: M::analyzer_package().map(str::to_string),
+        schema: M::schema_document().into(),
     }
 }
 
@@ -282,6 +317,9 @@ mod tests {
     struct TestModel;
 
     impl ModelSource for TestModel {
+        fn schema_document() -> &'static str {
+            include_str!("../../schema/src/serialization/schema.json").trim_end()
+        }
         fn package() -> &'static str {
             "quent-build-info"
         }
@@ -307,22 +345,21 @@ mod tests {
     }
 
     #[test]
-    fn model_info_accepts_legacy_type_path() {
-        let info: ModelInfo = serde_json::from_value(serde_json::json!({
-            "name": "Test",
-            "package": "quent-test",
-            "type_path": "quent_test::TestEvent",
-            "source": { "version": "0.1.0" }
-        }))
-        .unwrap();
-        assert_eq!(info.name, "Test");
-        assert_eq!(info.package, "quent-test");
+    fn model_info_requires_a_schema() {
+        let mut info = serde_json::to_value(model_info::<TestModel>("Test")).unwrap();
+        info.as_object_mut().unwrap().remove("schema");
+        assert!(serde_json::from_value::<ModelInfo>(info.clone()).is_err());
+        info["schema"] = serde_json::Value::Null;
+        assert!(serde_json::from_value::<ModelInfo>(info).is_err());
     }
 
     #[test]
     fn analyzer_package_threads_and_roundtrips() {
         struct WithAnalyzer;
         impl ModelSource for WithAnalyzer {
+            fn schema_document() -> &'static str {
+                TestModel::schema_document()
+            }
             fn package() -> &'static str {
                 "quent-build-info"
             }

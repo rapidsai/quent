@@ -11,6 +11,8 @@
     - [Repeated events](instrumentation/schema/repeated-events.md)
     - [Records](instrumentation/schema/records.md)
     - [Entity references](instrumentation/schema/entity-references.md)
+    - [Serialized schema](instrumentation/schema/serialized-schema.md)
+    - [Model provenance](instrumentation/schema/model-provenance.md)
   - [Semantic Modules](instrumentation/modules/index.md)
     - [Reference Target](instrumentation/modules/reference-target/index.md)
     - [Reference Tree](instrumentation/modules/reference-tree/index.md)

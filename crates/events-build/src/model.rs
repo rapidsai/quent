@@ -29,7 +29,7 @@ pub(crate) fn generate(
     opts: &Options,
     event_runtime: &Runtime,
 ) -> Result<TokenStream, Error> {
-    let model = generate_model(schema, namespace, event_runtime);
+    let model = generate_model(schema, namespace, event_runtime)?;
     let combined =
         if opts.combined_event && (namespace.path().is_empty() || namespace.has_entities()) {
             generate_combined(schema, namespace, opts, event_runtime)?
@@ -187,20 +187,27 @@ fn generate_model(
     schema: &Schema,
     namespace: &Namespace<'_>,
     event_runtime: &Runtime,
-) -> TokenStream {
+) -> Result<TokenStream, Error> {
     if !namespace.path().is_empty() {
-        return quote! {};
+        return Ok(quote! {});
     }
 
     let model = raw_ident(to_case(schema.name(), Case::Pascal));
     let model_name = schema.name().to_string();
     let model_docs = format!("The `{model_name}` model.");
     let runtime = &event_runtime.events;
-    quote! {
+    let mut document = Vec::new();
+    quent_schema::serialization::write(schema, &mut document)?;
+    let document = String::from_utf8(document).expect("schema documents are UTF-8");
+    Ok(quote! {
         #[doc = #model_docs]
         pub struct #model;
 
         impl #runtime::build_info::ModelSource for #model {
+            fn schema_document() -> &'static str {
+                #document
+            }
+
             fn package() -> &'static str {
                 env!("CARGO_PKG_NAME")
             }
@@ -220,7 +227,7 @@ fn generate_model(
         impl #runtime::EventModel for #model {
             const NAME: &'static str = #model_name;
         }
-    }
+    })
 }
 
 /// Returns the Rust name of a schema namespace's combined event payload enum.

@@ -7,9 +7,9 @@ repository.workspace = true
 
 [features]
 default = ["sidecar"]
-serde = ["dep:serde"]
-sidecar = ["serde", "dep:serde_json"]
+serde = ["dep:serde", "dep:serde_json"]
+sidecar = ["serde"]
 
 [dependencies]
 serde = { workspace = true, optional = true }
-serde_json = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true, features = ["raw_value"] }

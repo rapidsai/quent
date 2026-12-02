@@ -12,4 +12,4 @@ The `schema` member currently uses the JSON representation that `serde_json`
 produces for the Rust type `quent_schema::Schema`. An incompatible change to
 this representation is a breaking change for Quent and requires a project
 version bump under the
-[versioning policy](../../../../CONTRIBUTING.md#versioning).
+[versioning policy](https://github.com/rapidsai/quent/blob/main/CONTRIBUTING.md#versioning).
