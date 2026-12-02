@@ -199,7 +199,7 @@ pub fn emit(context: &SimulatorContext) {
                     )]
                     .into(),
                 },
-                Some("showcase-engine".into()),
+                Some("holodeck-910e".into()),
                 instr::EngineConfiguration {
                     workers: WORKER_COUNT as u64,
                     threads_per_worker: THREADS_PER_WORKER as u64,
@@ -257,7 +257,7 @@ fn declare_resources(context: &SimulatorContext) -> [WorkerResources; WORKER_COU
         context
             .observer::<instr::Network>()
             .handle_with_id(NETWORK_ID)
-            .declaration("400 GbE fabric".into(), entity_ref(ENGINE_ID))
+            .declaration("Network".into(), entity_ref(ENGINE_ID))
             .unwrap()
     );
 
@@ -297,7 +297,7 @@ fn declare_resources(context: &SimulatorContext) -> [WorkerResources; WORKER_COU
             context
                 .observer::<instr::Storage>()
                 .handle_with_id(resources.storage)
-                .declaration("NVMe RAID".into(), entity_ref(resources.worker))
+                .declaration("Storage".into(), entity_ref(resources.worker))
                 .unwrap()
         );
         ts!(
