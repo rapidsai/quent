@@ -46,10 +46,15 @@ pub(super) fn generate(
         quote! {
             /// Builds a relationship index from the loaded entities.
             ///
+            /// For each entity, the earliest event with a tree-forming parent
+            /// reference determines its parent. Later declarations are ignored.
+            /// An entity with no recorded parent appears in the index's roots,
+            /// even if its entity type has a parent type in the schema.
+            ///
             /// # Errors
             ///
-            /// Returns an error if entity IDs overlap across types, or a parent
-            /// is absent or has the wrong type.
+            /// Returns an error if entity IDs overlap across types, or a
+            /// recorded parent is absent from the store or has the wrong type.
             pub fn build_ref_tree_index(&self) -> ::quent_store::Result<::quent_store::ref_tree::RefTreeIndex> {
                 let mut index = ::quent_store::RefTreeIndexBuilder::default();
                 #(self.#fields.index_ref_tree(&mut index)?;)*

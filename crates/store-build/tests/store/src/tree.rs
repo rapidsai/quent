@@ -132,6 +132,23 @@ fn typed_root_selects_one_tree_across_entity_types() {
 }
 
 #[test]
+fn child_without_recorded_parent_is_a_root() {
+    let mut loader = loader();
+    let leaf = id(50);
+    loader.leaves.push(Event::new(
+        leaf,
+        0,
+        LeafEvent::Unrelated {
+            reference: EntityRef::new(id(2), ()),
+        },
+    ));
+
+    let store = TreeStore::try_from_loader(&loader).unwrap();
+    let index = store.build_ref_tree_index().unwrap();
+    assert!(index.roots().any(|root| root == leaf));
+}
+
+#[test]
 fn walks_child_types_in_schema_order_with_typed_ids() {
     let store = TreeStore::try_from_loader(&loader()).unwrap();
     let index = store.build_ref_tree_index().unwrap();
