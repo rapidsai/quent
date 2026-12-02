@@ -36,7 +36,9 @@ impl<'a> BundleIdentity<'a> {
 /// The validated contents of a browser bundle.
 #[derive(Debug)]
 struct DecodedBundle<E> {
-    /// The only engine in the bundle, which matches the bundle metadata.
+    /// The sole engine ID reported by `engine_id_of`, which matches the bundle metadata.
+    ///
+    /// Events for which `engine_id_of` returns `None` are not checked for engine ownership.
     pub engine_id: Uuid,
     /// Contexts that contributed events, as recorded in the bundle metadata.
     pub context_ids: Vec<Uuid>,
@@ -66,9 +68,10 @@ impl From<quent_browser_bundle::Error> for BrowserError {
 ///
 /// The model name, event codec and schema digest are checked before any events are decoded, so a
 /// bundle from another model or schema fails with an `incompatible-bundle` error instead of
-/// an event decoding error. `engine_id_of` returns the engine ID for an engine event and `None`
-/// for any other event. The bundle must contain exactly one engine, and it must be the engine
-/// named in the bundle metadata.
+/// an event decoding error. `engine_id_of` returns the engine ID for identity-defining events
+/// (such as `Engine::Init`) and `None` for all others. It must report exactly one distinct engine
+/// ID, and that ID must match the bundle metadata. Events for which it returns `None` are not
+/// checked for engine ownership, so worker events from another engine may still be present.
 fn decode_bundle<E>(
     bytes: &[u8],
     identity: &BundleIdentity<'_>,
