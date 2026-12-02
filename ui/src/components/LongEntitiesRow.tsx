@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useEntityList } from '@quent/client';
 import {
   useBulkInitialized,
@@ -38,6 +38,7 @@ type LongEntitiesRowProps = {
   fsmStateScope?: 'all' | 'resource';
   onEntitySelect?: (fsm: FiniteStateMachine) => void;
   selectedEntityId?: string;
+  onSelectedEntityResolve?: (fsm: FiniteStateMachine) => void;
   onBackgroundClick?: () => void;
 };
 
@@ -55,6 +56,7 @@ export function LongEntitiesRow({
   fsmStateScope = 'resource',
   onEntitySelect,
   selectedEntityId,
+  onSelectedEntityResolve,
   onBackgroundClick,
 }: LongEntitiesRowProps) {
   const colorFsmState = useColorResolver(COLOR_REGISTRY_KEYS.FSM_STATES);
@@ -120,6 +122,15 @@ export function LongEntitiesRow({
   /* eslint-enable react-hooks/refs */
 
   const entities = useMemo(() => (data?.items ?? []).map(item => item.entity), [data]);
+  useEffect(() => {
+    if (!selectedEntityId || !onSelectedEntityResolve) {
+      return;
+    }
+    const selectedEntity = entities.find(entity => entity.id === selectedEntityId);
+    if (selectedEntity) {
+      onSelectedEntityResolve(selectedEntity);
+    }
+  }, [entities, onSelectedEntityResolve, selectedEntityId]);
   const entries = useMemo(
     () =>
       buildLongEntityEntries(

@@ -33,6 +33,7 @@ import {
   resourceFilterAtom,
   rootResourceTypeAtom,
   selectedFsmTypesAtom,
+  selectedTimelineEntityIdAtom,
   selectedTypesAtom,
   sharedCollapsedIdsAtom,
 } from '@/atoms/resourceTree';
@@ -371,6 +372,7 @@ export function DeepLinkBoundary({
         );
       }
     }
+    store.set(selectedTimelineEntityIdAtom, intake.fields?.timeline?.selectedEntityId ?? null);
     if (intake.fields) {
       hydrateSerializableViewState({
         selection: intake.fields.selection,
@@ -439,7 +441,12 @@ export function DeepLinkBoundary({
       route: { engineId, queryId, tab: activeTab },
     };
     if (capturedRange) {
-      state.timeline = { zoomRange: capturedRange };
+      const selectedEntityId =
+        activeTab === 'timeline' ? store.get(selectedTimelineEntityIdAtom) : null;
+      state.timeline = {
+        zoomRange: capturedRange,
+        ...(selectedEntityId ? { selectedEntityId } : {}),
+      };
     }
 
     const selection: NonNullable<DeepLinkStateV3['selection']> = {};

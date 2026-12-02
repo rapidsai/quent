@@ -60,6 +60,7 @@ const state: DeepLinkStateV3 = {
       start: 12.5,
       end: 48.75,
     },
+    selectedEntityId: 'entity-a',
   },
   selection: {
     planId: 'plan-a',

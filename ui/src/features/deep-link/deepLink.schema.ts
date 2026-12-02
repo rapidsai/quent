@@ -104,7 +104,12 @@ const RouteV3Schema = z
   })
   .strip();
 
-const TimelineSchema = z.object({ zoomRange: ZoomRangeSchema }).strip();
+const TimelineSchema = z
+  .object({
+    zoomRange: ZoomRangeSchema,
+    selectedEntityId: IdSchema.optional(),
+  })
+  .strip();
 
 const SelectionSchema = z
   .object({
