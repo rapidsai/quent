@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use quent_store::{
-    Error, Id,
+    Error,
+    entity::Id,
     event::{EventIterator, EventLoader},
     ref_tree::RefTreeError,
 };

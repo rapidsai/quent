@@ -5,8 +5,11 @@
 
 use super::RefTreeEntityMarker;
 use crate::{
-    EntityHandle, Error, Id, RefTreeIndexBuilder,
-    entity::native::{NativeEntity, NativeEntityMarker, NativeStore},
+    EntityHandle, Error, RefTreeIndexBuilder,
+    entity::{
+        Id,
+        native::{NativeEntity, NativeEntityMarker, NativeStore},
+    },
 };
 
 impl<E: NativeEntityMarker + RefTreeEntityMarker> NativeStore<E> {
@@ -42,8 +45,11 @@ impl<E: NativeEntityMarker + RefTreeEntityMarker> NativeEntity<E> {
 #[cfg(test)]
 mod tests {
     use crate::{
-        Error, Id, RefTreeIndexBuilder, Result,
-        entity::native::{EventIndex, NativeEntityMarker, NativeStore},
+        Error, RefTreeIndexBuilder, Result,
+        entity::{
+            Id,
+            native::{EventIndex, NativeEntityMarker, NativeStore},
+        },
         event::{EventIterator, EventLoader},
         ref_tree::RefTreeEntityMarker,
     };

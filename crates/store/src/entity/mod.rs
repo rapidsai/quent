@@ -5,13 +5,15 @@
 
 use std::num::NonZeroUsize;
 
-use quent_events::{EntityMarker, EventPayload, Id};
+use quent_events::{EntityMarker, EventPayload};
 use quent_time::TimeUnixNanoSec;
 
 use crate::entity::sequence::EventSequence;
 
 pub mod native;
 pub mod sequence;
+
+pub use quent_events::Id;
 
 // TODO(johanpel): Deduplicate entity identity and timestamp access with quent-analyzer
 // as part of rapidsai/quent#516.

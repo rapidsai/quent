@@ -221,7 +221,7 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
-    use crate::Id;
+    use crate::entity::Id;
 
     struct TestEntity;
 

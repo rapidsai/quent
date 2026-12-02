@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use quent_store::{
-    Error, Id, Timestamped,
-    entity::{BorrowedEventSequenceStore, EntityHandle, EntityStore, native::NativeStore},
+    Error, Timestamped,
+    entity::{BorrowedEventSequenceStore, EntityHandle, EntityStore, Id, native::NativeStore},
 };
 
 #[allow(unused_imports, dead_code)]

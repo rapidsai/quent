@@ -82,7 +82,7 @@ impl<'a> ModelEntityIds<'a> {
         let Self { name, variants } = self;
         let declarations = variants.iter().map(|variant| {
             let EntityIdVariant { name, marker, .. } = variant;
-            quote! { #name(::quent_store::Id<#marker>) }
+            quote! { #name(::quent_store::entity::Id<#marker>) }
         });
         let names = variants.iter().map(|variant| {
             let name = &variant.name;

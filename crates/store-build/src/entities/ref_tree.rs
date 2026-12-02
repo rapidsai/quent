@@ -75,7 +75,7 @@ pub(super) fn generate(
         impl ::quent_store::ref_tree::RefTreeEntityMarker for #marker {
             type Parent = #parent;
 
-            fn parent_id(payload: &Self::Payload) -> Option<::quent_store::Id<Self::Parent>> {
+            fn parent_id(payload: &Self::Payload) -> Option<::quent_store::entity::Id<Self::Parent>> {
                 match payload { #(#arms,)* }
             }
         }
@@ -87,7 +87,7 @@ fn parent_expr(schema: &Schema, ty: &DataType, value: TokenStream) -> Option<Tok
         DataType::EntityRef { annotations, .. }
             if annotations.has_constraint("quent.ref-tree.v0.1.0") =>
         {
-            Some(quote!(Some(::quent_store::Id::from(#value))))
+            Some(quote!(Some(::quent_store::entity::Id::from(#value))))
         }
         DataType::Record(path) => {
             let parents = schema
@@ -153,7 +153,7 @@ fn required_parent_mapper(schema: &Schema, ty: &DataType) -> Option<TokenStream>
         DataType::EntityRef { annotations, .. }
             if annotations.has_constraint("quent.ref-tree.v0.1.0") =>
         {
-            Some(quote!(::quent_store::Id::from))
+            Some(quote!(::quent_store::entity::Id::from))
         }
         _ => {
             let parent = required_parent_expr(schema, ty, quote!(value))?;
@@ -167,7 +167,7 @@ fn required_parent_expr(schema: &Schema, ty: &DataType, value: TokenStream) -> O
         DataType::EntityRef { annotations, .. }
             if annotations.has_constraint("quent.ref-tree.v0.1.0") =>
         {
-            Some(quote!(::quent_store::Id::from(#value)))
+            Some(quote!(::quent_store::entity::Id::from(#value)))
         }
         DataType::Record(path) => schema.record(path)?.fields().find_map(|field| {
             let name = module_ident(field.name());
