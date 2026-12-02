@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://quent.dev/schemas/cli/discovery-output.schema.json",
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "title": "Quent CLI discovery output",
+  "type": "object",
+  "required": ["schemaVersion", "command", "data"],
+  "properties": {
+    "schemaVersion": { "const": 3 },
+    "command": { "enum": ["engines", "queries"] },
+    "data": {
+      "oneOf": [
+        { "type": "array", "items": { "$ref": "#/$defs/namedEntity" } },
+        {
+          "type": "object",
+          "required": ["engineId", "queries"],
+          "properties": {
+            "sourceId": { "type": "string" },
+            "sourceLabel": { "type": "string" },
+            "engineId": { "type": "string" },
+            "queries": { "type": "array", "items": { "$ref": "#/$defs/namedEntity" } }
+          },
+          "additionalProperties": false
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "namedEntity": {
+      "type": "object",
+      "required": ["id"],
+      "properties": {
+        "id": { "type": "string" },
+        "instance_name": { "type": ["string", "null"] },
+        "sourceId": { "type": "string" },
+        "sourceLabel": { "type": "string" }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": false
+}

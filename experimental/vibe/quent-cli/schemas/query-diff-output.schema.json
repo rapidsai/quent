@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://quent.dev/schemas/cli/query-diff-output.schema.json",
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "title": "Quent CLI query diff output",
+  "type": "object",
+  "required": ["schemaVersion", "command", "data"],
+  "properties": {
+    "schemaVersion": { "const": 3 },
+    "command": { "const": "query-diff" },
+    "data": {
+      "type": "object",
+      "required": ["comparisons"],
+      "properties": {
+        "baseline": { "type": "object" },
+        "metrics": { "type": "array", "items": { "type": "string" } },
+        "comparisons": { "type": "array", "items": { "type": "object" } }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": false
+}

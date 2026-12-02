@@ -3,38 +3,77 @@
 
 import { parseArgs } from 'node:util';
 import type { QuestionCliValues, RegisteredQuestion } from './questions/question.types';
-import type { AskCommand } from './askCommand.types';
-import { createTerminalSelector, resolveAskSelections } from './askSelection';
+import { renderCommandUsage, type AskCommand } from './askCommand.types';
+import {
+  createNonInteractiveSelector,
+  createNonInteractiveTreeSelector,
+  createTerminalSelector,
+  resolveAskSelections,
+} from './askSelection';
+import { isNonInteractive } from './cliContext';
 import { machineResult, serializeMachineOutput } from './machineOutput';
 import {
   formatQuerySourceHeading,
   inputDatabaseRunIds,
   optionalId,
   querySourceOptions,
-  querySourceUsage,
+  querySourceOptionDescriptors,
   selectQuerySource,
   withQuerySources,
 } from './querySources';
 
-function usage(question: RegisteredQuestion): string {
-  return `Usage:
-  pnpm ask ${question.metadata.id} [--engine ID] [--query ID] [options]
-
-Options:
-  --engine ID            Engine ID (select from API results when omitted)
-  --query ID             Query ID (select from API results when omitted)
-  --operator IDS         Comma-separated operator IDs
-  --source ID            Query source (select when multiple are available)
-${querySourceUsage}
-  --base URL             Quent UI base for an absolute deep link
-  --json                 Emit versioned JSON output (selection may still be interactive)`;
-}
-
 export function createQuestionCommand(question: RegisteredQuestion): AskCommand {
+  const options = [
+    ...querySourceOptionDescriptors,
+    {
+      name: 'engine',
+      type: 'string' as const,
+      valueName: 'ID',
+      description: 'Engine ID.',
+      requiredInNonInteractive: true,
+    },
+    {
+      name: 'query',
+      type: 'string' as const,
+      valueName: 'ID',
+      description: 'Query ID.',
+      requiredInNonInteractive: true,
+    },
+    {
+      name: 'source',
+      type: 'string' as const,
+      valueName: 'ID',
+      description: 'Query source when multiple sources are available.',
+    },
+    ...question.metadata.parameters.map(parameter => ({
+      name: parameter.name,
+      type: 'string' as const,
+      valueName: 'VALUE',
+      description: parameter.description,
+      requiredInNonInteractive: parameter.required,
+    })),
+    {
+      name: 'base',
+      type: 'string' as const,
+      valueName: 'URL',
+      description: 'Quent UI deep-link base.',
+    },
+    { name: 'json', type: 'boolean' as const, description: 'Emit versioned JSON.' },
+  ];
   return {
     id: question.metadata.id,
     explanation: question.metadata.explanation,
-    usage: usage(question),
+    usage: renderCommandUsage(question.metadata.id, options),
+    options,
+    outputSchema: 'schemas/analysis-output.schema.json',
+    promptsWhenOmitted: [
+      'source when multiple sources are available',
+      'engine',
+      'query',
+      ...question.metadata.parameters
+        .filter(parameter => parameter.required)
+        .map(parameter => parameter.name),
+    ],
     async run(args) {
       const { values } = parseArgs({
         args,
@@ -57,7 +96,9 @@ export function createQuestionCommand(question: RegisteredQuestion): AskCommand 
         query: values.query,
       };
       await withQuerySources(values, inputDatabaseRunIds, async ({ sources, databaseMode }) => {
-        const select = createTerminalSelector();
+        const select = isNonInteractive()
+          ? createNonInteractiveSelector()
+          : createTerminalSelector();
         const source = await selectQuerySource(
           sources,
           optionalId(values.source),
@@ -71,6 +112,7 @@ export function createQuestionCommand(question: RegisteredQuestion): AskCommand 
           values: questionValues,
           api: source.api,
           select,
+          ...(isNonInteractive() ? { selectTree: createNonInteractiveTreeSelector() } : {}),
           requireResource,
         });
         const result = await question.run(

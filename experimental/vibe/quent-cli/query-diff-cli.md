@@ -127,12 +127,10 @@ pixi run pnpm --silent --dir experimental/vibe/quent-cli ask query-diff \
 
 ## Agent usage
 
-`--json` is the primary automation interface, but it changes only the output
-format. When a terminal is available, omitted selections and `quent-open` trust
-decisions can still prompt interactively. For non-interactive use, pass engine,
-query, metric, and any ambiguous source IDs explicitly. Use `--db-run` instead
-of the interactive `--db` prompt, and pass `--db-trust` or `--db-trust-all` when
-opening an untrusted remote:
+Use `--non-interactive --json` for automation. Pass engine, query, metric, and
+any ambiguous source IDs explicitly. Use `--db-run` instead of the interactive
+`--db` prompt, and pass `--db-trust` or `--db-trust-all` when opening an
+untrusted remote:
 
 ```sh
 pixi run pnpm --silent --dir experimental/vibe/quent-cli ask query-diff \
@@ -159,7 +157,7 @@ pixi run pnpm --silent --dir experimental/vibe/quent-cli ask query-diff \
 
 Use `ask engines` and `ask queries` with `--json` to discover those IDs.
 Successful output has the stable top-level shape
-`{ "schemaVersion": 2, "command": "query-diff", "data": ... }`. Candidate
+`{ "schemaVersion": 3, "command": "query-diff", "data": ... }`. Candidate
 comparisons are returned in `data.comparisons`. Failures write
 the corresponding versioned error envelope to stderr and exit nonzero. Keep
 pnpm's `--silent` option in automation so its lifecycle messages do not alter
