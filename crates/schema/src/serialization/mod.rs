@@ -19,7 +19,7 @@ use crate::Schema;
 /// # Errors
 ///
 /// Returns an error if writing fails. The destination may contain a partial document.
-pub fn write(schema: &Schema, writer: impl Write) -> io::Result<()> {
+pub fn write(schema: &Schema, writer: impl Write) -> Result<(), Error> {
     serde_json::to_writer(
         writer,
         &Document {
@@ -27,25 +27,53 @@ pub fn write(schema: &Schema, writer: impl Write) -> io::Result<()> {
             schema,
         },
     )
-    .map_err(Into::into)
+    .map_err(Error::from_codec)
 }
 
 /// Reads one complete schema document, preserving declaration order.
 ///
 /// # Errors
 ///
-/// Returns an error for read failures, unsupported versions, or invalid documents.
-pub fn read(reader: impl Read) -> io::Result<Schema> {
+/// Returns [`Error::Io`] if the input stream fails, or
+/// [`Error::InvalidDocument`] if the envelope or schema cannot be decoded.
+/// A malformed version string yields [`Error::InvalidVersion`]. A valid
+/// version outside the supported range yields [`Error::UnsupportedVersion`].
+pub fn read(reader: impl Read) -> Result<Schema, Error> {
     let document: Document<Box<RawValue>> = read_object(reader)?;
-    let version = Version::parse(&document.version)
-        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
+    let version = Version::parse(&document.version).map_err(|source| Error::InvalidVersion {
+        version: document.version,
+        source,
+    })?;
     if (version.major, version.minor) != (0, 2) || !version.pre.is_empty() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            format!("unsupported schema version {version}"),
-        ));
+        return Err(Error::UnsupportedVersion(version));
     }
     read_object(document.schema.get().as_bytes())
+}
+
+/// Errors returned by [`read`] and [`write`].
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    #[error("schema document I/O failed: {0}")]
+    Io(#[source] io::Error),
+    #[error("invalid schema document: {0}")]
+    InvalidDocument(#[source] Box<dyn std::error::Error + Send + Sync>),
+    #[error("invalid schema version {version:?}: {source}")]
+    InvalidVersion {
+        version: String,
+        source: semver::Error,
+    },
+    #[error("unsupported schema version {0}")]
+    UnsupportedVersion(Version),
+}
+
+impl Error {
+    fn from_codec(error: serde_json::Error) -> Self {
+        if error.is_io() {
+            Self::Io(error.into())
+        } else {
+            Self::InvalidDocument(Box::new(error))
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -55,7 +83,7 @@ struct Document<S> {
 }
 
 // Serde structs also accept positional arrays. Versioned documents require named members.
-fn read_object<T: DeserializeOwned>(reader: impl Read) -> io::Result<T> {
+fn read_object<T: DeserializeOwned>(reader: impl Read) -> Result<T, Error> {
     struct Object<T>(PhantomData<T>);
 
     impl<'de, T: Deserialize<'de>> Visitor<'de> for Object<T> {
@@ -71,14 +99,16 @@ fn read_object<T: DeserializeOwned>(reader: impl Read) -> io::Result<T> {
     }
 
     let mut decoder = serde_json::Deserializer::from_reader(reader);
-    let value = decoder.deserialize_map(Object(PhantomData))?;
-    decoder.end()?;
+    let value = decoder
+        .deserialize_map(Object(PhantomData))
+        .map_err(Error::from_codec)?;
+    decoder.end().map_err(Error::from_codec)?;
     Ok(value)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{read, write};
+    use super::{Error, read, write};
     use crate::builder::SchemaBuilder;
     use serde_json::{Value, json};
 
@@ -137,18 +167,18 @@ mod tests {
             r#"{"schema":{}}"#,
             r#"{"version":"0.2.0","version":"0.2.0","schema":{}}"#,
             r#"{"version":"0.2.0","schema":{},"schema":{}}"#,
-            r#"{"version":"bad","schema":{}}"#,
+            r#"{"version":"0.2.0","schema": "#,
         ] {
-            assert!(read(s.as_bytes()).is_err());
+            assert!(matches!(read(s.as_bytes()), Err(Error::InvalidDocument(_))));
         }
         assert!(read(format!("{FIXTURE} trailing").as_bytes()).is_err());
+        assert!(
+            matches!(read(br#"{"version":"bad","schema":{}}"#.as_slice()), Err(Error::InvalidVersion {version, ..}) if version == "bad")
+        );
         for version in ["0.3.0", "0.2.0-alpha"] {
             let input = json!({"schema":false,"version":version}).to_string();
             assert!(
-                read(input.as_bytes())
-                    .unwrap_err()
-                    .to_string()
-                    .contains(&format!("unsupported schema version {version}"))
+                matches!(read(input.as_bytes()), Err(Error::UnsupportedVersion(found)) if found == version.parse().unwrap())
             );
         }
         assert!(
@@ -159,5 +189,29 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn reports_stream_failure_as_io() {
+        struct BrokenReader;
+
+        impl std::io::Read for BrokenReader {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                Err(std::io::ErrorKind::TimedOut.into())
+            }
+        }
+
+        assert!(
+            matches!(read(BrokenReader), Err(Error::Io(error)) if error.kind() == std::io::ErrorKind::TimedOut)
+        );
+    }
+
+    #[test]
+    fn write_preserves_io_error_kind() {
+        let schema = SchemaBuilder::try_new("Demo").unwrap().build().unwrap();
+        let error = write(&schema, &mut [][..]).unwrap_err();
+        assert!(matches!(
+            error, Error::Io(source) if source.kind() == std::io::ErrorKind::WriteZero
+        ));
     }
 }
