@@ -23,7 +23,23 @@ const NETWORK_ID: Uuid = Uuid::from_u128(ID_NAMESPACE | (10_u128 << 48));
 const WORKER_COUNT: usize = 4;
 const THREADS_PER_WORKER: usize = 4;
 const TASKS_PER_OPERATOR: usize = 4;
+const MIB: u64 = 1024 * 1024;
 const GIB: u64 = 1024 * 1024 * 1024;
+
+// Paired inputs arrive in bursts; blocking operators introduce visible phase gaps.
+const OPERATOR_START_MS: [u64; 11] = [
+    2_000, 3_450, 2_220, 3_620, 5_150, 7_100, 8_650, 10_150, 11_400, 13_750, 14_650,
+];
+const OPERATOR_DURATION_MS: [u64; 11] = [
+    1_180, 920, 1_300, 820, 1_550, 1_320, 1_180, 760, 1_650, 620, 1_280,
+];
+const OPERATOR_INPUT_MIB: [u64; 11] = [192, 576, 128, 384, 960, 1_536, 420, 240, 280, 48, 24];
+const TASK_START_OFFSET_MS: [u64; TASKS_PER_OPERATOR] = [0, 70, 410, 485];
+const TASK_DURATION_DELTA_MS: [u64; TASKS_PER_OPERATOR] = [20, 140, 310, 70];
+const TASK_SIZE_PERCENT: [u64; TASKS_PER_OPERATOR] = [70, 145, 95, 180];
+const WORKER_START_OFFSET_MS: [u64; WORKER_COUNT] = [0, 45, 125, 190];
+const WORKER_DURATION_DELTA_MS: [u64; WORKER_COUNT] = [0, 90, 35, 160];
+const WORKER_SIZE_PERCENT: [u64; WORKER_COUNT] = [90, 125, 80, 110];
 
 const LOGICAL_TYPES: [&str; 25] = [
     "Scan",
@@ -132,6 +148,39 @@ struct PlanSpec {
     edges: Vec<EdgeSpec>,
 }
 
+#[derive(Clone, Copy)]
+struct TaskProfile {
+    start: u64,
+    end: u64,
+    bytes: u64,
+}
+
+fn task_profile(worker_index: usize, operator_index: usize, task_index: usize) -> TaskProfile {
+    let start_ms = OPERATOR_START_MS[operator_index]
+        + WORKER_START_OFFSET_MS[worker_index]
+        + TASK_START_OFFSET_MS[task_index];
+    let straggler_ms = u64::from(
+        (worker_index == 0 || worker_index == WORKER_COUNT - 1)
+            && operator_index == 5
+            && task_index == TASKS_PER_OPERATOR - 1,
+    ) * 650;
+    let duration_ms = OPERATOR_DURATION_MS[operator_index]
+        + WORKER_DURATION_DELTA_MS[worker_index]
+        + TASK_DURATION_DELTA_MS[task_index]
+        + straggler_ms;
+    let bytes = OPERATOR_INPUT_MIB[operator_index]
+        * MIB
+        * TASK_SIZE_PERCENT[task_index]
+        * WORKER_SIZE_PERCENT[worker_index]
+        / 10_000;
+
+    TaskProfile {
+        start: start_ms * 1_000_000,
+        end: (start_ms + duration_ms) * 1_000_000,
+        bytes,
+    }
+}
+
 /// Emit the deterministic showcase into `context`.
 pub fn emit(context: &SimulatorContext) {
     let mut engine = context
@@ -146,7 +195,7 @@ pub fn emit(context: &SimulatorContext) {
                     version: Some("1".into()),
                     custom_attributes: vec![DynamicAttribute::string(
                         "scenario",
-                        "deterministic-showcase-v1",
+                        "deterministic-showcase-v2",
                     )]
                     .into(),
                 },
@@ -525,18 +574,7 @@ fn emit_worker_tasks(
                 40,
                 worker_index * 10_000 + operator_index * 100 + task_index,
             );
-            let start = 2_000_000_000
-                + operator_index as u64 * 1_400_000_000
-                + worker_index as u64 * 15_000_000
-                + task_index as u64 * 45_000_000;
-            let straggler = u64::from(
-                (worker_index == 0 || worker_index == WORKER_COUNT - 1)
-                    && operator_index == 5
-                    && task_index == TASKS_PER_OPERATOR - 1,
-            ) * 300_000_000;
-            let end = start + 1_000_000_000 + straggler;
-            let bytes =
-                (512 * 1024 * 1024 / (operator_index as u64 + 1)) * (task_index as u64 + 5) / 5;
+            let profile = task_profile(worker_index, operator_index, task_index);
             let thread = resources.threads[task_index % THREADS_PER_WORKER];
             let task_name = format!("worker-{worker_index}/{}/{task_index}", operator.type_name);
 
@@ -548,9 +586,9 @@ fn emit_worker_tasks(
                     task_id,
                     thread,
                     &task_name,
-                    start,
-                    end,
-                    bytes,
+                    profile.start,
+                    profile.end,
+                    profile.bytes,
                 ),
                 1 | 3 => emit_decode_task(
                     context,
@@ -559,9 +597,9 @@ fn emit_worker_tasks(
                     task_id,
                     thread,
                     &task_name,
-                    start,
-                    end,
-                    bytes,
+                    profile.start,
+                    profile.end,
+                    profile.bytes,
                 ),
                 4 => emit_shuffle_task(
                     context,
@@ -570,9 +608,9 @@ fn emit_worker_tasks(
                     task_id,
                     thread,
                     &task_name,
-                    start,
-                    end,
-                    bytes,
+                    profile.start,
+                    profile.end,
+                    profile.bytes,
                 ),
                 10 => emit_output_task(
                     context,
@@ -581,9 +619,9 @@ fn emit_worker_tasks(
                     task_id,
                     thread,
                     &task_name,
-                    start,
-                    end,
-                    bytes,
+                    profile.start,
+                    profile.end,
+                    profile.bytes,
                 ),
                 _ => emit_gpu_task(
                     context,
@@ -592,9 +630,9 @@ fn emit_worker_tasks(
                     task_id,
                     thread,
                     &task_name,
-                    start,
-                    end,
-                    bytes,
+                    profile.start,
+                    profile.end,
+                    profile.bytes,
                 ),
             }
         }
@@ -963,6 +1001,25 @@ mod tests {
             postcard::to_allocvec(&events()).unwrap(),
             postcard::to_allocvec(&events()).unwrap()
         );
+    }
+
+    #[test]
+    fn task_profiles_have_repeatable_bursts_and_skew() {
+        let first_scan = task_profile(0, 0, 0);
+        let second_scan = task_profile(0, 2, 0);
+        let first_burst = task_profile(0, 0, 1);
+        let second_burst = task_profile(0, 0, 2);
+        let regular_join = task_profile(0, 5, 2);
+        let straggling_join = task_profile(0, 5, 3);
+        let final_output = task_profile(WORKER_COUNT - 1, 10, TASKS_PER_OPERATOR - 1);
+
+        assert!(second_scan.start < first_scan.end);
+        assert!(second_burst.start - first_burst.start > 300_000_000);
+        assert!(
+            straggling_join.end - straggling_join.start > regular_join.end - regular_join.start
+        );
+        assert_ne!(first_scan.bytes, first_burst.bytes);
+        assert!(final_output.end < 18_300_000_000);
     }
 
     #[test]
