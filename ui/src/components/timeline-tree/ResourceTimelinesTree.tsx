@@ -432,7 +432,7 @@ export function useResourceTimelinesTreeModel({
         groupDeclaration
       );
       return (
-        <div className="flex min-w-0 items-center gap-1">
+        <div className="flex min-w-0 items-center">
           <ResourceColumn
             item={item as TreeTableItem}
             description={description}

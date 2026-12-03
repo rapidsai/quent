@@ -3,7 +3,7 @@
 
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vite-plus/test';
-import { waitFor, act, within } from '@testing-library/react';
+import { waitFor, act, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithQuery } from '@/test/test-utils';
 import { Provider as JotaiProvider, createStore } from 'jotai';
@@ -721,11 +721,19 @@ describe('QueryResourceTree — configurable resource subrows', () => {
       </JotaiProvider>
     );
 
-    await user.click(getByRole('button', { name: 'Timeline views, 0 shown' }));
+    const viewsButton = getByRole('button', { name: 'Timeline views, 0 shown' });
+    expect(viewsButton).toHaveAttribute('title', 'Timeline views');
+    expect(viewsButton).toHaveTextContent('0');
+    expect(viewsButton).not.toHaveTextContent('Views');
+
+    await user.click(viewsButton);
     const entities = getByRole('menuitemcheckbox', { name: 'Entities' });
     expect(entities).not.toBeChecked();
 
     await user.click(entities);
+    await waitFor(() => expect(entities).not.toBeInTheDocument());
+    expect(viewsButton).toHaveAttribute('aria-expanded', 'false');
+    expect(viewsButton).not.toHaveFocus();
 
     const disclosureId = '__long_entities_disclosure__res-1';
     await waitFor(() => expect(capturedExpandedIds).toContain(disclosureId));
@@ -734,6 +742,15 @@ describe('QueryResourceTree — configurable resource subrows', () => {
       attachedToParent: true,
       rendersInParent: false,
     });
+
+    await user.click(viewsButton);
+    const selectedEntities = getByRole('menuitemcheckbox', { name: 'Entities' });
+    expect(selectedEntities).toBeChecked();
+
+    fireEvent.pointerDown(document.body);
+    await waitFor(() => expect(selectedEntities).not.toBeInTheDocument());
+    expect(viewsButton).toHaveAttribute('aria-expanded', 'false');
+    expect(viewsButton).not.toHaveFocus();
   });
 
   it('keeps attached charts inactive by default', async () => {
