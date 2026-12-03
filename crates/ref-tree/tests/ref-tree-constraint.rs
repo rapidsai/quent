@@ -168,6 +168,25 @@ fn multiple_refs_in_record_is_rejected() {
 }
 
 #[test]
+fn reused_record_counts_once_per_field() {
+    let link = record("Link", [field("parent", tree_ref_to("Root"))]);
+    let parents = record(
+        "Parents",
+        [
+            field("preferred", DataType::Option(Box::new(record_type("Link")))),
+            field("fallback", record_type("Link")),
+        ],
+    );
+    let child = child("Child", DataType::Option(Box::new(record_type("Parents"))));
+    let schema = schema_with_records(vec![root("Root"), child], vec![link, parents]);
+
+    assert!(matches!(
+        single_error(&schema),
+        RefTreeError::MultiplePerEvent { location } if location == "Child.created"
+    ));
+}
+
+#[test]
 fn recursive_record_does_not_loop() {
     // A record that nests itself (via Option) must not send the walker into an
     // infinite descent.

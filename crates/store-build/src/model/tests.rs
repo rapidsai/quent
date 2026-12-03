@@ -18,6 +18,18 @@ fn rejects_model_store_name_conflicts() {
 }
 
 #[test]
+fn rejects_model_entity_id_name_conflicts() {
+    let name = "DemoEntityId";
+    let result = generate_str(
+        &schema("Demo", [entity(name, [event("created", [])])], []),
+        &Options::default(),
+    );
+    assert!(
+        matches!(result, Err(GenerateError::EntityEventsNameConflict { name: conflict, .. }) if conflict == name)
+    );
+}
+
+#[test]
 fn model_store_handles_namespaced_entities_and_field_name_collisions() {
     let source = generate_str(
         &schema(
