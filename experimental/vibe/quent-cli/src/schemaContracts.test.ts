@@ -62,6 +62,40 @@ describe('published JSON Schemas', () => {
         }),
       ],
       ['query-diff-output.schema.json', machineResult('query-diff', { comparisons: [] })],
+      [
+        'regression-rank-output.schema.json',
+        machineResult('regression-rank', {
+          evidence: {},
+          sources: {},
+          catalogHints: {},
+          result: {
+            alignment: {},
+            rankClass: 'hot',
+            groups: [],
+            warmup: {},
+            hot: {},
+            all: {},
+            unmatchedBaseline: [],
+            unmatchedCandidate: [],
+            ambiguousBaseline: [],
+            ambiguousCandidate: [],
+            limitations: [],
+          },
+          limitations: [],
+        }),
+      ],
+      [
+        'raw-evidence-output.schema.json',
+        machineResult('resources', {
+          evidence: { class: 'observed', explanation: 'Observed response.' },
+          source: { id: 'local', label: 'local', appBaseUrl: 'http://localhost:8080' },
+          engineId: 'engine-1',
+          queryId: 'query-1',
+          request: null,
+          response: {},
+          limitations: [],
+        }),
+      ],
     ] as const;
     for (const [file, output] of examples) {
       const schema = JSON.parse(await readFile(`${schemaDirectory}/${file}`, 'utf8'));

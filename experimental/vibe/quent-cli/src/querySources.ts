@@ -16,11 +16,13 @@ import { missingSelection } from './cliErrors';
 import { inputWithInk } from './inkSelectorRunner';
 import { launchQuentOpenDbRuns, stopQuentOpenDbRuns, type QuentOpenDbHandle } from './quentOpenDb';
 
-export type QuerySourceApi = DiscoveryApi & Pick<ApiClient, 'fetchEntityList'>;
+export type QuerySourceApi = DiscoveryApi &
+  Pick<ApiClient, 'fetchBulkTimelines' | 'fetchEntityList' | 'fetchSingleTimeline'>;
 
 export interface QuerySource {
   id: string;
   label: string;
+  appBaseUrl: string;
   api: QuerySourceApi;
 }
 
@@ -219,7 +221,9 @@ export function createHttpQuerySourceApi(baseUrl: string, signal?: AbortSignal):
       parseApiResponse(
         await get(`/engines/${encodeURIComponent(engineId)}/query/${encodeURIComponent(queryId)}`)
       ),
+    fetchBulkTimelines: client.fetchBulkTimelines,
     fetchEntityList: client.fetchEntityList,
+    fetchSingleTimeline: client.fetchSingleTimeline,
   };
 }
 
@@ -234,6 +238,10 @@ function viewerIdSlug(label: string): string {
 
 export function formatQuerySourceHeading(source: Pick<QuerySource, 'id' | 'label'>): string {
   return source.label === source.id ? source.label : `${source.label} [${source.id}]`;
+}
+
+function appBaseFromApiBase(apiBaseUrl: string): string {
+  return apiBaseUrl.replace(/\/+$/u, '').replace(/\/api$/u, '');
 }
 
 export function databaseQuerySources(
@@ -262,6 +270,7 @@ export function databaseQuerySources(
       ),
       label:
         handle.viewers.length === 1 ? `db ${handle.run}` : `db ${handle.run} · ${viewer.label}`,
+      appBaseUrl: appBaseFromApiBase(viewer.apiBaseUrl),
       api: createApi(viewer.apiBaseUrl, signal),
     }))
   );
@@ -473,6 +482,7 @@ export async function withQuerySources<T>(
             {
               id: 'local',
               label: 'local',
+              appBaseUrl: appBaseFromApiBase(apiBase),
               api: createApi(apiBase, abortController.signal),
             },
           ]
