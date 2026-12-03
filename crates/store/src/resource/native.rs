@@ -3,10 +3,10 @@
 
 //! Rust-native resource handle and claim implementation support.
 
-use quent_events::EntityMarker;
+use quent_events::{EntityMarker, Id};
 
 use crate::{
-    Id, Timestamped,
+    Timestamped,
     entity::native::{NativeEntity, NativeEntityMarker},
     resource::{BoundUpdate, CapacityValue, ResourceClaim, ResourceHandle, ResourceMarker},
 };

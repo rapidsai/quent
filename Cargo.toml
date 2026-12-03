@@ -62,6 +62,7 @@ members = [
     # Unused preliminary crates of https://github.com/rapidsai/quent/issues/191
     "crates/constraints",
     "crates/log",
+    "crates/metric",
     "crates/dag",
     "crates/schema",
     "crates/ref-target",

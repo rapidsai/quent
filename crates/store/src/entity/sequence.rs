@@ -9,7 +9,7 @@ use quent_events::EntityMarker;
 use quent_time::{OrderKey, OrderedCollector, TimeUnixNanoSec};
 use uuid::Uuid;
 
-use crate::{EntityHandle, Error, Id, Timestamped};
+use crate::{EntityHandle, Error, Timestamped, entity::Id};
 
 // TODO(johanpel): Deduplicate with
 //                 quent_analyzer::entity::native::AnalyzedEntity

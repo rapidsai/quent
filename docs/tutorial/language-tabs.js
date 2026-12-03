@@ -114,6 +114,7 @@
         }
 
         event.preventDefault();
+        event.stopPropagation();
         selectLanguage(languages[nextIndex].id, true);
       });
       tabList.append(button);

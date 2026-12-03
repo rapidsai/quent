@@ -2670,6 +2670,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "quent-metric"
+version = "0.2.0"
+dependencies = [
+ "quent-constraints",
+ "quent-schema",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "quent-nvtx-analyzer"
 version = "0.2.0"
 dependencies = [
@@ -2800,7 +2811,10 @@ version = "0.2.0"
 dependencies = [
  "async-trait",
  "js-sys",
+ "postcard",
  "quent-analyzer",
+ "quent-browser-bundle",
+ "quent-events",
  "quent-query-engine-analyzer",
  "quent-query-engine-ui",
  "quent-ui",
@@ -2891,6 +2905,7 @@ version = "0.2.0"
 dependencies = [
  "petgraph",
  "quent-constraints",
+ "quent-events",
  "quent-ref-target",
  "quent-schema",
  "rustc-hash",
@@ -3038,12 +3053,9 @@ dependencies = [
 name = "quent-simulator-wasm"
 version = "0.2.0"
 dependencies = [
- "postcard",
  "quent-browser-bundle",
  "quent-browser-bundle-build",
- "quent-events",
  "quent-instrumentation",
- "quent-query-engine-analyzer",
  "quent-query-engine-browser",
  "quent-simulator",
  "quent-simulator-analyzer",
@@ -3063,6 +3075,7 @@ dependencies = [
  "quent-events",
  "quent-instrumentation",
  "quent-io",
+ "quent-ref-tree",
  "quent-time",
  "rustc-hash",
  "serde",
@@ -3083,6 +3096,7 @@ dependencies = [
  "quent-events-build",
  "quent-fsm",
  "quent-ref-target",
+ "quent-ref-tree",
  "quent-resource",
  "quent-schema",
  "quote",
@@ -3134,6 +3148,7 @@ dependencies = [
  "quent-fsm",
  "quent-instrumentation-build",
  "quent-log",
+ "quent-metric",
  "quent-os",
  "quent-ref-target",
  "quent-ref-tree",

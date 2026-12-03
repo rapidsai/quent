@@ -13,6 +13,9 @@ const CHECKSUM_OFFSET: usize = MAGIC.len() + 4 + 8;
 const CHECKSUM_END: usize = CHECKSUM_OFFSET + 8;
 const HEADER_LEN: usize = CHECKSUM_END;
 
+/// Event codec of the payloads.
+pub const POSTCARD_CODEC: &str = "postcard";
+
 /// Current browser bundle envelope version.
 pub const FORMAT_VERSION: u32 = 1;
 
@@ -159,7 +162,7 @@ mod tests {
             model_provenance: None,
             analyzer_revision: "analyzer".into(),
             quent_revision: "quent".into(),
-            codec: "postcard".into(),
+            codec: POSTCARD_CODEC.into(),
             engine_id: Uuid::nil(),
             context_ids: vec![Uuid::nil()],
             capabilities: Capabilities::default(),

@@ -328,7 +328,7 @@ fn claim(
     values.resize_with(capacity_count, || quote! { ::core::option::Option::None });
     let new_claim = quote! {
         ::quent_store::resource::native::NativeResourceClaim::new(
-            ::quent_store::Id::new(reference.target),
+            ::quent_store::entity::Id::new(reference.target),
             [#(#values),*],
         )
     };

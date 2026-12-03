@@ -4,9 +4,9 @@
 //! Tests model-wide storage using events exported by the instrumentation example.
 
 use quent_store::{
-    Error, Id,
+    Error,
     context::ContextSet,
-    entity::{BorrowedEventSequenceStore, EntityHandle, EntityStore, native::NativeStore},
+    entity::{BorrowedEventSequenceStore, EntityHandle, EntityStore, Id, native::NativeStore},
     event::filesystem,
     fsm::{FsmHandle, TransitionHandle},
 };

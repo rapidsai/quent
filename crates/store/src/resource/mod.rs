@@ -3,9 +3,9 @@
 
 //! Typed access to stored resources and their claims.
 
-use quent_events::EntityMarker;
+use quent_events::{EntityMarker, Id};
 
-use crate::{EntityHandle, Id, TimeUnixNanoSec, fsm::TransitionHandle};
+use crate::{EntityHandle, TimeUnixNanoSec, fsm::TransitionHandle};
 
 pub mod native;
 

@@ -605,6 +605,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "quent-metric"
+version = "0.2.0"
+dependencies = [
+ "quent-constraints",
+ "quent-schema",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "quent-os"
 version = "0.2.0"
 dependencies = [
@@ -631,6 +642,7 @@ version = "0.2.0"
 dependencies = [
  "petgraph",
  "quent-constraints",
+ "quent-events",
  "quent-ref-target",
  "quent-schema",
  "rustc-hash",
@@ -670,6 +682,7 @@ dependencies = [
  "quent-build-info",
  "quent-events",
  "quent-io",
+ "quent-ref-tree",
  "quent-time",
  "rustc-hash",
  "serde",
@@ -689,6 +702,7 @@ dependencies = [
  "quent-events-build",
  "quent-fsm",
  "quent-ref-target",
+ "quent-ref-tree",
  "quent-resource",
  "quent-schema",
  "quote",
@@ -726,6 +740,7 @@ dependencies = [
  "quent-dag",
  "quent-fsm",
  "quent-log",
+ "quent-metric",
  "quent-os",
  "quent-ref-target",
  "quent-ref-tree",

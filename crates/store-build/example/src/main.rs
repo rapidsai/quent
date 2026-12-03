@@ -12,8 +12,8 @@ use quent_store::{
 };
 
 use crate::demo::{
-    Connection, Demo, DemoStore, MemoryPool, Query, Thread, connection::ConnectionEvents,
-    query::QueryTransitionHandle, server::ServerEvents,
+    Connection, Demo, DemoEntityId, DemoStore, MemoryPool, Query, Server, Thread,
+    connection::ConnectionEvents, query::QueryTransitionHandle, server::ServerEvents, walk_tree,
 };
 
 #[allow(unused_imports, dead_code)]
@@ -166,5 +166,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
+    // Build the entity relationship index, then select the (first) root
+    // instance.
+    let index = store.build_ref_tree_index()?;
+    if let Some(root) = store.entities::<Server>()?.next() {
+        println!("\nEntity tree:");
+        walk_tree(&index, DemoEntityId::Server(root), |id, depth| {
+            let indent = "  ".repeat(depth);
+            let marker = if depth == 0 { '◆' } else { '↳' };
+            println!("{indent}{marker} {} [{}]", id.type_name(), id.uuid());
+            true
+        })?;
+    }
     Ok(())
 }
