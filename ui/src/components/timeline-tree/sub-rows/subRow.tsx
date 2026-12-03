@@ -9,9 +9,9 @@ export interface ResourceTimelineSubRow {
   id: string;
   /** Short name of the row, as plain text. */
   label: string;
-  /** Row type used to store the attached lane's visibility state. */
-  disclosureRowType: string;
-  /** Whether adding this disclosure turns a former leaf into an initially expanded owner. */
+  /** Type of the synthetic row that owns and renders the attached chart. */
+  rowType: string;
+  /** Whether adding this chart turns a former leaf into an initially expanded owner. */
   expandOwnerByDefault: boolean;
   /**
    * Whether the chart row is pinned together with its owner instead of on its own. The owner's
@@ -21,8 +21,7 @@ export interface ResourceTimelineSubRow {
   injectRows: (rootItem: TreeTableItem) => TreeTableItem;
   matches: (item: TimelineTreeItem) => boolean;
   renderLabel: (item: TimelineTreeItem, description?: ReactNode) => ReactNode;
-  /** `isOpen` is whether the item is expanded; an open disclosure row draws its chart itself. */
-  renderTimeline: (item: TimelineTreeItem, isOpen?: boolean) => ReactNode;
+  renderTimeline: (item: TimelineTreeItem) => ReactNode;
 }
 
 export function TimelineSubRowLabel({
@@ -35,10 +34,10 @@ export function TimelineSubRowLabel({
   return (
     <span className="flex min-w-0 items-center">
       <span aria-hidden className="mr-4 h-4 w-4 shrink-0" />
-      <span className="flex min-w-0 flex-col gap-1">
-        <span className="text-xs leading-none text-muted-foreground">{children}</span>
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="truncate text-xs leading-none text-muted-foreground">{children}</span>
         {description != null && (
-          <span className="text-[11px] font-normal leading-none text-muted-foreground">
+          <span className="truncate text-[11px] font-normal leading-none text-muted-foreground">
             {description}
           </span>
         )}
@@ -49,20 +48,6 @@ export function TimelineSubRowLabel({
 
 export function createSyntheticSubRow(id: string, type: string): TreeTableItem {
   return { id, type, entity: {} as TreeTableItem['entity'] };
-}
-
-export function createTimelineSubRowDisclosure(
-  ownerId: string,
-  rowType: string,
-  chartRow: TreeTableItem
-): TreeTableItem {
-  const idType = rowType.replace(/-/g, '_');
-  return {
-    ...createSyntheticSubRow(`__${idType}_disclosure__${ownerId}`, `${rowType}-disclosure`),
-    // The disclosure row draws the chart in its own row while it is open, so the chart row never
-    // gets a separate row. It is kept as a child so the disclosure row can be opened and closed.
-    children: [{ ...chartRow, rendersInParent: true }],
-  };
 }
 
 /** Recursively rewrite each node's children; used to splice synthetic subrows into the tree. */
@@ -92,31 +77,22 @@ export function createTimelineSubRow({
   expandOwnerByDefault?: boolean;
   pinsWithOwner?: boolean;
 }): ResourceTimelineSubRow {
-  const disclosureRowType = `${rowType}-disclosure`;
   return {
     id,
     label,
-    disclosureRowType,
+    rowType,
     expandOwnerByDefault,
     pinsWithOwner,
     injectRows,
-    matches: item => item.type === rowType || item.type === disclosureRowType,
-    renderLabel: (item, description) =>
-      item.type === disclosureRowType || description != null ? (
-        <TimelineSubRowLabel description={description}>{label}</TimelineSubRowLabel>
-      ) : null,
-    renderTimeline: (item, isOpen = false) => {
-      if (item.type !== disclosureRowType) {
-        return renderTimeline(item);
-      }
-      const chartRow = item.children?.[0];
-      if (!isOpen || !chartRow) {
-        return null;
-      }
-      // Clicking the chart selects things in it; only the label should open and close the row.
+    matches: item => item.type === rowType,
+    renderLabel: (_item, description) => (
+      <TimelineSubRowLabel description={description}>{label}</TimelineSubRowLabel>
+    ),
+    renderTimeline: item => {
+      // Chart interactions must not select the attached row.
       return (
         <div className="h-full cursor-default" onClick={event => event.stopPropagation()}>
-          {renderTimeline(chartRow as TimelineTreeItem)}
+          {renderTimeline(item)}
         </div>
       );
     },

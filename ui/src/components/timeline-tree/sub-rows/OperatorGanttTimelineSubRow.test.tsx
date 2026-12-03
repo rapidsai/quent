@@ -23,7 +23,7 @@ describe('createOperatorGanttTimelineSubRow', () => {
     expect(subRow.label).toBe('Operators');
   });
 
-  it('injects an Operators disclosure beneath its worker group', () => {
+  it('injects an Operators chart beneath its worker group', () => {
     const tree = subRow.injectRows(
       item('engine', 'group', [
         item('worker-1', 'group', [item('resource-1', 'resource')]),
@@ -32,13 +32,10 @@ describe('createOperatorGanttTimelineSubRow', () => {
     );
 
     expect(tree.children?.[0]?.children?.map(child => child.id)).toEqual([
-      '__operator_timeline_disclosure__worker-1',
+      '__operator_timeline__worker-1',
       'resource-1',
     ]);
-    expect(tree.children?.[0]?.children?.[0]?.type).toBe('operator-timeline-disclosure');
-    expect(tree.children?.[0]?.children?.[0]?.children?.[0]?.id).toBe(
-      '__operator_timeline__worker-1'
-    );
+    expect(tree.children?.[0]?.children?.[0]?.type).toBe('operator-timeline');
     expect(tree.children?.[1]?.children).toBeUndefined();
   });
 });
