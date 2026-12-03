@@ -33,7 +33,7 @@ export function ResourceColumn({
   return (
     <div className={cn('text-foreground flex truncate items-center', className)}>
       <div className="shrink-0">{item.icon && <item.icon className="h-4 w-4 shrink-0 mr-4" />}</div>
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         {item?.children?.length ? (
           <ResourceGroupRow
             group={item.entity as ResourceGroup}
@@ -49,7 +49,7 @@ export function ResourceColumn({
           <ResourceRow resource={item.entity as Resource} />
         )}
         {description != null && (
-          <div className="mt-1 text-[11px] font-normal leading-none text-muted-foreground">
+          <div className="mt-1 truncate text-[11px] font-normal leading-none text-muted-foreground">
             {description}
           </div>
         )}
