@@ -87,17 +87,25 @@ export function Timeline({
       // everything else recedes as a monotone background.
       const renderColor = isDimmed ? rollupTimelineColor : seriesData.color;
 
+      const data = seriesData.values.map((value, index) => [timestamps[index], value]);
+      const lastStart = timestamps[data.length - 1];
+      const lastValue = seriesData.values.at(-1);
+      if (lastStart !== undefined && lastValue !== undefined) {
+        // Keep the last bin visible through its right edge.
+        data.push([lastStart + seriesData.binDuration * 1_000, lastValue]);
+      }
+
       return {
         name,
         type: 'line',
         stack: isOverlay ? `overlay-total` : 'total',
-        step: 'middle',
+        step: 'end',
         symbol: 'none',
         hoverAnimation: false,
         showSymbol: false,
         ...TIMELINE_X_AXIS_ANIMATION,
         cursor: 'default',
-        data: seriesData.values.map((value, index) => [timestamps[index], value]),
+        data,
         lineStyle: { width: 0 },
         itemStyle: { color: renderColor },
         areaStyle: {
@@ -284,12 +292,11 @@ export function Timeline({
   const onHoverChangeRef = useRef(onHoverChange);
   // eslint-disable-next-line react-hooks/refs -- latest-value mirror, only read from callbacks/effects
   onHoverChangeRef.current = onHoverChange;
-  // The listeners attached in `onChartReady` close over `timestamps` for
-  // bin snapping; mirror it into a ref so they always see the current array
-  // (zoom changes can replace it) without re-binding.
-  const timestampsRef = useRef(timestamps);
+  // Keep the bin boundaries current for the chart's pointer listeners after a zoom refetch.
+  const binDurationMs = (Object.values(series)[0]?.binDuration ?? 0) * 1_000;
+  const binsRef = useRef({ timestamps, binDurationMs });
   // eslint-disable-next-line react-hooks/refs -- latest-value mirror, only read from callbacks/effects
-  timestampsRef.current = timestamps;
+  binsRef.current = { timestamps, binDurationMs };
 
   const onChartReady = (instance: EChartsInstance) => {
     const dom = instance.getDom();
@@ -307,7 +314,7 @@ export function Timeline({
 
     // Pointer activity is reported up via `onHoverChange`. The parent owns
     // the tooltip-rendering / shared-state concerns; this component only
-    // converts pointer pixels into a snapped bin index so the parent can
+    // converts pointer pixels into a bin index so the parent can
     // sample series data without re-doing the search.
     const reportHover = (e: PointerEvent) => {
       if (!showTooltipRef.current) {
@@ -336,8 +343,10 @@ export function Timeline({
       } catch {
         return;
       }
-      const idx = snapToBinIndex(timestampsRef.current, tsMs);
+      const bins = binsRef.current;
+      const idx = findBinIndex(bins.timestamps, bins.binDurationMs, tsMs);
       if (idx < 0) {
+        onHoverChangeRef.current?.(null);
         return;
       }
       onHoverChangeRef.current?.({
@@ -428,34 +437,23 @@ export function Timeline({
   );
 }
 
-/**
- * Snap a continuous x-axis time (ms) to the nearest bin index by binary
- * search. dataIndex from echarts cannot be trusted at tiny bin sizes.
- */
-function snapToBinIndex(timestamps: number[], ts: number): number {
-  const n = timestamps.length;
-  if (n === 0) {
+/** Find the bin containing the pointer in the half-open span of the fetched bins. */
+function findBinIndex(timestamps: number[], binDurationMs: number, ts: number): number {
+  const lastStart = timestamps.at(-1);
+  if (lastStart === undefined || ts >= lastStart + binDurationMs) {
     return -1;
   }
-  if (n === 1) {
-    return 0;
-  }
+
+  // Find the first left edge after the pointer. The preceding bin contains it.
   let lo = 0;
-  let hi = n - 1;
+  let hi = timestamps.length;
   while (lo < hi) {
     const mid = (lo + hi) >>> 1;
-    if ((timestamps[mid] ?? 0) < ts) {
+    if ((timestamps[mid] ?? Infinity) <= ts) {
       lo = mid + 1;
     } else {
       hi = mid;
     }
   }
-  if (lo > 0) {
-    const a = timestamps[lo - 1] ?? 0;
-    const b = timestamps[lo] ?? 0;
-    if (Math.abs(a - ts) < Math.abs(b - ts)) {
-      return lo - 1;
-    }
-  }
-  return lo;
+  return lo - 1;
 }
