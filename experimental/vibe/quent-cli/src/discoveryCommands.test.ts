@@ -82,7 +82,9 @@ describe('agent discovery commands', () => {
     ]);
 
     expect(JSON.parse(String(write.mock.calls[0]![0])).data).toEqual({
+      appBaseUrl: 'http://local.test',
       engineId: 'engine-1',
+      initial_group_by_attribute: 'workload',
       queries: [
         {
           id: 'query-1',
@@ -119,7 +121,9 @@ describe('agent discovery commands', () => {
     ]);
 
     expect(JSON.parse(String(write.mock.calls[0]![0])).data).toEqual({
+      appBaseUrl: 'http://local.test',
       engineId: 'engine-1',
+      initial_group_by_attribute: null,
       queries: [{ id: 'query-legacy', instance_name: 'Legacy query' }],
     });
   });
@@ -130,6 +134,8 @@ describe('agent discovery commands', () => {
       fetchListQueries: vi.fn().mockResolvedValue({ items: [] }),
       fetchQueryBundle: vi.fn(),
       fetchEntityList: vi.fn(),
+      fetchBulkTimelines: vi.fn(),
+      fetchSingleTimeline: vi.fn(),
     };
     const select = vi
       .fn<askSelection.SelectFromList>()
@@ -235,6 +241,7 @@ describe('agent discovery commands', () => {
       {
         sourceId: '6647',
         sourceLabel: 'db 6647',
+        appBaseUrl: 'http://viewer.test',
         id: 'db-engine',
         instance_name: 'Database Engine',
       },

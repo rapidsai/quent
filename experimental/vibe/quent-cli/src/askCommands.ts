@@ -10,9 +10,13 @@ import { doctorCommand } from './doctorCommand';
 import { jsonSessionCommand } from './jsonSession';
 import { createQuestionCommand } from './questionCommand';
 import { queryDiffCommand } from './queryDiff';
+import { rawEvidenceCommands } from './rawEvidenceCommands';
+import { regressionRankCommand } from './regressionRank';
 
 const commands = [
   ...discoveryCommands,
+  regressionRankCommand,
+  ...rawEvidenceCommands,
   ...[...questionRegistry.values()].map(createQuestionCommand),
   queryDiffCommand,
   capabilitiesCommand,

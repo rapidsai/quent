@@ -117,6 +117,7 @@ export const enginesCommand: AskCommand = {
               engines.map(engine => ({
                 sourceId: source.id,
                 sourceLabel: source.label,
+                appBaseUrl: source.appBaseUrl,
                 ...engine,
               }))
             )
@@ -196,10 +197,13 @@ export const queriesCommand: AskCommand = {
         );
         const engineId =
           values.engine ?? (await selectEngine(source.api, select, 'Select an engine', signal));
-        const queries = sorted((await source.api.fetchListQueries(engineId)).items);
+        const catalog = await source.api.fetchListQueries(engineId);
+        const queries = sorted(catalog.items);
         const data = {
           ...(databaseMode ? { sourceId: source.id, sourceLabel: source.label } : {}),
+          appBaseUrl: source.appBaseUrl,
           engineId,
+          initial_group_by_attribute: catalog.initial_group_by_attribute,
           queries,
         };
         process.stdout.write(

@@ -57,7 +57,9 @@ pixi run quent queries \
   [SOURCE_OPTIONS] --source SOURCE_ID --engine ENGINE_ID --non-interactive --json
 ```
 
-Do not guess IDs from labels. In local-only mode, omit `--source`.
+Do not guess IDs from labels. In local-only mode, omit `--source`. Preserve each
+`appBaseUrl` for links and `initial_group_by_attribute` for deterministic
+attribute alignment.
 
 ## Choose the analysis command
 
@@ -70,6 +72,15 @@ Do not guess IDs from labels. In local-only mode, omit `--source`.
   operator type, structured path, and quantity.
 - `query-diff`: baseline-to-candidate changes in numeric operator statistics
   and active spans.
+- `regression-rank`: align complete catalogs by attributes or recorded
+  execution sequence, distinguish warmup and hot executions, and rank
+  regression share.
+- `resources`: inspect resource ancestry and discover valid resource, group,
+  resource-type, and FSM-type IDs.
+- `entities`: retrieve paged exact state transitions and generate a scoped
+  Entities link.
+- `single-timeline` / `bulk-timelines`: retrieve targeted timeline evidence
+  and generate detailed Timeline links.
 
 ```sh
 pixi run quent COMMAND \
@@ -100,26 +111,41 @@ values map to all `--candidate ENGINE:QUERY` entries first, then all
 together; they overlap. `active_span_s` can include idle gaps and is not CPU or
 GPU execution time.
 
-## Investigate regressions with MCP and CLI
+## Investigate regressions with CLI or MCP
 
-Use MCP for raw discovery, query bundles, entities, and targeted timelines. Use
-the CLI for deterministic lifecycle, structure, statistics, and diff
-calculations. Distinguish observed facts from derived evidence.
-
-Prefer database-backed CLI discovery for broad multi-run ranking. Start
-per-run MCP viewers only for queries that need raw timeline or entity
-evidence. Track run, source, and viewer separately; each MCP server and deep
-link belongs to one viewer.
+The CLI can rank query catalogs, fetch raw entities and timelines, and build
+links across multiple database viewers in one session. MCP is an optional
+interactive source of raw evidence. Distinguish observed facts from derived
+ranking and diff calculations. Track run, source, and viewer separately; each
+deep link belongs to one viewer.
 
 1. Discover source, engine, and query IDs; never infer IDs from labels.
-2. Align equivalent queries by workload and custom attributes, not UUID.
-3. Rank comparable changes using only metrics available in both runs.
+2. Run `regression-rank`. Use attribute alignment when both catalogs expose the
+   same grouping hint; otherwise use sequence alignment with explicit
+   `--executions-per-query` and `--warmup-count`. Never align by UUID proximity.
+3. Rank the requested class (`--class hot` for hot iterations) and inspect
+   unmatched records before trusting totals.
 4. Inspect leading queries with `query-structure`, `query-lifecycle`,
    `operator-statistics-summary`, and `query-diff`.
-5. Request MCP timelines only for operators or resources implicated by earlier
-   evidence.
+5. Use `resources`, then targeted `entities`, `single-timeline`, or
+   `bulk-timelines` for operators and resources implicated by earlier evidence.
 6. Classify results as structural change, work amplification, tail latency, or
    insufficient evidence.
+
+For a complete nightly with repeated executions in recorded query order:
+
+```sh
+pixi run quent regression-rank \
+  [SOURCE_OPTIONS] \
+  --baseline-source BASELINE_SOURCE_ID --baseline-engine BASELINE_ENGINE_ID \
+  --candidate-source CANDIDATE_SOURCE_ID --candidate-engine CANDIDATE_ENGINE_ID \
+  --alignment sequence --executions-per-query 4 --warmup-count 1 \
+  --class hot --non-interactive --json
+```
+
+Use each ranked group's `executions` to select the slow iteration and a typical
+same-run hot control. The catalog `completed_s` offset is query-relative
+telemetry, not external benchmark wall time.
 
 Treat user-supplied query numbers as hypotheses unless the user defines them as
 the scope. Never reuse query, operator, resource, or task IDs from another
@@ -162,8 +188,13 @@ pixi run quent session --db-run RUN_ID --non-interactive --json
 
 Each request receives `--json` automatically. The session returns compact
 responses in order, reports individual request errors without exiting, and stops
-viewers on `exit` or EOF. Pass `--db-run` explicitly; session mode does not
+viewers on `exit` or EOF. With `--linger`, EOF keeps database-backed links
+usable until interrupted. Pass `--db-run` explicitly; session mode does not
 accept the interactive `--db` prompt.
+
+Exact-task Timeline links include the selected-entity state. The viewer must
+support selected-entity restoration to highlight the task and open its detail
+drawer.
 
 One-shot errors write a versioned JSON envelope to stderr and exit nonzero.
 Session errors are response lines. Check `schemaVersion` before relying on

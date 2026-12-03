@@ -26,8 +26,8 @@ afterEach(() => {
 
 function sources(): QuerySource[] {
   return [
-    { id: 'local', label: 'local', api },
-    { id: '6647', label: 'db 6647', api },
+    { id: 'local', label: 'local', api, appBaseUrl: 'http://localhost:5173' },
+    { id: '6647', label: 'db 6647', api, appBaseUrl: 'http://localhost:5174' },
   ];
 }
 
@@ -95,13 +95,30 @@ describe('query sources', () => {
     const registered = databaseQuerySources(handles).map(source => ({
       id: source.id,
       label: source.label,
+      appBaseUrl: source.appBaseUrl,
     }));
     expect(registered).toEqual([
-      { id: '6647#query-engine-a', label: 'db 6647 · query-engine-a — 2 context(s)' },
-      { id: '6647#query-engine-b', label: 'db 6647 · query-engine-b — 1 context(s)' },
-      { id: '6753', label: 'db 6753' },
-      { id: '6800#duplicate-viewer', label: 'db 6800 · duplicate viewer — 1 context(s)' },
-      { id: '6800#duplicate-viewer-2', label: 'db 6800 · duplicate viewer — 2 context(s)' },
+      {
+        id: '6647#query-engine-a',
+        label: 'db 6647 · query-engine-a — 2 context(s)',
+        appBaseUrl: 'http://first.test',
+      },
+      {
+        id: '6647#query-engine-b',
+        label: 'db 6647 · query-engine-b — 1 context(s)',
+        appBaseUrl: 'http://second.test',
+      },
+      { id: '6753', label: 'db 6753', appBaseUrl: 'http://third.test' },
+      {
+        id: '6800#duplicate-viewer',
+        label: 'db 6800 · duplicate viewer — 1 context(s)',
+        appBaseUrl: 'http://dup1.test',
+      },
+      {
+        id: '6800#duplicate-viewer-2',
+        label: 'db 6800 · duplicate viewer — 2 context(s)',
+        appBaseUrl: 'http://dup2.test',
+      },
     ]);
 
     const reversed = databaseQuerySources([

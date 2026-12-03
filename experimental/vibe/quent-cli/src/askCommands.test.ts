@@ -12,6 +12,11 @@ describe('ask command dispatcher', () => {
     expect([...askCommandRegistry.keys()]).toEqual([
       'engines',
       'queries',
+      'regression-rank',
+      'resources',
+      'entities',
+      'single-timeline',
+      'bulk-timelines',
       'query-lifecycle',
       'query-structure',
       'operator-facts',
@@ -24,6 +29,8 @@ describe('ask command dispatcher', () => {
     expect(askUsage).toContain('pixi run quent <command>');
     expect(askUsage).not.toContain('query-groups');
     expect(askUsage).toContain('query-lifecycle');
+    expect(askUsage).toContain('regression-rank');
+    expect(askUsage).toContain('bulk-timelines');
     expect(askUsage).toContain('query-structure');
     expect(askUsage).toContain('operator-facts');
     expect(askUsage).toContain('operator-statistics-summary');
@@ -48,6 +55,11 @@ describe('ask command dispatcher', () => {
       [
         'engines',
         'queries',
+        'regression-rank',
+        'resources',
+        'entities',
+        'single-timeline',
+        'bulk-timelines',
         'query-lifecycle',
         'query-structure',
         'operator-facts',
@@ -140,7 +152,7 @@ describe('ask command dispatcher', () => {
 
   it('rejects unknown commands with the supported command list', () => {
     expect(() => getAskCommand('unknown')).toThrow(
-      'Supported commands: engines, queries, query-lifecycle, query-structure, operator-facts, operator-statistics-summary, query-diff, capabilities, doctor, session'
+      'Supported commands: engines, queries, regression-rank, resources, entities, single-timeline, bulk-timelines, query-lifecycle, query-structure, operator-facts, operator-statistics-summary, query-diff, capabilities, doctor, session'
     );
   });
 });

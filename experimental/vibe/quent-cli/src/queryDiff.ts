@@ -41,7 +41,7 @@ import {
   type QuerySourceRuntime,
 } from './querySources';
 
-export type QueryDiffSource = Omit<QuerySource, 'api'> & {
+export type QueryDiffSource = Pick<QuerySource, 'id' | 'label'> & {
   api: DiscoveryApi;
 };
 
@@ -544,8 +544,8 @@ export async function runQueryDiffCommand(
     },
     {
       createApi: (baseUrl, signal) => ({
+        ...createHttpQuerySourceApi(baseUrl, signal),
         ...runtime.createDiscoveryApi(baseUrl, signal),
-        fetchEntityList: createHttpQuerySourceApi(baseUrl, signal).fetchEntityList,
       }),
       launch: runtime.launchDatabaseRuns,
       stop: runtime.stopDatabaseRuns,
