@@ -210,6 +210,46 @@ fn rejects_names_that_generate_the_same_rust_identifier() {
     }
 }
 
+#[test]
+fn rejects_combined_event_enum_name_collision() {
+    let colliding = schema(
+        "Demo",
+        [entity("FooBar::FooBar", [event("created", [])])],
+        [],
+    );
+    let renamed = schema("Demo", [entity("FooBar::Task", [event("created", [])])], []);
+    let combined = Options {
+        combined_event: true,
+        ..Options::default()
+    };
+
+    match generate_str(&colliding, &combined, &runtime()) {
+        Err(Error::NameCollision {
+            scope,
+            first,
+            second,
+            generated,
+        }) => {
+            assert_eq!(
+                *scope,
+                NameScope::Types {
+                    namespace: vec![ident("FooBar")]
+                }
+            );
+            assert_eq!(first.to_string(), "entity `FooBar`");
+            assert_eq!(second.to_string(), "namespace `FooBar`");
+            assert_eq!(generated, "FooBarEvent");
+        }
+        Ok(source) => panic!(
+            "expected a name collision, generated {} FooBarEvent enums",
+            source.matches("pub enum FooBarEvent").count()
+        ),
+        Err(error) => panic!("expected a name collision, got {error:?}"),
+    }
+    assert!(generate_str(&renamed, &combined, &runtime()).is_ok());
+    assert!(generate_str(&colliding, &Options::default(), &runtime()).is_ok());
+}
+
 pub(crate) fn runtime() -> crate::Runtime {
     crate::Runtime {
         events: syn::parse_quote!(::quent_events),
