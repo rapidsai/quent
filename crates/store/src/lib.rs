@@ -9,6 +9,7 @@ pub mod error;
 pub mod event;
 pub mod fsm;
 pub mod ref_tree;
+pub mod resource;
 
 /// Event types and traits used by generated stores and event loaders.
 pub use quent_events as events;

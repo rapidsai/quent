@@ -8,11 +8,12 @@ use quent_store::{
     entity::EntityHandle,
     event::{EventLoader, filesystem},
     fsm::{FsmHandle, Sequence, TransitionHandle},
+    resource::{ResourceClaim, ResourceClaims, ResourceHandle},
 };
 
 use crate::demo::{
-    Connection, Demo, DemoEntityId, DemoStore, Query, Server, connection::ConnectionEvents,
-    query::QueryTransitionHandle, server::ServerEvents, walk_tree,
+    Connection, Demo, DemoEntityId, DemoStore, MemoryPool, Query, Server, Thread,
+    connection::ConnectionEvents, query::QueryTransitionHandle, server::ServerEvents, walk_tree,
 };
 
 #[allow(unused_imports, dead_code)]
@@ -127,6 +128,40 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // We can inspect type-safe state attributes
             if let QueryTransitionHandle::Running(running) = opening {
                 println!("\t\trows processed: {}", running.rows());
+            }
+
+            // A claim on the opening transition applies for the whole state.
+            // A unit resource such as a thread contributes one implicit unit.
+            for claim in ResourceClaims::<Thread>::claims(opening) {
+                let id = claim.resource_id();
+                for value in claim.values() {
+                    println!(
+                        "\t\tclaimed {} {} from thread {}",
+                        value.value,
+                        value.capacity,
+                        id.uuid()
+                    );
+                }
+                if let Some(thread) = store.entity(id)? {
+                    let _capacities = thread.capacities();
+                }
+            }
+
+            // The claim names a pool and carries the number of bytes the query uses.
+            // The pool records its available capacity on a separate event.
+            for claim in ResourceClaims::<MemoryPool>::claims(opening) {
+                let id = claim.resource_id();
+                for value in claim.values() {
+                    println!(
+                        "\t\tclaimed {} {} from memory pool {}",
+                        value.value,
+                        value.capacity,
+                        id.uuid()
+                    );
+                }
+                if let Some(pool) = store.entity(id)? {
+                    let _recorded_bound = pool.bound_updates().next();
+                }
             }
         }
     }

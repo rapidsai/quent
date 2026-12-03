@@ -215,3 +215,70 @@ fn registers_fsm_validation_and_preserves_unknown_constraint_warnings() {
     .unwrap();
     assert_eq!(generated.warnings, ["example.unknown.v1"]);
 }
+
+#[test]
+fn reports_invalid_resource_annotations_during_generation() {
+    let memory = EntityBuilder::try_new("Memory")
+        .unwrap()
+        .with_event(event("created", []))
+        .with_annotations(
+            AnnotationsBuilder::new()
+                .with_constraint(quent_resource::Resource::NAME, None)
+                .build()
+                .unwrap(),
+        )
+        .build()
+        .unwrap();
+    let schema = quent_schema::test_utils::schema("Demo", [memory], []);
+
+    assert!(matches!(
+        generate_str(&schema, &Options::default()),
+        Err(GenerateError::InvalidResource(error))
+            if matches!(*error, quent_resource::ResourceError::InvalidData { .. })
+    ));
+}
+
+#[test]
+fn reports_unsupported_resource_quantity_fields() {
+    use quent_resource::{Capacity, CapacityKind, Resource, ResourceBuilder};
+    use quent_schema::{
+        DataType,
+        builder::RecordBuilder,
+        test_utils::{field, ident, schema},
+    };
+
+    let parts = ResourceBuilder::new(ident("Memory"))
+        .with_capacity(ident("bytes"), Capacity::new(CapacityKind::Occupancy, true))
+        .build()
+        .unwrap();
+    let bounds = parts.bounds.unwrap();
+    let memory = EntityBuilder::try_new("Memory")
+        .unwrap()
+        .with_annotations(
+            AnnotationsBuilder::new()
+                .with_constraint(
+                    Resource::NAME,
+                    Some(parts.definition.constraint_data().unwrap()),
+                )
+                .build()
+                .unwrap(),
+        )
+        .with_event(event(
+            "created",
+            [field("limits", DataType::Record(bounds.path().clone()))],
+        ))
+        .build()
+        .unwrap();
+    let bounds = RecordBuilder::new(bounds.path().clone())
+        .with_annotations(bounds.annotations().clone())
+        .with_field(field("bytes", DataType::String))
+        .build()
+        .unwrap();
+    let schema = schema("Demo", [memory], [bounds]);
+
+    assert!(matches!(
+        generate_str(&schema, &Options::default()),
+        Err(GenerateError::InvalidResourceQuantity { record, field })
+            if record == "MemoryBounds" && field == "bytes"
+    ));
+}

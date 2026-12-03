@@ -22,6 +22,7 @@ pub(crate) mod id;
 pub(crate) mod namespaces;
 pub(crate) mod ordering;
 pub(crate) mod ref_tree;
+pub(crate) mod resource;
 mod store;
 
 #[cfg(test)]
@@ -48,12 +49,14 @@ pub(super) fn generate<'a>(
     opts: &Options,
     events: &mut syn::File,
     stores: &EntityStoreImplementations,
+    resources: &resource::Resources<'_>,
 ) -> Result<id::ModelEntityIds<'a>, GenerateError> {
     let mut names = BTreeMap::new();
     let generate_ref_tree = ref_tree::uses_constraint(schema);
     for entity in schema.entities() {
         let items = namespaces::for_entity(events, entity, &mut names)?;
-        let generated = generate_entity(schema, entity, opts, stores, generate_ref_tree)?;
+        let generated =
+            generate_entity(schema, entity, opts, stores, generate_ref_tree, resources)?;
         namespaces::extend(items, generated, entity)?;
     }
     let ids = id::ModelEntityIds::new(schema, events)?;
@@ -70,6 +73,7 @@ fn generate_entity(
     opts: &Options,
     stores: &EntityStoreImplementations,
     generate_ref_tree: bool,
+    resources: &resource::Resources<'_>,
 ) -> Result<syn::File, GenerateError> {
     let mut namespace = entity.path().namespace().to_vec();
     let module = module_ident(entity.path().name());
@@ -86,6 +90,7 @@ fn generate_entity(
     let access = quote::format_ident!("{}Events", entity_name);
     let event_index_ident = quote::format_ident!("{}EventIndex", entity_name);
     let fsm = quent_fsm::Fsm::try_from_entity(entity)?;
+    let is_resource = resources.is_resource(entity);
     let mut type_names = BTreeMap::new();
     if fsm.is_some() {
         type_names.insert(
@@ -135,7 +140,7 @@ fn generate_entity(
     let mut code = Vec::new();
     for event in entity.events() {
         let handle = handles::ident(event);
-        let method = module_ident(event.name());
+        let method = accessors::ident(event, is_resource);
         let origin = format!("event {}::{}", entity.path(), event.name());
         for (names, name) in [
             (&mut type_names, handle.to_string()),
@@ -149,7 +154,9 @@ fn generate_entity(
                 });
             }
         }
-        code.push(generate_event(entity, event, &namespace, opts, &original)?);
+        code.push(generate_event(
+            entity, event, &namespace, opts, &original, &method,
+        )?);
     }
     let handles = code.iter().map(|event| &event.handle_type_def);
     let methods = code.iter().map(|event| &event.accessor_method_decl);
@@ -157,6 +164,7 @@ fn generate_entity(
         .as_ref()
         .map(|fsm| fsm::generate(entity, fsm, opts, &marker, &original));
     let fsm_declarations = fsm.as_ref().map(|fsm| &fsm.declarations);
+    let resource_declarations = resources.generate(entity, &namespace, &marker, &original)?;
     let native_store = stores.native.then(|| {
         store::generate_entity(
             entity,
@@ -174,6 +182,7 @@ fn generate_entity(
         pub mod #module {
             #(#handles)*
             #fsm_declarations
+            #resource_declarations
             #[doc = #docs]
             pub trait #access: ::quent_store::entity::EntityHandle<Entity = #marker> {
                 #(#methods)*
@@ -193,17 +202,18 @@ fn generate_event(
     namespace: &[Identifier],
     opts: &Options,
     original: &TokenStream,
+    method: &syn::Ident,
 ) -> Result<EventCode, GenerateError> {
     let handle = handles::ident(event);
     let handle_type_def = handles::generate(entity, event, namespace, opts, original)?;
     let variant_pattern = handles::variant_pattern(event, original);
     let handle = quote! { #handle };
-    let accessor = accessors::generate(entity, event, &handle);
+    let accessor = accessors::generate(entity, event, &handle, method);
     let store = store::generate_event(
         entity,
         event,
         &handle,
-        &accessor.method_ident,
+        method,
         &variant_pattern,
         &accessor.method_signature,
     );

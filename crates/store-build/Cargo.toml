@@ -12,6 +12,7 @@ quent-events-build = { path = "../events-build" }
 quent-fsm = { path = "../fsm" }
 quent-ref-target = { path = "../ref-target" }
 quent-ref-tree = { path = "../ref-tree" }
+quent-resource = { path = "../resource" }
 quent-schema = { path = "../schema" }
 quote = "1"
 syn.workspace = true

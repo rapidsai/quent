@@ -218,6 +218,33 @@ fn rejects_fsm_accessor_and_transition_handle_name_conflicts() {
 }
 
 #[test]
+fn rejects_conflicts_with_prefixed_resource_event_accessors() {
+    use quent_schema::builder::{AnnotationsBuilder, EntityBuilder};
+
+    let definition = quent_resource::Resource::Definition(Default::default());
+    let annotations = AnnotationsBuilder::new()
+        .with_constraint(
+            quent_resource::Resource::NAME,
+            Some(definition.constraint_data().unwrap()),
+        )
+        .build()
+        .unwrap();
+    let events = [event("capacities", []), event("event_capacities", [])];
+    generate_str(
+        &schema("Demo", [entity("Memory", events.clone())], []),
+        &Options::default(),
+    )
+    .unwrap();
+    let memory = EntityBuilder::try_new("Memory")
+        .unwrap()
+        .with_annotations(annotations)
+        .with_events(events)
+        .build()
+        .unwrap();
+    assert_name_conflict(schema("Demo", [memory], []));
+}
+
+#[test]
 fn rejects_fsm_field_accessor_name_conflicts() {
     for name in [
         "name",
