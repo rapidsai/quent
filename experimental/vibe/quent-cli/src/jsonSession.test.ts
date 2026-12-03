@@ -62,6 +62,17 @@ describe('JSON command session', () => {
     expect(enginesRun).toHaveBeenCalledWith(['--json']);
   });
 
+  it('lingers after EOF when requested but not after an explicit exit', async () => {
+    const wait = vi.fn().mockResolvedValue(undefined);
+
+    await runJsonSession(['--json', '--linger'], Readable.from([]), wait);
+    expect(wait).toHaveBeenCalledWith(expect.any(AbortSignal));
+
+    wait.mockClear();
+    await runJsonSession(['--json', '--linger'], Readable.from(['{"command":"exit"}\n']), wait);
+    expect(wait).not.toHaveBeenCalled();
+  });
+
   it('requires explicit database runs', async () => {
     await expect(runJsonSession(['--db', '--json'], Readable.from([]))).rejects.toThrow(
       'requires explicit --db-run'

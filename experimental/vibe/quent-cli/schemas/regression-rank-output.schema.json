@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://quent.dev/schemas/cli/regression-rank-output.schema.json",
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "title": "Quent CLI regression rank output",
+  "type": "object",
+  "required": ["schemaVersion", "command", "data"],
+  "properties": {
+    "schemaVersion": { "const": 3 },
+    "command": { "const": "regression-rank" },
+    "data": {
+      "type": "object",
+      "required": ["evidence", "sources", "catalogHints", "result", "limitations"],
+      "properties": {
+        "evidence": { "type": "object" },
+        "sources": { "type": "object" },
+        "catalogHints": { "type": "object" },
+        "result": {
+          "type": "object",
+          "required": [
+            "alignment",
+            "rankClass",
+            "groups",
+            "warmup",
+            "hot",
+            "all",
+            "unmatchedBaseline",
+            "unmatchedCandidate",
+            "ambiguousBaseline",
+            "ambiguousCandidate",
+            "limitations"
+          ],
+          "properties": {
+            "alignment": { "type": "object" },
+            "rankClass": { "enum": ["all", "warmup", "hot"] },
+            "groups": { "type": "array", "items": { "type": "object" } },
+            "warmup": { "type": "object" },
+            "hot": { "type": "object" },
+            "all": { "type": "object" },
+            "unmatchedBaseline": { "type": "array" },
+            "unmatchedCandidate": { "type": "array" },
+            "ambiguousBaseline": { "type": "array" },
+            "ambiguousCandidate": { "type": "array" },
+            "limitations": { "type": "array", "items": { "type": "string" } }
+          },
+          "additionalProperties": true
+        },
+        "limitations": { "type": "array", "items": { "type": "string" } }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": false
+}

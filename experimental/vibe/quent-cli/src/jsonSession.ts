@@ -19,6 +19,11 @@ import {
 const sessionOptions = [
   ...querySourceOptionDescriptors,
   { name: 'json', type: 'boolean', description: 'Read JSON Lines requests from stdin.' },
+  {
+    name: 'linger',
+    type: 'boolean',
+    description: 'Keep database viewers open after stdin closes until interrupted.',
+  },
 ] satisfies readonly CliOptionDescriptor[];
 
 export const jsonSessionUsage = renderCommandUsage(
@@ -28,7 +33,7 @@ export const jsonSessionUsage = renderCommandUsage(
   `Request:
   {"command":"queries","args":["--source","RUN_ID","--engine","ENGINE_ID"]}
 
-Send {"command":"exit"} or close stdin to stop the session.`
+Send {"command":"exit"} to stop. With --linger, closing stdin keeps viewers open until interrupted.`
 );
 
 interface JsonSessionRequest {
@@ -55,8 +60,8 @@ function parseRequest(line: string): JsonSessionRequest {
 export async function runJsonSessionRequests(
   lines: AsyncIterable<string>,
   write: (output: string) => void = output => process.stdout.write(output)
-): Promise<void> {
-  await withCompactMachineOutput(async () => {
+): Promise<'exit' | 'eof'> {
+  return withCompactMachineOutput(async () => {
     for await (const line of lines) {
       if (!line.trim()) {
         continue;
@@ -66,7 +71,7 @@ export async function runJsonSessionRequests(
         const request = parseRequest(line);
         commandId = request.command;
         if (commandId === 'exit') {
-          return;
+          return 'exit';
         }
         const command = getAskCommand(commandId);
         const args = request.args.includes('--json') ? request.args : [...request.args, '--json'];
@@ -75,12 +80,19 @@ export async function runJsonSessionRequests(
         write(serializeMachineOutput(machineError(commandId, error)));
       }
     }
+    return 'eof';
   });
+}
+
+export function waitForSessionInterruption(signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return Promise.resolve();
+  return new Promise(resolve => signal.addEventListener('abort', () => resolve(), { once: true }));
 }
 
 export async function runJsonSession(
   args: string[],
-  input: Readable = process.stdin
+  input: Readable = process.stdin,
+  waitForInterruption: (signal: AbortSignal) => Promise<void> = waitForSessionInterruption
 ): Promise<void> {
   const { values } = parseArgs({
     args,
@@ -88,6 +100,7 @@ export async function runJsonSession(
     options: {
       ...querySourceOptions,
       json: { type: 'boolean' },
+      linger: { type: 'boolean' },
     },
   });
   if (!values.json) {
@@ -98,9 +111,12 @@ export async function runJsonSession(
   }
 
   await withReusableQuerySources(async () => {
-    await withQuerySources(values, inputDatabaseRunIds, async () => {
+    await withQuerySources(values, inputDatabaseRunIds, async session => {
       const lines = createInterface({ input, crlfDelay: Infinity });
-      await runJsonSessionRequests(lines);
+      const completion = await runJsonSessionRequests(lines);
+      if (completion === 'eof' && values.linger) {
+        await waitForInterruption(session.signal);
+      }
     });
   });
 }

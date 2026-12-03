@@ -558,8 +558,8 @@ export async function runQueryDiffCommand(
     },
     {
       createApi: (baseUrl, signal) => ({
+        ...createHttpQuerySourceApi(baseUrl, signal),
         ...runtime.createDiscoveryApi(baseUrl, signal),
-        fetchEntityList: createHttpQuerySourceApi(baseUrl, signal).fetchEntityList,
       }),
       launch: runtime.launchDatabaseRuns,
       stop: runtime.stopDatabaseRuns,

@@ -43,6 +43,38 @@ Global automation flag: `--non-interactive`. Machine output schema:
   API. Options: `--api-base`, `--db`, `--db-run`, `--db-api-base-url`,
   `--db-trust`, `--db-trust-all`, `--engine`, `--source`, `--json`. Output:
   `schemas/discovery-output.schema.json`.
+- `regression-rank`: Aligns and ranks query regressions across two complete
+  captures. Options: `--api-base`, `--db`, `--db-run`, `--db-api-base-url`,
+  `--db-trust`, `--db-trust-all`, `--baseline-source`, `--candidate-source`,
+  `--baseline-engine`, `--candidate-engine`, `--alignment`, `--align-key`,
+  `--executions-per-query`, `--warmup-count`, `--class`, `--top`, `--json`.
+  Output: `schemas/regression-rank-output.schema.json`.
+- `resources`: Lists a query resource hierarchy, types, and stable parent paths.
+  Options: `--api-base`, `--db`, `--db-run`, `--db-api-base-url`, `--db-trust`,
+  `--db-trust-all`, `--source`, `--engine`, `--query`, `--json`. Output:
+  `schemas/raw-evidence-output.schema.json`.
+- `entities`: Lists exact query entities and state transitions for a bounded
+  evidence window. Options: `--api-base`, `--db`, `--db-run`,
+  `--db-api-base-url`, `--db-trust`, `--db-trust-all`, `--source`, `--engine`,
+  `--query`, `--start`, `--end`, `--resource`, `--resource-group`,
+  `--resource-type`, `--fsm-type`, `--operator`, `--min-usage`, `--page`,
+  `--page-size`, `--request-file`, `--select-first`, `--base`,
+  `--selected-entity`, `--json`. Output:
+  `schemas/raw-evidence-output.schema.json`.
+- `single-timeline`: Fetches a targeted resource or resource-group timeline.
+  Options: `--api-base`, `--db`, `--db-run`, `--db-api-base-url`, `--db-trust`,
+  `--db-trust-all`, `--source`, `--engine`, `--query`, `--start`, `--end`,
+  `--resource`, `--resource-group`, `--resource-type`, `--fsm-type`,
+  `--operator`, `--bins`, `--long-entity-threshold`, `--request-file`, `--base`,
+  `--selected-entity`, `--json`. Output:
+  `schemas/raw-evidence-output.schema.json`.
+- `bulk-timelines`: Fetches comparable timelines for multiple resources or
+  resource groups. Options: `--api-base`, `--db`, `--db-run`,
+  `--db-api-base-url`, `--db-trust`, `--db-trust-all`, `--source`, `--engine`,
+  `--query`, `--start`, `--end`, `--resource`, `--resource-group`,
+  `--resource-type`, `--fsm-type`, `--operator`, `--bins`,
+  `--long-entity-threshold`, `--request-file`, `--base`, `--selected-entity`,
+  `--json`. Output: `schemas/raw-evidence-output.schema.json`.
 - `query-lifecycle`: Reports declared query-relative lifecycle offsets and
   deterministic intervals from one query bundle. Options: `--api-base`, `--db`,
   `--db-run`, `--db-api-base-url`, `--db-trust`, `--db-trust-all`, `--engine`,
@@ -76,7 +108,8 @@ Global automation flag: `--non-interactive`. Machine output schema:
   `schemas/doctor-output.schema.json`.
 - `session`: Runs multiple JSON commands with shared query sources. Options:
   `--api-base`, `--db`, `--db-run`, `--db-api-base-url`, `--db-trust`,
-  `--db-trust-all`, `--json`. Output: `schemas/machine-output.schema.json`.
+  `--db-trust-all`, `--json`, `--linger`. Output:
+  `schemas/machine-output.schema.json`.
 
 Exit codes: `0` success, `1` internal, `2` usage, `3` missing_selection, `4`
 trust_auth, `5` connectivity; signals retain `130` and `143`.
@@ -111,6 +144,21 @@ pixi run quent query-diff
 ```
 
 See [Query diff CLI](./query-diff-cli.md) for the detailed comparison contract.
+
+Rank a complete baseline/candidate capture before selecting individual queries:
+
+```sh
+pixi run pnpm --dir experimental/vibe/quent-cli ask regression-rank \
+  --baseline-source BASELINE --baseline-engine BASELINE_ENGINE \
+  --candidate-source CANDIDATE --candidate-engine CANDIDATE_ENGINE \
+  --alignment sequence --executions-per-query 4 --warmup-count 1 \
+  --class hot --json
+```
+
+`resources`, `entities`, `single-timeline`, and `bulk-timelines` expose the raw
+resource/entity/timeline evidence needed after ranking. Their JSON responses
+preserve the exact REST request and response; targeted entity/timeline commands
+also return an absolute viewer deep link.
 
 ## Database sources
 
@@ -190,7 +238,13 @@ printf '%s\n' \
 
 Each request receives `--json` automatically. Request errors are returned as
 machine-error objects without ending the session. Closing stdin or sending the
-`exit` command stops every `quent-open` viewer.
+`exit` command stops every `quent-open` viewer. Add `--linger` to keep viewers
+and generated deep links available after EOF until SIGINT/SIGTERM; an explicit
+`exit` still stops immediately.
+
+Exact-task links include selected-entity state. Restoring that task and its
+detail drawer depends on the separate selected-entity UI deep-link change; it is
+intentionally not included in this CLI branch.
 
 ## Validation
 

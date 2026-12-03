@@ -182,7 +182,31 @@ Present them together and explicitly invite opening them side by side:
 
 ## Generate and verify
 
-Create links from state files; never hand-build compressed state:
+Prefer CLI evidence commands, which fetch the evidence and build the matching
+link from the same flags:
+
+```sh
+pixi run pnpm --silent --dir experimental/vibe/quent-cli ask entities \
+  [SOURCE_OPTIONS] --source "$SOURCE_ID" --engine "$ENGINE_ID" --query "$QUERY_ID" \
+  --start "$START" --end "$END" --resource "$RESOURCE_ID" \
+  --resource-type "$RESOURCE_TYPE" --fsm-type "$FSM_TYPE" \
+  --operator "$OPERATOR_ID" --selected-entity "$ENTITY_ID" \
+  --non-interactive --json
+
+pixi run pnpm --silent --dir experimental/vibe/quent-cli ask single-timeline \
+  [SOURCE_OPTIONS] --source "$SOURCE_ID" --engine "$ENGINE_ID" --query "$QUERY_ID" \
+  --start "$START" --end "$END" --resource "$RESOURCE_ID" \
+  --resource-type "$RESOURCE_TYPE" --fsm-type "$FSM_TYPE" \
+  --operator "$OPERATOR_ID" --selected-entity "$ENTITY_ID" \
+  --non-interactive --json
+```
+
+Use `resources` first to obtain the complete ancestry and valid type names. Use
+`bulk-timelines` with repeated `--resource` or `--resource-group` for the broad
+cross-resource view.
+
+For custom states not covered by the evidence commands, create links from state
+files; never hand-build compressed state:
 
 ```sh
 pixi run pnpm --dir ui deep-link create \

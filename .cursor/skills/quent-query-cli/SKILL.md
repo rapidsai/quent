@@ -39,6 +39,38 @@ Global automation flag: `--non-interactive`. Machine output schema:
   API. Options: `--api-base`, `--db`, `--db-run`, `--db-api-base-url`,
   `--db-trust`, `--db-trust-all`, `--engine`, `--source`, `--json`. Output:
   `schemas/discovery-output.schema.json`.
+- `regression-rank`: Aligns and ranks query regressions across two complete
+  captures. Options: `--api-base`, `--db`, `--db-run`, `--db-api-base-url`,
+  `--db-trust`, `--db-trust-all`, `--baseline-source`, `--candidate-source`,
+  `--baseline-engine`, `--candidate-engine`, `--alignment`, `--align-key`,
+  `--executions-per-query`, `--warmup-count`, `--class`, `--top`, `--json`.
+  Output: `schemas/regression-rank-output.schema.json`.
+- `resources`: Lists a query resource hierarchy, types, and stable parent paths.
+  Options: `--api-base`, `--db`, `--db-run`, `--db-api-base-url`, `--db-trust`,
+  `--db-trust-all`, `--source`, `--engine`, `--query`, `--json`. Output:
+  `schemas/raw-evidence-output.schema.json`.
+- `entities`: Lists exact query entities and state transitions for a bounded
+  evidence window. Options: `--api-base`, `--db`, `--db-run`,
+  `--db-api-base-url`, `--db-trust`, `--db-trust-all`, `--source`, `--engine`,
+  `--query`, `--start`, `--end`, `--resource`, `--resource-group`,
+  `--resource-type`, `--fsm-type`, `--operator`, `--min-usage`, `--page`,
+  `--page-size`, `--request-file`, `--select-first`, `--base`,
+  `--selected-entity`, `--json`. Output:
+  `schemas/raw-evidence-output.schema.json`.
+- `single-timeline`: Fetches a targeted resource or resource-group timeline.
+  Options: `--api-base`, `--db`, `--db-run`, `--db-api-base-url`, `--db-trust`,
+  `--db-trust-all`, `--source`, `--engine`, `--query`, `--start`, `--end`,
+  `--resource`, `--resource-group`, `--resource-type`, `--fsm-type`,
+  `--operator`, `--bins`, `--long-entity-threshold`, `--request-file`, `--base`,
+  `--selected-entity`, `--json`. Output:
+  `schemas/raw-evidence-output.schema.json`.
+- `bulk-timelines`: Fetches comparable timelines for multiple resources or
+  resource groups. Options: `--api-base`, `--db`, `--db-run`,
+  `--db-api-base-url`, `--db-trust`, `--db-trust-all`, `--source`, `--engine`,
+  `--query`, `--start`, `--end`, `--resource`, `--resource-group`,
+  `--resource-type`, `--fsm-type`, `--operator`, `--bins`,
+  `--long-entity-threshold`, `--request-file`, `--base`, `--selected-entity`,
+  `--json`. Output: `schemas/raw-evidence-output.schema.json`.
 - `query-lifecycle`: Reports declared query-relative lifecycle offsets and
   deterministic intervals from one query bundle. Options: `--api-base`, `--db`,
   `--db-run`, `--db-api-base-url`, `--db-trust`, `--db-trust-all`, `--engine`,
@@ -72,7 +104,8 @@ Global automation flag: `--non-interactive`. Machine output schema:
   `schemas/doctor-output.schema.json`.
 - `session`: Runs multiple JSON commands with shared query sources. Options:
   `--api-base`, `--db`, `--db-run`, `--db-api-base-url`, `--db-trust`,
-  `--db-trust-all`, `--json`. Output: `schemas/machine-output.schema.json`.
+  `--db-trust-all`, `--json`, `--linger`. Output:
+  `schemas/machine-output.schema.json`.
 
 Exit codes: `0` success, `1` internal, `2` usage, `3` missing_selection, `4`
 trust_auth, `5` connectivity; signals retain `130` and `143`.
@@ -112,7 +145,9 @@ pixi run quent queries \
 ```
 
 Do not guess IDs from labels. In local-only mode, omit `--source` unless an
-explicit source is present in the discovery result.
+explicit source is present in the discovery result. Preserve each `appBaseUrl`
+for links and `initial_group_by_attribute` for deterministic attribute
+alignment.
 
 ## Choose the analysis command
 
@@ -125,6 +160,14 @@ explicit source is present in the discovery result.
   operator type, structured path, and quantity.
 - `query-diff`: baseline-to-candidate changes in numeric operator statistics and
   active spans.
+- `regression-rank`: align complete query catalogs by attributes or recorded
+  execution sequence, split warmup/hot executions, and rank regression share.
+- `resources`: flatten resource ancestry and discover exact resource, group,
+  resource-type, and FSM-type IDs.
+- `entities`: retrieve paged exact state transitions and generate a scoped
+  Entities link.
+- `single-timeline` / `bulk-timelines`: retrieve targeted timeline evidence and
+  generate detailed Timeline links.
 
 Run a single-query command with explicit selections:
 
@@ -161,33 +204,47 @@ entries. Prefer fully explicit engine and source options.
 Do not add logical and physical summaries together; they are overlapping views.
 `active_span_s` can include idle gaps and is not CPU or GPU execution time.
 
-## Investigate regressions with MCP and CLI
+## Investigate regressions with CLI or MCP
 
-When Quent MCP sources are configured, use MCP for raw discovery, query bundles,
-entities, and targeted timelines. Use the CLI for deterministic lifecycle,
-structure, statistics, and diff calculations. Present MCP results as observed
-facts and CLI results as derived evidence.
-
-Prefer database-backed CLI discovery and sessions for broad multi-run ranking;
-this avoids starting one MCP server for every run. Start or configure per-run
-MCP viewers only after narrowing the investigation to queries that need raw
-timeline or entity evidence. Keep an explicit run → source → viewer map because
-each MCP server and deep link belongs to one viewer.
+The complete workflow works through the CLI alone. Prefer it for database runs
+because one session can own multiple temporary viewers, rank complete catalogs,
+fetch raw entities/timelines, and emit links without configuring one MCP server
+per run. MCP remains an optional interactive source of the same raw evidence.
+Present raw responses as observed facts and ranking/diff calculations as derived
+evidence.
 
 For a baseline and candidate:
 
 1. Discover source, engine, and query IDs; never infer IDs from labels.
-2. Align equivalent queries by workload/custom attributes, not UUID.
-3. Rank comparable query changes using only metrics available in both runs.
+2. Run `regression-rank`. Use attribute alignment when both catalogs expose the
+   same grouping hint; otherwise use sequence alignment with explicit
+   `--executions-per-query` and `--warmup-count`. Never align by UUID proximity.
+3. Rank the requested class (`--class hot` for hot iterations) and inspect every
+   unmatched record before trusting totals.
 4. Inspect leading queries with `query-structure`, `query-lifecycle`,
    `operator-statistics-summary`, and `query-diff`.
-5. Request MCP timelines only for operators or resources implicated by earlier
-   evidence.
+5. Use `resources`, then targeted `entities`, `single-timeline`, or
+   `bulk-timelines` only for operators/resources implicated by earlier evidence.
 6. Classify the result as structural change, work amplification, tail latency,
    or insufficient evidence.
 
 Treat user-supplied query numbers as hypotheses, not a scope restriction. Never
 reuse query, operator, resource, or task IDs from another capture or example.
+
+For a complete nightly with repeated executions in recorded query order:
+
+```sh
+pixi run pnpm --silent --dir experimental/vibe/quent-cli ask regression-rank \
+  [SOURCE_OPTIONS] \
+  --baseline-source BASELINE_RUN --baseline-engine BASELINE_ENGINE \
+  --candidate-source CANDIDATE_RUN --candidate-engine CANDIDATE_ENGINE \
+  --alignment sequence --executions-per-query 4 --warmup-count 1 \
+  --class hot --non-interactive --json
+```
+
+Use each ranked group's `executions` to select the slow iteration and a typical
+same-run hot control. The catalog `completed_s` offset is query-relative
+telemetry, not external benchmark wall time.
 
 Report an executive conclusion, comparability checks, ranked regressions,
 structural/lifecycle/operator evidence, confidence, limitations, and the next
@@ -248,16 +305,22 @@ temporary viewers are built once:
 printf '%s\n' \
   '{"command":"engines"}' \
   '{"command":"queries","args":["--source","RUN_ID","--engine","ENGINE_ID"]}' \
-  '{"command":"query-structure","args":["--source","RUN_ID","--engine","ENGINE_ID","--query","QUERY_ID"]}' \
-  '{"command":"exit"}' |
+  '{"command":"query-structure","args":["--source","RUN_ID","--engine","ENGINE_ID","--query","QUERY_ID"]}' |
   pixi run quent session \
-    --db-run RUN_ID --json
+    --db-run RUN_ID --json --linger
 ```
 
 Each non-empty input line receives one compact JSON response in order. The
 session adds `--json` automatically, returns request errors without exiting, and
-stops viewers on `exit` or EOF. Use explicit `--db-run`; session mode does not
-accept an interactive `--db` selection.
+stops viewers on `exit`. Without `--linger`, EOF also stops viewers; with
+`--linger`, EOF keeps database-backed links usable until SIGINT/SIGTERM. Use
+explicit `--db-run`; session mode does not accept an interactive `--db`
+selection.
+
+Selected-entity restoration in exact-task Timeline links requires the separate
+selected-entity UI deep-link change. The CLI still emits the complete state so
+links begin working when that UI change is present; this branch does not include
+the UI implementation.
 
 ## Interpret machine output
 

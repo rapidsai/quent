@@ -13,11 +13,13 @@
         { "type": "array", "items": { "$ref": "#/$defs/namedEntity" } },
         {
           "type": "object",
-          "required": ["engineId", "queries"],
+          "required": ["appBaseUrl", "engineId", "initial_group_by_attribute", "queries"],
           "properties": {
             "sourceId": { "type": "string" },
             "sourceLabel": { "type": "string" },
+            "appBaseUrl": { "type": "string" },
             "engineId": { "type": "string" },
+            "initial_group_by_attribute": { "type": ["string", "null"] },
             "queries": { "type": "array", "items": { "$ref": "#/$defs/namedEntity" } }
           },
           "additionalProperties": false
@@ -33,7 +35,8 @@
         "id": { "type": "string" },
         "instance_name": { "type": ["string", "null"] },
         "sourceId": { "type": "string" },
-        "sourceLabel": { "type": "string" }
+        "sourceLabel": { "type": "string" },
+        "appBaseUrl": { "type": "string" }
       },
       "additionalProperties": true
     }

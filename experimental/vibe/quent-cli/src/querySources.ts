@@ -4,10 +4,12 @@
 import { createHash } from 'node:crypto';
 import {
   createHttpApiClient,
+  fetchBulkTimelines,
   fetchEntityList,
   fetchListEngines,
   fetchListQueries,
   fetchQueryBundle,
+  fetchSingleTimeline,
   setApiBaseUrl,
   type ApiClient,
 } from '@quent/client';
@@ -25,11 +27,13 @@ import { missingSelection } from './cliErrors';
 import { inputWithInk } from './inkSelectorRunner';
 import { launchQuentOpenDbRuns, stopQuentOpenDbRuns, type QuentOpenDbHandle } from './quentOpenDb';
 
-export type QuerySourceApi = DiscoveryApi & Pick<ApiClient, 'fetchEntityList'>;
+export type QuerySourceApi = DiscoveryApi &
+  Pick<ApiClient, 'fetchBulkTimelines' | 'fetchEntityList' | 'fetchSingleTimeline'>;
 
 export interface QuerySource {
   id: string;
   label: string;
+  appBaseUrl: string;
   api: QuerySourceApi;
 }
 
@@ -228,7 +232,9 @@ export function createHttpQuerySourceApi(baseUrl: string, signal?: AbortSignal):
       parseApiResponse(
         await get(`/engines/${encodeURIComponent(engineId)}/query/${encodeURIComponent(queryId)}`)
       ),
+    fetchBulkTimelines: client.fetchBulkTimelines,
     fetchEntityList: client.fetchEntityList,
+    fetchSingleTimeline: client.fetchSingleTimeline,
   };
 }
 
@@ -237,8 +243,14 @@ function globalQuerySourceApi(): QuerySourceApi {
     fetchListEngines,
     fetchListQueries,
     fetchQueryBundle,
+    fetchBulkTimelines,
     fetchEntityList,
+    fetchSingleTimeline,
   };
+}
+
+function appBaseFromApiBase(apiBaseUrl: string): string {
+  return apiBaseUrl.replace(/\/+$/u, '').replace(/\/api$/u, '');
 }
 
 export function databaseQuerySources(
@@ -254,6 +266,7 @@ export function databaseQuerySources(
           : `${handle.run}#${createHash('sha256').update(viewer.label).digest('hex').slice(0, 16)}`,
       label:
         handle.viewers.length === 1 ? `db ${handle.run}` : `db ${handle.run} · ${viewer.label}`,
+      appBaseUrl: appBaseFromApiBase(viewer.apiBaseUrl),
       api: createApi(viewer.apiBaseUrl, signal),
     }))
   );
@@ -431,6 +444,7 @@ export async function withQuerySources<T>(
             {
               id: 'local',
               label: 'local',
+              appBaseUrl: appBaseFromApiBase(apiBase),
               api:
                 databaseMode || runtime.createApi
                   ? createApi(apiBase.replace(/\/+$/u, ''), abortController.signal)

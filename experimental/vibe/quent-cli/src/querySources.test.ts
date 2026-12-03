@@ -22,8 +22,8 @@ afterEach(() => setNonInteractive(false));
 
 function sources(): QuerySource[] {
   return [
-    { id: 'local', label: 'local', api },
-    { id: '6647', label: 'db 6647', api },
+    { id: 'local', label: 'local', api, appBaseUrl: 'http://localhost:5173' },
+    { id: '6647', label: 'db 6647', api, appBaseUrl: 'http://localhost:5174' },
   ];
 }
 
@@ -79,6 +79,7 @@ describe('query sources', () => {
     const registered = databaseQuerySources(handles).map(source => ({
       id: source.id,
       label: source.label,
+      appBaseUrl: source.appBaseUrl,
     }));
     expect(registered.map(source => source.label)).toEqual([
       'db 6647 · first viewer',
@@ -89,6 +90,11 @@ describe('query sources', () => {
     expect(registered[1]!.id).toMatch(/^6647#[0-9a-f]{16}$/u);
     expect(registered[0]!.id).not.toBe(registered[1]!.id);
     expect(registered[2]!.id).toBe('6753');
+    expect(registered.map(source => source.appBaseUrl)).toEqual([
+      'http://first.test',
+      'http://second.test',
+      'http://third.test',
+    ]);
 
     const reversed = databaseQuerySources([
       { ...handles[0]!, viewers: [...handles[0]!.viewers].reverse() },

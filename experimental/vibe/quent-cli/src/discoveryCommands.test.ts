@@ -59,7 +59,9 @@ describe('agent discovery commands', () => {
     await queriesCommand.run(['--engine', 'engine-1', '--json']);
 
     expect(JSON.parse(String(write.mock.calls[0]![0])).data).toEqual({
+      appBaseUrl: 'http://localhost:8080',
       engineId: 'engine-1',
+      initial_group_by_attribute: 'workload',
       queries: [
         {
           id: 'query-1',

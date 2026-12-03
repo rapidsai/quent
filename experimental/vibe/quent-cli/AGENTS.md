@@ -15,6 +15,38 @@ Global automation flag: `--non-interactive`. Machine output schema:
   API. Options: `--api-base`, `--db`, `--db-run`, `--db-api-base-url`,
   `--db-trust`, `--db-trust-all`, `--engine`, `--source`, `--json`. Output:
   `schemas/discovery-output.schema.json`.
+- `regression-rank`: Aligns and ranks query regressions across two complete
+  captures. Options: `--api-base`, `--db`, `--db-run`, `--db-api-base-url`,
+  `--db-trust`, `--db-trust-all`, `--baseline-source`, `--candidate-source`,
+  `--baseline-engine`, `--candidate-engine`, `--alignment`, `--align-key`,
+  `--executions-per-query`, `--warmup-count`, `--class`, `--top`, `--json`.
+  Output: `schemas/regression-rank-output.schema.json`.
+- `resources`: Lists a query resource hierarchy, types, and stable parent paths.
+  Options: `--api-base`, `--db`, `--db-run`, `--db-api-base-url`, `--db-trust`,
+  `--db-trust-all`, `--source`, `--engine`, `--query`, `--json`. Output:
+  `schemas/raw-evidence-output.schema.json`.
+- `entities`: Lists exact query entities and state transitions for a bounded
+  evidence window. Options: `--api-base`, `--db`, `--db-run`,
+  `--db-api-base-url`, `--db-trust`, `--db-trust-all`, `--source`, `--engine`,
+  `--query`, `--start`, `--end`, `--resource`, `--resource-group`,
+  `--resource-type`, `--fsm-type`, `--operator`, `--min-usage`, `--page`,
+  `--page-size`, `--request-file`, `--select-first`, `--base`,
+  `--selected-entity`, `--json`. Output:
+  `schemas/raw-evidence-output.schema.json`.
+- `single-timeline`: Fetches a targeted resource or resource-group timeline.
+  Options: `--api-base`, `--db`, `--db-run`, `--db-api-base-url`, `--db-trust`,
+  `--db-trust-all`, `--source`, `--engine`, `--query`, `--start`, `--end`,
+  `--resource`, `--resource-group`, `--resource-type`, `--fsm-type`,
+  `--operator`, `--bins`, `--long-entity-threshold`, `--request-file`, `--base`,
+  `--selected-entity`, `--json`. Output:
+  `schemas/raw-evidence-output.schema.json`.
+- `bulk-timelines`: Fetches comparable timelines for multiple resources or
+  resource groups. Options: `--api-base`, `--db`, `--db-run`,
+  `--db-api-base-url`, `--db-trust`, `--db-trust-all`, `--source`, `--engine`,
+  `--query`, `--start`, `--end`, `--resource`, `--resource-group`,
+  `--resource-type`, `--fsm-type`, `--operator`, `--bins`,
+  `--long-entity-threshold`, `--request-file`, `--base`, `--selected-entity`,
+  `--json`. Output: `schemas/raw-evidence-output.schema.json`.
 - `query-lifecycle`: Reports declared query-relative lifecycle offsets and
   deterministic intervals from one query bundle. Options: `--api-base`, `--db`,
   `--db-run`, `--db-api-base-url`, `--db-trust`, `--db-trust-all`, `--engine`,
@@ -48,7 +80,8 @@ Global automation flag: `--non-interactive`. Machine output schema:
   `schemas/doctor-output.schema.json`.
 - `session`: Runs multiple JSON commands with shared query sources. Options:
   `--api-base`, `--db`, `--db-run`, `--db-api-base-url`, `--db-trust`,
-  `--db-trust-all`, `--json`. Output: `schemas/machine-output.schema.json`.
+  `--db-trust-all`, `--json`, `--linger`. Output:
+  `schemas/machine-output.schema.json`.
 
 Exit codes: `0` success, `1` internal, `2` usage, `3` missing_selection, `4`
 trust_auth, `5` connectivity; signals retain `130` and `143`.
@@ -76,6 +109,11 @@ The endpoint flags are not interchangeable:
 Use `--source` for commands that operate on one source. `engines` lists all
 registered sources by default. For `query-diff`, use `--baseline-source` and
 repeatable `--candidate-source` instead.
+
+Use `regression-rank` before selecting individual queries. Follow with
+`resources`, `entities`, and targeted timeline commands; these commands can
+complete the regression workflow without MCP. Keep database viewers and emitted
+links alive after JSON input closes with `session --linger`.
 
 For deterministic agent calls, pass explicit source, engine, query, and metric
 IDs with `--json`. Prefer `QUENT_OPEN_API_BASE_URL` and `QUENT_OPEN_TOKEN` over
