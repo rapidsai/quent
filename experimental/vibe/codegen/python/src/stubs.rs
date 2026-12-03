@@ -622,3 +622,53 @@ fn type_key(ty: &DataType) -> String {
     }
 }
 use std::collections::BTreeMap;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn generate_stubs(model: &str) -> String {
+        let schema = quent_yaml::parse_from_str(model, None).unwrap().schema;
+        emit(&schema, &Options::default()).remove(0).content
+    }
+
+    #[test]
+    fn fsm_stub_omits_sequence_from_parameters_and_docs() {
+        let content = generate_stubs(
+            r#"quent: '0.2.0'
+model: Test
+fsms:
+  Task:
+    states:
+      queued:
+        initial: true
+        attributes:
+          priority: { type: u8, doc: The task priority. }
+        to: [done]
+      done: {}
+"#,
+        );
+        assert!(content.contains(
+            "    def queued(self, *, priority: int) -> TaskQueuedHandle:\n        \"\"\"priority: The task priority.\"\"\"\n"
+        ), "{content}");
+        assert!(!content.contains("seq:"), "{content}");
+    }
+
+    #[test]
+    fn metric_stub_documents_unit_without_yaml_docs() {
+        let content = generate_stubs(
+            r#"quent: '0.2.0'
+model: Test
+metrics:
+  QueueDepth:
+    type: u64
+    unit: '{item}'
+    samples:
+      observed: {}
+"#,
+        );
+        assert!(content.contains(
+            "    def observed(self, *, value: int) -> None:\n        \"\"\"value: Sample value measured in `{item}`.\"\"\"\n"
+        ), "{content}");
+    }
+}
