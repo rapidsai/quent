@@ -32,13 +32,8 @@ interface TreeTableDataItem {
   actions?: React.ReactNode;
   onClick?: () => void;
   disabled?: boolean;
-  /**
-   * The row is not drawn on its own. Its parent draws its content, in the parent's own row, while
-   * the parent is open. Virtualized trees and pinned rows honor this.
-   */
-  rendersInParent?: boolean;
-  /** The row stays beneath its parent without participating in the parent's disclosure. */
-  attachedToParent?: boolean;
+  /** Attached rows bypass their parent's disclosure; hidden rows stay in the model but not layout. */
+  rowPlacement?: 'attached' | 'hidden';
 }
 
 type TreeTableRenderItemParams = {
@@ -648,15 +643,17 @@ function flattenVisibleRows(
   const rows: FlatTreeRow[] = [];
   const walk = (nodes: TreeTableDataItem[], level: number) => {
     for (const node of nodes) {
-      if (node.rendersInParent) {
+      if (node.rowPlacement === 'hidden') {
         continue;
       }
-      const visibleChildren = (node.children ?? []).filter(child => !child.rendersInParent);
-      const hasChildren = visibleChildren.some(child => !child.attachedToParent);
+      const visibleChildren = (node.children ?? []).filter(
+        child => child.rowPlacement !== 'hidden'
+      );
+      const hasChildren = visibleChildren.some(child => child.rowPlacement !== 'attached');
       const isOpen = hasChildren && expandedIds.has(node.id);
       rows.push({ item: node, level, hasChildren, isOpen });
       for (const child of visibleChildren) {
-        if (isOpen || child.attachedToParent) {
+        if (isOpen || child.rowPlacement === 'attached') {
           walk([child], level + 1);
         }
       }

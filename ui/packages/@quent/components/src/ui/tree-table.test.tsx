@@ -9,8 +9,7 @@ import { TREE_TABLE_SCROLLER_SELECTOR, TreeTable, type Column } from './tree-tab
 interface Row {
   id: string;
   name: string;
-  rendersInParent?: boolean;
-  attachedToParent?: boolean;
+  rowPlacement?: 'attached' | 'hidden';
   children?: Row[];
 }
 
@@ -82,16 +81,16 @@ function restoreLayout() {
   }
 }
 
-describe('TreeTable rows drawn by their parent', () => {
+describe('TreeTable row placement', () => {
   beforeEach(mockLayout);
   afterEach(restoreLayout);
 
   const parent: Row = {
     ...row('a'),
-    children: [{ ...row('a-chart'), rendersInParent: true }, row('a-next')],
+    children: [{ ...row('a-chart'), rowPlacement: 'hidden' }, row('a-next')],
   };
 
-  it('does not give an open parent a separate row for a child its parent draws', () => {
+  it('omits hidden children from an open parent', () => {
     render(
       <TreeTable<Row>
         data={[parent]}
@@ -107,14 +106,14 @@ describe('TreeTable rows drawn by their parent', () => {
     expect(screen.queryByText('Row a-chart')).not.toBeInTheDocument();
   });
 
-  it('does not give a pinned parent a separate row for it either', () => {
+  it('omits hidden children from pinned parents', () => {
     render(
       <TreeTable<Row>
         data={[]}
         columns={columns}
         virtualized
         rowHeight={ROW_HEIGHT}
-        pinnedItems={[{ ...row('x'), children: [{ ...row('x-chart'), rendersInParent: true }] }]}
+        pinnedItems={[{ ...row('x'), children: [{ ...row('x-chart'), rowPlacement: 'hidden' }] }]}
         controlledExpandedIds={new Set(['x'])}
       />
     );
@@ -129,7 +128,7 @@ describe('TreeTable rows drawn by their parent', () => {
         data={[
           {
             ...row('a'),
-            children: [{ ...row('a-lane'), attachedToParent: true }, row('a-child')],
+            children: [{ ...row('a-lane'), rowPlacement: 'attached' }, row('a-child')],
           },
         ]}
         columns={columns}

@@ -13,12 +13,7 @@ import {
   type QueryBundle,
 } from '@quent/utils';
 import { LongEntitiesRow } from '@/components/LongEntitiesRow';
-import {
-  createSyntheticSubRow,
-  createTimelineSubRow,
-  createTimelineSubRowDisclosure,
-  mapTreeItems,
-} from './subRow';
+import { createSyntheticSubRow, createTimelineSubRow, mapTreeItems } from './subRow';
 
 interface LongEntitiesTimelineSubRowOptions {
   engineId: string;
@@ -51,10 +46,7 @@ export function createLongEntitiesTimelineSubRow({
           return children;
         }
         const chartRow = createSyntheticSubRow(longEntitiesRowId(item.id), LONG_ENTITIES_ROW_TYPE);
-        return [
-          ...children,
-          createTimelineSubRowDisclosure(item.id, LONG_ENTITIES_ROW_TYPE, chartRow),
-        ];
+        return [...children, chartRow];
       }),
     renderTimeline: item => {
       const resourceId = resourceIdFromLongEntitiesRowId(item.id);
