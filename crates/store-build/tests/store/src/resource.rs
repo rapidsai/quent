@@ -5,7 +5,9 @@ use quent_store::{
     EntityStore,
     entity::native::NativeStore,
     fsm::FsmHandle,
-    resource::{CapacityBound, CapacityKind, ResourceClaim, ResourceClaims, ResourceHandle},
+    resource::{
+        CapacityBound, CapacityKind, ResourceClaim, ResourceClaims, ResourceHandle, ResourceMarker,
+    },
 };
 
 #[allow(unused_imports, dead_code)]
@@ -100,10 +102,10 @@ fn reads_declared_capacities_and_bounds_in_event_order() {
     ])
     .unwrap();
     let memory = store.entity(id).unwrap().unwrap();
+    assert_eq!(memory.capacities(), Memory::CAPACITIES);
     assert_eq!(memory.event_capacities().unwrap().limit().bytes, 100);
     assert_eq!(memory.event_bound_updates().count(), 2);
-    let capacities = memory
-        .capacities()
+    let capacities = Memory::CAPACITIES
         .iter()
         .map(|capacity| (capacity.name, capacity.kind, capacity.bound))
         .collect::<Vec<_>>();

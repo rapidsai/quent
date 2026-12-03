@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-//! Generation of resource handles and claims.
+//! Generation of resource markers, handles, and claims.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -18,13 +18,13 @@ use super::{fsm, handles};
 
 const UNIT_CAPACITY: &str = "unit";
 
-pub(super) struct Resources<'a> {
+pub(crate) struct Resources<'a> {
     schema: &'a Schema,
     roles: HashMap<&'a Path, Resource>,
 }
 
 impl<'a> Resources<'a> {
-    pub(super) fn new(schema: &'a Schema) -> Self {
+    pub(crate) fn new(schema: &'a Schema) -> Self {
         let roles = schema
             .entities()
             .map(|entity| (entity.path(), entity.annotations()))
@@ -40,6 +40,40 @@ impl<'a> Resources<'a> {
             })
             .collect();
         Self { schema, roles }
+    }
+
+    pub(crate) fn generate_markers(&self) -> TokenStream {
+        self.schema
+            .entities()
+            .filter_map(|entity| {
+                let capacities = self.roles.get(entity.path())?.capacities()?;
+                let capacity_decls = if capacities.len() == 0 {
+                    vec![capacity_decl(
+                        UNIT_CAPACITY,
+                        CapacityKind::Occupancy,
+                        quote! { Fixed(1) },
+                    )]
+                } else {
+                    capacities
+                        .map(|(name, capacity)| {
+                            let bound = if capacity.is_bounded() {
+                                quote! { Recorded }
+                            } else {
+                                quote! { Unbounded }
+                            };
+                            capacity_decl(name.as_ref(), capacity.kind(), bound)
+                        })
+                        .collect()
+                };
+                let marker = relative_type_path(entity.path(), &[], "");
+                Some(quote! {
+                    impl ::quent_store::resource::ResourceMarker for #marker {
+                        const CAPACITIES: &'static [::quent_store::resource::CapacityDecl] =
+                            &[#(#capacity_decls),*];
+                    }
+                })
+            })
+            .collect()
     }
 
     pub(super) fn is_resource(&self, entity: &Entity) -> bool {
@@ -101,27 +135,9 @@ impl<'a> Resources<'a> {
         marker: &TokenStream,
         payload: &TokenStream,
     ) -> Result<TokenStream, GenerateError> {
-        let Some(capacities) = self.roles.get(entity.path()).and_then(Resource::capacities) else {
+        if !self.is_resource(entity) {
             return Ok(TokenStream::new());
-        };
-        let capacity_decls = if capacities.len() == 0 {
-            vec![capacity_decl(
-                UNIT_CAPACITY,
-                CapacityKind::Occupancy,
-                quote! { Fixed(1) },
-            )]
-        } else {
-            capacities
-                .map(|(name, capacity)| {
-                    let bound = if capacity.is_bounded() {
-                        quote! { Recorded }
-                    } else {
-                        quote! { Unbounded }
-                    };
-                    capacity_decl(name.as_ref(), capacity.kind(), bound)
-                })
-                .collect()
-        };
+        }
 
         let mut updates = Vec::new();
         let multiple_events = entity.events().count() > 1;
@@ -161,8 +177,6 @@ impl<'a> Resources<'a> {
         });
         Ok(quote! {
             impl ::quent_store::resource::native::NativeResourceMarker for #marker {
-                const CAPACITIES: &'static [::quent_store::resource::CapacityDecl] =
-                    &[#(#capacity_decls),*];
                 #bound_updates
             }
         })

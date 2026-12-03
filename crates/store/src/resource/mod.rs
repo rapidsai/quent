@@ -9,12 +9,20 @@ use crate::{EntityHandle, Id, TimeUnixNanoSec, fsm::TransitionHandle};
 
 pub mod native;
 
-/// Provides capacity metadata and recorded bounds for a resource entity.
-pub trait ResourceHandle: EntityHandle {
-    /// Returns the capacity declarations shared by this resource type.
+/// Provides capacity declarations for a resource type.
+pub trait ResourceMarker: EntityMarker {
+    /// The capacity declarations shared by all instances of this resource type.
     ///
     /// A unit resource declares one implicit occupancy capacity with a fixed bound of one.
-    fn capacities(&self) -> &'static [CapacityDecl];
+    const CAPACITIES: &'static [CapacityDecl];
+}
+
+/// Provides capacity metadata and recorded bounds for a resource entity.
+pub trait ResourceHandle: EntityHandle<Entity: ResourceMarker> {
+    /// Returns the capacity declarations shared by this resource type.
+    fn capacities(&self) -> &'static [CapacityDecl] {
+        <Self::Entity as ResourceMarker>::CAPACITIES
+    }
 
     /// Returns recorded bound values in timestamp order.
     ///

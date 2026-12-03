@@ -8,15 +8,12 @@ use quent_events::EntityMarker;
 use crate::{
     Id, Timestamped,
     entity::native::{NativeEntity, NativeEntityMarker},
-    resource::{BoundUpdate, CapacityDecl, CapacityValue, ResourceClaim, ResourceHandle},
+    resource::{BoundUpdate, CapacityValue, ResourceClaim, ResourceHandle, ResourceMarker},
 };
 
-/// Associates a resource marker with its capacity declarations and recorded bounds.
+/// Associates a resource marker with its recorded bounds.
 #[doc(hidden)]
-pub trait NativeResourceMarker: NativeEntityMarker {
-    /// The capacity declarations shared by this resource type.
-    const CAPACITIES: &'static [CapacityDecl];
-
+pub trait NativeResourceMarker: NativeEntityMarker + ResourceMarker {
     /// Reads bound updates in event order from a timestamp-ordered sequence.
     fn bound_updates(
         _events: &[Timestamped<Self::Payload>],
@@ -26,10 +23,6 @@ pub trait NativeResourceMarker: NativeEntityMarker {
 }
 
 impl<E: NativeResourceMarker> ResourceHandle for NativeEntity<E> {
-    fn capacities(&self) -> &'static [CapacityDecl] {
-        E::CAPACITIES
-    }
-
     fn bound_updates(&self) -> impl Iterator<Item = BoundUpdate> + '_ {
         E::bound_updates(self.event_sequence().events())
     }

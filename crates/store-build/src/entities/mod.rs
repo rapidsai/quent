@@ -20,7 +20,7 @@ mod fsm;
 mod handles;
 pub(crate) mod namespaces;
 pub(crate) mod ordering;
-mod resource;
+pub(crate) mod resource;
 mod store;
 
 #[cfg(test)]
@@ -48,12 +48,12 @@ pub(super) fn generate(
     opts: &Options,
     events: &mut syn::File,
     stores: &EntityStoreImplementations,
+    resources: &resource::Resources<'_>,
 ) -> Result<(), GenerateError> {
     let mut names = BTreeMap::new();
-    let resources = resource::Resources::new(schema);
     for entity in schema.entities() {
         let items = namespaces::for_entity(events, entity, &mut names)?;
-        let generated = generate_entity(entity, opts, stores, &resources)?;
+        let generated = generate_entity(entity, opts, stores, resources)?;
         namespaces::extend(items, generated, entity)?;
     }
     Ok(())

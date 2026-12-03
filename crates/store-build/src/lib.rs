@@ -105,10 +105,18 @@ fn generate_str_unvalidated(schema: &Schema, opts: &Options) -> Result<String, G
     let events = quent_events_build::generate_str(schema, event_opts, &event_runtime())?;
     let mut events =
         syn::parse_str::<syn::File>(&events).map_err(GenerateError::InvalidGeneratedCode)?;
+    let resources = entities::resource::Resources::new(schema);
     if opts.entity_store.native {
-        entities::generate(schema, event_opts, &mut events, &opts.entity_store)?;
+        entities::generate(
+            schema,
+            event_opts,
+            &mut events,
+            &opts.entity_store,
+            &resources,
+        )?;
     }
 
+    let resource_markers = resources.generate_markers();
     let ordering = entities::ordering::generate(schema)?;
     let loaders = event_loaders::generate(schema, opts.filesystem);
     let model_store = opts
@@ -120,6 +128,7 @@ fn generate_str_unvalidated(schema: &Schema, opts: &Options) -> Result<String, G
     let file = syn::parse2::<syn::File>(quote! {
         #events
         #ordering
+        #resource_markers
 
         #loaders
         #model_store
@@ -132,6 +141,8 @@ fn generate_str_unvalidated(schema: &Schema, opts: &Options) -> Result<String, G
 /// Options controlling stored-event retrieval source generation.
 pub struct Options {
     /// Options for generated event types, records, and model types.
+    ///
+    /// Resource markers expose capacity declarations independently of entity stores.
     pub events: EventOptions,
 
     /// Generate model-wide filesystem loading support.
