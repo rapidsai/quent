@@ -64,6 +64,7 @@ pub enum CapacityKind {
 /// Defines where to obtain a capacity's upper bound.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CapacityBound {
+    /// The resource type declares no upper bound for this capacity.
     Unbounded,
     /// The bound applies throughout the recording, such as one for a unit resource.
     Fixed(u64),
@@ -74,8 +75,11 @@ pub enum CapacityBound {
 /// A bound value recorded by a resource event.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BoundUpdate {
+    /// The timestamp of the event that supplied the bound.
     pub timestamp: TimeUnixNanoSec,
+    /// The matching [`CapacityDecl::name`] on the resource type.
     pub capacity: &'static str,
+    /// The upper bound assigned to the named capacity by this event.
     pub value: u64,
 }
 
@@ -108,6 +112,8 @@ pub trait ResourceClaim<R: EntityMarker> {
 /// A quantity claimed from a named capacity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CapacityValue {
+    /// The matching [`CapacityDecl::name`] on the claimed resource type.
     pub capacity: &'static str,
+    /// The claimed quantity, interpreted according to [`CapacityDecl::kind`].
     pub value: u64,
 }
