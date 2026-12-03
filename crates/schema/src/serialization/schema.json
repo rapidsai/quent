@@ -1,0 +1,260 @@
+{
+  "version": "0.2.0",
+  "schema": {
+    "name": "Demo",
+    "entities": [
+      [
+        {
+          "namespace": [
+            "io"
+          ],
+          "name": "Stream"
+        },
+        {
+          "path": {
+            "namespace": [
+              "io"
+            ],
+            "name": "Stream"
+          },
+          "events": {
+            "open": {
+              "name": "open",
+              "cardinality": "Once",
+              "payload": {},
+              "annotations": {
+                "docs": null,
+                "constraints": {},
+                "metadata": {}
+              }
+            },
+            "append": {
+              "name": "append",
+              "cardinality": "Multi",
+              "payload": {
+                "items": {
+                  "name": "items",
+                  "ty": {
+                    "List": {
+                      "Option": {
+                        "Record": {
+                          "namespace": [
+                            "io"
+                          ],
+                          "name": "Sample"
+                        }
+                      }
+                    }
+                  },
+                  "annotations": {
+                    "docs": null,
+                    "constraints": {},
+                    "metadata": {}
+                  }
+                },
+                "owner": {
+                  "name": "owner",
+                  "ty": {
+                    "EntityRef": {
+                      "data": "Uuid",
+                      "annotations": {
+                        "docs": null,
+                        "constraints": {
+                          "target": {
+                            "name": "target",
+                            "data": "io::Stream"
+                          }
+                        },
+                        "metadata": {}
+                      }
+                    }
+                  },
+                  "annotations": {
+                    "docs": null,
+                    "constraints": {},
+                    "metadata": {}
+                  }
+                }
+              },
+              "annotations": {
+                "docs": null,
+                "constraints": {},
+                "metadata": {}
+              }
+            }
+          },
+          "annotations": {
+            "docs": null,
+            "constraints": {},
+            "metadata": {}
+          }
+        }
+      ]
+    ],
+    "records": [
+      [
+        {
+          "namespace": [
+            "io"
+          ],
+          "name": "Sample"
+        },
+        {
+          "path": {
+            "namespace": [
+              "io"
+            ],
+            "name": "Sample"
+          },
+          "fields": {
+            "flag": {
+              "name": "flag",
+              "ty": "Bool",
+              "annotations": {
+                "docs": null,
+                "constraints": {},
+                "metadata": {}
+              }
+            },
+            "id": {
+              "name": "id",
+              "ty": "Uuid",
+              "annotations": {
+                "docs": null,
+                "constraints": {},
+                "metadata": {}
+              }
+            },
+            "label": {
+              "name": "label",
+              "ty": "String",
+              "annotations": {
+                "docs": null,
+                "constraints": {},
+                "metadata": {}
+              }
+            },
+            "a": {
+              "name": "a",
+              "ty": "U8",
+              "annotations": {
+                "docs": null,
+                "constraints": {},
+                "metadata": {}
+              }
+            },
+            "b": {
+              "name": "b",
+              "ty": "U16",
+              "annotations": {
+                "docs": null,
+                "constraints": {},
+                "metadata": {}
+              }
+            },
+            "c": {
+              "name": "c",
+              "ty": "U32",
+              "annotations": {
+                "docs": null,
+                "constraints": {},
+                "metadata": {}
+              }
+            },
+            "d": {
+              "name": "d",
+              "ty": "U64",
+              "annotations": {
+                "docs": null,
+                "constraints": {},
+                "metadata": {}
+              }
+            },
+            "e": {
+              "name": "e",
+              "ty": "I8",
+              "annotations": {
+                "docs": null,
+                "constraints": {},
+                "metadata": {}
+              }
+            },
+            "f": {
+              "name": "f",
+              "ty": "I16",
+              "annotations": {
+                "docs": null,
+                "constraints": {},
+                "metadata": {}
+              }
+            },
+            "g": {
+              "name": "g",
+              "ty": "I32",
+              "annotations": {
+                "docs": null,
+                "constraints": {},
+                "metadata": {}
+              }
+            },
+            "h": {
+              "name": "h",
+              "ty": "I64",
+              "annotations": {
+                "docs": null,
+                "constraints": {},
+                "metadata": {}
+              }
+            },
+            "i": {
+              "name": "i",
+              "ty": "F32",
+              "annotations": {
+                "docs": null,
+                "constraints": {},
+                "metadata": {}
+              }
+            },
+            "j": {
+              "name": "j",
+              "ty": "F64",
+              "annotations": {
+                "docs": null,
+                "constraints": {},
+                "metadata": {}
+              }
+            },
+            "extra": {
+              "name": "extra",
+              "ty": "DynamicRecord",
+              "annotations": {
+                "docs": null,
+                "constraints": {},
+                "metadata": {}
+              }
+            }
+          },
+          "annotations": {
+            "docs": null,
+            "constraints": {},
+            "metadata": {}
+          }
+        }
+      ]
+    ],
+    "annotations": {
+      "docs": "A \u03bb stream",
+      "constraints": {},
+      "metadata": {
+        "absent": {
+          "name": "absent",
+          "data": null
+        },
+        "empty": {
+          "name": "empty",
+          "data": ""
+        }
+      }
+    }
+  }
+}

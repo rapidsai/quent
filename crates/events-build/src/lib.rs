@@ -156,6 +156,8 @@ impl Default for Options {
 /// An error from validating or generating event types.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[error(transparent)]
+    SchemaSerialization(#[from] quent_schema::serialization::Error),
     #[error("base schema validation failed: {0}")]
     InvalidSchema(#[from] BaseConstraintsError),
     #[error("reference-target validation failed: {0}")]

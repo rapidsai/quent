@@ -488,7 +488,9 @@ mod tests {
             remote: Some(remote),
             ..quent_build_info::BuildInfo::unknown()
         };
-        let mut model = quent_build_info::ModelInfo::unknown();
+        let mut model = quent_build_info::ModelInfo::unknown(include_str!(
+            "../../schema/src/serialization/schema.json"
+        ));
         model.name = "Simulator".into();
         model.package = "quent-simulator-instrumentation".into();
         model.source = pin.clone();

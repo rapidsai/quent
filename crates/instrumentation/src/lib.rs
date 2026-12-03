@@ -69,6 +69,9 @@ mod tests {
     struct TestModel;
 
     impl ModelSource for TestModel {
+        fn schema_document() -> &'static str {
+            include_str!("../../schema/src/serialization/schema.json")
+        }
         fn package() -> &'static str {
             "quent-instrumentation"
         }

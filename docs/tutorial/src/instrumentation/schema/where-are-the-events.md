@@ -96,8 +96,5 @@ inprocess consumption and tests, and we'll be adding a few more soon.
   </div>
 </div>
 
-`model.qmi` records all sorts of information about the build of the application
-and Quent used to produce these events. This makes it easy for additional tools
-such as [`quent-open`](https://github.com/rapidsai/quent/tree/main/crates/open)
-to always open event files using the same builds as the ones used to produce and
-analyze the events.
+Exporters that write to the filesystem typically also write a model provenance
+file named `model.qmi` in the context directory. See [Model provenance](model-provenance.md).

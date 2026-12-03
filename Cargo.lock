@@ -2540,7 +2540,9 @@ version = "0.2.0"
 dependencies = [
  "quent-instrumentation",
  "quent-instrumentation-build",
+ "quent-schema",
  "quent-yaml",
+ "tempfile",
 ]
 
 [[package]]
@@ -2933,6 +2935,7 @@ version = "0.2.0"
 dependencies = [
  "indexmap",
  "rustc-hash",
+ "semver",
  "serde",
  "serde_json",
  "smallvec",

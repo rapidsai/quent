@@ -91,6 +91,7 @@ releases preserve compatibility and breaking changes require a minor bump.
 This covers publicly exposed interfaces:
 
 - YAML model sources
+- [Serialized schema format](crates/schema/src/serialization/FORMAT.md)
 - Rust, C++, and Python Instrumentation APIs
 - Analysis APIs
 - Analysis HTTP endpoints

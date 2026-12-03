@@ -10,3 +10,8 @@ quent-instrumentation = { path = "../../instrumentation", features = ["io-callba
 [build-dependencies]
 quent-instrumentation-build = { path = ".." }
 quent-yaml = { path = "../../yaml" }
+
+[dev-dependencies]
+quent-schema = { path = "../../schema", features = ["serialization"] }
+quent-yaml = { path = "../../yaml" }
+tempfile.workspace = true

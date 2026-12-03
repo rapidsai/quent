@@ -7,6 +7,7 @@ publish.workspace = true
 [features]
 default = ["visitor"]
 serde = ["dep:serde", "indexmap/serde"]
+serialization = ["serde", "dep:semver", "dep:serde_json"]
 visitor = ["dep:smallvec"]
 test-utils = []
 ts = ["dep:ts-rs", "serde"]
@@ -15,6 +16,8 @@ ts = ["dep:ts-rs", "serde"]
 indexmap = { workspace = true }
 rustc-hash = { workspace = true }
 serde = { workspace = true, optional = true }
+semver = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true, features = ["raw_value"] }
 smallvec = { workspace = true, optional = true }
 thiserror = { workspace = true }
 ts-rs = { workspace = true, optional = true, features = ["indexmap-impl"] }

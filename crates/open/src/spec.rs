@@ -252,7 +252,8 @@ mod tests {
     use std::path::Path;
 
     fn artifact_with(analyzer_package: Option<&str>, commit: &str) -> ArtifactInfo {
-        let mut model = ModelInfo::unknown();
+        let mut model =
+            ModelInfo::unknown(include_str!("../../schema/src/serialization/schema.json"));
         model.name = "Simulator".into();
         model.analyzer_package = analyzer_package.map(str::to_string);
         model.source = BuildInfo {
