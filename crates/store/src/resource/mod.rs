@@ -26,7 +26,8 @@ pub trait ResourceHandle: EntityHandle<Entity: ResourceMarker> {
 
     /// Returns recorded bound values in timestamp order.
     ///
-    /// A capacity with a recorded bound can have no updates in the recording.
+    /// An event updates only the capacities for which it carries a bound value.
+    /// Each capacity keeps its previous bound when an event omits its value.
     fn bound_updates(&self) -> impl Iterator<Item = BoundUpdate> + '_;
 }
 
@@ -88,6 +89,7 @@ pub trait ResourceClaims<R: EntityMarker>: TransitionHandle {
     /// Returns the claims carried by this transition.
     ///
     /// Each claim applies until the next transition of the same FSM.
+    /// Multiple recorded claims on the same resource are yielded separately.
     fn claims(&self) -> impl Iterator<Item = Self::Claim<'_>>;
 }
 
@@ -99,6 +101,7 @@ pub trait ResourceClaim<R: EntityMarker> {
     /// Returns the capacity values present in the claim, including explicit zeros.
     ///
     /// A claim on a unit resource yields a value of one for its implicit capacity.
+    /// Match values to capacity declarations by name. Iteration order is unspecified.
     fn values(&self) -> impl Iterator<Item = CapacityValue> + '_;
 }
 
