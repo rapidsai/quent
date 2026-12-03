@@ -90,3 +90,7 @@ path = "job-workload/src/main.rs"
 [[bin]]
 name = "log-sink"
 path = "log-sink/src/main.rs"
+
+[[bin]]
+name = "metric-stream"
+path = "metric-stream/src/main.rs"

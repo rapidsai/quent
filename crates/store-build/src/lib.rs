@@ -105,16 +105,17 @@ fn generate_str_unvalidated(schema: &Schema, opts: &Options) -> Result<String, G
     let events = quent_events_build::generate_str(schema, event_opts, &event_runtime())?;
     let mut events =
         syn::parse_str::<syn::File>(&events).map_err(GenerateError::InvalidGeneratedCode)?;
-    if opts.entity_store.native {
-        entities::generate(schema, event_opts, &mut events, &opts.entity_store)?;
-    }
+    let ids = opts
+        .entity_store
+        .native
+        .then(|| entities::generate(schema, event_opts, &mut events, &opts.entity_store))
+        .transpose()?;
 
     let ordering = entities::ordering::generate(schema)?;
     let loaders = event_loaders::generate(schema, opts.filesystem);
-    let model_store = opts
-        .entity_store
-        .native
-        .then(|| model::generate(schema, &events))
+    let model_store = ids
+        .as_ref()
+        .map(|ids| model::generate(schema, &events, ids))
         .transpose()?;
 
     let file = syn::parse2::<syn::File>(quote! {
@@ -143,9 +144,13 @@ pub struct Options {
 
     /// Generate the selected entity stores and typed access to their events.
     ///
-    /// Generates a model-wide `<Model>Store` with typed entity access.
+    /// Generates a model-wide `<Model>Store` and `<Model>EntityId`.
     /// Defaults to a native in-memory store. Disabling all stores also disables
     /// typed entity event access.
+    ///
+    /// Reference Tree constraints are validated for every backend selection.
+    /// When the schema uses `quent.ref-tree`, supporting backends automatically
+    /// generate index construction and typed tree traversal.
     ///
     /// Access traits and event handles are available in each entity's module,
     /// such as `model::connection`.
@@ -209,6 +214,8 @@ pub enum GenerateError {
     InvalidGeneratedCode(#[source] syn::Error),
     #[error("failed to write generated stored-event retrieval source")]
     Io(#[from] std::io::Error),
+    #[error("invalid Reference Tree schema: {0}")]
+    RefTree(#[from] quent_ref_tree::RefTreeError),
 }
 
 /// Information about generated stored-event retrieval source.
@@ -219,17 +226,22 @@ pub struct GenerateInfo {
     pub warnings: Vec<String>,
 }
 
+/// Validates reference targets, FSMs, and Reference Tree constraints.
+///
+/// Returns constraint names without registered validators as warnings.
 fn validate_schema(schema: &Schema) -> Result<Vec<String>, GenerateError> {
     let report = quent_constraints::validate::<(
         quent_ref_target::RefTargetConstraint,
         quent_fsm::FsmConstraint,
+        quent_ref_tree::RefTreeConstraint,
     )>(schema);
     report
         .base_constraints
         .map_err(quent_events_build::Error::from)?;
-    let (ref_target, fsm) = report.results;
+    let (ref_target, fsm, ref_tree) = report.results;
     ref_target.map_err(quent_events_build::Error::from)?;
     fsm?;
+    ref_tree?;
     Ok(report.unregistered_constraints)
 }
 

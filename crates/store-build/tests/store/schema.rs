@@ -41,11 +41,11 @@ fn task() -> quent_schema::Entity {
         .unwrap()
 }
 
-fn reference(data: Option<DataType>) -> DataType {
+fn reference(target: &str, data: Option<DataType>) -> DataType {
     DataType::EntityRef {
         data: data.map(Box::new),
         annotations: AnnotationsBuilder::new()
-            .with_constraint("quent.ref-target.v0.1.0", Some("Parent".to_owned()))
+            .with_constraint("quent.ref-target.v0.1.0", Some(target.to_owned()))
             .build()
             .unwrap(),
     }
@@ -79,15 +79,19 @@ pub(super) fn schema() -> Schema {
                             field("attributes", DataType::DynamicRecord),
                             field("shared", record_type("Shared")),
                             field("local", record_type("Nested::Record")),
-                            field("parent", reference(None)),
+                            field("parent", reference("Parent", None)),
                             field(
                                 "peers",
-                                DataType::List(Box::new(reference(Some(record_type("Shared"))))),
+                                DataType::List(Box::new(reference(
+                                    "Parent",
+                                    Some(record_type("Shared")),
+                                ))),
                             ),
                         ],
                     ),
                     event("renamed", [field("string", DataType::String)]),
                     event("properties", []),
+                    event("parent_id", []),
                     event("key", []),
                     event(
                         "metadata",
@@ -112,5 +116,55 @@ pub(super) fn schema() -> Schema {
             record("Shared", [field("label", DataType::String)]),
             record("Nested::Record", [field("count", DataType::U64)]),
         ],
+    )
+}
+
+pub(super) fn tree_schema() -> Schema {
+    fn parent(target: &str) -> DataType {
+        DataType::EntityRef {
+            data: None,
+            annotations: AnnotationsBuilder::new()
+                .with_constraint("quent.ref-target.v0.1.0", Some(target.to_owned()))
+                .with_constraint("quent.ref-tree.v0.1.0", None)
+                .build()
+                .unwrap(),
+        }
+    }
+    quent_schema::test_utils::schema(
+        "Tree",
+        [
+            entity("Root", [event("created", [])]),
+            entity("OtherRoot", [event("created", [])]),
+            entity(
+                "Z::Branch",
+                [event("created", [field("parent", parent("Root"))])],
+            ),
+            entity(
+                "Branch",
+                [
+                    event("created", [field("parent", parent("Root"))]),
+                    event_with(
+                        "declared",
+                        Cardinality::Multi,
+                        [field("parent", parent("Root"))],
+                    ),
+                ],
+            ),
+            entity(
+                "Leaf",
+                [
+                    event("created", [field("parent", parent("Branch"))]),
+                    event("unrelated", [field("reference", reference("Branch", None))]),
+                    event("declared", [field("parent", record_type("ParentRecord"))]),
+                ],
+            ),
+        ],
+        [record(
+            "ParentRecord",
+            [field(
+                "type",
+                DataType::Option(Box::new(DataType::List(Box::new(parent("Branch"))))),
+            )],
+        )],
     )
 }

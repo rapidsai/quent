@@ -49,4 +49,6 @@ pub enum Error {
         #[source]
         source: quent_io::ImporterError,
     },
+    #[error(transparent)]
+    RefTree(#[from] quent_ref_tree::analysis::Error),
 }

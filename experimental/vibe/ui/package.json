@@ -23,7 +23,7 @@
     "@eslint/js": "catalog:",
     "eslint": "catalog:",
     "globals": "catalog:",
-    "prettier": "3.9.10",
+    "prettier": "3.10.1",
     "typescript-eslint": "catalog:"
   }
 }

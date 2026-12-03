@@ -61,6 +61,11 @@
 //! with generated observer types in the same namespace, such as `DemoObservers`
 //! for a model named `Demo`.
 //!
+//! Distinct schema names must not generate the same Rust identifier after case
+//! conversion, such as fields `byte` and `Byte`, or events `was_paused` and
+//! `wasPaused`. Generation rejects these with
+//! [`quent_events_build::Error::NameCollision`].
+//!
 //! ## Serde requirements
 //!
 //! To generate event types that support Serde, set [`EventOptions::serde`] to
@@ -569,8 +574,13 @@ mod path_tests {
             .build()
             .unwrap();
 
-        let source = generate_str(&schema, &Options::default()).unwrap();
-        assert_eq!(source.matches("pub mod foo_bar").count(), 2);
+        assert!(matches!(
+            generate_str(&schema, &Options::default()),
+            Err(GenerateError::Events(quent_events_build::Error::NameCollision {
+                generated,
+                ..
+            })) if generated == "foo_bar"
+        ));
     }
 
     #[test]
