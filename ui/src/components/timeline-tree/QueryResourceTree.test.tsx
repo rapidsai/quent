@@ -710,6 +710,7 @@ describe('QueryResourceTree — configurable resource subrows', () => {
 
     const viewsButton = getByRole('button', { name: 'Timeline views, 0 shown' });
     expect(viewsButton).toHaveAttribute('title', 'Timeline views');
+    expect(viewsButton).toHaveAttribute('data-timeline-views', 'Entities');
     expect(viewsButton).toHaveTextContent('0');
     expect(viewsButton).not.toHaveTextContent('Views');
 
