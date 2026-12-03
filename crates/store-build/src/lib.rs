@@ -245,14 +245,6 @@ pub enum GenerateError {
         record: quent_schema::Path,
         field: quent_schema::Identifier,
     },
-    #[error(
-        "resource claim in `{location}` targets `{target}` but its usage record names `{resource}`"
-    )]
-    ResourceClaimTargetMismatch {
-        location: String,
-        target: String,
-        resource: String,
-    },
     #[error("generated stored-event retrieval code did not form a valid Rust file")]
     InvalidGeneratedCode(#[source] syn::Error),
     #[error("failed to write generated stored-event retrieval source")]

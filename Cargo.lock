@@ -2904,6 +2904,7 @@ dependencies = [
  "indexmap",
  "quent-constraints",
  "quent-fsm",
+ "quent-ref-target",
  "quent-schema",
  "rustc-hash",
  "serde",

@@ -7,9 +7,8 @@ use std::collections::{BTreeMap, HashMap};
 
 use proc_macro2::TokenStream;
 use quent_events_build::common::{module_ident, relative_type_path, type_ident};
-use quent_ref_target::RefTarget;
 use quent_resource::{CapacityKind, Resource};
-use quent_schema::{Annotations, DataType, Entity, Event, Field, Identifier, Path, Record, Schema};
+use quent_schema::{DataType, Entity, Event, Field, Identifier, Path, Record, Schema};
 use quote::quote;
 
 use crate::GenerateError;
@@ -110,9 +109,8 @@ impl<'a> Resources<'a> {
             let (wrapper, inner) = match ty {
                 DataType::Option(inner) | DataType::List(inner) => (Wrapper::Collection, inner),
                 DataType::EntityRef {
-                    data: Some(inner),
-                    annotations,
-                } => (Wrapper::Reference(annotations), inner),
+                    data: Some(inner), ..
+                } => (Wrapper::Reference, inner),
                 DataType::Record(path) => {
                     return Some(RecordField {
                         field,
@@ -219,7 +217,7 @@ impl<'a> Resources<'a> {
             };
             let mut claims = Vec::new();
             for (_, event, field) in fields {
-                claims.push(claim(entity, event, field, resource, unit, capacity_count)?);
+                claims.push(claim(event, field, unit, capacity_count)?);
             }
             let claims = chain_iterators(&claims);
             implementations.extend(quote! {
@@ -243,12 +241,12 @@ struct RecordField<'a> {
     field: &'a Field,
     record: &'a Record,
     role: &'a Resource,
-    wrappers: Vec<Wrapper<'a>>,
+    wrappers: Vec<Wrapper>,
 }
 
-enum Wrapper<'a> {
+enum Wrapper {
     Collection,
-    Reference(&'a Annotations),
+    Reference,
 }
 
 fn capacity_decl(name: &str, kind: CapacityKind, bound: TokenStream) -> TokenStream {
@@ -265,11 +263,11 @@ fn capacity_decl(name: &str, kind: CapacityKind, bound: TokenStream) -> TokenStr
     }
 }
 
-fn project(mut values: TokenStream, wrappers: &[Wrapper<'_>]) -> TokenStream {
+fn project(mut values: TokenStream, wrappers: &[Wrapper]) -> TokenStream {
     for wrapper in wrappers {
         values = match wrapper {
             Wrapper::Collection => quote! { #values.flatten() },
-            Wrapper::Reference(_) => quote! { #values.map(|reference| &reference.data) },
+            Wrapper::Reference => quote! { #values.map(|reference| &reference.data) },
         };
     }
     values
@@ -292,33 +290,17 @@ fn chain_iterators(iterators: &[TokenStream]) -> TokenStream {
 }
 
 fn claim(
-    entity: &Entity,
     event: &Event,
     field: &RecordField<'_>,
-    resource: &Path,
     unit: bool,
     capacity_count: usize,
 ) -> Result<TokenStream, GenerateError> {
     // The closest encompassing reference supplies the ID for this usage record.
-    let (index, annotations) = field
+    let index = field
         .wrappers
         .iter()
-        .enumerate()
-        .rev()
-        .find_map(|(index, wrapper)| match wrapper {
-            Wrapper::Reference(annotations) => Some((index, *annotations)),
-            Wrapper::Collection => None,
-        })
+        .rposition(|wrapper| matches!(wrapper, Wrapper::Reference))
         .expect("a usage record is carried by a reference");
-    if let Some(target) = RefTarget::from_annotations(annotations)
-        && target.as_ref() != resource
-    {
-        return Err(GenerateError::ResourceClaimTargetMismatch {
-            location: format!("{}::{}.{}", entity.path(), event.name(), field.field.name()),
-            target: target.as_ref().to_string(),
-            resource: resource.to_string(),
-        });
-    }
 
     let variant = type_ident(event.name());
     let accessor = handles::field_accessor_ident(field.field.name(), true);

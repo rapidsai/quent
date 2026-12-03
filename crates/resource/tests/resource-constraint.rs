@@ -288,6 +288,42 @@ fn invalid_usages_are_rejected() {
 
 /// Requirement 4: an FSM final-state event cannot start a resource usage.
 #[test]
+fn explicit_usage_target_must_match_the_declared_resource() {
+    let memory = resource_entity("Memory", &[("bytes", "occupancy", false)], None);
+    let storage = resource_entity("Storage", &[("bytes", "occupancy", false)], None);
+    let usage = usage_record("MemoryUsage", "Memory", &["bytes"]);
+
+    for target in ["Memory", "Storage"] {
+        let reference = DataType::EntityRef {
+            data: Some(Box::new(record_type("MemoryUsage"))),
+            annotations: AnnotationsBuilder::new()
+                .with_constraint(
+                    quent_ref_target::RefTargetConstraint::NAME,
+                    Some(target.to_owned()),
+                )
+                .build()
+                .unwrap(),
+        };
+        let worker = user_entity_with_data_type("Worker", true, reference, false);
+        let errors = resource_errors(&schema(
+            "App",
+            [memory.clone(), storage.clone(), worker],
+            [usage.clone()],
+        ));
+
+        if target == "Memory" {
+            assert!(errors.is_empty());
+        } else {
+            assert!(matches!(
+                errors.as_slice(),
+                [ResourceError::UsageTargetMismatch { target, resource, .. }]
+                    if target == "Storage" && resource == "Memory"
+            ));
+        }
+    }
+}
+
+#[test]
 fn usage_on_an_fsm_final_state_is_rejected() {
     let memory = resource_entity("Memory", &[("bytes", "occupancy", false)], None);
     let worker = final_state_user_entity("Worker", "MemoryUsage");

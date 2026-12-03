@@ -5,6 +5,7 @@
 
 use quent_constraints::{Constraint, utils::bullet_list};
 use quent_fsm::{Fsm, FsmConstraint};
+use quent_ref_target::RefTarget;
 use quent_schema::{
     Annotations, DataType, Identifier, Path,
     visitor::{Cursor, Element, Visitor},
@@ -41,7 +42,8 @@ pub use builder::{BuildError, ResourceBuilder, ResourceParts};
 /// 5. The resource named by a usage or bounds is a declared resource.
 /// 6. A usage claims only capacities declared by its resource.
 /// 7. A usage record is used only as data carried by an entity reference and
-///    cannot be nested in a list within that data.
+///    cannot be nested in a list within that data. An explicit reference target
+///    must match the resource named by the usage record.
 /// 8. A bounds record is used only by events of the resource it names and
 ///    cannot be carried by an entity reference.
 /// 9. Bounds records may be optional, but cannot be used in a list.
@@ -176,6 +178,7 @@ struct BoundsRecord {
 struct RecordRef {
     record: Path,
     on_entity_ref: bool,
+    ref_target: Option<RefTarget>,
     in_list: bool,
     in_reference_list: bool,
     entity: Option<(Path, bool)>,
@@ -268,17 +271,28 @@ impl Visitor for ResourceConstraint {
             // Record roles are visited after entity fields, so references are
             // resolved in `finish`.
             Element::DataType(DataType::Record(record)) => {
-                let entity_ref_index = cursor.elements().iter().rposition(|element| {
-                    matches!(element, Element::DataType(DataType::EntityRef { .. }))
-                });
+                let entity_ref =
+                    cursor
+                        .elements()
+                        .iter()
+                        .enumerate()
+                        .rev()
+                        .find_map(|(index, element)| match element {
+                            Element::DataType(DataType::EntityRef { annotations, .. }) => {
+                                Some((index, annotations))
+                            }
+                            _ => None,
+                        });
                 self.record_refs.push(RecordRef {
                     record: record.clone(),
-                    on_entity_ref: entity_ref_index.is_some(),
+                    on_entity_ref: entity_ref.is_some(),
+                    ref_target: entity_ref
+                        .and_then(|(_, annotations)| RefTarget::from_annotations(annotations)),
                     in_list: cursor
                         .elements()
                         .iter()
                         .any(|element| matches!(element, Element::DataType(DataType::List(_)))),
-                    in_reference_list: entity_ref_index.is_some_and(|index| {
+                    in_reference_list: entity_ref.is_some_and(|(index, _)| {
                         cursor.elements()[index + 1..]
                             .iter()
                             .any(|element| matches!(element, Element::DataType(DataType::List(_))))
@@ -340,6 +354,7 @@ impl Visitor for ResourceConstraint {
         for RecordRef {
             record,
             on_entity_ref,
+            ref_target,
             in_list,
             in_reference_list,
             entity,
@@ -358,6 +373,16 @@ impl Visitor for ResourceConstraint {
                 if !on_entity_ref {
                     errors.push(ResourceError::UsageNotOnReference {
                         location: location.clone(),
+                    });
+                    continue;
+                }
+                if let Some(target) = ref_target
+                    && target.as_ref() != &usage.resource
+                {
+                    errors.push(ResourceError::UsageTargetMismatch {
+                        location: location.clone(),
+                        target: target.as_ref().clone(),
+                        resource: usage.resource.clone(),
                     });
                     continue;
                 }
@@ -542,6 +567,12 @@ pub enum ResourceError {
     },
     #[error("{location}: a usage record is used outside an entity reference")]
     UsageNotOnReference { location: String },
+    #[error("{location}: reference targets \"{target}\" but the usage record names \"{resource}\"")]
+    UsageTargetMismatch {
+        location: String,
+        target: Path,
+        resource: Path,
+    },
     #[error("{location}: a usage record cannot be nested in list-valued reference data")]
     UsageInList { location: String },
     #[error("entity \"{entity}\" uses resource \"{resource}\" but is not an FSM")]
