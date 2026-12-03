@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { MouseEvent } from 'react';
+import { useRef, useState, type MouseEvent } from 'react';
 import { ChevronDown, Layers3 } from 'lucide-react';
 import {
   Button,
@@ -11,6 +11,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@quent/components';
+import { cn } from '@quent/utils';
 
 export interface ResourceViewOption {
   id: string;
@@ -24,6 +25,10 @@ interface ResourceViewsMenuProps {
 }
 
 export function ResourceViewsMenu({ options, onActiveChange }: ResourceViewsMenuProps) {
+  const [isOpen, setIsOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const hideTriggerAfterCloseRef = useRef(false);
+
   if (options.length === 0) {
     return null;
   }
@@ -32,34 +37,59 @@ export function ResourceViewsMenu({ options, onActiveChange }: ResourceViewsMenu
   const stopRowClick = (event: MouseEvent) => event.stopPropagation();
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          aria-label={`Timeline views, ${activeCount} shown`}
-          className="h-6 shrink-0 gap-1 px-1.5 text-[11px] text-muted-foreground"
-          onClick={stopRowClick}
-        >
-          <Layers3 />
-          Views · {activeCount}
-          <ChevronDown />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="min-w-44" onClick={stopRowClick}>
-        <DropdownMenuLabel className="text-xs">Timeline views</DropdownMenuLabel>
-        {options.map(option => (
-          <DropdownMenuCheckboxItem
-            key={option.id}
-            checked={option.isActive}
-            onCheckedChange={checked => onActiveChange(option.id, checked === true)}
-            onSelect={event => event.preventDefault()}
+    <span
+      className={cn(
+        'inline-flex w-0 shrink-0 overflow-hidden opacity-0 group-hover/info:mx-1 group-hover/info:w-auto group-hover/info:overflow-visible group-hover/info:opacity-100 focus-within:mx-1 focus-within:w-auto focus-within:overflow-visible focus-within:opacity-100',
+        isOpen && 'mx-1 w-auto overflow-visible opacity-100'
+      )}
+    >
+      <DropdownMenu open={isOpen} onOpenChange={setIsOpen}>
+        <DropdownMenuTrigger asChild>
+          <Button
+            ref={triggerRef}
+            type="button"
+            variant="outline"
+            size="xs"
+            aria-label={`Timeline views, ${activeCount} shown`}
+            title="Timeline views"
+            className="h-6 shrink-0 gap-1 px-1.5 text-[11px] text-muted-foreground"
+            onClick={stopRowClick}
           >
-            {option.label}
-          </DropdownMenuCheckboxItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+            <Layers3 />
+            {activeCount}
+            <ChevronDown />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          className="min-w-44"
+          onClick={stopRowClick}
+          onCloseAutoFocus={event => {
+            if (hideTriggerAfterCloseRef.current) {
+              hideTriggerAfterCloseRef.current = false;
+              event.preventDefault();
+              triggerRef.current?.blur();
+            }
+          }}
+          onPointerDownOutside={() => {
+            hideTriggerAfterCloseRef.current = true;
+          }}
+        >
+          <DropdownMenuLabel className="text-xs">Timeline views</DropdownMenuLabel>
+          {options.map(option => (
+            <DropdownMenuCheckboxItem
+              key={option.id}
+              checked={option.isActive}
+              onCheckedChange={checked => {
+                hideTriggerAfterCloseRef.current = true;
+                onActiveChange(option.id, checked === true);
+              }}
+            >
+              {option.label}
+            </DropdownMenuCheckboxItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </span>
   );
 }
