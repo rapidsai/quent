@@ -32,7 +32,7 @@ import { PinnableRowLabel } from './PinnableRowLabel';
 import { PinnedRowsSplit } from './PinnedRowsSplit';
 import { useSyncedHorizontalScroll } from './useSyncedHorizontalScroll';
 
-const DEFAULT_COLUMN_WIDTHS: ColumnWidth[] = [275, 'auto'];
+const DEFAULT_COLUMN_WIDTHS: ColumnWidth[] = [300, 'auto'];
 
 // Keeps the space for a scrollbar on every table, so their columns line up whether or not
 // any of them is currently scrolling.
