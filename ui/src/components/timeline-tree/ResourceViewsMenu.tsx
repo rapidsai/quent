@@ -33,7 +33,6 @@ export function ResourceViewsMenu({ options, onActiveChange }: ResourceViewsMenu
     return null;
   }
 
-  const activeCount = options.filter(option => option.isActive).length;
   const stopRowClick = (event: MouseEvent) => event.stopPropagation();
 
   return (
@@ -50,14 +49,13 @@ export function ResourceViewsMenu({ options, onActiveChange }: ResourceViewsMenu
             type="button"
             variant="outline"
             size="xs"
-            aria-label={`Timeline views, ${activeCount} shown`}
+            aria-label="Timeline views"
             title="Timeline views"
             data-timeline-views={options.map(option => option.label).join(',')}
             className="h-6 shrink-0 gap-1 px-1.5 text-[11px] text-muted-foreground"
             onClick={stopRowClick}
           >
             <Layers3 />
-            {activeCount}
             <ChevronDown />
           </Button>
         </DropdownMenuTrigger>
