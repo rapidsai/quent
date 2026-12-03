@@ -390,6 +390,26 @@ fn listed_bounds_records_are_rejected() {
     );
 }
 
+#[test]
+fn bounds_records_carried_by_entity_references_are_rejected() {
+    let memory = resource_entity_with_bounds_type(
+        "Memory",
+        &[("bytes", "occupancy", true)],
+        Some(DataType::EntityRef {
+            data: Some(Box::new(record_type("MemoryBounds"))),
+            annotations: Annotations::default(),
+        }),
+    );
+    let bounds = bounds_record("MemoryBounds", "Memory", &["bytes"]);
+    let errors = resource_errors(&schema("App", [memory], [bounds]));
+
+    assert!(
+        errors
+            .iter()
+            .any(|error| matches!(error, ResourceError::BoundsOnReference { .. }))
+    );
+}
+
 fn assert_misplaced_resource(case: &str, schema: &Schema) {
     assert!(
         resource_errors(schema)

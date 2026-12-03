@@ -42,7 +42,8 @@ pub use builder::{BuildError, ResourceBuilder, ResourceParts};
 /// 6. A usage claims only capacities declared by its resource.
 /// 7. A usage record is used only as data carried by an entity reference and
 ///    cannot be nested in a list within that data.
-/// 8. A bounds record is used only by events of the resource it names.
+/// 8. A bounds record is used only by events of the resource it names and
+///    cannot be carried by an entity reference.
 /// 9. Bounds records may be optional, but cannot be used in a list.
 ///
 /// ## Unit resources
@@ -396,6 +397,12 @@ impl Visitor for ResourceConstraint {
                     });
                     continue;
                 }
+                if *on_entity_ref {
+                    errors.push(ResourceError::BoundsOnReference {
+                        location: location.clone(),
+                    });
+                    continue;
+                }
                 // Requirement 8: a bounds record belongs to its resource, so the
                 // entity referencing it must be that resource.
                 let on_resource = matches!(entity, Some((entity, _)) if entity == &bounds.resource);
@@ -552,6 +559,8 @@ pub enum ResourceError {
     ForeignBounds { location: String, resource: Path },
     #[error("{location}: a bounds record cannot be used in a list")]
     BoundsInList { location: String },
+    #[error("{location}: a bounds record cannot be carried by an entity reference")]
+    BoundsOnReference { location: String },
     #[error(
         "{location}: bounds declare \"{capacity}\", which resource \"{resource}\" does not bound"
     )]
