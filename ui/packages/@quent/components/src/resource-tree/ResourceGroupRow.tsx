@@ -45,10 +45,12 @@ export const ResourceGroupRow = ({
   const hasMetadata = showType || showFsmStatic || showFsmSelector;
 
   return (
-    <div className="pb-1">
-      <DataText className="text-xs font-bold leading-none">{group.instance_name}</DataText>
+    <div className="min-w-0 pb-1">
+      <DataText className="block truncate text-xs font-bold leading-none">
+        {group.instance_name}
+      </DataText>
       {hasMetadata && (
-        <div className="flex flex-col gap-y-1">
+        <div className="flex min-w-0 flex-col gap-y-1">
           {showType && (
             <InlineSelector
               id={`${id}-resource-type`}
@@ -59,7 +61,7 @@ export const ResourceGroupRow = ({
             />
           )}
           {showFsmStatic && (
-            <span className="text-[11px] leading-none text-muted-foreground">
+            <span className="block truncate text-[11px] leading-none text-muted-foreground">
               FSM: <DataText className="text-foreground">{fsmOptions[0]!.label}</DataText>
             </span>
           )}

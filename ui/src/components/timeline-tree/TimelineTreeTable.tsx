@@ -167,8 +167,8 @@ export function TimelineTreeTable({
           widthIndex: 0,
           isFirst: true,
           headerContent: (
-            <div className="flex h-full select-none items-center px-3 text-xs font-semibold text-muted-foreground">
-              Resource
+            <div className="flex h-full min-w-0 select-none items-center px-3 text-xs font-semibold text-muted-foreground">
+              <span className="min-w-0 truncate">Resource</span>
             </div>
           ),
           render: ({ item, isPinned }: { item: TimelineTreeItem; isPinned?: boolean }) => {
