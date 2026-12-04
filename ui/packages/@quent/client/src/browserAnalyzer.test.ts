@@ -27,6 +27,8 @@ class TestWorker {
           response:
             '{"items":[{"id":"engine","start_time_unix_ns":9007199254740993}],"initial_group_by_attribute":null}',
         });
+      } else if (request.operation === 'operatorTable') {
+        this.reply({ id: request.id, response: new Uint8Array([1, 2, 3]) });
       } else if (request.operation === 'dataFlow') {
         this.reply({
           id: request.id,
@@ -58,6 +60,18 @@ describe('createBrowserAnalyzerClient', () => {
       dataUrl: 'trace.quent-browser',
     });
     expect(engines.items[0]?.start_time_unix_ns).toBe(9007199254740993n);
+  });
+
+  it('returns Arrow bytes without JSON parsing', async () => {
+    const worker = new TestWorker();
+    const client = await createBrowserAnalyzerClient(worker, {
+      moduleUrl: 'analyzer.js',
+      dataUrl: 'trace.quent-browser',
+    });
+
+    await expect(client.fetchOperatorTable('engine', 'query')).resolves.toEqual(
+      new Uint8Array([1, 2, 3])
+    );
   });
 
   it('maps unsupported data flow to optional absence', async () => {

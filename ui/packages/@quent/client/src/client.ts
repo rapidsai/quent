@@ -25,6 +25,7 @@ import type {
 /** Typed operations consumed by the UI, independent of their transport. */
 export interface ApiClient {
   fetchQueryBundle(engineId: string, queryId: string): Promise<QueryBundle<EntityRef>>;
+  fetchOperatorTable(engineId: string, queryId: string): Promise<Uint8Array>;
   fetchListEngines(): Promise<EngineListResponse>;
   fetchEngineContexts(engineId: string): Promise<EngineContexts>;
   fetchNvtxCatalog(contextId: string, queryStartUnixNs: bigint): Promise<NvtxCatalog | null>;

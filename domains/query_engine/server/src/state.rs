@@ -40,6 +40,20 @@ where
     }
 }
 
+impl<A> ServiceState<A>
+where
+    A: UiAnalyzer + Send + Sync + 'static,
+{
+    pub async fn operator_table_arrow(
+        &self,
+        engine_id: Uuid,
+        query_id: Uuid,
+    ) -> ServerResult<Vec<u8>> {
+        let analyzer = self.analyzers.get(engine_id).await?;
+        Ok(tokio::task::spawn_blocking(move || analyzer.operator_table_arrow(query_id)).await??)
+    }
+}
+
 #[async_trait::async_trait]
 impl<A> ServerContract for ServiceState<A>
 where

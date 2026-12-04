@@ -100,6 +100,22 @@ async function httpFetchQueryBundle(
   );
 }
 
+async function httpFetchOperatorTable(
+  engineId: string,
+  queryId: string,
+  baseUrl?: string
+): Promise<Uint8Array> {
+  const response = await apiFetchResponse(
+    `/engines/${engineId}/query/${queryId}/operators.arrow`,
+    undefined,
+    baseUrl
+  );
+  if (!response.ok) {
+    throw new Error(`API Error: ${response.status} ${response.statusText}`);
+  }
+  return new Uint8Array(await response.arrayBuffer());
+}
+
 async function httpFetchListEngines(baseUrl?: string): Promise<EngineListResponse> {
   return apiFetch<EngineListResponse>('/engines', { params: { with_metadata: true } }, baseUrl);
 }
@@ -282,6 +298,8 @@ export function createHttpApiClient(baseUrl?: string): ApiClient {
   const normalized = baseUrl?.replace(/\/+$/u, '');
   return {
     fetchQueryBundle: (engineId, queryId) => httpFetchQueryBundle(engineId, queryId, normalized),
+    fetchOperatorTable: (engineId, queryId) =>
+      httpFetchOperatorTable(engineId, queryId, normalized),
     fetchListEngines: () => httpFetchListEngines(normalized),
     fetchEngineContexts: engineId => httpFetchEngineContexts(engineId, normalized),
     fetchNvtxCatalog: (contextId, queryStartUnixNs) =>
@@ -314,6 +332,8 @@ export const { getApiClient, setApiClient } = (() => {
 
 export const fetchQueryBundle = (...args: Parameters<ApiClient['fetchQueryBundle']>) =>
   getApiClient().fetchQueryBundle(...args);
+export const fetchOperatorTable = (...args: Parameters<ApiClient['fetchOperatorTable']>) =>
+  getApiClient().fetchOperatorTable(...args);
 export const fetchListEngines = (...args: Parameters<ApiClient['fetchListEngines']>) =>
   getApiClient().fetchListEngines(...args);
 export const fetchEngineContexts = (...args: Parameters<ApiClient['fetchEngineContexts']>) =>

@@ -70,6 +70,11 @@ pub trait UiAnalyzer {
     /// non-volumous information related to this query.
     fn query_bundle(&self, query_id: Uuid) -> AnalyzerResult<ui::QueryBundle>;
 
+    /// Stream operator facts in Arrow IPC format for interactive pivoting.
+    fn operator_table_arrow(&self, query_id: Uuid) -> AnalyzerResult<Vec<u8>> {
+        crate::operator_table::encode_operator_table(self.query_bundle(query_id)?)
+    }
+
     /// Access the underlying query engine model of this analyzer.
     fn query_engine_model(&self) -> &impl QueryEngineModel;
 

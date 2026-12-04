@@ -128,6 +128,8 @@ export type { Column, ColumnComponent, ColumnWidth, IconComponent } from './ui/t
 export { Badge, badgeVariants } from './ui/badge';
 export { TruncatedBadgeList } from './ui/truncated-badge-list';
 export type { TruncatedBadgeListProps } from './ui/truncated-badge-list';
+export { SelectedItemList } from './ui/selected-item-list';
+export type { SelectedItemListProps } from './ui/selected-item-list';
 export { OptionMultiSelect } from './ui/option-multi-select';
 export type { OptionMultiSelectOption } from './ui/option-multi-select';
 export {

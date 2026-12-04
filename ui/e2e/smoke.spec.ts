@@ -41,7 +41,9 @@ test('smoke tests the query profiler routes', async ({ page }) => {
       name: 'operators',
       path: `${QUERY_PATH}/operators`,
       ready: () =>
-        page.getByText(/Select a plan on the left to view operators|Worker \/ Plan/).first(),
+        page
+          .locator('perspective-viewer')
+          .or(page.getByText('Select a plan on the left to view operators')),
     },
     {
       name: 'entities',

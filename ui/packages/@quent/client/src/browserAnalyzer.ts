@@ -26,6 +26,7 @@ export type BrowserAnalyzerOperation =
   | { operation: 'engineContexts'; engineId: string }
   | { operation: 'listQueries'; engineId: string }
   | { operation: 'queryBundle'; engineId: string; queryId: string }
+  | { operation: 'operatorTable'; engineId: string; queryId: string }
   | {
       operation: 'singleTimeline';
       engineId: string;
@@ -67,7 +68,7 @@ export interface BrowserAnalyzerErrorReply {
 }
 
 export type BrowserAnalyzerWorkerReply =
-  { id: number; response: string } | { id: number; error: BrowserAnalyzerErrorReply };
+  { id: number; response: string | Uint8Array } | { id: number; error: BrowserAnalyzerErrorReply };
 
 export class BrowserAnalyzerError extends Error {
   constructor(
@@ -137,7 +138,7 @@ export async function createBrowserAnalyzerClient(
   let nextId = 0;
   const pending = new Map<
     number,
-    { resolve: (value: string) => void; reject: (reason: Error) => void }
+    { resolve: (value: string | Uint8Array) => void; reject: (reason: Error) => void }
   >();
   let workerError: Error | undefined;
 
@@ -168,14 +169,26 @@ export async function createBrowserAnalyzerClient(
     if (workerError) {
       return Promise.reject(workerError);
     }
-    return new Promise<string>((resolve, reject) => {
+    return new Promise<string | Uint8Array>((resolve, reject) => {
       const id = nextId++;
       pending.set(id, { resolve, reject });
       worker.postMessage({ id, ...request });
     });
   };
-  const call = async <T>(operation: BrowserAnalyzerOperation): Promise<T> =>
-    parseJsonWithBigInt<T>(await send({ type: 'operation', ...operation }));
+  const call = async <T>(operation: BrowserAnalyzerOperation): Promise<T> => {
+    const response = await send({ type: 'operation', ...operation });
+    if (typeof response !== 'string') {
+      throw new Error('browser analyzer returned binary data for a JSON operation');
+    }
+    return parseJsonWithBigInt<T>(response);
+  };
+  const callArrow = async (operation: BrowserAnalyzerOperation): Promise<Uint8Array> => {
+    const response = await send({ type: 'operation', ...operation });
+    if (!(response instanceof Uint8Array)) {
+      throw new Error('browser analyzer returned JSON for an Arrow operation');
+    }
+    return response;
+  };
 
   await send({ type: 'init', ...options });
 
@@ -186,6 +199,8 @@ export async function createBrowserAnalyzerClient(
     fetchListQueries: engineId => call<QueryListResponse>({ operation: 'listQueries', engineId }),
     fetchQueryBundle: (engineId, queryId) =>
       call<QueryBundle<EntityRef>>({ operation: 'queryBundle', engineId, queryId }),
+    fetchOperatorTable: (engineId, queryId) =>
+      callArrow({ operation: 'operatorTable', engineId, queryId }),
     fetchSingleTimeline: (engineId, request) =>
       call<SingleTimelineResponse>({ operation: 'singleTimeline', engineId, request }),
     fetchBulkTimelines: (engineId, request) =>

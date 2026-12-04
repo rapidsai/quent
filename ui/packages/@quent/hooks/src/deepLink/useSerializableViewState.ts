@@ -150,10 +150,11 @@ export function useSerializableViewState({
         ...(enabledIndices && {
           enabledGroups: operatorTableGroupKeys.filter(key => enabledIndices[key]),
         }),
-        ...(selectedStats &&
-          orderedStats && {
-            visibleStats: orderedStats.filter(stat => selectedStats.has(stat)),
-          }),
+        ...(orderedStats && {
+          visibleStats: selectedStats
+            ? orderedStats.filter(stat => selectedStats.has(stat))
+            : orderedStats,
+        }),
         ...(store.get(aggModeAtomFamily(operatorTablePersistKey)) && {
           aggregation: store.get(aggModeAtomFamily(operatorTablePersistKey))!,
         }),

@@ -29,7 +29,7 @@ import {
   SCALE_TYPE,
   NODE_LABEL_FIELD,
 } from '@quent/utils';
-import { OPERATOR_TABLE_INDEX_ORDER } from '@/components/operator-table/types';
+import { OPERATOR_TABLE_DEEP_LINK_GROUPS } from '@/components/operator-table/types';
 import { MAX_RESOURCE_FILTER_QUERY_LENGTH } from '@/features/resource-filter/resourceFilter';
 import {
   DEEP_LINK_COMPATIBILITY_PAYLOAD,
@@ -429,7 +429,7 @@ describe('deep-link state validation', () => {
     for (const scaleType of Object.values(SCALE_TYPE)) {
       expect(DeepLinkStateV3Schema.validate({ ...base, dag: { scaleType } })).toBe(true);
     }
-    expect(OperatorGroupSchema.options).toEqual([...OPERATOR_TABLE_INDEX_ORDER]);
+    expect(OperatorGroupSchema.options).toEqual([...OPERATOR_TABLE_DEEP_LINK_GROUPS]);
   });
 });
 

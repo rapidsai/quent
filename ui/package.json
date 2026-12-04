@@ -62,6 +62,10 @@
     "stats": "vite build && open stats.html"
   },
   "dependencies": {
+    "@perspective-dev/client": "^5.10.0",
+    "@perspective-dev/server": "^5.10.0",
+    "@perspective-dev/viewer": "^5.10.0",
+    "@perspective-dev/viewer-datagrid": "^5.10.0",
     "@quent/client": "workspace:*",
     "@quent/components": "workspace:*",
     "@quent/hooks": "workspace:*",

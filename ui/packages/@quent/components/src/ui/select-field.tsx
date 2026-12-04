@@ -32,6 +32,7 @@ export interface SelectFieldProps {
   value: string;
   onValueChange: (value: string | null) => void;
   placeholder?: string;
+  disabled?: boolean;
   /** Show a clear button inside the trigger when a value is selected */
   clearable?: boolean;
   /** className applied to the outer wrapper */
@@ -51,6 +52,7 @@ export const SelectField = ({
   value,
   onValueChange,
   placeholder,
+  disabled = false,
   clearable = true,
   className,
   triggerClassName,
@@ -61,7 +63,7 @@ export const SelectField = ({
     {label && (
       <span className="text-xs text-muted-foreground shrink-0 whitespace-nowrap">{label}</span>
     )}
-    <Select value={value} onValueChange={onValueChange}>
+    <Select value={value} onValueChange={onValueChange} disabled={disabled}>
       <SelectTrigger
         aria-label={ariaLabel ?? label}
         title={options.find(option => option.value === value)?.title}
