@@ -616,14 +616,14 @@ entities:
         "class WorkerHandle:\n    \"\"\"A worker.\n\n    Emits events for one `Worker` entity.\n    \"\"\"\n"
     ));
     assert!(content.contains(
-        "    def finished(self, *, task: TaskDict) -> None:\n        \"\"\"Reports a completed task.\n        Includes the task identifier.\n\n        task: Identifies the task.\n        \"\"\"\n        ...\n"
+        "    def finished(self, *, task: TaskDict) -> None:\n        \"\"\"Reports a completed task.\n        Includes the task identifier.\n\n        Args:\n            task: Identifies the task.\n        \"\"\"\n        ...\n"
     ));
     assert!(content.contains("def started(self) -> None: ...\n"));
     assert!(!content.contains("\"\"\"\"\"\""));
 
     let timestamped_stubs = python_stubs(model, &timestamped());
     assert!(timestamped_stubs.contains(
-        "    def finished_at(self, timestamp_ns: int, *, task: TaskDict) -> None:\n        \"\"\"Reports a completed task.\n        Includes the task identifier.\n\n        task: Identifies the task.\n        \"\"\"\n        ...\n"
+        "    def finished_at(self, timestamp_ns: int, *, task: TaskDict) -> None:\n        \"\"\"Reports a completed task.\n        Includes the task identifier.\n\n        Args:\n            task: Identifies the task.\n        \"\"\"\n        ...\n"
     ));
 }
 
@@ -675,7 +675,7 @@ entities:
     );
     assert!(
         content.contains(
-            "class WorkerObserver:\n    \"\"\"Reads logs \"'' here.\n    Split line end.\n\n    Last.\n\n    Creates handles for `Worker` entities.\n    \"\"\"\n"
+            "class WorkerObserver:\n    \"\"\"Reads logs \\\"\\\"\\\" here.\n    Split line end.\n\n    Last.\n\n    Creates handles for `Worker` entities.\n    \"\"\"\n"
         ),
         "{content}"
     );
@@ -684,12 +684,100 @@ entities:
     assert!(content.contains("def started(self) -> None: ...\n"));
     assert!(!content.contains("\"\"\"\"\"\""));
     assert!(
-        content.contains("class HiDict(TypedDict):\n    \"\"\"Say \"hi\\\"\"\"\"\n"),
+        content.contains("class HiDict(TypedDict):\n    \"\"\"Say \\\"hi\\\"\"\"\"\n"),
         "{content}"
     );
     assert!(
         content.contains(
             "class PathDict(TypedDict):\n    \"\"\"bad \\\\x1 and \\\\u12 and \\\\n end\"\"\"\n"
+        ),
+        "{content}"
+    );
+}
+
+#[test]
+fn escapes_every_quote_in_python_stub_docs() {
+    let content = python_stubs(
+        r#"quent: '0.1.0'
+model: Test
+records:
+  Example:
+    doc: 'Example: x = """hi"""'
+"#,
+        &Options::default(),
+    );
+    assert!(
+        content.contains(r#"    """Example: x = \"\"\"hi\"\"\""""#),
+        "{content}"
+    );
+}
+
+#[test]
+fn indents_multi_line_attribute_docs_under_args() {
+    let content = python_stubs(
+        r#"quent: '0.1.0'
+model: Test
+entities:
+  Worker:
+    events:
+      finished:
+        attributes:
+          first: { type: string, doc: "A multi\nline doc." }
+          second: { type: string, doc: Another. }
+"#,
+        &Options::default(),
+    );
+    assert!(
+        content.contains(
+            "        \"\"\"Args:\n            first: A multi\n                line doc.\n            second: Another.\n        \"\"\"\n"
+        ),
+        "{content}"
+    );
+}
+
+#[test]
+fn fsm_stub_omits_sequence_from_parameters_and_docs() {
+    let content = python_stubs(
+        r#"quent: '0.2.0'
+model: Test
+fsms:
+  Task:
+    states:
+      queued:
+        initial: true
+        attributes:
+          priority: { type: u8, doc: The task priority. }
+        to: [done]
+      done: {}
+"#,
+        &Options::default(),
+    );
+    assert!(
+        content.contains(
+            "    def queued(self, *, priority: int) -> TaskQueuedHandle:\n        \"\"\"Args:\n            priority: The task priority.\n        \"\"\"\n"
+        ),
+        "{content}"
+    );
+    assert!(!content.contains("seq:"), "{content}");
+}
+
+#[test]
+fn metric_stub_documents_unit_without_yaml_docs() {
+    let content = python_stubs(
+        r#"quent: '0.2.0'
+model: Test
+metrics:
+  QueueDepth:
+    type: u64
+    unit: '{item}'
+    samples:
+      observed: {}
+"#,
+        &Options::default(),
+    );
+    assert!(
+        content.contains(
+            "    def observed(self, *, value: int) -> None:\n        \"\"\"Args:\n            value: Sample value measured in `{item}`.\n        \"\"\"\n"
         ),
         "{content}"
     );

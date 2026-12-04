@@ -432,31 +432,15 @@ fn usable_docs(docs: Option<&str>) -> Option<String> {
 }
 
 fn escape_docstring(docs: &str) -> String {
+    // Escaping every quote keeps `"""` and a trailing `"` from closing the
+    // docstring early, and Python reads the escapes back as the exact text.
     let mut escaped = String::with_capacity(docs.len());
-    let chars: Vec<char> = docs.chars().collect();
-    let mut index = 0;
-    while index < chars.len() {
-        if chars[index] == '"'
-            && chars.get(index + 1) == Some(&'"')
-            && chars.get(index + 2) == Some(&'"')
-        {
-            escaped.push_str("\"''");
-            index += 3;
-            continue;
+    for ch in docs.chars() {
+        match ch {
+            '\\' => escaped.push_str("\\\\"),
+            '"' => escaped.push_str("\\\""),
+            _ => escaped.push(ch),
         }
-        if chars[index] == '\\' {
-            escaped.push('\\');
-            escaped.push('\\');
-            index += 1;
-            continue;
-        }
-        escaped.push(chars[index]);
-        index += 1;
-    }
-    // A one-line docstring is wrapped as """...""". A trailing quote would
-    // close that literal early ("""Say "hi""""). Escape just that quote.
-    if !escaped.contains('\n') && escaped.ends_with('"') {
-        escaped.insert(escaped.len() - 1, '\\');
     }
     escaped
 }
@@ -474,17 +458,21 @@ fn event_doc_text(event: &quent_schema::Event, skip_sequence: bool) -> Option<St
         let Some(docs) = usable_docs(field.annotations().docs()) else {
             continue;
         };
-        if !fields.is_empty() {
-            fields.push('\n');
+        if fields.is_empty() {
+            fields.push_str("Args:");
         }
         let name = py_safe(&to_case(field.name(), Case::Snake));
         let mut lines = docs.split('\n');
+        fields.push_str("\n    ");
         fields.push_str(&name);
         fields.push_str(": ");
         fields.push_str(lines.next().unwrap_or(""));
         for line in lines {
             fields.push('\n');
-            fields.push_str(line);
+            if !line.is_empty() {
+                fields.push_str("        ");
+                fields.push_str(line);
+            }
         }
     }
     if !fields.is_empty() {
@@ -622,53 +610,3 @@ fn type_key(ty: &DataType) -> String {
     }
 }
 use std::collections::BTreeMap;
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn generate_stubs(model: &str) -> String {
-        let schema = quent_yaml::parse_from_str(model, None).unwrap().schema;
-        emit(&schema, &Options::default()).remove(0).content
-    }
-
-    #[test]
-    fn fsm_stub_omits_sequence_from_parameters_and_docs() {
-        let content = generate_stubs(
-            r#"quent: '0.2.0'
-model: Test
-fsms:
-  Task:
-    states:
-      queued:
-        initial: true
-        attributes:
-          priority: { type: u8, doc: The task priority. }
-        to: [done]
-      done: {}
-"#,
-        );
-        assert!(content.contains(
-            "    def queued(self, *, priority: int) -> TaskQueuedHandle:\n        \"\"\"priority: The task priority.\"\"\"\n"
-        ), "{content}");
-        assert!(!content.contains("seq:"), "{content}");
-    }
-
-    #[test]
-    fn metric_stub_documents_unit_without_yaml_docs() {
-        let content = generate_stubs(
-            r#"quent: '0.2.0'
-model: Test
-metrics:
-  QueueDepth:
-    type: u64
-    unit: '{item}'
-    samples:
-      observed: {}
-"#,
-        );
-        assert!(content.contains(
-            "    def observed(self, *, value: int) -> None:\n        \"\"\"value: Sample value measured in `{item}`.\"\"\"\n"
-        ), "{content}");
-    }
-}
