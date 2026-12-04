@@ -3,7 +3,7 @@
 
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vite-plus/test';
-import { waitFor, act, within } from '@testing-library/react';
+import { waitFor, act, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithQuery } from '@/test/test-utils';
 import { Provider as JotaiProvider, createStore } from 'jotai';
@@ -18,7 +18,6 @@ import type {
   NvtxCatalog,
 } from '@quent/utils';
 import {
-  DEFAULT_TIMELINE_HEIGHT,
   LONG_ENTITIES_ROW_TYPE,
   NVTX_LANE_ROW_TYPE,
   NVTX_SECTION_ROW_TYPE,
@@ -28,7 +27,7 @@ import {
 import { operatorTimelineRowId } from '@quent/components';
 import { pinnedIdsAtom, resourceFilterAtom } from '@/atoms/resourceTree';
 import { EMPTY_RESOURCE_FILTER } from '@/features/resource-filter/resourceFilter';
-import { TIMELINE_SUB_ROW_DISCLOSURE_HEIGHT, type ResourceTimelineSubRow } from './sub-rows';
+import type { ResourceTimelineSubRow } from './sub-rows';
 
 // ---------------------------------------------------------------------------
 // Mock heavy/visual dependencies so tests run without a real browser/canvas
@@ -74,7 +73,6 @@ let capturedPinnedExpansion:
 let capturedClearPinned: (() => void) | undefined;
 let capturedBulkExtraItems: TreeTableItem[] | undefined;
 let capturedOnExpandChange: ((itemId: string, isExpanded: boolean) => void) | undefined;
-let capturedGetRowHeight: ((item: TreeTableItem) => number) | undefined;
 let capturedInlineSelectors: Array<{
   id: string;
   value: string;
@@ -139,7 +137,6 @@ vi.mock('@quent/components', async importOriginal => {
         capturedHighlightedIds = props.highlightedItemIds ?? new Set();
         capturedExpandedIds = props.controlledExpandedIds ?? new Set();
         capturedOnExpandChange = props.onExpandChange;
-        capturedGetRowHeight = props.getRowHeight;
       }
       const longEntityElement = props.columns[1]?.render?.({
         item: {
@@ -149,7 +146,13 @@ vi.mock('@quent/components', async importOriginal => {
         },
       });
       if (React.isValidElement(longEntityElement)) {
-        capturedLongEntityProps = longEntityElement.props as typeof capturedLongEntityProps;
+        const chartElement =
+          longEntityElement.type === 'div'
+            ? (longEntityElement.props as { children?: React.ReactNode }).children
+            : longEntityElement;
+        if (React.isValidElement(chartElement)) {
+          capturedLongEntityProps = chartElement.props as typeof capturedLongEntityProps;
+        }
       }
 
       const renderItems = (items: TreeTableItem[], level = 0): React.ReactNode =>
@@ -299,7 +302,7 @@ const CUSTOM_SUB_ROW_TYPE = 'custom-sub-row';
 const customSubRow: ResourceTimelineSubRow = {
   id: 'custom',
   label: 'Custom',
-  disclosureRowType: 'custom-sub-row-disclosure',
+  rowType: CUSTOM_SUB_ROW_TYPE,
   expandOwnerByDefault: false,
   pinsWithOwner: false,
   injectRows: rootItem => ({
@@ -332,7 +335,6 @@ beforeEach(() => {
   capturedClearPinned = undefined;
   capturedBulkExtraItems = undefined;
   capturedOnExpandChange = undefined;
-  capturedGetRowHeight = undefined;
   capturedLongEntityProps = undefined;
   vi.mocked(clientApi.useNvtxStream).mockReturnValue({
     contextId: undefined,
@@ -661,7 +663,7 @@ describe('QueryResourceTree — configurable resource subrows', () => {
     expect(rowTypes).toContain(LONG_ENTITIES_ROW_TYPE);
   });
 
-  it('renders disclosure headers more compactly than timeline rows', () => {
+  it('keeps inactive chart rows in the model but hidden from layout', () => {
     renderWithQuery(
       <JotaiProvider store={createStore()}>
         <QueryResourceTree engineId="engine-1" queryBundle={makeBundle()} />
@@ -669,14 +671,15 @@ describe('QueryResourceTree — configurable resource subrows', () => {
     );
 
     const resource = capturedTreeData[0]?.children?.[0];
-    const disclosure = resource?.children?.[0];
+    const chartRow = resource?.children?.[0];
     expect(resource).toBeDefined();
-    expect(disclosure).toBeDefined();
-    expect(capturedGetRowHeight?.(resource!)).toBe(DEFAULT_TIMELINE_HEIGHT);
-    expect(capturedGetRowHeight?.(disclosure!)).toBe(TIMELINE_SUB_ROW_DISCLOSURE_HEIGHT);
+    expect(chartRow).toMatchObject({
+      id: '__long_entities__res-1',
+      rowPlacement: 'hidden',
+    });
   });
 
-  it('makes an open disclosure row as tall as its chart, since the chart is drawn in it', async () => {
+  it('attaches an active chart row and hides it again when closed', async () => {
     const store = createStore();
     store.set(showNestedChartRowsAtom, true);
     renderWithQuery(
@@ -685,32 +688,72 @@ describe('QueryResourceTree — configurable resource subrows', () => {
       </JotaiProvider>
     );
 
-    const entitiesDisclosureId = '__long_entities_disclosure__res-1';
-    await waitFor(() => expect(capturedExpandedIds).toContain(entitiesDisclosureId));
-    const disclosure = capturedTreeData[0]?.children?.[0]?.children?.[0];
-    expect(disclosure?.id).toBe(entitiesDisclosureId);
-    expect(capturedGetRowHeight?.(disclosure!)).toBe(DEFAULT_TIMELINE_HEIGHT);
+    const entitiesRowId = '__long_entities__res-1';
+    await waitFor(() => expect(capturedExpandedIds).toContain(entitiesRowId));
+    expect(capturedTreeData[0]?.children?.[0]?.children?.[0]).toMatchObject({
+      id: entitiesRowId,
+      rowPlacement: 'attached',
+    });
 
-    act(() => capturedOnExpandChange?.(entitiesDisclosureId, false));
-    await waitFor(() => expect(capturedExpandedIds).not.toContain(entitiesDisclosureId));
-    expect(capturedGetRowHeight?.(disclosure!)).toBe(TIMELINE_SUB_ROW_DISCLOSURE_HEIGHT);
+    act(() => capturedOnExpandChange?.(entitiesRowId, false));
+    await waitFor(() => expect(capturedExpandedIds).not.toContain(entitiesRowId));
+    expect(capturedTreeData[0]?.children?.[0]?.children?.[0]?.rowPlacement).toBe('hidden');
   });
 
-  it('shows the Entities row but keeps its chart closed by default', async () => {
+  it('toggles attached lanes from the resource Views menu', async () => {
+    const user = userEvent.setup();
+    const { getByRole } = renderWithQuery(
+      <JotaiProvider store={createStore()}>
+        <QueryResourceTree engineId="engine-1" queryBundle={makeBundle()} />
+      </JotaiProvider>
+    );
+
+    const viewsButton = getByRole('button', { name: 'Timeline views' });
+    expect(viewsButton).toHaveAttribute('title', 'Timeline views');
+    expect(viewsButton).toHaveAttribute('data-timeline-views', 'Entities');
+    expect(viewsButton).not.toHaveTextContent('0');
+    expect(viewsButton).not.toHaveTextContent('Views');
+
+    await user.click(viewsButton);
+    const entities = getByRole('menuitemcheckbox', { name: 'Entities' });
+    expect(entities).not.toBeChecked();
+
+    await user.click(entities);
+    await waitFor(() => expect(entities).not.toBeInTheDocument());
+    expect(viewsButton).toHaveAttribute('aria-expanded', 'false');
+    expect(viewsButton).not.toHaveFocus();
+
+    const rowId = '__long_entities__res-1';
+    await waitFor(() => expect(capturedExpandedIds).toContain(rowId));
+    expect(capturedTreeData[0]?.children?.[0]?.children?.[0]).toMatchObject({
+      id: rowId,
+      rowPlacement: 'attached',
+    });
+
+    await user.click(viewsButton);
+    const selectedEntities = getByRole('menuitemcheckbox', { name: 'Entities' });
+    expect(selectedEntities).toBeChecked();
+
+    fireEvent.pointerDown(document.body);
+    await waitFor(() => expect(selectedEntities).not.toBeInTheDocument());
+    expect(viewsButton).toHaveAttribute('aria-expanded', 'false');
+    expect(viewsButton).not.toHaveFocus();
+  });
+
+  it('keeps attached charts inactive by default', async () => {
     renderWithQuery(
       <JotaiProvider store={createStore()}>
         <QueryResourceTree engineId="engine-1" queryBundle={withPlanWorker(makeWorkerBundle())} />
       </JotaiProvider>
     );
 
-    // The resource is open so the Entities row shows, but the chart under it is closed.
     await waitFor(() => expect(capturedExpandedIds).toContain(RESOURCE_ID));
     expect(capturedExpandedIds).toContain(ENGINE_ID);
-    expect(capturedExpandedIds).not.toContain('__long_entities_disclosure__res-1');
-    expect(capturedExpandedIds).not.toContain('__operator_timeline_disclosure__worker-id-1');
+    expect(capturedExpandedIds).not.toContain('__long_entities__res-1');
+    expect(capturedExpandedIds).not.toContain('__operator_timeline__worker-id-1');
   });
 
-  it('shows chart disclosures when the setting is on and lets each one collapse independently', async () => {
+  it('shows attached charts when the setting is on and lets each one hide independently', async () => {
     const store = createStore();
     store.set(showNestedChartRowsAtom, true);
     renderWithQuery(
@@ -719,21 +762,21 @@ describe('QueryResourceTree — configurable resource subrows', () => {
       </JotaiProvider>
     );
 
-    const entitiesDisclosureId = '__long_entities_disclosure__res-1';
-    const operatorsDisclosureId = '__operator_timeline_disclosure__worker-id-1';
+    const entitiesRowId = '__long_entities__res-1';
+    const operatorsRowId = '__operator_timeline__worker-id-1';
     await waitFor(() => {
       expect(capturedExpandedIds).toContain(ENGINE_ID);
-      expect(capturedExpandedIds).toContain(entitiesDisclosureId);
-      expect(capturedExpandedIds).toContain(operatorsDisclosureId);
+      expect(capturedExpandedIds).toContain(entitiesRowId);
+      expect(capturedExpandedIds).toContain(operatorsRowId);
     });
 
-    act(() => capturedOnExpandChange?.(entitiesDisclosureId, false));
+    act(() => capturedOnExpandChange?.(entitiesRowId, false));
 
-    await waitFor(() => expect(capturedExpandedIds).not.toContain(entitiesDisclosureId));
-    expect(capturedExpandedIds).toContain(operatorsDisclosureId);
+    await waitFor(() => expect(capturedExpandedIds).not.toContain(entitiesRowId));
+    expect(capturedExpandedIds).toContain(operatorsRowId);
   });
 
-  it('shows and hides every entity and operator disclosure when the setting changes', async () => {
+  it('shows and hides every entity and operator chart when the setting changes', async () => {
     const store = createStore();
     renderWithQuery(
       <JotaiProvider store={store}>
@@ -741,20 +784,20 @@ describe('QueryResourceTree — configurable resource subrows', () => {
       </JotaiProvider>
     );
 
-    const entitiesDisclosureId = '__long_entities_disclosure__res-1';
-    const operatorsDisclosureId = '__operator_timeline_disclosure__worker-id-1';
+    const entitiesRowId = '__long_entities__res-1';
+    const operatorsRowId = '__operator_timeline__worker-id-1';
     await waitFor(() => expect(capturedExpandedIds).toContain(ENGINE_ID));
 
     act(() => store.set(showNestedChartRowsAtom, true));
     await waitFor(() => {
-      expect(capturedExpandedIds).toContain(entitiesDisclosureId);
-      expect(capturedExpandedIds).toContain(operatorsDisclosureId);
+      expect(capturedExpandedIds).toContain(entitiesRowId);
+      expect(capturedExpandedIds).toContain(operatorsRowId);
     });
 
     act(() => store.set(showNestedChartRowsAtom, false));
     await waitFor(() => {
-      expect(capturedExpandedIds).not.toContain(entitiesDisclosureId);
-      expect(capturedExpandedIds).not.toContain(operatorsDisclosureId);
+      expect(capturedExpandedIds).not.toContain(entitiesRowId);
+      expect(capturedExpandedIds).not.toContain(operatorsRowId);
     });
   });
 
@@ -822,7 +865,7 @@ describe('QueryResourceTree — resource filtering', () => {
     );
     await waitFor(() => expect(capturedTreeData[0]?.id).toBe(RESOURCE_ID));
     expect(capturedTreeData[0]?.id).toBe(RESOURCE_ID);
-    expect(capturedTreeData[0]?.children?.[0]?.type).toBe('long-entities-disclosure');
+    expect(capturedTreeData[0]?.children?.[0]?.type).toBe(LONG_ENTITIES_ROW_TYPE);
     expect(collectRowTypes(capturedTreeData)).toContain(LONG_ENTITIES_ROW_TYPE);
     expect(capturedHighlightedIds).not.toContain(RESOURCE_ID);
   });
@@ -1097,12 +1140,12 @@ describe('QueryResourceTree — pinned rows', () => {
     renderWithPins([RESOURCE_ID]);
 
     await waitFor(() => expect(pinnedIds()).toEqual([RESOURCE_ID]));
-    const [disclosure] = capturedPinnedItems[0]?.children ?? [];
+    const [chartRow] = capturedPinnedItems[0]?.children ?? [];
     expect(capturedPinnedItems[0]?.children).toHaveLength(1);
-    expect(disclosure?.type).toBe('long-entities-disclosure');
-    expect(disclosure?.children?.map(child => child.id)).toEqual([
-      `__long_entities__${RESOURCE_ID}`,
-    ]);
+    expect(chartRow).toMatchObject({
+      id: `__long_entities__${RESOURCE_ID}`,
+      type: LONG_ENTITIES_ROW_TYPE,
+    });
   });
 
   it('ignores a pin on an Entities row, such as from an old shared link', async () => {
@@ -1320,7 +1363,9 @@ describe('QueryResourceTree — pin buttons', () => {
     expect(unpinButtons).toHaveLength(2);
     unpinButtons.forEach(button => expect(button).toHaveAttribute('aria-pressed', 'true'));
 
-    await userEvent.click(within(getByTestId('pinned-row')).getByRole('button'));
+    await userEvent.click(
+      within(getByTestId('pinned-row')).getByRole('button', { name: 'Unpin GPU 0' })
+    );
 
     expect(store.get(pinnedIdsAtom).size).toBe(0);
     expect(queryAllByTestId('pinned-row')).toHaveLength(0);
@@ -1359,7 +1404,7 @@ describe('QueryResourceTree — pin buttons', () => {
     expect(within(pinnedRow!).getAllByTestId('pinned-row-path')).toHaveLength(1);
     expect(within(pinnedRow!).getAllByText('Entities').length).toBeGreaterThan(0);
     expect(capturedPinnedItems[0]?.children?.map(child => child.type)).toEqual([
-      'long-entities-disclosure',
+      LONG_ENTITIES_ROW_TYPE,
     ]);
   });
 
@@ -1376,7 +1421,7 @@ describe('QueryResourceTree — pin buttons', () => {
 
     expect(within(pinnedRow!).getAllByText('Operators').length).toBeGreaterThan(0);
     expect(capturedPinnedItems[0]?.children?.map(child => child.type)).toEqual([
-      'operator-timeline-disclosure',
+      OPERATOR_TIMELINE_ROW_TYPE,
     ]);
   });
 

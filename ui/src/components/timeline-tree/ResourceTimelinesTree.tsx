@@ -7,7 +7,6 @@ import { useCallback, useDeferredValue, useEffect, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { fetchSingleTimeline, DEFAULT_STALE_TIME } from '@quent/client';
 import {
-  DEFAULT_TIMELINE_HEIGHT,
   ResourceColumn,
   UsageColumn,
   buildBulkParamsForItem,
@@ -20,6 +19,7 @@ import {
 import { useBulkTimelines, useHighlightedItemIds, useShowNestedChartRows } from '@quent/hooks';
 import {
   ALL_FSMS,
+  cn,
   type EntityRef,
   type OperatorFilter,
   type QueryBundle,
@@ -43,11 +43,12 @@ import { filterResourceTree } from '@/features/resource-filter/resourceFilter';
 import {
   useAutoExpandMatchingAncestors,
   useExpandedIds,
-  useInitializeDisclosureExpansion,
+  useInitializeAttachedRows,
 } from '@/hooks/useExpandedIds';
 import { usePinnedCollapsed, usePinnedIds } from '@/hooks/usePinnedIds';
 import { PinnedRowPath } from './PinnedRowPath';
-import { TIMELINE_SUB_ROW_DISCLOSURE_HEIGHT, type ResourceTimelineSubRow } from './sub-rows';
+import { ResourceViewsMenu } from './ResourceViewsMenu';
+import type { ResourceTimelineSubRow } from './sub-rows';
 import {
   TimelineTreeTable,
   useTimelineTreeSetup,
@@ -78,6 +79,28 @@ const EMPTY_SUB_ROWS: readonly ResourceTimelineSubRow[] = [];
 
 function getEntityName(item: TreeTableItem): string | undefined {
   return 'instance_name' in item.entity ? (item.entity.instance_name ?? undefined) : undefined;
+}
+
+function placeSubRows(
+  item: TreeTableItem,
+  subRowTypes: ReadonlySet<string>,
+  expandedIds: ReadonlySet<string>
+): TreeTableItem {
+  if (!item.children?.length) {
+    return item;
+  }
+  return {
+    ...item,
+    children: item.children.map(child => {
+      const next = placeSubRows(child, subRowTypes, expandedIds);
+      return subRowTypes.has(child.type)
+        ? {
+            ...next,
+            rowPlacement: expandedIds.has(child.id) ? 'attached' : 'hidden',
+          }
+        : next;
+    }),
+  };
 }
 
 export interface ResourceTimelinesTreeProps {
@@ -123,6 +146,9 @@ export function useResourceTimelinesTreeModel({
   const rootItem = useMemo(
     () => transformResourceTree(entities, resourceTree),
     [resourceTree, entities]
+  );
+  const { expandedIds, handleExpandChange } = useExpandedIds(
+    seedRootExpanded ? rootItem.id : undefined
   );
   const indicatorItemIds = useHighlightedItemIds(rootItem);
   const resourceFilterResult = useMemo(
@@ -175,19 +201,25 @@ export function useResourceTimelinesTreeModel({
     (item: TreeTableItem) => subRows.reduce((current, subRow) => subRow.injectRows(current), item),
     [subRows]
   );
+  const subRowsByType = useMemo(
+    () => new Map(subRows.map(subRow => [subRow.rowType, subRow])),
+    [subRows]
+  );
+  const subRowTypes = useMemo(() => new Set(subRowsByType.keys()), [subRowsByType]);
   // The whole tree with sub-rows, before any filter. Pinned rows are looked up here.
   const fullTree = useMemo(() => injectSubRows(rootItem), [injectSubRows, rootItem]);
+  const displayedFullTree = useMemo(
+    () => placeSubRows(fullTree, subRowTypes, expandedIds),
+    [expandedIds, fullTree, subRowTypes]
+  );
   const showNestedChartRows = useShowNestedChartRows();
-  const disclosureExpansion = useMemo(() => {
-    const subRowsByDisclosureType = new Map(
-      subRows.map(subRow => [subRow.disclosureRowType, subRow])
-    );
-    const expansion: { id: string; ownerId?: string }[] = [];
+  const attachedRows = useMemo(() => {
+    const rows: { id: string; ownerId?: string }[] = [];
     const visit = (item: TimelineTreeItem) => {
       for (const child of item.children ?? []) {
-        const subRow = subRowsByDisclosureType.get(child.type);
+        const subRow = subRowsByType.get(child.type);
         if (subRow) {
-          expansion.push({
+          rows.push({
             id: child.id,
             ...(subRow.expandOwnerByDefault ? { ownerId: item.id } : {}),
           });
@@ -196,30 +228,32 @@ export function useResourceTimelinesTreeModel({
       }
     };
     visit(fullTree as TimelineTreeItem);
-    return expansion;
-  }, [fullTree, subRows]);
-  useInitializeDisclosureExpansion(disclosureExpansion, showNestedChartRows);
+    return rows;
+  }, [fullTree, subRowsByType]);
+  useInitializeAttachedRows(attachedRows, showNestedChartRows);
 
   const trees = useMemo(() => {
     if (!resourceFilterResult.isActive) {
-      return [fullTree];
+      return [displayedFullTree];
     }
     if (resourceFilter.showOthers) {
-      return [fullTree];
+      return [displayedFullTree];
     }
     if (resourceFilterResult.filteredItems.length === 0) {
       return [];
     }
 
     const filteredRoot = { ...rootItem, children: resourceFilterResult.filteredItems };
-    return injectSubRows(filteredRoot).children ?? [];
+    return placeSubRows(injectSubRows(filteredRoot), subRowTypes, expandedIds).children ?? [];
   }, [
-    fullTree,
+    displayedFullTree,
+    expandedIds,
     injectSubRows,
     resourceFilter.showOthers,
     resourceFilterResult.filteredItems,
     resourceFilterResult.isActive,
     rootItem,
+    subRowTypes,
   ]);
 
   const { pinnedIds, togglePin, pinMany, clearPins, movePin } = usePinnedIds();
@@ -243,11 +277,10 @@ export function useResourceTimelinesTreeModel({
       [fullTree, ...(siblingPinning?.fullRoots ?? [])],
       [...trees, ...(siblingPinning?.displayedRoots ?? [])]
     );
-    // A pinned copy shows only the disclosure rows pinned with it (each with its chart row), not
-    // the rest of its subtree.
+    // A pinned copy shows only attached chart rows pinned with it, not the rest of its subtree.
     const shownItems = resolved.shownItems.map(item => {
       const ownedRows = (item.children ?? []).filter(child =>
-        subRows.some(subRow => subRow.pinsWithOwner && subRow.disclosureRowType === child.type)
+        subRows.some(subRow => subRow.pinsWithOwner && subRow.matches(child))
       );
       return { ...item, children: ownedRows.length > 0 ? ownedRows : undefined };
     });
@@ -279,11 +312,7 @@ export function useResourceTimelinesTreeModel({
   // The root group is already summarized by the overview bar, so it has no pin button.
   const isPinnable = useCallback(
     (item: TimelineTreeItem) =>
-      item.id !== rootItem.id &&
-      !subRows.some(
-        subRow =>
-          subRow.disclosureRowType === item.type || (subRow.pinsWithOwner && subRow.matches(item))
-      ),
+      item.id !== rootItem.id && !subRows.some(subRow => subRow.matches(item)),
     [rootItem.id, subRows]
   );
   // Matches the user can pin with "pin all": the matching resource rows, in tree order, then the
@@ -345,9 +374,6 @@ export function useResourceTimelinesTreeModel({
   );
   const firstResourceTimelineId = trees[0]?.id ?? null;
 
-  const { expandedIds, handleExpandChange } = useExpandedIds(
-    seedRootExpanded ? rootItem.id : undefined
-  );
   const bulkRootItem = useMemo(
     () =>
       !resourceFilterResult.isActive || resourceFilter.showOthers
@@ -427,6 +453,12 @@ export function useResourceTimelinesTreeModel({
         return subRow.renderLabel(item, description);
       }
 
+      const viewOptions = (item.children ?? []).flatMap(child => {
+        const childSubRow = subRowsByType.get(child.type);
+        return childSubRow
+          ? [{ id: child.id, label: childSubRow.label, isActive: expandedIds.has(child.id) }]
+          : [];
+      });
       const selectedType = selectedTypes.get(item.id) || item.availableResourceTypes?.[0] || '';
       const groupDeclaration =
         entities.resource_group_types[
@@ -437,32 +469,37 @@ export function useResourceTimelinesTreeModel({
         groupDeclaration
       );
       return (
-        <ResourceColumn
-          item={item as TreeTableItem}
-          description={description}
-          className={isPinned ? undefined : 'cursor-pointer'}
-          selectedType={selectedType}
-          onTypeChange={(itemId, newType) => {
-            setSelectedTypes(previous => new Map(previous).set(itemId, newType));
-            if (itemId === rootItem.id) {
-              setRootResourceType(newType);
-            }
-          }}
-          availableFsmTypes={availableFsmTypes}
-          selectedFsmType={resolveResourceFsmType({
-            resourceType: entities.resource_types[selectedType],
-            selectedFsmType: selectedFsmTypes.get(item.id),
-            resourceGroupType: groupDeclaration,
-          })}
-          onFsmChange={(itemId, fsmType) => {
-            setSelectedFsmTypes(previous => new Map(previous).set(itemId, fsmType));
-          }}
-        />
+        <div className="flex min-w-0 items-center">
+          <ResourceColumn
+            item={item as TreeTableItem}
+            description={description}
+            className={cn('min-w-0 flex-1', !isPinned && 'cursor-pointer')}
+            selectedType={selectedType}
+            onTypeChange={(itemId, newType) => {
+              setSelectedTypes(previous => new Map(previous).set(itemId, newType));
+              if (itemId === rootItem.id) {
+                setRootResourceType(newType);
+              }
+            }}
+            availableFsmTypes={availableFsmTypes}
+            selectedFsmType={resolveResourceFsmType({
+              resourceType: entities.resource_types[selectedType],
+              selectedFsmType: selectedFsmTypes.get(item.id),
+              resourceGroupType: groupDeclaration,
+            })}
+            onFsmChange={(itemId, fsmType) => {
+              setSelectedFsmTypes(previous => new Map(previous).set(itemId, fsmType));
+            }}
+          />
+          <ResourceViewsMenu options={viewOptions} onActiveChange={onExpandChange} />
+        </div>
       );
     },
     [
       entities.resource_types,
       entities.resource_group_types,
+      expandedIds,
+      onExpandChange,
       rootItem.id,
       selectedFsmTypes,
       selectedTypes,
@@ -470,6 +507,7 @@ export function useResourceTimelinesTreeModel({
       setSelectedFsmTypes,
       setSelectedTypes,
       subRows,
+      subRowsByType,
     ]
   );
 
@@ -477,7 +515,7 @@ export function useResourceTimelinesTreeModel({
     (item: TimelineTreeItem) => {
       const subRow = subRows.find(candidate => candidate.matches(item));
       if (subRow) {
-        return subRow.renderTimeline(item, expandedIds.has(item.id));
+        return subRow.renderTimeline(item);
       }
 
       return (
@@ -502,19 +540,8 @@ export function useResourceTimelinesTreeModel({
       selectedFsmTypes,
       selectedTypes,
       subRows,
-      expandedIds,
     ]
   );
-  // A disclosure row is a thin header while closed. While open it draws the chart, so it is as
-  // tall as one.
-  const getRowHeight = useCallback(
-    (item: TimelineTreeItem) =>
-      subRows.some(subRow => subRow.disclosureRowType === item.type) && !expandedIds.has(item.id)
-        ? TIMELINE_SUB_ROW_DISCLOSURE_HEIGHT
-        : DEFAULT_TIMELINE_HEIGHT,
-    [expandedIds, subRows]
-  );
-
   return {
     filterMatchCount: resourceFilterResult.matchCount,
     isFilterActive: resourceFilterResult.isActive,
@@ -523,7 +550,6 @@ export function useResourceTimelinesTreeModel({
     trees: trees as TimelineTreeItem[],
     pinning,
     rowPinning,
-    getRowHeight,
     emptyMessage: 'No resources match this filter.',
     filters: (
       <>
