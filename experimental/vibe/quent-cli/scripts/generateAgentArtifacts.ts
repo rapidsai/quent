@@ -18,15 +18,28 @@ const targets = [
   `${repositoryRoot}/.cursor/skills/quent-query-cli/SKILL.md`,
 ];
 
+function tableOptions(options: string[]): string {
+  const groups: string[] = [];
+  for (let index = 0; index < options.length; index += 4) {
+    groups.push(options.slice(index, index + 4).join(', '));
+  }
+  return groups.join('<br>') || '—';
+}
+
 function generatedCatalog(): string {
-  const commands = [...askCommandRegistry.values()]
-    .map(command => {
-      const options = (command.options ?? [])
-        .filter(option => !option.sensitive)
-        .map(option => `\`--${option.name}\``)
-        .join(', ');
-      return `- \`${command.id}\`: ${command.explanation}${options ? ` Options: ${options}.` : ''} Output: \`${command.outputSchema}\`.`;
-    })
+  const commands = [...askCommandRegistry.values()].map(command => ({
+    id: command.id,
+    explanation: command.explanation,
+    outputSchema: command.outputSchema,
+    options: (command.options ?? [])
+      .filter(option => !option.sensitive)
+      .map(option => `\`--${option.name}\``),
+  }));
+  const summary = commands
+    .map(
+      command =>
+        `| \`${command.id}\` | ${command.explanation} | ${tableOptions(command.options)} | \`${command.outputSchema}\` |`
+    )
     .join('\n');
   const exits = Object.entries(cliExitCodes)
     .map(([name, code]) => `\`${code}\` ${name}`)
@@ -35,9 +48,11 @@ function generatedCatalog(): string {
 ## Generated CLI catalog
 
 Global automation flag: \`--non-interactive\`. Machine output schema:
-\`schemas/machine-output.schema.json\`.
+\`schemas/machine-output.schema.json\`. Sensitive options are omitted.
 
-${commands}
+| Command | Purpose | Arguments/options | Output schema |
+| --- | --- | --- | --- |
+${summary}
 
 Exit codes: ${exits}; signals retain \`130\` and \`143\`.
 ${END}`;

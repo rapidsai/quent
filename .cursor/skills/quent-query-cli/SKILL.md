@@ -29,83 +29,25 @@ pnpm lifecycle output.
 ## Generated CLI catalog
 
 Global automation flag: `--non-interactive`. Machine output schema:
-`schemas/machine-output.schema.json`.
+`schemas/machine-output.schema.json`. Sensitive options are omitted.
 
-- `engines`: Lists engines available from local or database-backed Quent APIs.
-  Options: `--api-base`, `--db`, `--db-run`, `--db-api-base-url`, `--db-trust`,
-  `--db-trust-all`, `--source`, `--json`. Output:
-  `schemas/discovery-output.schema.json`.
-- `queries`: Lists queries for an engine from a local or database-backed Quent
-  API. Options: `--api-base`, `--db`, `--db-run`, `--db-api-base-url`,
-  `--db-trust`, `--db-trust-all`, `--engine`, `--source`, `--json`. Output:
-  `schemas/discovery-output.schema.json`.
-- `regression-rank`: Aligns and ranks query regressions across two complete
-  captures. Options: `--api-base`, `--db`, `--db-run`, `--db-api-base-url`,
-  `--db-trust`, `--db-trust-all`, `--baseline-source`, `--candidate-source`,
-  `--baseline-engine`, `--candidate-engine`, `--alignment`, `--align-key`,
-  `--executions-per-query`, `--warmup-count`, `--class`, `--top`, `--json`.
-  Output: `schemas/regression-rank-output.schema.json`.
-- `resources`: Lists a query resource hierarchy, types, and stable parent paths.
-  Options: `--api-base`, `--db`, `--db-run`, `--db-api-base-url`, `--db-trust`,
-  `--db-trust-all`, `--source`, `--engine`, `--query`, `--json`. Output:
-  `schemas/raw-evidence-output.schema.json`.
-- `entities`: Lists exact query entities and state transitions for a bounded
-  evidence window. Options: `--api-base`, `--db`, `--db-run`,
-  `--db-api-base-url`, `--db-trust`, `--db-trust-all`, `--source`, `--engine`,
-  `--query`, `--start`, `--end`, `--resource`, `--resource-group`,
-  `--resource-type`, `--fsm-type`, `--operator`, `--min-usage`, `--page`,
-  `--page-size`, `--request-file`, `--select-first`, `--base`,
-  `--selected-entity`, `--json`. Output:
-  `schemas/raw-evidence-output.schema.json`.
-- `single-timeline`: Fetches a targeted resource or resource-group timeline.
-  Options: `--api-base`, `--db`, `--db-run`, `--db-api-base-url`, `--db-trust`,
-  `--db-trust-all`, `--source`, `--engine`, `--query`, `--start`, `--end`,
-  `--resource`, `--resource-group`, `--resource-type`, `--fsm-type`,
-  `--operator`, `--bins`, `--long-entity-threshold`, `--request-file`, `--base`,
-  `--selected-entity`, `--json`. Output:
-  `schemas/raw-evidence-output.schema.json`.
-- `bulk-timelines`: Fetches comparable timelines for multiple resources or
-  resource groups. Options: `--api-base`, `--db`, `--db-run`,
-  `--db-api-base-url`, `--db-trust`, `--db-trust-all`, `--source`, `--engine`,
-  `--query`, `--start`, `--end`, `--resource`, `--resource-group`,
-  `--resource-type`, `--fsm-type`, `--operator`, `--bins`,
-  `--long-entity-threshold`, `--request-file`, `--base`, `--selected-entity`,
-  `--json`. Output: `schemas/raw-evidence-output.schema.json`.
-- `query-lifecycle`: Reports declared query-relative lifecycle offsets and
-  deterministic intervals from one query bundle. Options: `--api-base`, `--db`,
-  `--db-run`, `--db-api-base-url`, `--db-trust`, `--db-trust-all`, `--engine`,
-  `--query`, `--source`, `--base`, `--json`. Output:
-  `schemas/analysis-output.schema.json`.
-- `query-structure`: Projects plans, workers, operators, ports, and edges into a
-  stable query topology with a structural fingerprint. Options: `--api-base`,
-  `--db`, `--db-run`, `--db-api-base-url`, `--db-trust`, `--db-trust-all`,
-  `--engine`, `--query`, `--source`, `--base`, `--json`. Output:
-  `schemas/analysis-output.schema.json`.
-- `operator-facts`: Returns declared identity, plan, lineage, activity,
-  attributes, statistics, and ports for operator instances. Options:
-  `--api-base`, `--db`, `--db-run`, `--db-api-base-url`, `--db-trust`,
-  `--db-trust-all`, `--engine`, `--query`, `--source`, `--operator`, `--base`,
-  `--json`. Output: `schemas/analysis-output.schema.json`.
-- `operator-statistics-summary`: Aggregates numeric operator-statistic leaves by
-  logical or physical operator type, structured path, and quantity. Options:
-  `--api-base`, `--db`, `--db-run`, `--db-api-base-url`, `--db-trust`,
-  `--db-trust-all`, `--engine`, `--query`, `--source`, `--base`, `--json`.
-  Output: `schemas/analysis-output.schema.json`.
-- `query-diff`: Compares numeric operator statistics and active spans from two
-  query bundles. Options: `--api-base`, `--db`, `--db-run`, `--db-api-base-url`,
-  `--db-trust`, `--db-trust-all`, `--engine`, `--baseline-engine`,
-  `--baseline-query`, `--baseline-source`, `--candidate`, `--candidate-engine`,
-  `--candidate-query`, `--candidate-source`, `--metric`, `--combined-table`,
-  `--json`. Output: `schemas/query-diff-output.schema.json`.
-- `capabilities`: Describes commands, options, schemas, prompting, and exit
-  codes. Options: `--json`. Output: `schemas/capabilities-output.schema.json`.
-- `doctor`: Checks CLI runtime, workspace, credentials, and API connectivity.
-  Options: `--api-base`, `--db-run`, `--db-api-base-url`, `--json`. Output:
-  `schemas/doctor-output.schema.json`.
-- `session`: Runs multiple JSON commands with shared query sources. Options:
-  `--api-base`, `--db`, `--db-run`, `--db-api-base-url`, `--db-trust`,
-  `--db-trust-all`, `--json`, `--linger`. Output:
-  `schemas/machine-output.schema.json`.
+| Command                       | Purpose                                                                                                           | Arguments/options                                                                                                                                                                                                                                                                                                                                            | Output schema                                |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------- |
+| `engines`                     | Lists engines available from local or database-backed Quent APIs.                                                 | `--api-base`, `--db`, `--db-run`, `--db-api-base-url`<br>`--db-trust`, `--db-trust-all`, `--source`, `--json`                                                                                                                                                                                                                                                | `schemas/discovery-output.schema.json`       |
+| `queries`                     | Lists queries for an engine from a local or database-backed Quent API.                                            | `--api-base`, `--db`, `--db-run`, `--db-api-base-url`<br>`--db-trust`, `--db-trust-all`, `--engine`, `--source`<br>`--json`                                                                                                                                                                                                                                  | `schemas/discovery-output.schema.json`       |
+| `regression-rank`             | Aligns and ranks query regressions across two complete captures.                                                  | `--api-base`, `--db`, `--db-run`, `--db-api-base-url`<br>`--db-trust`, `--db-trust-all`, `--baseline-source`, `--candidate-source`<br>`--baseline-engine`, `--candidate-engine`, `--alignment`, `--align-key`<br>`--executions-per-query`, `--warmup-count`, `--class`, `--top`<br>`--json`                                                                  | `schemas/regression-rank-output.schema.json` |
+| `resources`                   | Lists a query resource hierarchy, types, and stable parent paths.                                                 | `--api-base`, `--db`, `--db-run`, `--db-api-base-url`<br>`--db-trust`, `--db-trust-all`, `--source`, `--engine`<br>`--query`, `--json`                                                                                                                                                                                                                       | `schemas/raw-evidence-output.schema.json`    |
+| `entities`                    | Lists exact query entities and state transitions for a bounded evidence window.                                   | `--api-base`, `--db`, `--db-run`, `--db-api-base-url`<br>`--db-trust`, `--db-trust-all`, `--source`, `--engine`<br>`--query`, `--start`, `--end`, `--resource`<br>`--resource-group`, `--resource-type`, `--fsm-type`, `--operator`<br>`--min-usage`, `--page`, `--page-size`, `--request-file`<br>`--select-first`, `--base`, `--selected-entity`, `--json` | `schemas/raw-evidence-output.schema.json`    |
+| `single-timeline`             | Fetches a targeted resource or resource-group timeline.                                                           | `--api-base`, `--db`, `--db-run`, `--db-api-base-url`<br>`--db-trust`, `--db-trust-all`, `--source`, `--engine`<br>`--query`, `--start`, `--end`, `--resource`<br>`--resource-group`, `--resource-type`, `--fsm-type`, `--operator`<br>`--bins`, `--long-entity-threshold`, `--request-file`, `--base`<br>`--selected-entity`, `--json`                      | `schemas/raw-evidence-output.schema.json`    |
+| `bulk-timelines`              | Fetches comparable timelines for multiple resources or resource groups.                                           | `--api-base`, `--db`, `--db-run`, `--db-api-base-url`<br>`--db-trust`, `--db-trust-all`, `--source`, `--engine`<br>`--query`, `--start`, `--end`, `--resource`<br>`--resource-group`, `--resource-type`, `--fsm-type`, `--operator`<br>`--bins`, `--long-entity-threshold`, `--request-file`, `--base`<br>`--selected-entity`, `--json`                      | `schemas/raw-evidence-output.schema.json`    |
+| `query-lifecycle`             | Reports declared query-relative lifecycle offsets and deterministic intervals from one query bundle.              | `--api-base`, `--db`, `--db-run`, `--db-api-base-url`<br>`--db-trust`, `--db-trust-all`, `--engine`, `--query`<br>`--source`, `--base`, `--json`                                                                                                                                                                                                             | `schemas/analysis-output.schema.json`        |
+| `query-structure`             | Projects plans, workers, operators, ports, and edges into a stable query topology with a structural fingerprint.  | `--api-base`, `--db`, `--db-run`, `--db-api-base-url`<br>`--db-trust`, `--db-trust-all`, `--engine`, `--query`<br>`--source`, `--base`, `--json`                                                                                                                                                                                                             | `schemas/analysis-output.schema.json`        |
+| `operator-facts`              | Returns declared identity, plan, lineage, activity, attributes, statistics, and ports for operator instances.     | `--api-base`, `--db`, `--db-run`, `--db-api-base-url`<br>`--db-trust`, `--db-trust-all`, `--engine`, `--query`<br>`--source`, `--operator`, `--base`, `--json`                                                                                                                                                                                               | `schemas/analysis-output.schema.json`        |
+| `operator-statistics-summary` | Aggregates numeric operator-statistic leaves by logical or physical operator type, structured path, and quantity. | `--api-base`, `--db`, `--db-run`, `--db-api-base-url`<br>`--db-trust`, `--db-trust-all`, `--engine`, `--query`<br>`--source`, `--base`, `--json`                                                                                                                                                                                                             | `schemas/analysis-output.schema.json`        |
+| `query-diff`                  | Compares numeric operator statistics and active spans from two query bundles.                                     | `--api-base`, `--db`, `--db-run`, `--db-api-base-url`<br>`--db-trust`, `--db-trust-all`, `--engine`, `--baseline-engine`<br>`--baseline-query`, `--baseline-source`, `--candidate`, `--candidate-engine`<br>`--candidate-query`, `--candidate-source`, `--metric`, `--combined-table`<br>`--json`                                                            | `schemas/query-diff-output.schema.json`      |
+| `capabilities`                | Describes commands, options, schemas, prompting, and exit codes.                                                  | `--json`                                                                                                                                                                                                                                                                                                                                                     | `schemas/capabilities-output.schema.json`    |
+| `doctor`                      | Checks CLI runtime, workspace, credentials, and API connectivity.                                                 | `--api-base`, `--db-run`, `--db-api-base-url`, `--json`                                                                                                                                                                                                                                                                                                      | `schemas/doctor-output.schema.json`          |
+| `session`                     | Runs multiple JSON commands with shared query sources.                                                            | `--api-base`, `--db`, `--db-run`, `--db-api-base-url`<br>`--db-trust`, `--db-trust-all`, `--json`, `--linger`                                                                                                                                                                                                                                                | `schemas/machine-output.schema.json`         |
 
 Exit codes: `0` success, `1` internal, `2` usage, `3` missing_selection, `4`
 trust_auth, `5` connectivity; signals retain `130` and `143`.
