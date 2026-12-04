@@ -462,7 +462,7 @@ fn event_doc_text(event: &quent_schema::Event, skip_sequence: bool) -> Option<St
         if fields.is_empty() {
             fields.push_str("Args:");
         }
-        let name = py_safe(&to_case(field.name(), Case::Snake));
+        let name = event_arg_ident(field.name()).unraw().to_string();
         let mut lines = docs.split('\n');
         fields.push_str("\n    ");
         fields.push_str(&name);

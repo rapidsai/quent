@@ -571,7 +571,12 @@ entities:
   Worker:
     events:
       reported:
-        attributes: { self: u64, crate: u64, super: u64, type: u64, from: u64 }
+        attributes:
+          self: { type: u64, doc: The reporting worker. }
+          crate: u64
+          super: u64
+          type: u64
+          from: u64
 "#,
         None,
     )
@@ -595,6 +600,29 @@ entities:
         )),
         "{worker}"
     );
+    assert!(
+        worker.contains("Args:\n            self_: The reporting worker."),
+        "{worker}"
+    );
+}
+
+#[test]
+fn rejects_event_arguments_with_same_bridge_identifier() {
+    let schema = parse_from_str(
+        r#"
+quent: '0.1.0'
+model: collision
+entities:
+  Worker: { events: { reported: { attributes: { crate: u64, crate_: u64 } } } }
+"#,
+        None,
+    )
+    .unwrap()
+    .schema;
+    assert!(matches!(
+        emit(&schema, &Options::default()),
+        Err(GenerateError::NameCollision { name }) if name == "crate_"
+    ));
 }
 
 fn python_stubs(model: &str, options: &Options) -> String {

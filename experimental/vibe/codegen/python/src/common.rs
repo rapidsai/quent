@@ -25,7 +25,7 @@ pub(crate) fn raw_ident(name: impl Into<String>) -> syn::Ident {
     }
 }
 
-pub(crate) fn event_arg_ident(name: &Identifier) -> syn::Ident {
+pub(crate) fn event_arg_ident(name: impl ToString) -> syn::Ident {
     raw_ident(py_safe(&to_case(name, Case::Snake)))
 }
 
