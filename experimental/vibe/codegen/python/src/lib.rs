@@ -10,8 +10,8 @@ mod stubs;
 use std::path::Path;
 
 use common::{
-    is_python_identifier, model_path, path_pascal, path_snake, pretty, py_safe, raw_ident,
-    rust_path, to_case,
+    event_arg_ident, is_python_identifier, model_path, path_pascal, path_snake, pretty, py_safe,
+    raw_ident, rust_path, to_case,
 };
 use convert_case::Case;
 use proc_macro2::{Span, TokenStream};
@@ -20,6 +20,7 @@ use quent_fsm::{Fsm, FsmConstraint, SEQUENCE_FIELD_NAME};
 use quent_ref_target::RefTargetConstraint;
 use quent_schema::{Cardinality, Schema};
 use quote::{format_ident, quote};
+use syn::ext::IdentExt;
 
 pub use quent_schema;
 
@@ -281,7 +282,7 @@ fn validate_names(schema: &Schema, options: &Options) -> Result<(), GenerateErro
                     py_safe(&format!("{}_emitted", to_case(event.name(), Case::Snake))),
                 )?;
             }
-            validate_python_fields(
+            validate_event_args(
                 options
                     .timestamped_methods
                     .then_some("timestamp_ns")
@@ -374,6 +375,14 @@ fn validate_python_fields<'a>(names: impl Iterator<Item = &'a str>) -> Result<()
     let mut generated = std::collections::BTreeSet::new();
     for name in names {
         reserve_name(&mut generated, py_safe(&to_case(name, Case::Snake)))?;
+    }
+    Ok(())
+}
+
+fn validate_event_args<'a>(names: impl Iterator<Item = &'a str>) -> Result<(), GenerateError> {
+    let mut generated = std::collections::BTreeSet::new();
+    for name in names {
+        reserve_name(&mut generated, event_arg_ident(name).unraw().to_string())?;
     }
     Ok(())
 }
@@ -1321,7 +1330,7 @@ fn event_methods(
         .collect::<Vec<_>>();
     let args = fields
         .iter()
-        .map(|field| raw_ident(py_safe(&to_case(field.name(), Case::Snake))))
+        .map(|field| event_arg_ident(field.name()))
         .collect::<Vec<_>>();
     let params = args
         .iter()
