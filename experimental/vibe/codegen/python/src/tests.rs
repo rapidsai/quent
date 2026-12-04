@@ -560,3 +560,39 @@ fn preserves_schema_namespaces_in_exported_names() {
             .contains("instrumentation::namespaced::api::Request")
     );
 }
+
+#[test]
+fn stub_event_arguments_match_bridge_identifiers() {
+    let schema = parse_from_str(
+        r#"
+quent: '0.1.0'
+model: keywords
+entities:
+  Worker:
+    events:
+      reported:
+        attributes: { self: u64, crate: u64, super: u64, type: u64, from: u64 }
+"#,
+        None,
+    )
+    .unwrap()
+    .schema;
+    let options = timestamped();
+    let bridge = emit(&schema, &options).unwrap().remove(0);
+    let content = bridge.content.split_whitespace().collect::<String>();
+    assert!(content.contains("signature=(*,self_,crate_,super_,r#type,from_)"));
+
+    let stubs = emit_stubs(&schema, &options).unwrap();
+    let worker = class_body(&stubs[0].content, "WorkerHandle");
+    let fields = "self_: int, crate_: int, super_: int, type: int, from_: int";
+    assert!(
+        worker.contains(&format!("def reported(self, *, {fields}) -> None")),
+        "{worker}"
+    );
+    assert!(
+        worker.contains(&format!(
+            "def reported_at(self, timestamp_ns: int, *, {fields}) -> None"
+        )),
+        "{worker}"
+    );
+}

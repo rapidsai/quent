@@ -10,8 +10,8 @@ mod stubs;
 use std::path::Path;
 
 use common::{
-    is_python_identifier, model_path, path_pascal, path_snake, pretty, py_safe, raw_ident,
-    rust_path, to_case,
+    event_arg_ident, is_python_identifier, model_path, path_pascal, path_snake, pretty, py_safe,
+    raw_ident, rust_path, to_case,
 };
 use convert_case::Case;
 use proc_macro2::{Span, TokenStream};
@@ -1321,7 +1321,7 @@ fn event_methods(
         .collect::<Vec<_>>();
     let args = fields
         .iter()
-        .map(|field| raw_ident(py_safe(&to_case(field.name(), Case::Snake))))
+        .map(|field| event_arg_ident(field.name()))
         .collect::<Vec<_>>();
     let params = args
         .iter()

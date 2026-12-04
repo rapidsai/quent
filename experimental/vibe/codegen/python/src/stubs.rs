@@ -3,8 +3,9 @@
 
 use quent_ref_target::RefTarget;
 use quent_schema::{DataType, Schema};
+use syn::ext::IdentExt;
 
-use crate::common::{path_pascal, path_snake, py_safe, to_case};
+use crate::common::{event_arg_ident, path_pascal, path_snake, py_safe, to_case};
 use crate::{GeneratedFile, Options};
 use convert_case::Case;
 use quent_fsm::{Fsm, SEQUENCE_FIELD_NAME};
@@ -282,7 +283,7 @@ fn emit_event_method(
         .map(|field| {
             format!(
                 "{}: {}",
-                py_safe(&to_case(field.name(), Case::Snake)),
+                event_arg_ident(field.name()).unraw(),
                 py_type(schema, field.ty()),
             )
         })
