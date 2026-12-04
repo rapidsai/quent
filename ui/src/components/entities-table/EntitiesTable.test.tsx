@@ -254,6 +254,25 @@ describe('EntitiesTable', () => {
     expect(useEntities.mock.lastCall?.[1]).toEqual({ enabled: false });
   });
 
+  it('uses the query duration to validate a blank window end', () => {
+    renderTable(<EntitiesTable engineId="engine-1" queryId="query-1" queryBundle={queryBundle} />);
+
+    const start = screen.getByLabelText('Window start (s)');
+    fireEvent.change(screen.getByLabelText('Window end (s)'), { target: { value: '' } });
+    fireEvent.change(start, { target: { value: '11' } });
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Window start must not exceed window end.');
+    act(() => vi.advanceTimersByTime(300));
+    expect(useEntities.mock.lastCall?.[1]).toEqual({ enabled: false });
+
+    fireEvent.change(start, { target: { value: '9' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(useEntities.mock.lastCall?.[1]).toEqual({ enabled: false });
+    act(() => vi.advanceTimersByTime(300));
+    expect(useEntities.mock.lastCall?.[1]).toEqual({ enabled: true });
+    expect(useEntities.mock.lastCall?.[0].request.entry.window).toEqual({ start: 9, end: 10 });
+  });
+
   it('shows usage and state durations and supports keyboard row selection', () => {
     renderTable(<EntitiesTable engineId="engine-1" queryId="query-1" queryBundle={queryBundle} />);
 
