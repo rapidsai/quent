@@ -44,7 +44,7 @@ fn regular_entity_file(
         if event.fields().next().is_none() {
             continue;
         }
-        let name = to_case(event.name(), Case::Pascal);
+        let name = format!("BridgeEvent{}", to_case(event.name(), Case::Pascal));
         let mut fields = Vec::new();
         for field in event.fields() {
             let ty =
@@ -84,7 +84,7 @@ fn regular_entity_file(
     let mut methods = Vec::new();
     for event in entity.events() {
         let rust_method = raw_ident(to_case(event.name(), Case::Snake));
-        let payload_name = format_ident!("{}", to_case(event.name(), Case::Pascal));
+        let payload_name = format_ident!("BridgeEvent{}", to_case(event.name(), Case::Pascal));
         let exported = cxx_safe(&to_case(event.name(), Case::Snake));
         let cxx_name = if rust_method != exported {
             format!("        #[cxx_name = \"{exported}\"]\n")
@@ -232,7 +232,7 @@ fn fsm_entity_file(
         if fields.is_empty() {
             continue;
         }
-        let name = to_case(event.name(), Case::Pascal);
+        let name = format!("BridgeEvent{}", to_case(event.name(), Case::Pascal));
         let mut rendered_fields = Vec::new();
         for field in fields {
             let ty =
@@ -319,7 +319,7 @@ fn fsm_entity_file(
                 }
             }
         } else {
-            let payload_name = format_ident!("{}", to_case(event.name(), Case::Pascal));
+            let payload_name = format_ident!("BridgeEvent{}", to_case(event.name(), Case::Pascal));
             extern_body.push_str(&format!(
                 "{cxx_name}        fn {rust_method}(self: &mut {handle_name}, data: {payload_name}) -> Result<()>;\n"
             ));
