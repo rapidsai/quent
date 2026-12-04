@@ -16,18 +16,6 @@ on:
       - ".github/workflows/rust.yml"
       - "deny.toml"
   pull_request:
-    paths:
-      - "**/*.rs"
-      - "**/Cargo.toml"
-      - "**/Cargo.lock"
-      - "crates/yaml/examples/**/*.yaml"
-      - "**/*.proto"
-      - "pixi.toml"
-      - "pixi.lock"
-      - "ui/pnpm-lock.yaml"
-      - "ui/package.json"
-      - ".github/workflows/rust.yml"
-      - "deny.toml"
 
 env:
   CARGO_INCREMENTAL: 0
@@ -36,10 +24,37 @@ env:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
+  changes:
+    name: Detect Rust Changes
+    runs-on: ubuntu-latest
+    outputs:
+      relevant: ${{ github.event_name == 'push' || steps.filter.outputs.rust == 'true' }}
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        if: github.event_name == 'pull_request'
+        id: filter
+        with:
+          filters: |
+            rust:
+              - "**/*.rs"
+              - "**/Cargo.toml"
+              - "**/Cargo.lock"
+              - "crates/yaml/examples/**/*.yaml"
+              - "**/*.proto"
+              - "pixi.toml"
+              - "pixi.lock"
+              - "ui/pnpm-lock.yaml"
+              - "ui/package.json"
+              - ".github/workflows/rust.yml"
+              - "deny.toml"
+
   rust:
     name: Rust
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true'
     runs-on: ubuntu-latest
     env:
       SCCACHE_GHA_ENABLED: "true"
@@ -100,6 +115,8 @@ jobs:
   # compatibility path in the same PR instead of merging the breakage.
   open-compat:
     name: quent-open compatibility
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -148,6 +165,8 @@ jobs:
 
   deny:
     name: cargo-deny
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -157,3 +176,24 @@ jobs:
         with:
           cache: false
       - run: pixi run cargo deny check
+
+  gate:
+    name: Rust Gate
+    if: always() && github.event_name == 'pull_request'
+    needs: [changes, rust, open-compat, deny]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify Rust jobs
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          RELEVANT: ${{ needs.changes.outputs.relevant }}
+          RUST_RESULT: ${{ needs.rust.result }}
+          OPEN_COMPAT_RESULT: ${{ needs.open-compat.result }}
+          DENY_RESULT: ${{ needs.deny.result }}
+        run: |
+          test "$CHANGES_RESULT" = "success"
+          if [ "$RELEVANT" = "true" ]; then
+            test "$RUST_RESULT" = "success"
+            test "$OPEN_COMPAT_RESULT" = "success"
+            test "$DENY_RESULT" = "success"
+          fi
