@@ -186,14 +186,14 @@ Prefer CLI evidence commands, which fetch the evidence and build the matching
 link from the same flags:
 
 ```sh
-pixi run pnpm --silent --dir experimental/vibe/quent-cli ask entities \
+pixi run quent entities \
   [SOURCE_OPTIONS] --source "$SOURCE_ID" --engine "$ENGINE_ID" --query "$QUERY_ID" \
   --start "$START" --end "$END" --resource "$RESOURCE_ID" \
   --resource-type "$RESOURCE_TYPE" --fsm-type "$FSM_TYPE" \
   --operator "$OPERATOR_ID" --selected-entity "$ENTITY_ID" \
   --non-interactive --json
 
-pixi run pnpm --silent --dir experimental/vibe/quent-cli ask single-timeline \
+pixi run quent single-timeline \
   [SOURCE_OPTIONS] --source "$SOURCE_ID" --engine "$ENGINE_ID" --query "$QUERY_ID" \
   --start "$START" --end "$END" --resource "$RESOURCE_ID" \
   --resource-type "$RESOURCE_TYPE" --fsm-type "$FSM_TYPE" \

@@ -234,7 +234,7 @@ reuse query, operator, resource, or task IDs from another capture or example.
 For a complete nightly with repeated executions in recorded query order:
 
 ```sh
-pixi run pnpm --silent --dir experimental/vibe/quent-cli ask regression-rank \
+pixi run quent regression-rank \
   [SOURCE_OPTIONS] \
   --baseline-source BASELINE_RUN --baseline-engine BASELINE_ENGINE \
   --candidate-source CANDIDATE_RUN --candidate-engine CANDIDATE_ENGINE \
