@@ -22,8 +22,11 @@ pixi run pnpm --dir experimental/vibe/quent-cli install
 List available commands:
 
 ```sh
-pixi run pnpm --dir experimental/vibe/quent-cli ask --help
+pixi run quent --help
 ```
+
+The repository-level `quent` Pixi task runs this package's `ask` command.
+Arguments after `quent` are forwarded to the CLI.
 
 <!-- BEGIN GENERATED: QUENT-CLI-CATALOG -->
 
@@ -82,9 +85,9 @@ trust_auth, `5` connectivity; signals retain `130` and `143`.
 Pass explicit IDs with `--non-interactive --json` for automation:
 
 ```sh
-pixi run pnpm --silent --dir experimental/vibe/quent-cli ask engines \
+pixi run quent engines \
   --non-interactive --json
-pixi run pnpm --silent --dir experimental/vibe/quent-cli ask queries \
+pixi run quent queries \
   --engine ENGINE_ID --non-interactive --json
 ```
 
@@ -92,10 +95,10 @@ Question commands use the same interactive query selector when engine or query
 IDs are omitted:
 
 ```sh
-pixi run pnpm --dir experimental/vibe/quent-cli ask query-lifecycle
-pixi run pnpm --dir experimental/vibe/quent-cli ask query-structure
-pixi run pnpm --dir experimental/vibe/quent-cli ask operator-facts
-pixi run pnpm --dir experimental/vibe/quent-cli ask operator-statistics-summary
+pixi run quent query-lifecycle
+pixi run quent query-structure
+pixi run quent operator-facts
+pixi run quent operator-statistics-summary
 ```
 
 `--json` changes only the output format. `--non-interactive` disables every
@@ -104,7 +107,7 @@ prompt and returns a typed error when a selection is missing.
 Compare one baseline query with one or more candidates:
 
 ```sh
-pixi run pnpm --dir experimental/vibe/quent-cli ask query-diff
+pixi run quent query-diff
 ```
 
 See [Query diff CLI](./query-diff-cli.md) for the detailed comparison contract.
@@ -123,10 +126,10 @@ The two API options serve different systems:
   database-run lookup.
 
 ```sh
-pixi run pnpm --dir experimental/vibe/quent-cli ask engines \
+pixi run quent engines \
   --db-run RUN_ID \
   --db-api-base-url https://benchmark.example.test
-pixi run pnpm --dir experimental/vibe/quent-cli ask query-lifecycle \
+pixi run quent query-lifecycle \
   --db-run RUN_ID \
   --db-api-base-url https://benchmark.example.test
 ```
@@ -134,7 +137,7 @@ pixi run pnpm --dir experimental/vibe/quent-cli ask query-lifecycle \
 Runs can be mixed freely with each other and with a local API:
 
 ```sh
-pixi run pnpm --dir experimental/vibe/quent-cli ask engines \
+pixi run quent engines \
   --api-base http://localhost:8080/api \
   --db-api-base-url https://benchmark.example.test \
   --db-run BASELINE_RUN \
@@ -163,9 +166,9 @@ engine IDs, then pass all selections explicitly:
 export QUENT_OPEN_API_BASE_URL=https://benchmark.example.test
 export QUENT_OPEN_TOKEN=...
 
-pixi run pnpm --silent --dir experimental/vibe/quent-cli ask engines \
+pixi run quent engines \
   --db-run RUN_ID --json
-pixi run pnpm --silent --dir experimental/vibe/quent-cli ask query-lifecycle \
+pixi run quent query-lifecycle \
   --db-run RUN_ID --source RUN_ID --engine ENGINE_ID --query QUERY_ID --json
 ```
 
@@ -181,7 +184,7 @@ printf '%s\n' \
   '{"command":"engines"}' \
   '{"command":"queries","args":["--source","RUN_ID","--engine","ENGINE_ID"]}' \
   '{"command":"exit"}' |
-  pixi run pnpm --silent --dir experimental/vibe/quent-cli ask session \
+  pixi run quent session \
     --db-run RUN_ID --json
 ```
 

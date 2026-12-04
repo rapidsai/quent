@@ -142,7 +142,9 @@ export const queriesCommand: AskCommand = {
       },
     });
     if (values.json && !values.engine) {
-      throw new Error('JSON mode requires explicit --engine. Run "pnpm ask engines --json" first.');
+      throw new Error(
+        'JSON mode requires explicit --engine. Run "pixi run quent engines --json" first.'
+      );
     }
     await withQuerySources(values, inputDatabaseRunIds, async ({ sources, databaseMode }) => {
       const select = selector(values.json);

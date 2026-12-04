@@ -12,8 +12,7 @@ summaries, structural fingerprints, and query comparisons. Discover its
 machine contract with:
 
 ```sh
-pixi run pnpm --silent --dir experimental/vibe/quent-cli ask \
-  capabilities --non-interactive --json
+pixi run quent capabilities --non-interactive --json
 ```
 
 Do not duplicate analytical CLI commands as MCP tools. Keep MCP aligned with

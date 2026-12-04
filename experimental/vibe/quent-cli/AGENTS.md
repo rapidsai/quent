@@ -56,7 +56,7 @@ trust_auth, `5` connectivity; signals retain `130` and `143`.
 
 ## Query sources
 
-Every `pnpm ask` command can use:
+Every `pixi run quent` command can use:
 
 - The local Quent API (implicit outside database mode, or explicit with
   `--api-base` / `QUENT_API_BASE_URL`).
