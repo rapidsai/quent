@@ -3078,6 +3078,7 @@ dependencies = [
  "quent-browser-bundle-build",
  "quent-instrumentation",
  "quent-query-engine-browser",
+ "quent-simulator",
  "quent-simulator-analyzer",
  "quent-simulator-instrumentation",
  "quent-simulator-showcase",

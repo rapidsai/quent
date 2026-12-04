@@ -5,10 +5,10 @@ the same typed `@quent/client` operations as a normal deployment. The normal
 client implements them with HTTP; the demo dispatches them directly to this
 WASM API facade without constructing URLs, HTTP requests, or `Response` objects.
 
-`pnpm demo:data` runs the deterministic showcase emitter and writes a
-`.quent-browser` bundle under the ignored `ui/public/traces/` directory. Both
-`demo:dev` and `demo:build` run this step automatically, so recordings are
-reproducible but are not checked into the repository.
+`pnpm demo:data` runs the full simulator and writes a `.quent-browser` bundle
+under the ignored `ui/public/traces/` directory. Both `demo:dev` and
+`demo:build` run this step automatically. The README GIF workflow instead uses
+`pnpm demo:gif:data` to generate a deterministic showcase bundle.
 
 ## Run locally
 

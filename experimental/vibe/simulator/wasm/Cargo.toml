@@ -8,6 +8,14 @@ publish = false
 generate = [
     "dep:quent-instrumentation",
     "dep:quent-browser-bundle-build",
+    "dep:quent-simulator",
+    "dep:quent-simulator-instrumentation",
+    "dep:tempfile",
+    "quent-simulator-store/filesystem",
+]
+generate-demo-gif = [
+    "dep:quent-instrumentation",
+    "dep:quent-browser-bundle-build",
     "dep:quent-simulator-instrumentation",
     "dep:quent-simulator-showcase",
     "dep:tempfile",
@@ -22,6 +30,11 @@ name = "generate-demo"
 path = "src/bin/generate.rs"
 required-features = ["generate"]
 
+[[bin]]
+name = "generate-demo-gif"
+path = "src/bin/generate_demo_gif.rs"
+required-features = ["generate-demo-gif"]
+
 [dependencies]
 quent-browser-bundle.workspace = true
 quent-browser-bundle-build = { workspace = true, optional = true }
@@ -31,6 +44,7 @@ quent-simulator-analyzer = { path = "../analyzer", default-features = false }
 quent-simulator-instrumentation = { path = "../instrumentation", optional = true }
 quent-simulator-showcase = { path = "../showcase", optional = true }
 quent-simulator-store = { path = "../store", default-features = false }
+quent-simulator = { path = "../application", optional = true }
 wasm-bindgen-futures = "=0.4.80"
 tempfile = { version = "3", optional = true }
 
