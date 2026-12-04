@@ -18,7 +18,7 @@ describe('ask command dispatcher', () => {
       'doctor',
       'session',
     ]);
-    expect(askUsage).toContain('pnpm ask <command>');
+    expect(askUsage).toContain('pixi run quent <command>');
     expect(askUsage).not.toContain('query-groups');
     expect(askUsage).toContain('query-lifecycle');
     expect(askUsage).toContain('query-structure');
@@ -31,13 +31,13 @@ describe('ask command dispatcher', () => {
   });
 
   it('provides command-specific usage', () => {
-    expect(getAskCommand('query-lifecycle').usage).toContain('pnpm ask query-lifecycle');
-    expect(getAskCommand('query-structure').usage).toContain('pnpm ask query-structure');
-    expect(getAskCommand('operator-facts').usage).toContain('pnpm ask operator-facts');
+    expect(getAskCommand('query-lifecycle').usage).toContain('pixi run quent query-lifecycle');
+    expect(getAskCommand('query-structure').usage).toContain('pixi run quent query-structure');
+    expect(getAskCommand('operator-facts').usage).toContain('pixi run quent operator-facts');
     expect(getAskCommand('operator-statistics-summary').usage).toContain(
-      'pnpm ask operator-statistics-summary'
+      'pixi run quent operator-statistics-summary'
     );
-    expect(getAskCommand('query-diff').usage).toContain('pnpm ask query-diff');
+    expect(getAskCommand('query-diff').usage).toContain('pixi run quent query-diff');
   });
 
   it('supports database-backed sources in every command', () => {

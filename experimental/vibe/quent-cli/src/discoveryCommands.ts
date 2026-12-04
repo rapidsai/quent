@@ -175,7 +175,9 @@ export const queriesCommand: AskCommand = {
       },
     });
     if (values.json && !values.engine) {
-      throw new Error('JSON mode requires explicit --engine. Run "pnpm ask engines --json" first.');
+      throw new Error(
+        'JSON mode requires explicit --engine. Run "pixi run quent engines --json" first.'
+      );
     }
     if (values.json && values.db && ids(values['db-run']).length === 0) {
       throw new Error('JSON mode requires explicit --db-run values instead of --db.');

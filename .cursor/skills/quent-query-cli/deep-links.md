@@ -45,8 +45,7 @@ signal, not the conclusion the reader should accept.
 For CLI-backed operator evidence, pass the matching viewer URL with `--base`:
 
 ```sh
-pixi run pnpm --silent --dir experimental/vibe/quent-cli ask \
-  operator-facts \
+pixi run quent operator-facts \
   --api-base "$VIEWER/api" \
   --engine "$ENGINE_ID" \
   --query "$QUERY_ID" \
