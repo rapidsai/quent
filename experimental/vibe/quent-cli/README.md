@@ -148,7 +148,7 @@ See [Query diff CLI](./query-diff-cli.md) for the detailed comparison contract.
 Rank a complete baseline/candidate capture before selecting individual queries:
 
 ```sh
-pixi run pnpm --dir experimental/vibe/quent-cli ask regression-rank \
+pixi run quent regression-rank \
   --baseline-source BASELINE --baseline-engine BASELINE_ENGINE \
   --candidate-source CANDIDATE --candidate-engine CANDIDATE_ENGINE \
   --alignment sequence --executions-per-query 4 --warmup-count 1 \
