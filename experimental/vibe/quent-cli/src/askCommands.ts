@@ -25,12 +25,12 @@ export const askCommandRegistry: ReadonlyMap<string, AskCommand> = new Map(
 );
 
 export const askUsage = `Usage:
-  pnpm ask <command> [options]
+  pixi run quent <command> [options]
 
 Commands:
 ${commands.map(command => `  ${command.id.padEnd(28)} ${command.explanation}`).join('\n')}
 
-Run "pnpm ask <command> --help" for command options.`;
+Run "pixi run quent <command> --help" for command options.`;
 
 export function getAskCommand(commandId: string): AskCommand {
   const command = askCommandRegistry.get(commandId);

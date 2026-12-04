@@ -17,11 +17,12 @@ description:
 Use the CLI from the repository root. Run project tools through Pixi:
 
 ```sh
-pixi run pnpm --silent --dir experimental/vibe/quent-cli ask <command> ... --json
+pixi run quent <command> ... --non-interactive --json
 ```
 
-Use `--silent`, `--non-interactive`, and `--json` for agent calls. Pass every
-selection explicitly; `--json` alone does not prevent prompts.
+Use `--non-interactive` and `--json` for agent calls. Pass every selection
+explicitly; `--json` alone does not prevent prompts. The Pixi task suppresses
+pnpm lifecycle output.
 
 <!-- BEGIN GENERATED: QUENT-CLI-CATALOG -->
 
@@ -99,14 +100,14 @@ and `--candidate-source`.
 List engines:
 
 ```sh
-pixi run pnpm --silent --dir experimental/vibe/quent-cli ask engines \
+pixi run quent engines \
   [SOURCE_OPTIONS] --json
 ```
 
 Read source IDs and engine IDs from `.data`. Then list queries:
 
 ```sh
-pixi run pnpm --silent --dir experimental/vibe/quent-cli ask queries \
+pixi run quent queries \
   [SOURCE_OPTIONS] --source SOURCE_ID --engine ENGINE_ID --json
 ```
 
@@ -128,7 +129,7 @@ explicit source is present in the discovery result.
 Run a single-query command with explicit selections:
 
 ```sh
-pixi run pnpm --silent --dir experimental/vibe/quent-cli ask COMMAND \
+pixi run quent COMMAND \
   [SOURCE_OPTIONS] --source SOURCE_ID --engine ENGINE_ID --query QUERY_ID --json
 ```
 
@@ -141,7 +142,7 @@ present derived values as direct measurements.
 Discover all source, engine, and query IDs first. Then run:
 
 ```sh
-pixi run pnpm --silent --dir experimental/vibe/quent-cli ask query-diff \
+pixi run quent query-diff \
   [SOURCE_OPTIONS] \
   --baseline-source SOURCE_ID \
   --baseline-engine ENGINE_ID \
@@ -249,7 +250,7 @@ printf '%s\n' \
   '{"command":"queries","args":["--source","RUN_ID","--engine","ENGINE_ID"]}' \
   '{"command":"query-structure","args":["--source","RUN_ID","--engine","ENGINE_ID","--query","QUERY_ID"]}' \
   '{"command":"exit"}' |
-  pixi run pnpm --silent --dir experimental/vibe/quent-cli ask session \
+  pixi run quent session \
     --db-run RUN_ID --json
 ```
 

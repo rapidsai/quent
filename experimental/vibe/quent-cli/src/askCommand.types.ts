@@ -57,7 +57,7 @@ export function renderCommandUsage(
     .map((label, index) => `${label.padEnd(width)}${options[index]!.description}`)
     .join('\n');
   return `Usage:
-  pnpm ask ${id} ${synopsis}
+  pixi run quent ${id} ${synopsis}
 
 Options:
 ${rendered}${footer ? `\n\n${footer}` : ''}`;

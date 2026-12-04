@@ -3,7 +3,7 @@
 ## Command
 
 ```sh
-pixi run pnpm --dir experimental/vibe/quent-cli ask query-diff \
+pixi run quent query-diff \
   [--engine ENGINE] \
   [--baseline-query QUERY] \
   [--baseline-engine ENGINE] \
@@ -71,14 +71,14 @@ localhost default for local-only commands.
 Local-only:
 
 ```sh
-pixi run pnpm --dir experimental/vibe/quent-cli ask query-diff \
+pixi run quent query-diff \
   --api-base http://localhost:8080/api
 ```
 
 DB-only, comparing queries within one run:
 
 ```sh
-pixi run pnpm --dir experimental/vibe/quent-cli ask query-diff \
+pixi run quent query-diff \
   --db-run 6647 \
   --db-api-base-url https://accel-etl.nvidia.com \
   --db-token "$QUENT_OPEN_TOKEN"
@@ -87,7 +87,7 @@ pixi run pnpm --dir experimental/vibe/quent-cli ask query-diff \
 Local vs DB:
 
 ```sh
-pixi run pnpm --dir experimental/vibe/quent-cli ask query-diff \
+pixi run quent query-diff \
   --api-base http://localhost:8080/api \
   --db-run 6647 \
   --db-api-base-url https://accel-etl.nvidia.com \
@@ -97,7 +97,7 @@ pixi run pnpm --dir experimental/vibe/quent-cli ask query-diff \
 DB vs DB:
 
 ```sh
-pixi run pnpm --dir experimental/vibe/quent-cli ask query-diff \
+pixi run quent query-diff \
   --db-run 6647 \
   --db-run 6650 \
   --db-api-base-url https://accel-etl.nvidia.com \
@@ -110,7 +110,7 @@ The combined query tree labels sources as `local`, `db RUN`, or
 JSON, identify sources explicitly when more than one is registered:
 
 ```sh
-pixi run pnpm --silent --dir experimental/vibe/quent-cli ask query-diff \
+pixi run quent query-diff \
   --db-run 6647 \
   --db-run 6650 \
   --db-api-base-url https://accel-etl.nvidia.com \
@@ -133,7 +133,7 @@ any ambiguous source IDs explicitly. Use `--db-run` instead of the interactive
 untrusted remote:
 
 ```sh
-pixi run pnpm --silent --dir experimental/vibe/quent-cli ask query-diff \
+pixi run quent query-diff \
   --engine ENGINE \
   --baseline-query QUERY \
   --candidate-query QUERY \
@@ -145,7 +145,7 @@ pixi run pnpm --silent --dir experimental/vibe/quent-cli ask query-diff \
 Candidates can also span engines:
 
 ```sh
-pixi run pnpm --silent --dir experimental/vibe/quent-cli ask query-diff \
+pixi run quent query-diff \
   --baseline-engine ENGINE \
   --baseline-query QUERY \
   --candidate ENGINE:QUERY \
@@ -155,13 +155,14 @@ pixi run pnpm --silent --dir experimental/vibe/quent-cli ask query-diff \
   --json
 ```
 
-Use `ask engines` and `ask queries` with `--json` to discover those IDs.
+Use `pixi run quent engines` and `pixi run quent queries` with `--json` to
+discover those IDs.
 Successful output has the stable top-level shape
 `{ "schemaVersion": 3, "command": "query-diff", "data": ... }`. Candidate
 comparisons are returned in `data.comparisons`. Failures write
 the corresponding versioned error envelope to stderr and exit nonzero. Keep
-pnpm's `--silent` option in automation so its lifecycle messages do not alter
-the CLI streams.
+The Pixi task suppresses pnpm lifecycle messages so they do not alter the CLI
+streams.
 
 ## Comparison
 
