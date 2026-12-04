@@ -14,32 +14,67 @@ describe('ask command dispatcher', () => {
       'operator-facts',
       'operator-statistics-summary',
       'query-diff',
+      'capabilities',
+      'doctor',
+      'session',
     ]);
-    expect(askUsage).toContain('pnpm ask <command>');
+    expect(askUsage).toContain('pixi run quent <command>');
     expect(askUsage).not.toContain('query-groups');
     expect(askUsage).toContain('query-lifecycle');
     expect(askUsage).toContain('query-structure');
     expect(askUsage).toContain('operator-facts');
     expect(askUsage).toContain('operator-statistics-summary');
     expect(askUsage).toContain('query-diff');
+    expect(askUsage).toContain('capabilities');
+    expect(askUsage).toContain('doctor');
+    expect(askUsage).toContain('session');
   });
 
   it('provides command-specific usage', () => {
-    expect(getAskCommand('query-lifecycle').usage).toContain('pnpm ask query-lifecycle');
-    expect(getAskCommand('query-structure').usage).toContain('pnpm ask query-structure');
-    expect(getAskCommand('operator-facts').usage).toContain('pnpm ask operator-facts');
+    expect(getAskCommand('query-lifecycle').usage).toContain('pixi run quent query-lifecycle');
+    expect(getAskCommand('query-structure').usage).toContain('pixi run quent query-structure');
+    expect(getAskCommand('operator-facts').usage).toContain('pixi run quent operator-facts');
     expect(getAskCommand('operator-statistics-summary').usage).toContain(
-      'pnpm ask operator-statistics-summary'
+      'pixi run quent operator-statistics-summary'
     );
-    expect(getAskCommand('query-diff').usage).toContain('pnpm ask query-diff');
+    expect(getAskCommand('query-diff').usage).toContain('pixi run quent query-diff');
   });
 
-  it('allows interactive selection with JSON output', () => {
+  it('supports database-backed sources in every command', () => {
+    for (const command of [...askCommandRegistry.values()].filter(command =>
+      [
+        'engines',
+        'queries',
+        'query-lifecycle',
+        'query-structure',
+        'operator-facts',
+        'operator-statistics-summary',
+        'query-diff',
+        'session',
+      ].includes(command.id)
+    )) {
+      const options = command.options?.map(option => option.name);
+      expect(options).toEqual(
+        expect.arrayContaining(['db-run', 'db-api-base-url', 'api-base', 'db-token'])
+      );
+    }
+    for (const id of [
+      'engines',
+      'queries',
+      'query-lifecycle',
+      'query-structure',
+      'operator-facts',
+      'operator-statistics-summary',
+    ]) {
+      expect(getAskCommand(id).usage).toContain('--source');
+    }
+  });
+
+  it('describes selections that may prompt independently of JSON output', () => {
     for (const command of ['operator-facts', 'query-diff']) {
-      const usage = getAskCommand(command).usage;
-      expect(usage).toContain('--json');
-      expect(usage).toContain('selection may still be interactive');
-      expect(usage).not.toContain('never open interactive prompts');
+      const descriptor = getAskCommand(command);
+      expect(descriptor.options?.map(option => option.name)).toContain('json');
+      expect(descriptor.promptsWhenOmitted?.length).toBeGreaterThan(0);
     }
   });
 
@@ -54,7 +89,7 @@ describe('ask command dispatcher', () => {
 
   it('rejects unknown commands with the supported command list', () => {
     expect(() => getAskCommand('unknown')).toThrow(
-      'Supported commands: engines, queries, query-lifecycle, query-structure, operator-facts, operator-statistics-summary, query-diff'
+      'Supported commands: engines, queries, query-lifecycle, query-structure, operator-facts, operator-statistics-summary, query-diff, capabilities, doctor, session'
     );
   });
 });
