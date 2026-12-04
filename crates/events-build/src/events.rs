@@ -27,11 +27,16 @@ pub(crate) fn reexports(event_runtime: &Runtime) -> TokenStream {
     }
 }
 
+/// Returns the Rust name of an entity's event payload enum.
+pub(crate) fn entity_event_ident(entity: &Entity) -> syn::Ident {
+    raw_ident(format!("{}Event", path_name_pascal(entity.path())))
+}
+
 /// Generates a Rust marker type for a schema entity and links it to that entity's
 /// event payload enum. Also gives the event payload enum its schema entity name.
 pub(crate) fn entity_types(entity: &Entity, event_runtime: &Runtime) -> TokenStream {
     let marker = raw_ident(path_name_pascal(entity.path()));
-    let event = raw_ident(format!("{}Event", path_name_pascal(entity.path())));
+    let event = entity_event_ident(entity);
     let marker_doc = format!("Marker type for the `{}` entity.", entity.path());
     let stream_name = entity.path().to_string();
     let runtime = &event_runtime.events;
@@ -58,8 +63,7 @@ pub(crate) fn entity_event_payload_enum(
     opts: &Options,
     event_runtime: &Runtime,
 ) -> Result<TokenStream, Error> {
-    let entity_pascal = path_name_pascal(entity.path());
-    let enum_ident = raw_ident(format!("{entity_pascal}Event"));
+    let enum_ident = entity_event_ident(entity);
     let docs = doc_attr_or(
         entity.annotations().docs(),
         &format!("Events emitted by `{}` entities.", entity.path()),
