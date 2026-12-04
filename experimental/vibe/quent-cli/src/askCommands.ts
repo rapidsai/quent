@@ -3,14 +3,25 @@
 
 import { questionRegistry } from './questions/questionRegistry';
 import type { AskCommand } from './askCommand.types';
+import { capabilitiesCommand } from './capabilitiesCommand';
+import { CliError } from './cliErrors';
 import { discoveryCommands } from './discoveryCommands';
+import { doctorCommand } from './doctorCommand';
+import { jsonSessionCommand } from './jsonSession';
 import { createQuestionCommand } from './questionCommand';
 import { queryDiffCommand } from './queryDiff';
+import { rawEvidenceCommands } from './rawEvidenceCommands';
+import { regressionRankCommand } from './regressionRank';
 
 const commands = [
   ...discoveryCommands,
+  regressionRankCommand,
+  ...rawEvidenceCommands,
   ...[...questionRegistry.values()].map(createQuestionCommand),
   queryDiffCommand,
+  capabilitiesCommand,
+  doctorCommand,
+  jsonSessionCommand,
 ];
 
 export const askCommandRegistry: ReadonlyMap<string, AskCommand> = new Map(
@@ -18,18 +29,19 @@ export const askCommandRegistry: ReadonlyMap<string, AskCommand> = new Map(
 );
 
 export const askUsage = `Usage:
-  pnpm ask <command> [options]
+  pixi run quent <command> [options]
 
 Commands:
-${commands.map(command => `  ${command.id.padEnd(24)} ${command.explanation}`).join('\n')}
+${commands.map(command => `  ${command.id.padEnd(28)} ${command.explanation}`).join('\n')}
 
-Run "pnpm ask <command> --help" for command options.`;
+Run "pixi run quent <command> --help" for command options.`;
 
 export function getAskCommand(commandId: string): AskCommand {
   const command = askCommandRegistry.get(commandId);
   if (!command) {
-    throw new Error(
-      `Unknown ask command "${commandId}". Supported commands: ${[...askCommandRegistry.keys()].join(', ')}.`
+    throw new CliError(
+      `Unknown ask command "${commandId}". Supported commands: ${[...askCommandRegistry.keys()].join(', ')}.`,
+      'usage'
     );
   }
   return command;

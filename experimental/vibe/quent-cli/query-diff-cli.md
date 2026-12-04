@@ -3,7 +3,7 @@
 ## Command
 
 ```sh
-pixi run pnpm --dir experimental/vibe/quent-cli ask query-diff \
+pixi run quent query-diff \
   [--engine ENGINE] \
   [--baseline-query QUERY] \
   [--baseline-engine ENGINE] \
@@ -14,10 +14,10 @@ pixi run pnpm --dir experimental/vibe/quent-cli ask query-diff \
   [--candidate-source SOURCE ...] \
   [--metric METRIC ...] \
   [--no-combined-table] \
-  [--api-base http://localhost:8080/api] \
+  [--api-base LOCAL_QUENT_API] \
   [--db] \
   [--db-run RUN ...] \
-  [--db-api-base-url URL] \
+  [--db-api-base-url BENCHMARKING_API] \
   [--db-token TOKEN] \
   [--db-trust REMOTE ...] \
   [--db-trust-all] \
@@ -54,6 +54,10 @@ interactively. `--db-api-base-url` and `--db-token` mirror
 loading remain valid defaults. Trust prompts are also inherited, with
 `--db-trust` and `--db-trust-all` available for explicit passthrough.
 
+Do not pass the Benchmarking API URL through `--api-base`. That option adds an
+already-running local Quent REST API as the `local` source; only
+`--db-api-base-url` configures lookup for `--db-run`.
+
 Database APIs start serially to avoid races in the shared viewer build cache.
 When a run produces multiple viewer APIs, all of their engines and queries
 appear in the combined selection tree. Every child is stopped when the diff
@@ -67,14 +71,14 @@ localhost default for local-only commands.
 Local-only:
 
 ```sh
-pixi run pnpm --dir experimental/vibe/quent-cli ask query-diff \
+pixi run quent query-diff \
   --api-base http://localhost:8080/api
 ```
 
 DB-only, comparing queries within one run:
 
 ```sh
-pixi run pnpm --dir experimental/vibe/quent-cli ask query-diff \
+pixi run quent query-diff \
   --db-run 6647 \
   --db-api-base-url https://accel-etl.nvidia.com \
   --db-token "$QUENT_OPEN_TOKEN"
@@ -83,7 +87,7 @@ pixi run pnpm --dir experimental/vibe/quent-cli ask query-diff \
 Local vs DB:
 
 ```sh
-pixi run pnpm --dir experimental/vibe/quent-cli ask query-diff \
+pixi run quent query-diff \
   --api-base http://localhost:8080/api \
   --db-run 6647 \
   --db-api-base-url https://accel-etl.nvidia.com \
@@ -93,7 +97,7 @@ pixi run pnpm --dir experimental/vibe/quent-cli ask query-diff \
 DB vs DB:
 
 ```sh
-pixi run pnpm --dir experimental/vibe/quent-cli ask query-diff \
+pixi run quent query-diff \
   --db-run 6647 \
   --db-run 6650 \
   --db-api-base-url https://accel-etl.nvidia.com \
@@ -102,11 +106,11 @@ pixi run pnpm --dir experimental/vibe/quent-cli ask query-diff \
 
 The combined query tree labels sources as `local`, `db RUN`, or
 `db RUN · VIEWER` when a run has multiple viewers. Multi-viewer source IDs use
-`RUN#1`, `RUN#2`, and so on. For JSON, identify sources explicitly when more
-than one is registered:
+`RUN#<fingerprint>`, where the fingerprint is stable for the viewer label. For
+JSON, identify sources explicitly when more than one is registered:
 
 ```sh
-pixi run pnpm --silent --dir experimental/vibe/quent-cli ask query-diff \
+pixi run quent query-diff \
   --db-run 6647 \
   --db-run 6650 \
   --db-api-base-url https://accel-etl.nvidia.com \
@@ -123,15 +127,13 @@ pixi run pnpm --silent --dir experimental/vibe/quent-cli ask query-diff \
 
 ## Agent usage
 
-`--json` is the primary automation interface, but it changes only the output
-format. When a terminal is available, omitted selections and `quent-open` trust
-decisions can still prompt interactively. For non-interactive use, pass engine,
-query, metric, and any ambiguous source IDs explicitly. Use `--db-run` instead
-of the interactive `--db` prompt, and pass `--db-trust` or `--db-trust-all` when
-opening an untrusted remote:
+Use `--non-interactive --json` for automation. Pass engine, query, metric, and
+any ambiguous source IDs explicitly. Use `--db-run` instead of the interactive
+`--db` prompt, and pass `--db-trust` or `--db-trust-all` when opening an
+untrusted remote:
 
 ```sh
-pixi run pnpm --silent --dir experimental/vibe/quent-cli ask query-diff \
+pixi run quent query-diff \
   --engine ENGINE \
   --baseline-query QUERY \
   --candidate-query QUERY \
@@ -143,7 +145,7 @@ pixi run pnpm --silent --dir experimental/vibe/quent-cli ask query-diff \
 Candidates can also span engines:
 
 ```sh
-pixi run pnpm --silent --dir experimental/vibe/quent-cli ask query-diff \
+pixi run quent query-diff \
   --baseline-engine ENGINE \
   --baseline-query QUERY \
   --candidate ENGINE:QUERY \
@@ -153,13 +155,14 @@ pixi run pnpm --silent --dir experimental/vibe/quent-cli ask query-diff \
   --json
 ```
 
-Use `ask engines` and `ask queries` with `--json` to discover those IDs.
+Use `pixi run quent engines` and `pixi run quent queries` with `--json` to
+discover those IDs.
 Successful output has the stable top-level shape
-`{ "schemaVersion": 2, "command": "query-diff", "data": ... }`. Candidate
+`{ "schemaVersion": 3, "command": "query-diff", "data": ... }`. Candidate
 comparisons are returned in `data.comparisons`. Failures write
 the corresponding versioned error envelope to stderr and exit nonzero. Keep
-pnpm's `--silent` option in automation so its lifecycle messages do not alter
-the CLI streams.
+The Pixi task suppresses pnpm lifecycle messages so they do not alter the CLI
+streams.
 
 ## Comparison
 

@@ -3,16 +3,11 @@
 
 import { parseArgs } from 'node:util';
 import { commonQueryMetrics, diffQueryBundles } from '@quent/query-analysis';
+import { type EntityRef, type QueryBundle } from '@quent/utils';
 import {
-  parseJsonWithBigInt,
-  type Engine,
-  type EngineListResponse,
-  type EntityRef,
-  type Query,
-  type QueryBundle,
-  type QueryListResponse,
-} from '@quent/utils';
-import {
+  createNonInteractiveMultiSelector,
+  createNonInteractiveSelector,
+  createNonInteractiveTreeSelector,
   createTerminalSelector,
   discoverQueryTreeChoices,
   selectEngine,
@@ -23,36 +18,21 @@ import {
   type SelectFromList,
   type SelectFromQueryTree,
 } from './askSelection';
-import type { AskCommand } from './askCommand.types';
-import { inputWithInk, selectFromQueryTreeWithInk, selectManyWithInk } from './inkSelectorRunner';
+import { renderCommandUsage, type AskCommand, type CliOptionDescriptor } from './askCommand.types';
+import { isNonInteractive } from './cliContext';
+import { selectFromQueryTreeWithInk, selectManyWithInk } from './inkSelectorRunner';
 import { machineResult, serializeMachineOutput } from './machineOutput';
-import { launchQuentOpenDbRuns, stopQuentOpenDbRuns, type QuentOpenDbHandle } from './quentOpenDb';
+import { launchQuentOpenDbRuns, stopQuentOpenDbRuns } from './quentOpenDb';
 import { formatQueryDiff } from './queryDiffFormat';
-
-const usage = `Usage:
-  pnpm ask query-diff [options]
-
-Options:
-  --engine ID             Default engine for the baseline and candidates
-  --baseline-engine ID    Baseline engine (overrides --engine)
-  --baseline-query ID     Baseline query (select from API results when omitted)
-  --candidate-query ID    Candidate query; repeat for multiple on one engine
-  --candidate-engine ID   Candidate engine; one for all queries or one per query
-  --candidate ENGINE:QUERY
-                          Qualified candidate; repeat for cross-engine comparison
-  --metric NAME           Metric to compare; repeat or pass "all"
-  --[no-]combined-table   Combine operator rows into one table (default: true)
-  --api-base URL          API base (default: QUENT_API_BASE_URL or http://localhost:8080/api)
-  --db                    Prompt for comma-separated database run IDs
-  --db-run RUN            Database run to add; repeat for multiple runs
-  --db-api-base-url URL   Benchmarking API base (default: QUENT_OPEN_API_BASE_URL)
-  --db-token TOKEN        Benchmarking API bearer token (default: QUENT_OPEN_TOKEN)
-  --db-trust REMOTE       Trust a git remote for quent-open; repeatable
-  --db-trust-all          Trust every source opened from the database
-  --baseline-source ID    "local" or a registered database run
-  --candidate-source ID   Candidate source; one for all or one per candidate
-                          Maps --candidate entries before --candidate-query entries
-  --json                  Emit versioned JSON output (selection may still be interactive)`;
+import {
+  createHttpQuerySourceApi,
+  inputDatabaseRunIds,
+  querySourceOptionDescriptors,
+  resolveDatabaseRunIds,
+  withQuerySources,
+  type InputText,
+  type QuerySourceRuntime,
+} from './querySources';
 
 type QueryDiffCliValue = string | string[] | boolean | undefined;
 type QueryDiffCliValues = Record<string, QueryDiffCliValue>;
@@ -94,8 +74,6 @@ type SelectMetrics = (
 
 const ALL_METRICS = '\0all-metrics';
 
-type InputText = (prompt: string, placeholder?: string, signal?: AbortSignal) => Promise<string>;
-
 export interface QueryDiffInteraction {
   select: SelectFromList;
   selectTree: SelectFromQueryTree;
@@ -105,8 +83,8 @@ export interface QueryDiffInteraction {
 
 export interface QueryDiffRuntime {
   createDiscoveryApi(baseUrl: string, signal?: AbortSignal): DiscoveryApi;
-  launchDatabaseRuns: typeof launchQuentOpenDbRuns;
-  stopDatabaseRuns: typeof stopQuentOpenDbRuns;
+  launchDatabaseRuns: QuerySourceRuntime['launch'];
+  stopDatabaseRuns: QuerySourceRuntime['stop'];
 }
 
 export async function resolveQueryDiffMetrics(
@@ -462,123 +440,11 @@ export async function resolveSourcedQueryDiffSelections(
   };
 }
 
-async function inputDatabaseRunIds(
-  prompt: string,
-  placeholder?: string,
-  signal?: AbortSignal
-): Promise<string> {
-  if (!process.stdin.isTTY || !process.stderr.isTTY) {
-    throw new Error('Database run selection requires an interactive terminal; pass --db-run.');
-  }
-  return inputWithInk(prompt, placeholder, signal);
-}
-
-export async function resolveDatabaseRunIds(
-  values: QueryDiffCliValues,
-  inputText: InputText = inputDatabaseRunIds,
-  signal?: AbortSignal
-): Promise<string[]> {
-  const explicit = ids(values['db-run']);
-  if (explicit.length > 0) {
-    return [...new Set(explicit)];
-  }
-  if (!values.db) {
-    return [];
-  }
-  const prompt = 'Enter database run IDs';
-  const placeholder = 'comma-separated, e.g. 6647, 6650';
-  const entered = await (signal
-    ? inputText(prompt, placeholder, signal)
-    : inputText(prompt, placeholder));
-  const runs = entered
-    .split(',')
-    .map(run => run.trim())
-    .filter(Boolean);
-  if (runs.length === 0) {
-    throw new Error('Enter at least one database run ID.');
-  }
-  return [...new Set(runs)];
-}
-
-type CatalogResponse<T> = {
-  items: T[];
-  initial_group_by_attribute: string | null;
-};
-
-function normalizeCatalogResponse<T>(value: unknown, name: string): CatalogResponse<T> {
-  if (Array.isArray(value)) {
-    return { items: value as T[], initial_group_by_attribute: null };
-  }
-  if (value && typeof value === 'object' && Array.isArray(Reflect.get(value, 'items'))) {
-    return value as CatalogResponse<T>;
-  }
-  throw new Error(`The Quent API returned an invalid ${name} catalog.`);
-}
-
-function parseApiText<T>(text: string, response: Response): T {
-  try {
-    return parseJsonWithBigInt<T>(text);
-  } catch {
-    throw new Error(
-      `Quent API endpoint ${response.url || '(unknown)'} returned a non-JSON response.`
-    );
-  }
-}
-
-async function parseApiResponse<T>(response: Response): Promise<T> {
-  if (!response.ok) {
-    throw new Error(`API Error: ${response.status} ${response.statusText}`);
-  }
-  return parseApiText<T>(await response.text(), response);
-}
-
 export function createHttpDiscoveryApi(baseUrl: string, signal?: AbortSignal): DiscoveryApi {
-  const normalizedBaseUrl = baseUrl.replace(/\/+$/u, '');
-  const get = (path: string) => fetch(`${normalizedBaseUrl}${path}`, { signal });
-  return {
-    fetchListEngines: async (): Promise<EngineListResponse> =>
-      normalizeCatalogResponse<Engine>(
-        await parseApiResponse<unknown>(await get('/engines?with_metadata=true')),
-        'engine'
-      ),
-    fetchListQueries: async (engineId: string): Promise<QueryListResponse> => {
-      const encodedEngineId = encodeURIComponent(engineId);
-      const response = await get(`/engines/${encodedEngineId}/queries`);
-      if (response.ok) {
-        const text = await response.text();
-        if (!text.trimStart().startsWith('<')) {
-          return normalizeCatalogResponse<Query>(parseApiText<unknown>(text, response), 'query');
-        }
-      } else if (response.status !== 404) {
-        throw new Error(`API Error: ${response.status} ${response.statusText}`);
-      }
-      const groups = normalizeCatalogResponse<{ id: string }>(
-        await parseApiResponse<unknown>(await get(`/engines/${encodedEngineId}/query-groups`)),
-        'query group'
-      );
-      const groupedQueries = await Promise.all(
-        groups.items.map(async group =>
-          normalizeCatalogResponse<Query>(
-            await parseApiResponse<unknown>(
-              await get(
-                `/engines/${encodedEngineId}/query_group/${encodeURIComponent(group.id)}/queries`
-              )
-            ),
-            'query'
-          )
-        )
-      );
-      return {
-        items: groupedQueries.flatMap(group => group.items),
-        initial_group_by_attribute: null,
-      };
-    },
-    fetchQueryBundle: async (engineId: string, queryId: string): Promise<QueryBundle<EntityRef>> =>
-      parseApiResponse<QueryBundle<EntityRef>>(
-        await get(`/engines/${encodeURIComponent(engineId)}/query/${encodeURIComponent(queryId)}`)
-      ),
-  };
+  return createHttpQuerySourceApi(baseUrl, signal);
 }
+
+export { resolveDatabaseRunIds };
 
 const defaultQueryDiffRuntime: QueryDiffRuntime = {
   createDiscoveryApi: createHttpDiscoveryApi,
@@ -586,14 +452,26 @@ const defaultQueryDiffRuntime: QueryDiffRuntime = {
   stopDatabaseRuns: stopQuentOpenDbRuns,
 };
 
-export async function runQueryDiffCommand(
-  args: string[],
-  interaction: QueryDiffInteraction = {
+function defaultQueryDiffInteraction(): QueryDiffInteraction {
+  if (isNonInteractive()) {
+    return {
+      select: createNonInteractiveSelector(),
+      selectTree: createNonInteractiveTreeSelector(),
+      selectMetrics: createNonInteractiveMultiSelector(),
+      inputText: inputDatabaseRunIds,
+    };
+  }
+  return {
     select: createTerminalSelector(),
     selectTree: selectFromQueryTreeWithInk,
     selectMetrics: selectManyWithInk,
     inputText: inputDatabaseRunIds,
-  },
+  };
+}
+
+export async function runQueryDiffCommand(
+  args: string[],
+  interaction: QueryDiffInteraction = defaultQueryDiffInteraction(),
   runtimeOverrides: Partial<QueryDiffRuntime> = {}
 ): Promise<void> {
   const runtime = { ...defaultQueryDiffRuntime, ...runtimeOverrides };
@@ -623,123 +501,145 @@ export async function runQueryDiffCommand(
     },
   });
 
-  const configuredLocalApiBase = values['api-base'] ?? process.env.QUENT_API_BASE_URL;
-  const apiBase = configuredLocalApiBase ?? 'http://localhost:8080/api';
-  const databaseRequested = Boolean(values.db) || ids(values['db-run']).length > 0;
-  const abortController = new AbortController();
-  let handles: QuentOpenDbHandle[] = [];
-  const stopOnSignal = (exitCode: number, signalName: string) => {
-    process.exitCode = exitCode;
-    abortController.abort(new DOMException(`Interrupted by ${signalName}.`, 'AbortError'));
-    void runtime.stopDatabaseRuns(handles);
-  };
-  const onInterrupt = () => stopOnSignal(130, 'SIGINT');
-  const onTerminate = () => stopOnSignal(143, 'SIGTERM');
-  if (databaseRequested) {
-    process.once('SIGINT', onInterrupt);
-    process.once('SIGTERM', onTerminate);
-  }
-  try {
-    const databaseRuns = await resolveDatabaseRunIds(
-      values,
-      interaction.inputText,
-      abortController.signal
-    );
-    const databaseMode = Boolean(values.db) || databaseRuns.length > 0;
-    const includeLocal = !databaseMode || configuredLocalApiBase !== undefined;
-    if (databaseMode) {
-      handles = await runtime.launchDatabaseRuns(databaseRuns, {
-        apiBaseUrl: optionalId(values['db-api-base-url']),
-        interactive: Boolean(process.stdin.isTTY && process.stderr.isTTY),
-        signal: abortController.signal,
-        token: optionalId(values['db-token']),
-        trust: ids(values['db-trust']),
-        trustAll: Boolean(values['db-trust-all']),
-      });
-    }
-    abortController.signal.throwIfAborted();
-    const sources: QueryDiffSource[] = [
-      ...(includeLocal
-        ? [
-            {
-              id: 'local',
-              label: 'local',
-              api: runtime.createDiscoveryApi(apiBase, abortController.signal),
-            },
-          ]
-        : []),
-      ...handles.flatMap(handle =>
-        handle.viewers.map((viewer, index) => ({
-          id: handle.viewers.length === 1 ? handle.run : `${handle.run}#${index + 1}`,
-          label:
-            handle.viewers.length === 1 ? `db ${handle.run}` : `db ${handle.run} · ${viewer.label}`,
-          api: runtime.createDiscoveryApi(viewer.apiBaseUrl, abortController.signal),
-        }))
-      ),
-    ];
-    const { baseline, candidates } = await resolveSourcedQueryDiffSelections(
-      values,
-      sources,
-      interaction.select,
-      interaction.selectTree,
-      abortController.signal
-    );
-    abortController.signal.throwIfAborted();
-    const baselineApi = findSource(sources, baseline.sourceId).api;
-    const baselineBundle = await baselineApi.fetchQueryBundle(baseline.engineId, baseline.queryId);
-    const candidateBundles = await Promise.all(
-      candidates.map(candidate =>
-        findSource(sources, candidate.sourceId).api.fetchQueryBundle(
-          candidate.engineId,
-          candidate.queryId
+  await withQuerySources(
+    values,
+    interaction.inputText,
+    async ({ sources, databaseMode, signal }) => {
+      const { baseline, candidates } = await resolveSourcedQueryDiffSelections(
+        values,
+        sources,
+        interaction.select,
+        interaction.selectTree,
+        signal
+      );
+      signal.throwIfAborted();
+      const baselineApi = findSource(sources, baseline.sourceId).api;
+      const baselineBundle = await baselineApi.fetchQueryBundle(
+        baseline.engineId,
+        baseline.queryId
+      );
+      const candidateBundles = await Promise.all(
+        candidates.map(candidate =>
+          findSource(sources, candidate.sourceId).api.fetchQueryBundle(
+            candidate.engineId,
+            candidate.queryId
+          )
         )
-      )
-    );
-    abortController.signal.throwIfAborted();
-    const metrics = await resolveQueryDiffMetrics(
-      values,
-      [baselineBundle, ...candidateBundles],
-      interaction.selectMetrics,
-      abortController.signal
-    );
-    abortController.signal.throwIfAborted();
-    const result = diffQueryBundles(
-      {
-        ...(databaseMode ? { source: baseline.sourceLabel } : {}),
-        engineId: baseline.engineId,
-        bundle: baselineBundle,
-      },
-      candidates.map((candidate, index) => ({
-        ...(databaseMode ? { source: candidate.sourceLabel } : {}),
-        engineId: candidate.engineId,
-        bundle: candidateBundles[index]!,
-      })),
-      { metrics }
-    );
-    process.stdout.write(
-      values.json
-        ? serializeMachineOutput(machineResult('query-diff', result))
-        : `${formatQueryDiff(result, {
-            color: process.stdout.isTTY && !('NO_COLOR' in process.env),
-            combinedTable: values['combined-table'],
-          })}\n`
-    );
-  } catch (error) {
-    if (!abortController.signal.aborted) {
-      throw error;
+      );
+      signal.throwIfAborted();
+      const metrics = await resolveQueryDiffMetrics(
+        values,
+        [baselineBundle, ...candidateBundles],
+        interaction.selectMetrics,
+        signal
+      );
+      signal.throwIfAborted();
+      const result = diffQueryBundles(
+        {
+          ...(databaseMode ? { source: baseline.sourceLabel } : {}),
+          engineId: baseline.engineId,
+          bundle: baselineBundle,
+        },
+        candidates.map((candidate, index) => ({
+          ...(databaseMode ? { source: candidate.sourceLabel } : {}),
+          engineId: candidate.engineId,
+          bundle: candidateBundles[index]!,
+        })),
+        { metrics }
+      );
+      process.stdout.write(
+        values.json
+          ? serializeMachineOutput(machineResult('query-diff', result))
+          : `${formatQueryDiff(result, {
+              color: process.stdout.isTTY && !('NO_COLOR' in process.env),
+              combinedTable: values['combined-table'],
+            })}\n`
+      );
+    },
+    {
+      createApi: (baseUrl, signal) => ({
+        ...createHttpQuerySourceApi(baseUrl, signal),
+        ...runtime.createDiscoveryApi(baseUrl, signal),
+      }),
+      launch: runtime.launchDatabaseRuns,
+      stop: runtime.stopDatabaseRuns,
     }
-  } finally {
-    if (databaseRequested) {
-      process.removeListener('SIGINT', onInterrupt);
-      process.removeListener('SIGTERM', onTerminate);
-      await runtime.stopDatabaseRuns(handles);
-    }
-  }
+  );
 }
+
+const queryDiffOptions = [
+  ...querySourceOptionDescriptors,
+  { name: 'engine', type: 'string', valueName: 'ID', description: 'Default engine.' },
+  {
+    name: 'baseline-engine',
+    type: 'string',
+    valueName: 'ID',
+    description: 'Baseline engine.',
+  },
+  {
+    name: 'baseline-query',
+    type: 'string',
+    valueName: 'ID',
+    description: 'Baseline query.',
+    requiredInNonInteractive: true,
+  },
+  {
+    name: 'baseline-source',
+    type: 'string',
+    valueName: 'ID',
+    description: 'Baseline source.',
+  },
+  {
+    name: 'candidate',
+    type: 'string',
+    valueName: 'ENGINE:QUERY',
+    multiple: true,
+    description: 'Qualified candidate.',
+  },
+  {
+    name: 'candidate-engine',
+    type: 'string',
+    valueName: 'ID',
+    multiple: true,
+    description: 'Candidate engine.',
+  },
+  {
+    name: 'candidate-query',
+    type: 'string',
+    valueName: 'ID',
+    multiple: true,
+    description: 'Candidate query.',
+    requiredInNonInteractive: true,
+  },
+  {
+    name: 'candidate-source',
+    type: 'string',
+    valueName: 'ID',
+    multiple: true,
+    description: 'Candidate source.',
+  },
+  {
+    name: 'metric',
+    type: 'string',
+    valueName: 'NAME',
+    multiple: true,
+    description: 'Metric to compare or all.',
+    requiredInNonInteractive: true,
+  },
+  {
+    name: 'combined-table',
+    type: 'boolean',
+    description: 'Combine operator rows into one table.',
+  },
+  { name: 'json', type: 'boolean', description: 'Emit versioned JSON.' },
+] satisfies readonly CliOptionDescriptor[];
 
 export const queryDiffCommand: AskCommand = {
   id: 'query-diff',
   explanation: 'Compares numeric operator statistics and active spans from two query bundles.',
-  usage,
+  usage: renderCommandUsage('query-diff', queryDiffOptions),
+  options: queryDiffOptions,
+  outputSchema: 'schemas/query-diff-output.schema.json',
+  promptsWhenOmitted: ['baseline query', 'candidate queries', 'metric', 'ambiguous sources'],
   run: runQueryDiffCommand,
 };

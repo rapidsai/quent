@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://quent.dev/schemas/cli/raw-evidence-output.schema.json",
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "title": "Quent CLI raw evidence output",
+  "type": "object",
+  "required": ["schemaVersion", "command", "data"],
+  "properties": {
+    "schemaVersion": { "const": 3 },
+    "command": {
+      "enum": ["resources", "entities", "single-timeline", "bulk-timelines"]
+    },
+    "data": {
+      "type": "object",
+      "required": [
+        "evidence",
+        "source",
+        "engineId",
+        "queryId",
+        "request",
+        "response",
+        "limitations"
+      ],
+      "properties": {
+        "evidence": {
+          "type": "object",
+          "required": ["class", "explanation"],
+          "properties": {
+            "class": { "const": "observed" },
+            "explanation": { "type": "string" }
+          },
+          "additionalProperties": false
+        },
+        "source": {
+          "type": "object",
+          "required": ["id", "label", "appBaseUrl"],
+          "properties": {
+            "id": { "type": "string" },
+            "label": { "type": "string" },
+            "appBaseUrl": { "type": "string" }
+          },
+          "additionalProperties": false
+        },
+        "engineId": { "type": "string" },
+        "queryId": { "type": "string" },
+        "request": {},
+        "response": {},
+        "limitations": { "type": "array", "items": { "type": "string" } },
+        "deepLink": { "type": ["string", "null"] }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": false
+}
