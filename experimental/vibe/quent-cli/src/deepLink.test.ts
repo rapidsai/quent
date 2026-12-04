@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { gunzipSync } from 'node:zlib';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 import {
   DEEP_LINK_COMPATIBILITY_PATH,
   DEEP_LINK_COMPATIBILITY_PAYLOAD,
