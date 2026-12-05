@@ -1,14 +1,16 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { Provider, createStore } from 'jotai';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import {
   useOperatorSelection,
   useOperatorSelectionActions,
   useSelectedOperatorIds,
   useSelectedOperatorsData,
+  useSetZoomRange,
 } from '@quent/hooks';
 import type { EntityRef, Operator, QueryBundle } from '@quent/utils';
 import { DAGNodeInfoPanel } from '../dag/DAGNodeInfoPanel';
@@ -98,6 +100,51 @@ function SelectionControls() {
 }
 
 describe('OperatorGanttChart', () => {
+  it('formats the hovered timestamp using the visible window', () => {
+    const operator = makeOperator('scan');
+    const operators: OperatorActiveSpanEntry[] = [
+      {
+        operatorId: operator.id,
+        label: operator.id,
+        typeName: 'test',
+        startMs: 1000,
+        endMs: 2000,
+        rowIndex: 0,
+        planId: 'plan',
+        statistics: [],
+      },
+    ];
+
+    const store = createStore();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <Provider store={store}>{children}</Provider>
+    );
+    const { result: setZoomRange } = renderHook(useSetZoomRange, { wrapper });
+    act(() => setZoomRange.current({ start: 1.2, end: 1.3 }));
+    render(
+      <OperatorGanttChart
+        operators={operators}
+        allOperators={[operator]}
+        durationSeconds={2}
+        isDark={false}
+      />,
+      { wrapper }
+    );
+    render(
+      mocks.ganttChart.mock.lastCall?.[0].renderTooltip({
+        timestampMs: 1250,
+        clientX: 10,
+        clientY: 10,
+      }),
+      { wrapper }
+    );
+
+    expect(screen.getByText('scan')).toBeVisible();
+    expect(screen.getByText('1.2500s')).toBeVisible();
+    act(() => setZoomRange.current({ start: 0, end: 2 }));
+    expect(screen.getByText('1.250s')).toBeVisible();
+  });
+
   it.each(['plan', 'worker'])(
     'filters and opens details when an operator is selected from the %s timeline',
     scope => {

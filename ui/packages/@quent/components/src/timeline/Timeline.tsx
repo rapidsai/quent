@@ -89,7 +89,7 @@ export function Timeline({
 
       const data = seriesData.values.map((value, index) => [timestamps[index], value]);
       const lastStart = timestamps[data.length - 1];
-      const lastValue = seriesData.values.at(-1);
+      const lastValue = seriesData.values[seriesData.values.length - 1];
       if (lastStart !== undefined && lastValue !== undefined) {
         // Keep the last bin visible through its right edge.
         data.push([lastStart + seriesData.binDuration * 1_000, lastValue]);
@@ -124,11 +124,11 @@ export function Timeline({
     const markCount = marks?.length ?? 0;
     // Keep the highest mark count we've seen, so the chart always renders the
     // same number of series and doesn't flicker when marks are added/removed.
-    /* eslint-disable react-hooks/refs */
+    /* oxlint-disable react-hooks/refs */
     maxMarkCountRef.current = Math.max(maxMarkCountRef.current, markCount);
 
     for (let i = 0; i < maxMarkCountRef.current; i++) {
-      /* eslint-enable react-hooks/refs */
+      /* oxlint-enable react-hooks/refs */
       const m = marks?.[i];
       if (m) {
         const stateColor = m.color;
@@ -287,15 +287,15 @@ export function Timeline({
   // those closures read the current values on every event without re-binding
   // listeners or making `onChartReady` re-run.
   const showTooltipRef = useRef(showTooltip);
-  // eslint-disable-next-line react-hooks/refs -- latest-value mirror, only read from callbacks/effects
+  // oxlint-disable-next-line react-hooks/refs -- latest-value mirror, only read from callbacks/effects
   showTooltipRef.current = showTooltip;
   const onHoverChangeRef = useRef(onHoverChange);
-  // eslint-disable-next-line react-hooks/refs -- latest-value mirror, only read from callbacks/effects
+  // oxlint-disable-next-line react-hooks/refs -- latest-value mirror, only read from callbacks/effects
   onHoverChangeRef.current = onHoverChange;
   // Keep the bin boundaries current for the chart's pointer listeners after a zoom refetch.
   const binDurationMs = (Object.values(series)[0]?.binDuration ?? 0) * 1_000;
   const binsRef = useRef({ timestamps, binDurationMs });
-  // eslint-disable-next-line react-hooks/refs -- latest-value mirror, only read from callbacks/effects
+  // oxlint-disable-next-line react-hooks/refs -- latest-value mirror, only read from callbacks/effects
   binsRef.current = { timestamps, binDurationMs };
 
   const onChartReady = (instance: EChartsInstance) => {
@@ -439,7 +439,7 @@ export function Timeline({
 
 /** Find the bin containing the pointer in the half-open span of the fetched bins. */
 function findBinIndex(timestamps: number[], binDurationMs: number, ts: number): number {
-  const lastStart = timestamps.at(-1);
+  const lastStart = timestamps[timestamps.length - 1];
   if (lastStart === undefined || ts >= lastStart + binDurationMs) {
     return -1;
   }
