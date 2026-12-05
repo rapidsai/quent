@@ -22,6 +22,7 @@ import {
   pinnedIdsAtom,
   resourceFilterAtom,
   rootResourceTypeAtom,
+  selectedTimelineEntityIdAtom,
   selectedFsmTypesAtom,
   selectedTypesAtom,
 } from '@/atoms/resourceTree';
@@ -103,6 +104,11 @@ function InitialEntitiesProbe() {
 function ExpandedRowsProbe() {
   const expandedIds = useAtomValue(expandedIdsAtom);
   return <output data-testid="expanded-rows">{JSON.stringify([...expandedIds].sort())}</output>;
+}
+
+function TimelineEntityProbe() {
+  const selectedEntityId = useAtomValue(selectedTimelineEntityIdAtom);
+  return <output data-testid="timeline-entity">{selectedEntityId}</output>;
 }
 
 function SerializableStateProbe() {
@@ -189,6 +195,15 @@ function SeedPinnedRows({ ids }: { ids: string[] }) {
   return null;
 }
 
+function SelectTimelineEntityButton({ id }: { id: string }) {
+  const setSelectedEntityId = useSetAtom(selectedTimelineEntityIdAtom);
+  return (
+    <button type="button" onClick={() => setSelectedEntityId(id)}>
+      Select timeline entity
+    </button>
+  );
+}
+
 function PinnedRowsProbe() {
   const pinnedIds = useAtomValue(pinnedIdsAtom);
   return <output data-testid="pinned-rows">{JSON.stringify([...pinnedIds])}</output>;
@@ -242,7 +257,7 @@ describe('DeepLinkBoundary', () => {
   it('hydrates timeline viewport and expanded rows before rendering children', () => {
     const encoded = encodeDeepLinkState({
       route: { engineId: 'e', queryId: 'q', tab: 'timeline' },
-      timeline: { zoomRange: { start: 10, end: 40 } },
+      timeline: { zoomRange: { start: 10, end: 40 }, selectedEntityId: 'entity-a' },
       resources: { expandedRowIds: [RESOURCE_B_ID, RESOURCE_A_ID] },
     });
     expect(encoded.ok).toBe(true);
@@ -255,6 +270,7 @@ describe('DeepLinkBoundary', () => {
         <DeepLinkBoundary {...BOUNDARY_PROPS} encodedState={encoded.value}>
           <ViewportProbe />
           <ExpandedRowsProbe />
+          <TimelineEntityProbe />
         </DeepLinkBoundary>
       </JotaiProvider>
     );
@@ -268,6 +284,7 @@ describe('DeepLinkBoundary', () => {
     expect(screen.getByTestId('expanded-rows')).toHaveTextContent(
       JSON.stringify([RESOURCE_A_ID, RESOURCE_B_ID])
     );
+    expect(screen.getByTestId('timeline-entity')).toHaveTextContent('entity-a');
   });
 
   it('removes consumed shared state from the address bar', () => {
@@ -687,6 +704,7 @@ describe('DeepLinkBoundary', () => {
         <JotaiProvider>
           <DeepLinkBoundary {...BOUNDARY_PROPS}>
             <SeedViewport start={20} end={60} />
+            <SelectTimelineEntityButton id="entity-a" />
             <SeedExpandedRows ids={[RESOURCE_B_ID, NVTX_SECTION_ID, RESOURCE_A_ID]} />
             <SeedEmptyDataFlowDimensions />
             <SeedResourceFilter
@@ -705,6 +723,7 @@ describe('DeepLinkBoundary', () => {
     );
 
     await waitFor(() => expect(screen.getByTestId('viewport')).toHaveTextContent('"start":20'));
+    await userEvent.click(screen.getByRole('button', { name: 'Select timeline entity' }));
     const originalUrl = window.location.href;
     await userEvent.click(screen.getByRole('button', { name: 'Copy Link' }));
 
@@ -723,7 +742,7 @@ describe('DeepLinkBoundary', () => {
         version: 'v3',
         data: {
           route: { engineId: 'e', queryId: 'q', tab: 'timeline' },
-          timeline: { zoomRange: { start: 20, end: 60 } },
+          timeline: { zoomRange: { start: 20, end: 60 }, selectedEntityId: 'entity-a' },
           resources: {
             expandedRowIds: [RESOURCE_A_ID, RESOURCE_B_ID, NVTX_SECTION_ID],
             resourceFilter: { search: 'resource', resourceTypes: ['channel'] },
