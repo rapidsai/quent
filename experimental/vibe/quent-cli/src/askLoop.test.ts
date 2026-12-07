@@ -29,11 +29,13 @@ describe('ask command loop', () => {
   });
 
   it('only repeats interactive database invocations', () => {
-    expect(shouldRunCommandLoop(['--db-run', '6647'], true, true)).toBe(true);
-    expect(shouldRunCommandLoop(['--db-run=6647'], true, true)).toBe(true);
-    expect(shouldRunCommandLoop(['--db'], true, true)).toBe(true);
-    expect(shouldRunCommandLoop([], true, true)).toBe(false);
-    expect(shouldRunCommandLoop(['--db-run', '6647', '--json'], true, true)).toBe(false);
-    expect(shouldRunCommandLoop(['--db-run', '6647'], false, true)).toBe(false);
+    expect(shouldRunCommandLoop(['--db-run', '6647'], true, true, true)).toBe(true);
+    expect(shouldRunCommandLoop(['--db-run=6647'], true, true, true)).toBe(true);
+    expect(shouldRunCommandLoop(['--db'], true, true, true)).toBe(true);
+    expect(shouldRunCommandLoop([], true, true, true)).toBe(false);
+    expect(shouldRunCommandLoop(['--db-run', '6647', '--json'], true, true, true)).toBe(false);
+    expect(shouldRunCommandLoop(['--db-run', '6647'], false, true, true)).toBe(false);
+    expect(shouldRunCommandLoop(['--db-run', '6647'], true, false, true)).toBe(false);
+    expect(shouldRunCommandLoop(['--db-run', '6647'], true, true, false)).toBe(false);
   });
 });

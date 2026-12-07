@@ -10,12 +10,15 @@ const EXIT_COMMAND = '__exit';
 export function shouldRunCommandLoop(
   args: readonly string[],
   inputIsTTY = process.stdin.isTTY,
-  outputIsTTY = process.stderr.isTTY
+  outputIsTTY = process.stdout.isTTY,
+  errorIsTTY = process.stderr.isTTY
 ): boolean {
   const usesDatabase = args.some(
     arg => arg === '--db' || arg === '--db-run' || arg.startsWith('--db-run=')
   );
-  return Boolean(inputIsTTY && outputIsTTY && usesDatabase && !args.includes('--json'));
+  return Boolean(
+    inputIsTTY && outputIsTTY && errorIsTTY && usesDatabase && !args.includes('--json')
+  );
 }
 
 export async function runAskCommandLoop(
