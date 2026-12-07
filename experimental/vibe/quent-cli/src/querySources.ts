@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { createHash } from 'node:crypto';
 import { createHttpApiClient, type ApiClient } from '@quent/client';
 import {
   parseJsonWithBigInt,
@@ -182,27 +181,48 @@ export function createHttpQuerySourceApi(baseUrl: string, signal?: AbortSignal):
   };
 }
 
+function viewerIdSlug(label: string): string {
+  const withoutCount = label.replace(/\s+[—-]\s+\d+\s+context\(s\)\s*$/u, '');
+  const slug = withoutCount
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/gu, '-')
+    .replace(/^-+|-+$/gu, '');
+  return slug || 'viewer';
+}
+
+export function formatQuerySourceHeading(source: Pick<QuerySource, 'id' | 'label'>): string {
+  return source.label === source.id ? source.label : `${source.label} [${source.id}]`;
+}
+
 export function databaseQuerySources(
   handles: readonly QuentOpenDbHandle[],
   createApi: typeof createHttpQuerySourceApi = createHttpQuerySourceApi,
   signal?: AbortSignal
 ): QuerySource[] {
-  const sources = handles.flatMap(handle =>
+  const usedIds = new Set<string>();
+  const uniqueId = (baseId: string): string => {
+    if (!usedIds.has(baseId)) {
+      usedIds.add(baseId);
+      return baseId;
+    }
+    let suffix = 2;
+    while (usedIds.has(`${baseId}-${suffix}`)) {
+      suffix += 1;
+    }
+    const disambiguated = `${baseId}-${suffix}`;
+    usedIds.add(disambiguated);
+    return disambiguated;
+  };
+  return handles.flatMap(handle =>
     handle.viewers.map(viewer => ({
-      id:
-        handle.viewers.length === 1
-          ? handle.run
-          : `${handle.run}#${createHash('sha256').update(viewer.label).digest('hex').slice(0, 16)}`,
+      id: uniqueId(
+        handle.viewers.length === 1 ? handle.run : `${handle.run}#${viewerIdSlug(viewer.label)}`
+      ),
       label:
         handle.viewers.length === 1 ? `db ${handle.run}` : `db ${handle.run} · ${viewer.label}`,
       api: createApi(viewer.apiBaseUrl, signal),
     }))
   );
-  const sourceIds = sources.map(source => source.id);
-  if (new Set(sourceIds).size !== sourceIds.length) {
-    throw new Error('quent-open returned database viewers without unique labels.');
-  }
-  return sources;
 }
 
 export function findQuerySource(sources: readonly QuerySource[], id: string): QuerySource {

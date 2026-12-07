@@ -203,4 +203,48 @@ describe('agent discovery commands', () => {
       enginesCommand.run(['--api-base', 'http://local.test/api', '--json'])
     ).rejects.toThrow('source "local" (local): connect ECONNREFUSED');
   });
+
+  it('prints readable source IDs in human engines output for multi-viewer runs', async () => {
+    const handle: QuentOpenDbHandle = {
+      run: '6647',
+      viewers: [
+        { label: 'query-engine-a — 2 context(s)', apiBaseUrl: 'http://first.test/api' },
+        { label: 'query-engine-b — 1 context(s)', apiBaseUrl: 'http://second.test/api' },
+      ],
+      stop: vi.fn(),
+    };
+    const runtime: QuerySourceRuntime = {
+      launch: vi.fn().mockResolvedValue([handle]),
+      stop: vi.fn().mockResolvedValue(undefined),
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        jsonResponse({
+          items: [{ id: 'engine-1', instance_name: 'Engine 1' }],
+          initial_group_by_attribute: null,
+        })
+      )
+    );
+    const stdout = captureStdout();
+
+    await withReusableQuerySources(async () => {
+      await withQuerySources(
+        { 'db-run': ['6647'] },
+        vi.fn(),
+        async () => {
+          await enginesCommand.run([]);
+        },
+        runtime
+      );
+    });
+
+    const output = String(stdout.mock.calls[0]![0]);
+    expect(output).toContain(
+      'Engines from db 6647 · query-engine-a — 2 context(s) [6647#query-engine-a]'
+    );
+    expect(output).toContain(
+      'Engines from db 6647 · query-engine-b — 1 context(s) [6647#query-engine-b]'
+    );
+  });
 });

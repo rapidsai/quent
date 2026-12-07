@@ -8,6 +8,7 @@ import { createNonInteractiveSelector, createTerminalSelector, selectEngine } fr
 import { machineResult, serializeMachineOutput } from './machineOutput';
 import {
   findQuerySource,
+  formatQuerySourceHeading,
   ids,
   inputDatabaseRunIds,
   optionalId,
@@ -114,7 +115,9 @@ ${querySourceUsage}
       const human = catalogs
         .map(({ source, engines }) =>
           formatList(
-            databaseMode || selectedSources.length > 1 ? `Engines from ${source.label}` : 'Engines',
+            databaseMode || selectedSources.length > 1
+              ? `Engines from ${formatQuerySourceHeading(source)}`
+              : 'Engines',
             engines
           )
         )
@@ -169,7 +172,7 @@ ${querySourceUsage}
         values.json
           ? serializeMachineOutput(machineResult('queries', data))
           : `${formatList(
-              `Queries for ${databaseMode ? `${source.label} · ` : ''}${engineId}`,
+              `Queries for ${databaseMode ? `${formatQuerySourceHeading(source)} · ` : ''}${engineId}`,
               queries
             )}\n`
       );

@@ -7,6 +7,7 @@ import type { AskCommand } from './askCommand.types';
 import { createTerminalSelector, resolveAskSelections } from './askSelection';
 import { machineResult, serializeMachineOutput } from './machineOutput';
 import {
+  formatQuerySourceHeading,
   inputDatabaseRunIds,
   optionalId,
   querySourceOptions,
@@ -88,7 +89,7 @@ export function createQuestionCommand(question: RegisteredQuestion): AskCommand 
         process.stdout.write(
           values.json
             ? serializeMachineOutput(machineResult(question.metadata.id, output))
-            : `${databaseMode ? `Source: ${source.label}\n` : ''}${question.formatHuman(result)}\n`
+            : `${databaseMode ? `Source: ${formatQuerySourceHeading(source)}\n` : ''}${question.formatHuman(result)}\n`
         );
       });
     },

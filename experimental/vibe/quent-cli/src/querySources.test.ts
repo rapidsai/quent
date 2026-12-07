@@ -59,13 +59,13 @@ describe('query sources', () => {
     ]);
   });
 
-  it('registers every viewer produced by database runs', () => {
+  it('registers every viewer produced by database runs with readable, disambiguated IDs', () => {
     const handles: QuentOpenDbHandle[] = [
       {
         run: '6647',
         viewers: [
-          { label: 'first viewer', apiBaseUrl: 'http://first.test/api' },
-          { label: 'second viewer', apiBaseUrl: 'http://second.test/api' },
+          { label: 'query-engine-a — 2 context(s)', apiBaseUrl: 'http://first.test/api' },
+          { label: 'query-engine-b — 1 context(s)', apiBaseUrl: 'http://second.test/api' },
         ],
         stop: vi.fn(),
       },
@@ -74,21 +74,27 @@ describe('query sources', () => {
         viewers: [{ label: 'only viewer', apiBaseUrl: 'http://third.test/api' }],
         stop: vi.fn(),
       },
+      {
+        run: '6800',
+        viewers: [
+          { label: 'duplicate viewer — 1 context(s)', apiBaseUrl: 'http://dup1.test/api' },
+          { label: 'duplicate viewer — 2 context(s)', apiBaseUrl: 'http://dup2.test/api' },
+        ],
+        stop: vi.fn(),
+      },
     ];
 
     const registered = databaseQuerySources(handles).map(source => ({
       id: source.id,
       label: source.label,
     }));
-    expect(registered.map(source => source.label)).toEqual([
-      'db 6647 · first viewer',
-      'db 6647 · second viewer',
-      'db 6753',
+    expect(registered).toEqual([
+      { id: '6647#query-engine-a', label: 'db 6647 · query-engine-a — 2 context(s)' },
+      { id: '6647#query-engine-b', label: 'db 6647 · query-engine-b — 1 context(s)' },
+      { id: '6753', label: 'db 6753' },
+      { id: '6800#duplicate-viewer', label: 'db 6800 · duplicate viewer — 1 context(s)' },
+      { id: '6800#duplicate-viewer-2', label: 'db 6800 · duplicate viewer — 2 context(s)' },
     ]);
-    expect(registered[0]!.id).toMatch(/^6647#[0-9a-f]{16}$/u);
-    expect(registered[1]!.id).toMatch(/^6647#[0-9a-f]{16}$/u);
-    expect(registered[0]!.id).not.toBe(registered[1]!.id);
-    expect(registered[2]!.id).toBe('6753');
 
     const reversed = databaseQuerySources([
       { ...handles[0]!, viewers: [...handles[0]!.viewers].reverse() },
