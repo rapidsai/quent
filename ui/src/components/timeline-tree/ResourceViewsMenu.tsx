@@ -28,6 +28,7 @@ export function ResourceViewsMenu({ options, onActiveChange }: ResourceViewsMenu
   const [isOpen, setIsOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const hideTriggerAfterCloseRef = useRef(false);
+  const pointerSelectedRef = useRef(false);
 
   if (options.length === 0) {
     return null;
@@ -42,7 +43,16 @@ export function ResourceViewsMenu({ options, onActiveChange }: ResourceViewsMenu
         isOpen && 'mx-1 w-auto overflow-visible opacity-100'
       )}
     >
-      <DropdownMenu open={isOpen} onOpenChange={setIsOpen}>
+      <DropdownMenu
+        open={isOpen}
+        onOpenChange={open => {
+          if (open) {
+            hideTriggerAfterCloseRef.current = false;
+            pointerSelectedRef.current = false;
+          }
+          setIsOpen(open);
+        }}
+      >
         <DropdownMenuTrigger asChild>
           <Button
             ref={triggerRef}
@@ -63,7 +73,14 @@ export function ResourceViewsMenu({ options, onActiveChange }: ResourceViewsMenu
           align="end"
           className="min-w-44"
           onClick={stopRowClick}
+          onKeyDown={() => {
+            pointerSelectedRef.current = false;
+          }}
+          onEscapeKeyDown={() => {
+            hideTriggerAfterCloseRef.current = false;
+          }}
           onCloseAutoFocus={event => {
+            // Only blur after pointer dismissal so keyboard users keep focus on the trigger.
             if (hideTriggerAfterCloseRef.current) {
               hideTriggerAfterCloseRef.current = false;
               event.preventDefault();
@@ -79,8 +96,14 @@ export function ResourceViewsMenu({ options, onActiveChange }: ResourceViewsMenu
             <DropdownMenuCheckboxItem
               key={option.id}
               checked={option.isActive}
+              onPointerDown={() => {
+                pointerSelectedRef.current = true;
+              }}
+              onSelect={() => {
+                hideTriggerAfterCloseRef.current = pointerSelectedRef.current;
+                pointerSelectedRef.current = false;
+              }}
               onCheckedChange={checked => {
-                hideTriggerAfterCloseRef.current = true;
                 onActiveChange(option.id, checked === true);
               }}
             >
