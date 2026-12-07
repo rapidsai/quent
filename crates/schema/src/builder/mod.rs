@@ -3,12 +3,12 @@
 
 //! Builders for [`Schema`] and its elements.
 
+use std::collections::HashSet;
 use std::fmt::Display;
 use std::hash::Hash;
 
 use thiserror::Error;
 
-use crate::schema::Map;
 use crate::schema::identifier::IdentifierError;
 use crate::{Annotations, Entity, Identifier, Record, Schema};
 
@@ -33,25 +33,17 @@ pub enum BuilderError {
     NoEvents,
 }
 
-pub(crate) fn collect_unique<K, V>(
-    values: impl IntoIterator<Item = V>,
-    mut key: impl FnMut(&V) -> K,
-) -> Result<Map<K, V>, BuilderError>
-where
-    K: Eq + Hash + Display,
-{
-    let mut map = Map::default();
-    for value in values {
-        match map.entry(key(&value)) {
-            indexmap::map::Entry::Occupied(entry) => {
-                return Err(BuilderError::DuplicateName(entry.key().to_string()));
-            }
-            indexmap::map::Entry::Vacant(entry) => {
-                entry.insert(value);
-            }
+fn validate_unique<'a, K: Eq + Hash + Display + ?Sized + 'a>(
+    keys: impl IntoIterator<Item = &'a K>,
+) -> Result<(), BuilderError> {
+    let keys = keys.into_iter();
+    let mut seen = HashSet::with_capacity(keys.size_hint().0);
+    for key in keys {
+        if !seen.insert(key) {
+            return Err(BuilderError::DuplicateName(key.to_string()));
         }
     }
-    Ok(map)
+    Ok(())
 }
 
 /// Builder for a [`Schema`].
@@ -127,11 +119,12 @@ impl SchemaBuilder {
             records,
             annotations,
         } = self;
-        let entities = collect_unique(entities, |entity| entity.path().clone())?;
-        let records = collect_unique(records, |record| record.path().clone())?;
-        if let Some(path) = entities.keys().find(|path| records.contains_key(*path)) {
-            return Err(BuilderError::DuplicateName(path.to_string()));
-        }
+        validate_unique(
+            entities
+                .iter()
+                .map(Entity::path)
+                .chain(records.iter().map(Record::path)),
+        )?;
         let annotations = annotations.build()?;
         Ok(Schema::from_parts(name, entities, records, annotations))
     }
@@ -140,6 +133,7 @@ impl SchemaBuilder {
 #[cfg(test)]
 mod tests {
     use super::*;
+
     use crate::test_utils::{entity, event, path, record};
 
     #[test]

@@ -30,7 +30,9 @@ impl<'e> RecordValidator<'e> {
 
     /// Validate `actual`, returning every missing or mistyped required field.
     ///
-    /// Fields not declared by the expected record are permitted.
+    /// Required fields are matched by name and their types must compare equal.
+    /// For an [entity reference](DataType::EntityRef), this includes the order
+    /// of its constraint and metadata entries. Additional fields are permitted.
     pub fn validate(&self, actual: &Record) -> Vec<RecordValidationError> {
         let mut errors = Vec::new();
         for expected_field in self.expected.fields() {

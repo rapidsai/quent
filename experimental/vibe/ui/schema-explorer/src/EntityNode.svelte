@@ -9,9 +9,9 @@
 
   let { schema, path }: EntityNodeProps = $props();
   let entity = $derived(
-    schema.entities.find(([entityPath]) => samePath(entityPath, path))?.[1],
+    schema.entities.find((entity) => samePath(entity.path, path)),
   );
-  let eventNames = $derived(Object.keys(entity?.events ?? {}));
+  let eventNames = $derived(entity?.events.map(event => event.name) ?? []);
   let visibleEvents = $derived(eventNames.slice(0, 2));
   let remainingEvents = $derived(eventNames.length - visibleEvents.length);
 </script>

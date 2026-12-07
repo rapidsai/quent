@@ -34,7 +34,8 @@
     }
     const fsm = fsms.find(({ entity }) =>
       pathKey(entity.path) === pathKey(selection.entity));
-    const event = fsm?.entity.events[selection.state];
+    const { state } = selection;
+    const event = fsm?.entity.events.find((item) => item.name === state);
     return event ? { event } : null;
   });
 
