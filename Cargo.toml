@@ -66,6 +66,7 @@ members = [
     "crates/metric",
     "crates/dag",
     "crates/schema",
+    "crates/schema/bench",
     "crates/ref-target",
     "crates/ref-tree",
     "crates/fsm",

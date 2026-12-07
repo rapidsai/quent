@@ -1,0 +1,15 @@
+[package]
+name = "quent-schema-bench"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+fastrand = "2"
+quent-schema = { workspace = true }
+quent-yaml = { path = "../../yaml" }
+
+[[bench]]
+name = "schema"
+harness = false

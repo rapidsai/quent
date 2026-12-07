@@ -18,11 +18,4 @@ thiserror = { workspace = true }
 ts-rs = { workspace = true, optional = true }
 
 [dev-dependencies]
-criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
-fastrand = "2"
-quent-yaml = { path = "../yaml" }
 serde_json = { workspace = true }
-
-[[bench]]
-name = "schema"
-harness = false

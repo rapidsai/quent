@@ -3065,14 +3065,21 @@ dependencies = [
 name = "quent-schema"
 version = "0.2.0"
 dependencies = [
- "criterion",
- "fastrand",
- "quent-yaml",
  "serde",
  "serde_json",
  "smallvec",
  "thiserror",
  "ts-rs",
+]
+
+[[package]]
+name = "quent-schema-bench"
+version = "0.2.0"
+dependencies = [
+ "criterion",
+ "fastrand",
+ "quent-schema",
+ "quent-yaml",
 ]
 
 [[package]]

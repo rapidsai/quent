@@ -57,7 +57,7 @@ fn collect_field_annotations<'a>(field: &'a Field, lookups: &mut Vec<Lookup<'a>>
 
 fn lookup_named_random(c: &mut Criterion) {
     let model = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../experimental/vibe/simulator/model.yaml");
+        .join("../../../experimental/vibe/simulator/model.yaml");
     let schema = quent_yaml::parse_from_file(model).unwrap().schema;
     let mut lookups = Vec::new();
     collect_annotations(schema.annotations(), &mut lookups);
