@@ -67,7 +67,8 @@ export interface BrowserAnalyzerErrorReply {
 }
 
 export type BrowserAnalyzerWorkerReply =
-  { id: number; response: string } | { id: number; error: BrowserAnalyzerErrorReply };
+  | { id: number; response: string }
+  | { id: number; error: BrowserAnalyzerErrorReply };
 
 export class BrowserAnalyzerError extends Error {
   constructor(

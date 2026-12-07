@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vite-plus/test';
 import type { BrowserAnalyzerWorkerReply, BrowserAnalyzerWorkerRequest } from './browserAnalyzer';
 
 type WorkerHandler = (event: MessageEvent<BrowserAnalyzerWorkerRequest>) => Promise<void>;
