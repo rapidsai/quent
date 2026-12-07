@@ -16,7 +16,8 @@ pub(crate) struct InvalidNames {
 
 fn duplicates<T: Copy + Eq + Hash>(names: impl Iterator<Item = T>) -> impl Iterator<Item = T> {
     let mut seen = HashSet::new();
-    names.filter(move |name| !seen.insert(*name))
+    let mut reported = HashSet::new();
+    names.filter(move |name| !seen.insert(*name) && reported.insert(*name))
 }
 
 impl InvalidNames {
@@ -27,11 +28,12 @@ impl InvalidNames {
         names: impl Iterator<Item = &'a str>,
     ) {
         let mut seen = HashSet::new();
+        let mut reported = HashSet::new();
         for name in names {
             if name.is_empty() {
                 self.member_names
                     .push(format!("{cursor}: {kind} name is empty"));
-            } else if !seen.insert(name) {
+            } else if !seen.insert(name) && reported.insert(name) {
                 self.member_names
                     .push(format!("{cursor}: duplicate {kind} `{name}`"));
             }

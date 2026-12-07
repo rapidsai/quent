@@ -282,7 +282,7 @@ fn base_validation_rejects_duplicate_declarations_after_deserialization() {
             .unwrap()
             .as_array_mut()
             .unwrap();
-        entries.push(entries[0].clone());
+        entries.resize(3, entries[0].clone());
         let schema = serde_json::from_value(invalid).unwrap();
         let err = validate::<()>(&schema).base_constraints.unwrap_err();
         let diagnostics: Vec<_> = err
