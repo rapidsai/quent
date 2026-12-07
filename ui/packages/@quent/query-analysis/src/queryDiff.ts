@@ -70,12 +70,12 @@ interface OperatorGroup {
 
 export const ACTIVE_SPAN_METRIC = 'active_span_s';
 
-function normalizeNumericPair(
-  left: NumericValue,
-  right: NumericValue
-):
+type NormalizedNumericPair =
   | { kind: 'number'; left: number; right: number }
-  | { kind: 'bigint'; left: bigint; right: bigint } {
+  | { kind: 'bigint'; left: bigint; right: bigint }
+  | { kind: 'incompatible' };
+
+function normalizeNumericPair(left: NumericValue, right: NumericValue): NormalizedNumericPair {
   if (typeof left === 'bigint' && typeof right === 'bigint') {
     return { kind: 'bigint', left, right };
   }
@@ -84,21 +84,49 @@ function normalizeNumericPair(
   }
   const numberValue = typeof left === 'number' ? left : (right as number);
   if (!Number.isSafeInteger(numberValue)) {
-    throw new Error('Cannot combine bigint metrics with fractional or unsafe number values.');
+    return { kind: 'incompatible' };
   }
   return typeof left === 'bigint'
     ? { kind: 'bigint', left, right: BigInt(numberValue) }
     : { kind: 'bigint', left: BigInt(numberValue), right: right as bigint };
 }
 
-function addNumeric(left: NumericValue, right: NumericValue): NumericValue {
+function addNumeric(left: NumericValue, right: NumericValue): NumericValue | null {
   const values = normalizeNumericPair(left, right);
-  return values.kind === 'bigint' ? values.left + values.right : values.left + values.right;
+  if (values.kind === 'incompatible') {
+    return null;
+  }
+  if (values.kind === 'bigint') {
+    return values.left + values.right;
+  }
+  const sum = values.left + values.right;
+  if (
+    Number.isSafeInteger(values.left) &&
+    Number.isSafeInteger(values.right) &&
+    !Number.isSafeInteger(sum)
+  ) {
+    return BigInt(values.left) + BigInt(values.right);
+  }
+  return sum;
 }
 
-function subtractNumeric(left: NumericValue, right: NumericValue): NumericValue {
+function subtractNumeric(left: NumericValue, right: NumericValue): NumericValue | null {
   const values = normalizeNumericPair(left, right);
-  return values.kind === 'bigint' ? values.left - values.right : values.left - values.right;
+  if (values.kind === 'incompatible') {
+    return null;
+  }
+  if (values.kind === 'bigint') {
+    return values.left - values.right;
+  }
+  const difference = values.left - values.right;
+  if (
+    Number.isSafeInteger(values.left) &&
+    Number.isSafeInteger(values.right) &&
+    !Number.isSafeInteger(difference)
+  ) {
+    return BigInt(values.left) - BigInt(values.right);
+  }
+  return difference;
 }
 
 function serializeNumeric(value: NumericValue): SerializedQueryDiffValue {
@@ -114,7 +142,11 @@ function metricKey(
   return [scope, operatorType, metric, quantity ?? ''].join('\0');
 }
 
-function aggregateBundle(bundle: QueryBundle<EntityRef>): Map<string, AggregatedMetric> {
+function aggregateBundle(
+  bundle: QueryBundle<EntityRef>,
+  selectedMetrics?: ReadonlySet<string>,
+  skippedMetrics?: Set<string>
+): Map<string, AggregatedMetric> {
   const aggregated = new Map<string, AggregatedMetric>();
   const add = (
     scope: QueryDiffScope,
@@ -123,14 +155,22 @@ function aggregateBundle(bundle: QueryBundle<EntityRef>): Map<string, Aggregated
     quantity: string | null,
     value: NumericValue
   ) => {
+    if ((selectedMetrics && !selectedMetrics.has(metric)) || skippedMetrics?.has(metric)) {
+      return;
+    }
     const key = metricKey(scope, operatorType, metric, quantity);
     const current = aggregated.get(key);
+    const nextValue = current ? addNumeric(current.value, value) : value;
+    if (nextValue === null) {
+      skippedMetrics?.add(metric);
+      return;
+    }
     aggregated.set(key, {
       scope,
       operatorType,
       metric,
       quantity,
-      value: current ? addNumeric(current.value, value) : value,
+      value: nextValue,
     });
   };
 
@@ -210,13 +250,52 @@ function aggregateBundle(bundle: QueryBundle<EntityRef>): Map<string, Aggregated
   return aggregated;
 }
 
+function bundleMetricNames(bundle: QueryBundle<EntityRef>): Set<string> {
+  const metrics = new Set<string>();
+  const operators = Object.values(bundle.entities.operators).filter(
+    operator => operator !== null && operator !== undefined
+  );
+  const rolledUpLogicalOperatorIds = new Set(
+    operators.flatMap(operator =>
+      operator.parent_operator_ids.filter(parentId => {
+        const childPlan = operator.plan_id ? bundle.entities.plans[operator.plan_id] : undefined;
+        const parent = bundle.entities.operators[parentId];
+        const parentPlan = parent?.plan_id ? bundle.entities.plans[parent.plan_id] : undefined;
+        return (
+          childPlan !== undefined && childPlan.worker_id !== null && parentPlan?.worker_id === null
+        );
+      })
+    )
+  );
+
+  for (const operator of operators) {
+    const plan = operator.plan_id ? bundle.entities.plans[operator.plan_id] : undefined;
+    if (!plan) {
+      throw new Error(`Operator "${operator.id}" does not reference an available plan.`);
+    }
+    if (plan.worker_id === null && rolledUpLogicalOperatorIds.has(operator.id)) {
+      continue;
+    }
+    if (operator.active_span) {
+      metrics.add(ACTIVE_SPAN_METRIC);
+    }
+    for (const statistic of operator.statistics?.custom_statistics ?? []) {
+      if (statistic.value.value === null || statistic.value.value === undefined) {
+        continue;
+      }
+      if (isNumericValue(unwrapTaggedValue(statistic.value.value))) {
+        metrics.add(statistic.value.key);
+      }
+    }
+  }
+  return metrics;
+}
+
 export function commonQueryMetrics(bundles: readonly QueryBundle<EntityRef>[]): string[] {
   if (bundles.length === 0) {
     return [];
   }
-  const metricSets = bundles.map(
-    bundle => new Set([...aggregateBundle(bundle).values()].map(metric => metric.metric))
-  );
+  const metricSets = bundles.map(bundleMetricNames);
   return [...metricSets[0]!]
     .filter(metric => metricSets.every(available => available.has(metric)))
     .sort((left, right) => {
@@ -236,6 +315,9 @@ function deltaPercent(
   delta: NumericValue
 ): number | null {
   const values = normalizeNumericPair(baseline, candidate);
+  if (values.kind === 'incompatible') {
+    return null;
+  }
   if (values.kind === 'bigint') {
     if (values.left === 0n) {
       return values.right === 0n ? 0 : null;
@@ -265,36 +347,45 @@ function deltaPercent(
 function compareAggregates(
   baseline: Map<string, AggregatedMetric>,
   candidate: Map<string, AggregatedMetric>,
-  metrics?: ReadonlySet<string>
+  metrics?: ReadonlySet<string>,
+  skippedMetrics?: Set<string>
 ): QueryDiffRow[] {
   const keys = new Set([...baseline.keys(), ...candidate.keys()]);
-  return [...keys]
-    .map(key => {
-      const baselineMetric = baseline.get(key);
-      const candidateMetric = candidate.get(key);
-      const descriptor = baselineMetric ?? candidateMetric!;
-      const baselineValue = baselineMetric?.value ?? null;
-      const candidateValue = candidateMetric?.value ?? null;
-      const delta =
-        baselineValue === null || candidateValue === null
-          ? null
-          : subtractNumeric(candidateValue, baselineValue);
+  const rows: QueryDiffRow[] = [];
+  for (const key of keys) {
+    const baselineMetric = baseline.get(key);
+    const candidateMetric = candidate.get(key);
+    const descriptor = baselineMetric ?? candidateMetric!;
+    if ((metrics && !metrics.has(descriptor.metric)) || skippedMetrics?.has(descriptor.metric)) {
+      continue;
+    }
+    const baselineValue = baselineMetric?.value ?? null;
+    const candidateValue = candidateMetric?.value ?? null;
+    let delta: NumericValue | null = null;
+    if (baselineValue !== null && candidateValue !== null) {
+      delta = subtractNumeric(candidateValue, baselineValue);
+      if (delta === null) {
+        skippedMetrics?.add(descriptor.metric);
+        continue;
+      }
+    }
 
-      return {
-        scope: descriptor.scope,
-        operatorType: descriptor.operatorType,
-        metric: descriptor.metric,
-        quantity: descriptor.quantity,
-        baseline: baselineValue === null ? null : serializeNumeric(baselineValue),
-        candidate: candidateValue === null ? null : serializeNumeric(candidateValue),
-        delta: delta === null ? null : serializeNumeric(delta),
-        deltaPercent:
-          baselineValue === null || candidateValue === null || delta === null
-            ? null
-            : deltaPercent(baselineValue, candidateValue, delta),
-      } satisfies QueryDiffRow;
-    })
-    .filter(row => !metrics || metrics.has(row.metric))
+    rows.push({
+      scope: descriptor.scope,
+      operatorType: descriptor.operatorType,
+      metric: descriptor.metric,
+      quantity: descriptor.quantity,
+      baseline: baselineValue === null ? null : serializeNumeric(baselineValue),
+      candidate: candidateValue === null ? null : serializeNumeric(candidateValue),
+      delta: delta === null ? null : serializeNumeric(delta),
+      deltaPercent:
+        baselineValue === null || candidateValue === null || delta === null
+          ? null
+          : deltaPercent(baselineValue, candidateValue, delta),
+    });
+  }
+  return rows
+    .filter(row => !skippedMetrics?.has(row.metric))
     .sort(
       (left, right) =>
         left.scope.localeCompare(right.scope) ||
@@ -306,16 +397,26 @@ function compareAggregates(
 }
 
 function summarizeAggregates(
-  aggregates: ReadonlyMap<string, AggregatedMetric>
+  aggregates: ReadonlyMap<string, AggregatedMetric>,
+  metrics?: ReadonlySet<string>,
+  skippedMetrics?: Set<string>
 ): Map<string, AggregatedMetric> {
   const summaries = new Map<string, AggregatedMetric>();
   for (const aggregate of aggregates.values()) {
+    if ((metrics && !metrics.has(aggregate.metric)) || skippedMetrics?.has(aggregate.metric)) {
+      continue;
+    }
     const key = metricKey(aggregate.scope, 'All operators', aggregate.metric, aggregate.quantity);
     const current = summaries.get(key);
+    const nextValue = current ? addNumeric(current.value, aggregate.value) : aggregate.value;
+    if (nextValue === null) {
+      skippedMetrics?.add(aggregate.metric);
+      continue;
+    }
     summaries.set(key, {
       ...aggregate,
       operatorType: 'All operators',
-      value: current ? addNumeric(current.value, aggregate.value) : aggregate.value,
+      value: nextValue,
     });
   }
   return summaries;
@@ -324,12 +425,14 @@ function summarizeAggregates(
 function compareSummaries(
   baseline: ReadonlyMap<string, AggregatedMetric>,
   candidate: ReadonlyMap<string, AggregatedMetric>,
-  metrics?: ReadonlySet<string>
+  metrics?: ReadonlySet<string>,
+  skippedMetrics?: Set<string>
 ): QueryDiffSummary[] {
   return compareAggregates(
-    summarizeAggregates(baseline),
-    summarizeAggregates(candidate),
-    metrics
+    summarizeAggregates(baseline, metrics, skippedMetrics),
+    summarizeAggregates(candidate, metrics, skippedMetrics),
+    metrics,
+    skippedMetrics
   ).map(row => ({
     scope: row.scope,
     metric: row.metric,
@@ -349,10 +452,11 @@ export function diffQueryBundles(
   if (candidates.length === 0) {
     throw new Error('At least one candidate query bundle is required.');
   }
-  const baselineMetrics = aggregateBundle(baseline.bundle);
   const selectedMetrics = options.metrics ? new Set(options.metrics) : undefined;
-  const comparisons = candidates.map(candidate => {
-    const candidateMetrics = aggregateBundle(candidate.bundle);
+  const skippedMetrics = new Set<string>();
+  const baselineMetrics = aggregateBundle(baseline.bundle, selectedMetrics, skippedMetrics);
+  const rawComparisons = candidates.map(candidate => {
+    const candidateMetrics = aggregateBundle(candidate.bundle, selectedMetrics, skippedMetrics);
     return {
       candidate: {
         ...(candidate.source ? { source: candidate.source } : {}),
@@ -360,10 +464,18 @@ export function diffQueryBundles(
         queryId: candidate.bundle.query_id,
         durationSeconds: candidate.bundle.duration_s,
       },
-      summary: compareSummaries(baselineMetrics, candidateMetrics, selectedMetrics),
-      rows: compareAggregates(baselineMetrics, candidateMetrics, selectedMetrics),
+      summary: compareSummaries(baselineMetrics, candidateMetrics, selectedMetrics, skippedMetrics),
+      rows: compareAggregates(baselineMetrics, candidateMetrics, selectedMetrics, skippedMetrics),
     };
   });
+  const comparisons =
+    skippedMetrics.size === 0
+      ? rawComparisons
+      : rawComparisons.map(comparison => ({
+          ...comparison,
+          summary: comparison.summary.filter(row => !skippedMetrics.has(row.metric)),
+          rows: comparison.rows.filter(row => !skippedMetrics.has(row.metric)),
+        }));
 
   return {
     baseline: {
@@ -373,11 +485,13 @@ export function diffQueryBundles(
       durationSeconds: baseline.bundle.duration_s,
     },
     comparisons,
-    metrics:
-      options.metrics?.slice().sort() ??
-      [
+    metrics: (
+      options.metrics?.slice() ?? [
         ...new Set(comparisons.flatMap(comparison => comparison.rows.map(row => row.metric))),
-      ].sort(),
+      ]
+    )
+      .filter(metric => !skippedMetrics.has(metric))
+      .sort(),
     limitations: [
       'Operator metrics are summed by type; the result does not align individual operator instances.',
       'active_span_s includes idle gaps and is not CPU or GPU execution time.',
@@ -385,6 +499,12 @@ export function diffQueryBundles(
       'Logical rows roll physical metrics up through parent_operator_ids; standalone logical operators use direct metrics.',
       'Physical operators with multiple logical parent types use one composite logical type.',
       'Summary totals are separate logical and physical views and must not be added together.',
+      ...[...skippedMetrics]
+        .sort()
+        .map(
+          metric =>
+            `Skipped metric "${metric}" because it combines bigint values with fractional or unsafe numbers.`
+        ),
     ],
   };
 }
