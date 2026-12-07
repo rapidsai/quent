@@ -3,8 +3,6 @@
 
 //! Builders for [`Schema`] and its elements.
 
-use crate::schema::Schema;
-
 use std::collections::HashSet;
 use std::fmt::Display;
 use std::hash::Hash;
@@ -12,7 +10,7 @@ use std::hash::Hash;
 use thiserror::Error;
 
 use crate::schema::identifier::IdentifierError;
-use crate::{Annotations, Entity, Identifier, Record};
+use crate::{Annotations, Entity, Identifier, Record, Schema};
 
 pub mod annotations;
 pub mod entity;

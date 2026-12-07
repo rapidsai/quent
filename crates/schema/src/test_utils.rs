@@ -10,8 +10,9 @@
 //! The functions in this module can panic and should only be used in tests.
 
 use crate::builder::{EntityBuilder, EventBuilder, RecordBuilder, SchemaBuilder};
-use crate::schema::Schema;
-use crate::{Annotations, Cardinality, DataType, Entity, Event, Field, Identifier, Path, Record};
+use crate::{
+    Annotations, Cardinality, DataType, Entity, Event, Field, Identifier, Path, Record, Schema,
+};
 
 pub fn ident(s: &str) -> Identifier {
     Identifier::try_new(s).unwrap()
