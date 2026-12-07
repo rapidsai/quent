@@ -22,11 +22,17 @@ import { launchQuentOpenDbRuns, stopQuentOpenDbRuns } from './quentOpenDb';
 import { formatQueryDiff } from './queryDiffFormat';
 import {
   createHttpQuerySourceApi,
+  findQuerySource,
+  ids,
   inputDatabaseRunIds,
+  optionalId,
+  querySourceOptions,
   querySourceUsage,
   resolveDatabaseRunIds,
   withQuerySources,
   type InputText,
+  type QuerySource,
+  type QuerySourceCliValues,
   type QuerySourceRuntime,
 } from './querySources';
 
@@ -49,26 +55,9 @@ ${querySourceUsage}
                           Maps --candidate entries before --candidate-query entries
   --json                  Emit versioned JSON output (selection may still be interactive)`;
 
-type QueryDiffCliValue = string | string[] | boolean | undefined;
-type QueryDiffCliValues = Record<string, QueryDiffCliValue>;
-
-function optionalId(value: QueryDiffCliValue): string | undefined {
-  return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
-}
-
-function ids(value: QueryDiffCliValue): string[] {
-  if (Array.isArray(value)) {
-    return value.map(item => item.trim()).filter(Boolean);
-  }
-  const id = optionalId(value);
-  return id ? [id] : [];
-}
-
-export interface QueryDiffSource {
-  id: string;
-  label: string;
+export type QueryDiffSource = Omit<QuerySource, 'api'> & {
   api: DiscoveryApi;
-}
+};
 
 export interface SourcedQuerySelection extends QuerySelection {
   sourceId: string;
@@ -103,7 +92,7 @@ export interface QueryDiffRuntime {
 }
 
 export async function resolveQueryDiffMetrics(
-  values: QueryDiffCliValues,
+  values: QuerySourceCliValues,
   bundles: readonly QueryBundle<EntityRef>[],
   selectMetrics: SelectMetrics = selectManyWithInk,
   signal?: AbortSignal
@@ -169,16 +158,6 @@ function candidateEngineIds(
   );
 }
 
-function findSource(sources: readonly QueryDiffSource[], id: string): QueryDiffSource {
-  const source = sources.find(candidate => candidate.id === id);
-  if (!source) {
-    throw new Error(
-      `Unknown query source "${id}". Available sources: ${sources.map(source => source.id).join(', ')}.`
-    );
-  }
-  return source;
-}
-
 async function selectSource(
   sources: readonly QueryDiffSource[],
   select: SelectFromList,
@@ -190,7 +169,7 @@ async function selectSource(
   }
   const choices = sources.map(source => ({ value: source.id, label: source.label }));
   const id = await (signal ? select(prompt, choices, signal) : select(prompt, choices));
-  return findSource(sources, id);
+  return findQuerySource(sources, id);
 }
 
 interface SourcedQueryDiscovery {
@@ -272,10 +251,10 @@ function explicitCandidateSources(
   sources: readonly QueryDiffSource[]
 ): QueryDiffSource[] | null {
   if (requested.length === 1) {
-    return Array.from({ length: count }, () => findSource(sources, requested[0]!));
+    return Array.from({ length: count }, () => findQuerySource(sources, requested[0]!));
   }
   if (requested.length === count) {
-    return requested.map(id => findSource(sources, id));
+    return requested.map(id => findQuerySource(sources, id));
   }
   if (requested.length === 0 && sources.length === 1) {
     return Array.from({ length: count }, () => sources[0]!);
@@ -308,7 +287,7 @@ function uniqueSourcedCandidates(
 }
 
 export async function resolveSourcedQueryDiffSelections(
-  values: QueryDiffCliValues,
+  values: QuerySourceCliValues,
   sources: readonly QueryDiffSource[],
   select: SelectFromList,
   selectTree: SelectFromQueryTree = selectFromQueryTreeWithInk,
@@ -330,7 +309,7 @@ export async function resolveSourcedQueryDiffSelections(
   let baseline: SourcedQuerySelection;
   if (!explicitBaselineEngineId && !explicitBaselineQueryId) {
     if (baselineSourceId) {
-      findSource(sources, baselineSourceId);
+      findQuerySource(sources, baselineSourceId);
     }
     const discovery = await getCombinedDiscovery();
     if (baselineSourceId && discovery.failures.has(baselineSourceId)) {
@@ -348,7 +327,7 @@ export async function resolveSourcedQueryDiffSelections(
     [baseline] = selectedFromTree(selected, choices);
   } else {
     const source = baselineSourceId
-      ? findSource(sources, baselineSourceId)
+      ? findQuerySource(sources, baselineSourceId)
       : await selectSource(sources, select, 'Select the baseline source', signal);
     const engineId =
       explicitBaselineEngineId ??
@@ -426,7 +405,7 @@ export async function resolveSourcedQueryDiffSelections(
     );
   } else {
     const requestedSources = ids(values['candidate-source']);
-    requestedSources.forEach(id => findSource(sources, id));
+    requestedSources.forEach(id => findQuerySource(sources, id));
     const discovery = await getCombinedDiscovery();
     const failedRequestedSource = requestedSources.find(id => discovery.failures.has(id));
     if (failedRequestedSource) {
@@ -483,7 +462,7 @@ export async function runQueryDiffCommand(
     allowNegative: true,
     allowPositionals: false,
     options: {
-      'api-base': { type: 'string' },
+      ...querySourceOptions,
       'baseline-engine': { type: 'string' },
       'baseline-query': { type: 'string' },
       'baseline-source': { type: 'string' },
@@ -492,12 +471,6 @@ export async function runQueryDiffCommand(
       'candidate-query': { type: 'string', multiple: true },
       'candidate-source': { type: 'string', multiple: true },
       'combined-table': { type: 'boolean', default: true },
-      db: { type: 'boolean' },
-      'db-api-base-url': { type: 'string' },
-      'db-run': { type: 'string', multiple: true },
-      'db-token': { type: 'string' },
-      'db-trust': { type: 'string', multiple: true },
-      'db-trust-all': { type: 'boolean' },
       engine: { type: 'string' },
       json: { type: 'boolean' },
       metric: { type: 'string', multiple: true },
@@ -516,14 +489,14 @@ export async function runQueryDiffCommand(
         signal
       );
       signal.throwIfAborted();
-      const baselineApi = findSource(sources, baseline.sourceId).api;
+      const baselineApi = findQuerySource(sources, baseline.sourceId).api;
       const baselineBundle = await baselineApi.fetchQueryBundle(
         baseline.engineId,
         baseline.queryId
       );
       const candidateBundles = await Promise.all(
         candidates.map(candidate =>
-          findSource(sources, candidate.sourceId).api.fetchQueryBundle(
+          findQuerySource(sources, candidate.sourceId).api.fetchQueryBundle(
             candidate.engineId,
             candidate.queryId
           )

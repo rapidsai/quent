@@ -225,7 +225,7 @@ export function databaseQuerySources(
   );
 }
 
-export function findQuerySource(sources: readonly QuerySource[], id: string): QuerySource {
+export function findQuerySource<T extends { id: string }>(sources: readonly T[], id: string): T {
   const source = sources.find(candidate => candidate.id === id);
   if (!source) {
     throw new Error(
