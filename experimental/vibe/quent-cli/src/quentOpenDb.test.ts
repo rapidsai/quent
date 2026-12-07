@@ -151,6 +151,75 @@ describe('quent-open database launcher', () => {
     }
   );
 
+  it('terminates the Windows process tree gracefully when taskkill /T closes the child', async () => {
+    const child = fakeChild(43219);
+    const killer = Object.assign(new EventEmitter(), { unref: vi.fn() });
+    const spawnProcess = vi.fn(() => {
+      queueMicrotask(() => child.emit('close', 0, null));
+      return killer;
+    }) as unknown as typeof spawn;
+
+    await stopQuentOpenDbChild(child, {
+      platform: 'win32',
+      spawnProcess,
+      stopTimeoutMs: 50,
+      killTimeoutMs: 50,
+    });
+
+    expect(spawnProcess).toHaveBeenCalledTimes(1);
+    expect(spawnProcess).toHaveBeenCalledWith('taskkill', ['/PID', '43219', '/T'], {
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    expect(child.kill).not.toHaveBeenCalled();
+  });
+
+  it('uses taskkill /T on Windows and escalates to /F with a bounded wait', async () => {
+    const child = fakeChild(43220);
+    const killer = Object.assign(new EventEmitter(), { unref: vi.fn() });
+    const spawnProcess = vi.fn(() => killer) as unknown as typeof spawn;
+
+    await stopQuentOpenDbChild(child, {
+      platform: 'win32',
+      spawnProcess,
+      stopTimeoutMs: 10,
+      killTimeoutMs: 10,
+    });
+
+    expect(spawnProcess).toHaveBeenNthCalledWith(1, 'taskkill', ['/PID', '43220', '/T'], {
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    expect(spawnProcess).toHaveBeenNthCalledWith(2, 'taskkill', ['/PID', '43220', '/T', '/F'], {
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    expect(child.kill).not.toHaveBeenCalled();
+    expect(child.stdout.destroyed).toBe(true);
+    expect(child.stderr.destroyed).toBe(true);
+  });
+
+  it('falls back to child.kill on Windows when taskkill fails to spawn', async () => {
+    const child = fakeChild(43221);
+    const killer = Object.assign(new EventEmitter(), { unref: vi.fn() });
+    const spawnProcess = vi.fn(() => {
+      queueMicrotask(() => {
+        killer.emit('error', new Error('ENOENT'));
+        child.emit('close', 0, 'SIGINT');
+      });
+      return killer;
+    }) as unknown as typeof spawn;
+
+    await stopQuentOpenDbChild(child, {
+      platform: 'win32',
+      spawnProcess,
+      stopTimeoutMs: 50,
+      killTimeoutMs: 50,
+    });
+
+    expect(child.kill).toHaveBeenCalledWith('SIGINT');
+  });
+
   it('includes late stderr output emitted between exit and close in startup errors', async () => {
     const child = fakeChild(43212);
     const spawnProcess = vi.fn(() => child) as unknown as typeof spawn;

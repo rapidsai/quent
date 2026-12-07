@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
 
 const REPOSITORY_ROOT = path.resolve(import.meta.dirname, '../../../..');
@@ -16,7 +16,7 @@ let exitCleanupRegistered = false;
 
 export function stopActiveQuentOpenDbChildren(): void {
   for (const child of activeChildren) {
-    signalChildTree(child, 'SIGTERM');
+    signalChildTree(child, 'SIGTERM', { sync: true });
   }
   activeChildren.clear();
 }
@@ -158,9 +158,16 @@ function waitForClose(child: ChildProcess, timeoutMs: number): Promise<boolean> 
   });
 }
 
+export interface StopQuentOpenDbChildOptions {
+  stopTimeoutMs?: number;
+  killTimeoutMs?: number;
+  platform?: NodeJS.Platform;
+  spawnProcess?: typeof spawn;
+}
+
 export async function stopQuentOpenDbChild(
   child: ChildProcess,
-  timeouts: { stopTimeoutMs?: number; killTimeoutMs?: number } = {}
+  options: StopQuentOpenDbChildOptions = {}
 ): Promise<void> {
   if (closedChildren.has(child)) {
     return;
@@ -170,12 +177,12 @@ export async function stopQuentOpenDbChild(
     return existing;
   }
   const stopPromise = (async () => {
-    const waitingForClose = waitForClose(child, timeouts.stopTimeoutMs ?? STOP_TIMEOUT_MS);
-    signalChildTree(child, 'SIGINT');
+    const waitingForClose = waitForClose(child, options.stopTimeoutMs ?? STOP_TIMEOUT_MS);
+    signalChildTree(child, 'SIGINT', options);
     const shouldKill = await waitingForClose;
     if (shouldKill && !closedChildren.has(child)) {
-      const waitingForKill = waitForClose(child, timeouts.killTimeoutMs ?? FORCE_STOP_TIMEOUT_MS);
-      signalChildTree(child, 'SIGKILL');
+      const waitingForKill = waitForClose(child, options.killTimeoutMs ?? FORCE_STOP_TIMEOUT_MS);
+      signalChildTree(child, 'SIGKILL', options);
       const killTimedOut = await waitingForKill;
       if (killTimedOut && !closedChildren.has(child)) {
         child.stdout?.destroy();
@@ -191,8 +198,48 @@ export async function stopQuentOpenDbChild(
   return stopPromise;
 }
 
-function signalChildTree(child: ChildProcess, signal: NodeJS.Signals): void {
-  if (process.platform !== 'win32' && child.pid) {
+function killDirectChild(child: ChildProcess, signal: NodeJS.Signals): void {
+  try {
+    child.kill(signal);
+  } catch {
+    // Ignore errors when the process has already exited.
+  }
+}
+
+function signalChildTree(
+  child: ChildProcess,
+  signal: NodeJS.Signals,
+  options: { platform?: NodeJS.Platform; spawnProcess?: typeof spawn; sync?: boolean } = {}
+): void {
+  const platform = options.platform ?? process.platform;
+  if (child.pid) {
+    if (platform === 'win32') {
+      const args = [
+        '/PID',
+        String(child.pid),
+        '/T',
+        ...(signal === 'SIGKILL' || options.sync ? ['/F'] : []),
+      ];
+      if (options.sync) {
+        const result = spawnSync('taskkill', args, { stdio: 'ignore', windowsHide: true });
+        if (result.error) {
+          killDirectChild(child, signal);
+        }
+        return;
+      }
+      try {
+        const killer = (options.spawnProcess ?? spawn)('taskkill', args, {
+          stdio: 'ignore',
+          windowsHide: true,
+        });
+        killer.once('error', () => killDirectChild(child, signal));
+        killer.unref?.();
+        return;
+      } catch {
+        killDirectChild(child, signal);
+        return;
+      }
+    }
     try {
       process.kill(-child.pid, signal);
       return;
@@ -200,11 +247,7 @@ function signalChildTree(child: ChildProcess, signal: NodeJS.Signals): void {
       // The process group may already be gone; fall back to the direct child.
     }
   }
-  try {
-    child.kill(signal);
-  } catch {
-    // Ignore errors when the process has already exited.
-  }
+  killDirectChild(child, signal);
 }
 
 function isViewerFailureLine(line: string): boolean {
