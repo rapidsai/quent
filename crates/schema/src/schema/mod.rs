@@ -19,7 +19,25 @@ pub mod metadata;
 pub mod path;
 pub mod record;
 
-/// A model definition whose equality includes collection order, documentation, and all annotations.
+/// A schema defines an application's event model, including its entities, the
+/// events they can emit, and the record types available to event payloads.
+///
+/// The base schema elements provide the information needed to read and write
+/// events. Most schema elements can also carry opaque [constraint
+/// annotations](crate::Constraint) that define additional semantics of the
+/// model. See `quent-constraints`.
+///
+/// # Schema equality
+///
+/// Equality includes collection order, documentation, and all annotations.
+///
+/// # Serialization and deserialization
+///
+/// The `serde` feature enables serialization and deserialization of schemas.
+/// Successful deserialization means the input can be represented as a `Schema`,
+/// but does not guarantee the `Schema` forms a valid application event model.
+/// Before relying on its semantic validity, call `quent_constraints::validate`
+/// with the constraints you rely on.
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[derive(Clone, Debug, PartialEq, Eq)]
