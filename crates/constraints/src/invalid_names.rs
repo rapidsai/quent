@@ -9,7 +9,7 @@ use quent_schema::{
 };
 
 #[derive(Default)]
-pub(crate) struct DuplicateNames {
+pub(crate) struct InvalidNames {
     type_paths: Vec<String>,
     member_names: Vec<String>,
 }
@@ -19,7 +19,27 @@ fn duplicates<T: Copy + Eq + Hash>(names: impl Iterator<Item = T>) -> impl Itera
     names.filter(move |name| !seen.insert(*name))
 }
 
-impl Visitor for DuplicateNames {
+impl InvalidNames {
+    fn check_annotation_names<'a>(
+        &mut self,
+        cursor: &Cursor,
+        kind: &str,
+        names: impl Iterator<Item = &'a str>,
+    ) {
+        let mut seen = HashSet::new();
+        for name in names {
+            if name.is_empty() {
+                self.member_names
+                    .push(format!("{cursor}: {kind} name is empty"));
+            } else if !seen.insert(name) {
+                self.member_names
+                    .push(format!("{cursor}: duplicate {kind} `{name}`"));
+            }
+        }
+    }
+}
+
+impl Visitor for InvalidNames {
     type Output = (Vec<String>, Vec<String>);
 
     fn visit(&mut self, cursor: &Cursor) {
@@ -52,12 +72,16 @@ impl Visitor for DuplicateNames {
                 }
             }
             Element::Annotations(annotations) => {
-                for name in duplicates(annotations.constraints().map(Constraint::name)) {
-                    report("constraint", name);
-                }
-                for name in duplicates(annotations.metadata_entries().map(Metadata::name)) {
-                    report("metadata entry", name);
-                }
+                self.check_annotation_names(
+                    cursor,
+                    "constraint",
+                    annotations.constraints().map(Constraint::name),
+                );
+                self.check_annotation_names(
+                    cursor,
+                    "metadata entry",
+                    annotations.metadata_entries().map(Metadata::name),
+                );
             }
             Element::Field(_) | Element::DataType(_) => {}
         }
@@ -90,7 +114,7 @@ mod tests {
         );
 
         assert_eq!(
-            schema.walk(DuplicateNames::default()).0,
+            schema.walk(InvalidNames::default()).0,
             ["Shared".to_string()]
         );
     }

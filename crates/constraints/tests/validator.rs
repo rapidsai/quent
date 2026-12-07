@@ -288,8 +288,25 @@ fn base_validation_rejects_duplicate_declarations_after_deserialization() {
         let diagnostics: Vec<_> = err
             .duplicate_type_paths
             .into_iter()
-            .chain(err.duplicate_member_names)
+            .chain(err.invalid_member_names)
             .collect();
         assert_eq!(diagnostics, [expected], "{collection}");
+    }
+}
+
+#[test]
+fn base_validation_rejects_empty_annotation_names_after_deserialization() {
+    for (collection, kind) in [
+        ("constraints", "constraint"),
+        ("metadata", "metadata entry"),
+    ] {
+        let mut json = serde_json::to_value(empty_schema()).unwrap();
+        json["annotations"][collection] = serde_json::json!([{ "name": "", "data": null }]);
+        let schema = serde_json::from_value(json).unwrap();
+        let err = validate::<()>(&schema).base_constraints.unwrap_err();
+        assert_eq!(
+            err.invalid_member_names,
+            [format!("TestSchema.Annotations: {kind} name is empty")]
+        );
     }
 }
