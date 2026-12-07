@@ -41,7 +41,7 @@ Element.prototype.releasePointerCapture = vi.fn();
 
 // Start MSW server before all tests
 beforeAll(() => {
-  server.listen({ onUnhandledRequest: 'warn' });
+  server.listen({ onUnhandledFrame: 'warn' });
 });
 
 // Reset handlers and cleanup after each test
