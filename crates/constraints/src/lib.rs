@@ -139,7 +139,7 @@ pub fn validate<C: Constraints>(schema: &Schema) -> Report<C::Output> {
         (duplicate_type_paths, invalid_member_names),
         results,
     ) = schema.walk((
-        unresolved_refs::UnresolvedReferences::default(),
+        unresolved_refs::UnresolvedReferences::new(schema),
         unregistered_constraints::UnregisteredConstraints::new(C::NAMES),
         recursive_record::RecursiveRecords::default(),
         entities_without_events::EntitiesWithoutEvents::default(),
