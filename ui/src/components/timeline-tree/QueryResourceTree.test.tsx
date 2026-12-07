@@ -308,7 +308,6 @@ const customSubRow: ResourceTimelineSubRow = {
   id: 'custom',
   label: 'Custom',
   rowType: CUSTOM_SUB_ROW_TYPE,
-  expandOwnerByDefault: false,
   pinsWithOwner: false,
   injectRows: rootItem => ({
     ...rootItem,
@@ -766,8 +765,8 @@ describe('QueryResourceTree — configurable resource subrows', () => {
       </JotaiProvider>
     );
 
-    await waitFor(() => expect(capturedExpandedIds).toContain(RESOURCE_ID));
-    expect(capturedExpandedIds).toContain(ENGINE_ID);
+    await waitFor(() => expect(capturedExpandedIds).toContain(ENGINE_ID));
+    expect(capturedExpandedIds).not.toContain(RESOURCE_ID);
     expect(capturedExpandedIds).not.toContain('__long_entities__res-1');
     expect(capturedExpandedIds).not.toContain('__operator_timeline__worker-id-1');
   });
@@ -908,7 +907,7 @@ describe('QueryResourceTree — resource filtering', () => {
     expect(getByRole('button', { name: 'Pin all 1' })).toBeInTheDocument();
   });
 
-  it('allows matching resource rows to be expanded while Show All is selected', async () => {
+  it('allows matching resource attached charts to be toggled while Show All is selected', async () => {
     const store = createStore();
     store.set(showNestedChartRowsAtom, true);
     store.set(resourceFilterAtom, {
@@ -924,14 +923,15 @@ describe('QueryResourceTree — resource filtering', () => {
       </JotaiProvider>
     );
 
+    const entitiesRowId = `__long_entities__${RESOURCE_ID}`;
     await waitFor(() => expect(capturedTreeData[0]?.id).toBe(ENGINE_ID));
-    expect(capturedExpandedIds).toContain(RESOURCE_ID);
+    await waitFor(() => expect(capturedExpandedIds).toContain(entitiesRowId));
 
-    act(() => capturedOnExpandChange?.(RESOURCE_ID, false));
-    await waitFor(() => expect(capturedExpandedIds).not.toContain(RESOURCE_ID));
+    act(() => capturedOnExpandChange?.(entitiesRowId, false));
+    await waitFor(() => expect(capturedExpandedIds).not.toContain(entitiesRowId));
 
-    act(() => capturedOnExpandChange?.(RESOURCE_ID, true));
-    await waitFor(() => expect(capturedExpandedIds).toContain(RESOURCE_ID));
+    act(() => capturedOnExpandChange?.(entitiesRowId, true));
+    await waitFor(() => expect(capturedExpandedIds).toContain(entitiesRowId));
   });
 
   it('shows the whole tree and highlights matches when Show All is selected', async () => {

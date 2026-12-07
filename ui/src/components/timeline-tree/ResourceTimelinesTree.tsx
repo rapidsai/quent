@@ -209,24 +209,20 @@ export function useResourceTimelinesTreeModel({
     [expandedIds, fullTree, subRowTypes]
   );
   const showNestedChartRows = useShowNestedChartRows();
-  const attachedRows = useMemo(() => {
-    const rows: { id: string; ownerId?: string }[] = [];
+  const attachedRowIds = useMemo(() => {
+    const rowIds: string[] = [];
     const visit = (item: TimelineTreeItem) => {
       for (const child of item.children ?? []) {
-        const subRow = subRowsByType.get(child.type);
-        if (subRow) {
-          rows.push({
-            id: child.id,
-            ...(subRow.expandOwnerByDefault ? { ownerId: item.id } : {}),
-          });
+        if (subRowTypes.has(child.type)) {
+          rowIds.push(child.id);
         }
         visit(child);
       }
     };
     visit(fullTree as TimelineTreeItem);
-    return rows;
-  }, [fullTree, subRowsByType]);
-  useInitializeAttachedRows(attachedRows, showNestedChartRows);
+    return rowIds;
+  }, [fullTree, subRowTypes]);
+  useInitializeAttachedRows(attachedRowIds, showNestedChartRows);
 
   const trees = useMemo(() => {
     if (!resourceFilterResult.isActive) {

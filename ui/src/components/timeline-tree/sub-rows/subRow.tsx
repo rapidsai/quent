@@ -11,12 +11,7 @@ export interface ResourceTimelineSubRow {
   label: string;
   /** Type of the synthetic row that owns and renders the attached chart. */
   rowType: string;
-  /** Whether adding this chart turns a former leaf into an initially expanded owner. */
-  expandOwnerByDefault: boolean;
-  /**
-   * Whether the chart row is pinned together with its owner instead of on its own. The owner's
-   * pinned copy shows the chart row beneath it, and the chart row has no pin button.
-   */
+  /** Whether a pinned copy of the owner carries this attached chart row beneath it. */
   pinsWithOwner: boolean;
   injectRows: (rootItem: TreeTableItem) => TreeTableItem;
   matches: (item: TimelineTreeItem) => boolean;
@@ -66,7 +61,6 @@ export function createTimelineSubRow({
   injectRows,
   label,
   renderTimeline,
-  expandOwnerByDefault = false,
   pinsWithOwner = false,
 }: {
   id: string;
@@ -74,14 +68,12 @@ export function createTimelineSubRow({
   injectRows: ResourceTimelineSubRow['injectRows'];
   label: string;
   renderTimeline: ResourceTimelineSubRow['renderTimeline'];
-  expandOwnerByDefault?: boolean;
   pinsWithOwner?: boolean;
 }): ResourceTimelineSubRow {
   return {
     id,
     label,
     rowType,
-    expandOwnerByDefault,
     pinsWithOwner,
     injectRows,
     matches: item => item.type === rowType,

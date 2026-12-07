@@ -15,7 +15,7 @@ import {
  */
 
 export const expandedIdsAtom = atom<Set<string>>(new Set<string>());
-/** Ids the app opens by itself (row owners and attached charts). Not user choices, so links skip them. */
+/** Ids the app opens by itself (attached charts). Not user choices, so links skip them. */
 export const defaultExpandedIdsAtom = atom<Set<string>>(new Set<string>());
 /** Default-open ids a shared link says the sender closed. The receiver's defaults leave them closed. */
 export const sharedCollapsedIdsAtom = atom<Set<string>>(new Set<string>());

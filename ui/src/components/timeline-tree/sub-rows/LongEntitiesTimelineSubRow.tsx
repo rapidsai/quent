@@ -40,7 +40,6 @@ export function createLongEntitiesTimelineSubRow({
     id: 'long-entities',
     rowType: LONG_ENTITIES_ROW_TYPE,
     label: 'Entities',
-    expandOwnerByDefault: true,
     pinsWithOwner: true,
     injectRows: rootItem =>
       mapTreeItems(rootItem, (item, children) => {

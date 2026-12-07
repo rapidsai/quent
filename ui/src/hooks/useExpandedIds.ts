@@ -81,39 +81,24 @@ export function useExpandedIds(initialId?: string) {
   return { expandedIds, handleExpandChange } as const;
 }
 
-interface AttachedRow {
-  id: string;
-  ownerId?: string;
-}
-
-function withOwnersExpanded(expandedIds: ReadonlySet<string>, rows: readonly AttachedRow[]) {
+function withAttachedRowsShown(expandedIds: ReadonlySet<string>, rowIds: readonly string[]) {
   const next = new Set(expandedIds);
-  for (const { ownerId } of rows) {
-    if (ownerId) {
-      next.add(ownerId);
-    }
-  }
-  return next;
-}
-
-function withAttachedRowsShown(expandedIds: ReadonlySet<string>, rows: readonly AttachedRow[]) {
-  const next = new Set(withOwnersExpanded(expandedIds, rows));
-  for (const { id } of rows) {
+  for (const id of rowIds) {
     next.add(id);
   }
   return next;
 }
 
-function withAttachedRowsHidden(expandedIds: ReadonlySet<string>, rows: readonly AttachedRow[]) {
+function withAttachedRowsHidden(expandedIds: ReadonlySet<string>, rowIds: readonly string[]) {
   const next = new Set(expandedIds);
-  for (const { id } of rows) {
+  for (const id of rowIds) {
     next.delete(id);
   }
   return next;
 }
 
 /** Initializes attached rows from defaults while preserving user and shared-link choices. */
-export function useInitializeAttachedRows(rows: readonly AttachedRow[], showRows: boolean) {
+export function useInitializeAttachedRows(rowIds: readonly string[], showRows: boolean) {
   const initializedIds = useAtomValueRawSync(initializedAttachedRowIdsAtom);
   const setInitializedIds = useSetAtom(initializedAttachedRowIdsAtom);
   const setExpandedIds = useSetAtom(expandedIdsAtom);
@@ -123,39 +108,22 @@ export function useInitializeAttachedRows(rows: readonly AttachedRow[], showRows
 
   // Remember which ids are open only because of the defaults, so shared links can leave them out.
   useEffect(() => {
-    const defaults = new Set<string>();
-    for (const { id, ownerId } of rows) {
-      if (ownerId) {
-        defaults.add(ownerId);
-      }
-      if (showRows) {
-        defaults.add(id);
-      }
-    }
-    setDefaultExpandedIds(defaults);
-  }, [rows, setDefaultExpandedIds, showRows]);
+    setDefaultExpandedIds(new Set(showRows ? rowIds : []));
+  }, [rowIds, setDefaultExpandedIds, showRows]);
 
   useEffect(() => {
-    const allNew = rows.filter(row => !initializedIds.has(row.id));
+    const allNew = rowIds.filter(id => !initializedIds.has(id));
     if (allNew.length === 0) {
       return;
     }
     // Rows a shared link closed stay closed.
     const sharedCollapsed = store.get(sharedCollapsedIdsAtom);
-    const owners = allNew.filter(({ ownerId }) => ownerId && !sharedCollapsed.has(ownerId));
-    const shown = allNew.filter(({ id }) => !sharedCollapsed.has(id));
-    // Owners open independently; `showRows` controls whether their attached charts are visible.
-    setExpandedIds(previous => {
-      const withOwners = withOwnersExpanded(previous, owners);
-      return showRows
-        ? withAttachedRowsShown(
-            withOwners,
-            shown.map(({ id }) => ({ id }))
-          )
-        : withOwners;
-    });
-    setInitializedIds(previous => new Set([...previous, ...allNew.map(({ id }) => id)]));
-  }, [initializedIds, rows, setExpandedIds, setInitializedIds, showRows, store]);
+    const shown = allNew.filter(id => !sharedCollapsed.has(id));
+    if (showRows && shown.length > 0) {
+      setExpandedIds(previous => withAttachedRowsShown(previous, shown));
+    }
+    setInitializedIds(previous => new Set([...previous, ...allNew]));
+  }, [initializedIds, rowIds, setExpandedIds, setInitializedIds, showRows, store]);
 
   useEffect(() => {
     if (previousShowRef.current === showRows) {
@@ -163,7 +131,7 @@ export function useInitializeAttachedRows(rows: readonly AttachedRow[], showRows
     }
     previousShowRef.current = showRows;
     setExpandedIds(previous =>
-      showRows ? withAttachedRowsShown(previous, rows) : withAttachedRowsHidden(previous, rows)
+      showRows ? withAttachedRowsShown(previous, rowIds) : withAttachedRowsHidden(previous, rowIds)
     );
-  }, [rows, setExpandedIds, showRows]);
+  }, [rowIds, setExpandedIds, showRows]);
 }
