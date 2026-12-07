@@ -48,7 +48,7 @@ pub fn entity(name: &str, events: impl IntoIterator<Item = Event>) -> Entity {
         .unwrap()
 }
 pub fn eventless_entity(name: &str) -> Entity {
-    Entity::from_parts(path(name), Default::default(), Annotations::default())
+    Entity::from_parts(path(name), [], Annotations::default())
 }
 pub fn record(name: &str, fields: impl IntoIterator<Item = Field>) -> Record {
     RecordBuilder::new(path(name))
@@ -74,13 +74,5 @@ pub fn unchecked_schema(
     entities: impl IntoIterator<Item = Entity>,
     records: impl IntoIterator<Item = Record>,
 ) -> Schema {
-    let entities = entities
-        .into_iter()
-        .map(|entity| (entity.path().clone(), entity))
-        .collect();
-    let records = records
-        .into_iter()
-        .map(|record| (record.path().clone(), record))
-        .collect();
     Schema::from_parts(ident(name), entities, records, Annotations::default())
 }

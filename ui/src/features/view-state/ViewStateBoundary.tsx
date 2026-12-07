@@ -148,14 +148,14 @@ export function ViewStateBoundary({
     const fields = readViewStateFields(decoded.value);
     // intakeRoute is captured once via useRef(...).current at mount and never
     // reassigned, so reading it during render carries no tearing risk.
-    /* eslint-disable react-hooks/refs */
+    /* oxlint-disable react-hooks/refs */
     if (
       fields.route &&
       (fields.route.engineId !== intakeRoute.engineId ||
         fields.route.queryId !== intakeRoute.queryId ||
         fields.route.tab !== intakeRoute.activeTab)
     ) {
-      /* eslint-enable react-hooks/refs */
+      /* oxlint-enable react-hooks/refs */
       const message = 'The saved state does not match the current engine, query, and tab.';
       return {
         initialExpandedResourceIds: null,

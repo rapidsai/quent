@@ -40,6 +40,17 @@ entities:
         attributes:
           pool: { scope-ref: ThreadPool }
 
+  MemoryPool:
+    doc: A pool of memory used by queries.
+    resource:
+      bytes:
+        kind: occupancy
+        known-bounds: true
+    events:
+      created:
+        attributes:
+          limits: { sets-resource-bounds: true }
+
   Connection:
     doc: A client connection.
     events:
@@ -74,6 +85,7 @@ fsms:
         attributes:
           rows: u64
           thread: { uses: Thread }
+          memory: { uses: MemoryPool }
         to: [running, ready]
       ready:
         attributes: { ok: bool }

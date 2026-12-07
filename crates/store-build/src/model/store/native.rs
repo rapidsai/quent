@@ -3,10 +3,8 @@
 
 //! Generation of model-wide native entity stores.
 
-use std::collections::BTreeSet;
-
 use proc_macro2::TokenStream;
-use quent_events_build::common::{module_ident, relative_type_path, type_ident};
+use quent_events_build::common::{relative_type_path, type_ident};
 use quent_schema::Schema;
 use quote::quote;
 
@@ -42,53 +40,44 @@ pub(super) fn generate(
         .entities()
         .map(|entity| relative_type_path(entity.path(), &[], ""))
         .collect::<Vec<_>>();
-    let mut field_names = BTreeSet::new();
-    let fields = schema
-        .entities()
-        .map(|entity| {
-            let segments = entity
-                .path()
-                .namespace()
-                .iter()
-                .chain(std::iter::once(entity.path().name()));
-            let name = segments
-                .map(|segment| {
-                    module_ident(segment)
-                        .to_string()
-                        .trim_start_matches("r#")
-                        .to_owned()
-                })
-                .collect::<Vec<_>>()
-                .join("_");
-            let mut candidate = name.clone();
-            let mut suffix = 2;
-            while !field_names.insert(candidate.clone()) {
-                candidate = format!("{name}_{suffix}");
-                suffix += 1;
+    let generate_ref_tree = crate::entities::ref_tree::uses_constraint(schema);
+    let fields = crate::model::entity_names(schema);
+    let build_ref_tree_index = generate_ref_tree.then(|| {
+        quote! {
+            /// Builds a relationship index from the loaded entities.
+            ///
+            /// For each entity, the earliest event with a tree-forming parent
+            /// reference determines its parent. Later declarations are ignored.
+            /// An entity with no recorded parent appears in the index's roots,
+            /// even if its entity type has a parent type in the schema.
+            ///
+            /// # Errors
+            ///
+            /// Returns an error if entity IDs overlap across types, or a
+            /// recorded parent is absent from the store or has the wrong type.
+            pub fn build_ref_tree_index(&self) -> ::quent_store::Result<::quent_store::ref_tree::RefTreeIndex> {
+                let mut index = ::quent_store::RefTreeIndexBuilder::default();
+                #(self.#fields.index_ref_tree(&mut index)?;)*
+                index.build().map_err(::quent_store::Error::from)
             }
-            if candidate == name && entity.path().namespace().is_empty() {
-                module_ident(entity.path().name())
-            } else {
-                quote::format_ident!("{}", candidate)
-            }
-        })
-        .collect::<Vec<_>>();
+        }
+    });
     let implementations = markers.iter().zip(&fields).map(|(marker, field)| quote! {
         impl ::quent_store::entity::EntityStore<#marker> for #name {
             type Error = ::quent_store::Error;
             type Handle<'a> = &'a ::quent_store::entity::native::NativeEntity<#marker>;
 
-            fn entities(&self) -> ::quent_store::Result<impl Iterator<Item = ::quent_store::Id<#marker>>> {
+            fn entities(&self) -> ::quent_store::Result<impl Iterator<Item = ::quent_store::entity::Id<#marker>>> {
                 ::quent_store::entity::EntityStore::entities(&self.#field)
             }
 
-            fn entity(&self, id: impl Into<::quent_store::Id<#marker>>) -> ::quent_store::Result<Option<Self::Handle<'_>>> {
+            fn entity(&self, id: impl Into<::quent_store::entity::Id<#marker>>) -> ::quent_store::Result<Option<Self::Handle<'_>>> {
                 ::quent_store::entity::EntityStore::entity(&self.#field, id)
             }
         }
 
         impl ::quent_store::entity::BorrowedEventSequenceStore<#marker> for #name {
-            fn event_sequence(&self, id: ::quent_store::Id<#marker>) -> ::quent_store::Result<&::quent_store::entity::sequence::EventSequence<#marker>> {
+            fn event_sequence(&self, id: ::quent_store::entity::Id<#marker>) -> ::quent_store::Result<&::quent_store::entity::sequence::EventSequence<#marker>> {
                 ::quent_store::entity::BorrowedEventSequenceStore::event_sequence(&self.#field, id)
             }
         }
@@ -117,8 +106,10 @@ pub(super) fn generate(
                     Ok(Self { #(#fields,)* })
                 }
 
+                #build_ref_tree_index
+
                 /// Lists the IDs of one entity type.
-                pub fn entities<E: ::quent_store::events::EntityMarker>(&self) -> ::quent_store::Result<impl Iterator<Item = ::quent_store::Id<E>>>
+                pub fn entities<E: ::quent_store::events::EntityMarker>(&self) -> ::quent_store::Result<impl Iterator<Item = ::quent_store::entity::Id<E>>>
                 where
                     Self: ::quent_store::entity::EntityStore<E, Error = ::quent_store::Error>,
                 {
@@ -126,7 +117,7 @@ pub(super) fn generate(
                 }
 
                 /// Returns a borrowed typed handle, or `None` if the entity is absent.
-                pub fn entity<E: ::quent_store::events::EntityMarker>(&self, id: impl Into<::quent_store::Id<E>>) -> ::quent_store::Result<Option<<Self as ::quent_store::entity::EntityStore<E>>::Handle<'_>>>
+                pub fn entity<E: ::quent_store::events::EntityMarker>(&self, id: impl Into<::quent_store::entity::Id<E>>) -> ::quent_store::Result<Option<<Self as ::quent_store::entity::EntityStore<E>>::Handle<'_>>>
                 where
                     Self: ::quent_store::entity::EntityStore<E, Error = ::quent_store::Error>,
                 {
@@ -142,7 +133,7 @@ pub(super) fn generate(
                 Self: ::quent_store::entity::BorrowedEventSequenceStore<E, Error = ::quent_store::Error>,
                 E::Payload: Clone,
             {
-                fn event_sequence_owned(&self, id: ::quent_store::Id<E>) -> ::quent_store::Result<::quent_store::entity::sequence::EventSequence<E>> {
+                fn event_sequence_owned(&self, id: ::quent_store::entity::Id<E>) -> ::quent_store::Result<::quent_store::entity::sequence::EventSequence<E>> {
                     ::quent_store::entity::BorrowedEventSequenceStore::event_sequence(self, id).cloned()
                 }
             }

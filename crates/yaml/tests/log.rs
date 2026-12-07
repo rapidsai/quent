@@ -330,3 +330,23 @@ fn instrumentation_generates_one_repeatable_method_per_level() {
         assert!(signature.contains("message: String"), "{signature}");
     }
 }
+
+#[test]
+fn instrumentation_rejects_attributes_that_collide_with_the_implicit_message() {
+    let source = "\
+quent: '0.1.0'
+model: Application
+logs:
+  AppLog:
+    levels:
+      - name: info
+        attributes:
+          Message: string
+";
+    let error = generate_str(&schema_of(source), &Options::default()).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "fields of event `info` on entity `AppLog`: field `message` and field `Message` both \
+         generate the Rust name `message`"
+    );
+}

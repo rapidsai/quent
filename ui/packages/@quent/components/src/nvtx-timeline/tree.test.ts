@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 import type { NvtxCatalog, NvtxViewportResponse } from '@quent/utils';
 import {
   buildNvtxTree,
@@ -231,6 +231,16 @@ describe('NVTX resource tree', () => {
         children: [expect.objectContaining({ id: nvtxThreadRowId('3', 303) })],
       }),
     ]);
+  });
+
+  it('excludes matching headers from the result count', () => {
+    const tree = buildNvtxTree(catalog, allCatalogLaneRowIds, null)!;
+    const result = filterNvtxTree(tree, 'CCCL');
+
+    expect(result.directMatchIds).toEqual(
+      new Set([nvtxDomainRowId('3'), nvtxThreadRowId('3', 303)])
+    );
+    expect(result.matchCount).toBe(1);
   });
 
   it('preserves the original tree for whitespace-only searches', () => {

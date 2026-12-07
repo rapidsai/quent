@@ -10,8 +10,8 @@ use quent_instrumentation::{
 };
 
 use demo::{
-    Connection, Context, Demo, DemoEvent, Handle, Observer, Query, Server, Thread, ThreadPool,
-    ThreadUsage, Uuid,
+    Connection, Context, Demo, DemoEvent, Handle, MemoryPool, MemoryPoolBounds, MemoryPoolUsage,
+    Observer, Query, Server, Thread, ThreadPool, ThreadUsage, Uuid,
 };
 
 #[allow(unused)]
@@ -87,14 +87,27 @@ fn emit_events(context: Context<Demo>) -> Result<Uuid, Box<dyn std::error::Error
     // `as_entity_ref_with` produces an entity ref that also carries data:
     conn.routed(server.as_entity_ref_with(demo::Route { hops: 3 }))?;
 
+    const MIB: u64 = 1024 * 1024;
+    let mut memory = context.observer::<MemoryPool>().handle();
+    // Record the pool's capacity once. Each running state carries its own claim.
+    memory.created(MemoryPoolBounds { bytes: 256 * MIB })?;
+
     // FSM transitions consume the prior handle and return the target state's
     // handle.
     let query = context
         .observer::<Query>()
         .handle()
         .submitted("select 1".to_owned(), conn.as_entity_ref())
-        .running(10, thread.as_entity_ref_with(ThreadUsage))
-        .running(20, thread.as_entity_ref_with(ThreadUsage))
+        .running(
+            10,
+            thread.as_entity_ref_with(ThreadUsage),
+            memory.as_entity_ref_with(MemoryPoolUsage { bytes: 64 * MIB }),
+        )
+        .running(
+            20,
+            thread.as_entity_ref_with(ThreadUsage),
+            memory.as_entity_ref_with(MemoryPoolUsage { bytes: 128 * MIB }),
+        )
         .ready(true);
     let _query_id = query.id();
 

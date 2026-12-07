@@ -10,8 +10,12 @@ use quote::quote;
 use syn::Ident;
 
 use crate::{
-    Error, Options, Runtime,
-    common::{derive_attr, module_ident, path_name_pascal, raw_ident, relative_type_path, to_case},
+    Declaration, DeclarationKind, Error, NameScope, Options, Runtime,
+    common::{
+        check_unique_idents, derive_attr, module_ident, path_name_pascal, raw_ident,
+        relative_type_path, to_case, type_ident,
+    },
+    events::entity_event_ident,
     namespace::Namespace,
 };
 
@@ -48,7 +52,50 @@ fn generate_combined(
     opts: &Options,
     event_runtime: &Runtime,
 ) -> Result<TokenStream, Error> {
+    check_unique_idents(
+        namespace
+            .entities()
+            .iter()
+            .map(|entity| (DeclarationKind::Entity, entity.path().name()))
+            .chain(
+                namespace
+                    .children_with_entities()
+                    .filter_map(|child| child.path().last())
+                    .map(|segment| (DeclarationKind::Namespace, segment)),
+            ),
+        type_ident,
+        || NameScope::CombinedEventVariants {
+            namespace: namespace.path().to_vec(),
+        },
+    )?;
     let event = event_ident(schema, namespace);
+    if let Some(entity) = namespace
+        .entities()
+        .iter()
+        .find(|entity| entity_event_ident(entity) == event)
+    {
+        let second = match namespace.path().last() {
+            Some(name) => Declaration {
+                kind: DeclarationKind::Namespace,
+                name: name.clone(),
+            },
+            None => Declaration {
+                kind: DeclarationKind::Model,
+                name: schema.name().clone(),
+            },
+        };
+        return Err(Error::NameCollision {
+            scope: Box::new(NameScope::Types {
+                namespace: namespace.path().to_vec(),
+            }),
+            first: Declaration {
+                kind: DeclarationKind::Entity,
+                name: entity.path().name().clone(),
+            },
+            second,
+            generated: event.to_string(),
+        });
+    }
     let docs = if namespace.path().is_empty() {
         format!("Events emitted by the `{}` model.", schema.name())
     } else {
@@ -70,7 +117,7 @@ fn generate_combined(
 
     let entity_variants = namespace.entities().iter().map(|entity| {
         let variant = raw_ident(path_name_pascal(entity.path()));
-        let event = raw_ident(format!("{}Event", path_name_pascal(entity.path())));
+        let event = entity_event_ident(entity);
         quote! { #variant(#event) }
     });
     let child_variants = namespace.children_with_entities().map(|child| {
@@ -86,7 +133,7 @@ fn generate_combined(
 
     let entity_conversions = namespace.entities().iter().map(|entity| {
         let variant = raw_ident(path_name_pascal(entity.path()));
-        let source = raw_ident(format!("{}Event", path_name_pascal(entity.path())));
+        let source = entity_event_ident(entity);
         quote! {
             impl ::core::convert::From<#source> for #event {
                 fn from(event: #source) -> Self {

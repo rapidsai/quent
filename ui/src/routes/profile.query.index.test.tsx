@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vite-plus/test';
 import { http, HttpResponse } from 'msw';
 import { applicationViewStateRepository } from '@/features/view-state';
 import { encodeViewState } from '@/features/view-state/viewState.codec';

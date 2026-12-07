@@ -72,13 +72,13 @@ mod model;
 /// Returns an error when the options are inconsistent, the schema cannot be
 /// generated, or the output cannot be written.
 pub fn generate(schema: &Schema, opts: &Options) -> Result<GenerateInfo, GenerateError> {
-    let warnings = quent_events_build::validate_schema(schema)?;
+    let warnings = validate_schema(schema)?;
     let file_name = opts
         .file_name
         .clone()
         .unwrap_or_else(|| format!("{}.rs", schema.name().to_string().to_lowercase()));
     let path = opts.out_dir.join(file_name);
-    std::fs::write(&path, generate_str(schema, opts)?)?;
+    std::fs::write(&path, generate_str_unvalidated(schema, opts)?)?;
     Ok(GenerateInfo { path, warnings })
 }
 
@@ -89,6 +89,11 @@ pub fn generate(schema: &Schema, opts: &Options) -> Result<GenerateInfo, Generat
 /// Returns an error when the options are inconsistent, generated names
 /// conflict, event generation fails, or the combined output is not valid Rust.
 pub fn generate_str(schema: &Schema, opts: &Options) -> Result<String, GenerateError> {
+    validate_schema(schema)?;
+    generate_str_unvalidated(schema, opts)
+}
+
+fn generate_str_unvalidated(schema: &Schema, opts: &Options) -> Result<String, GenerateError> {
     if opts.filesystem && !opts.events.combined_event {
         return Err(GenerateError::FilesystemRequiresCombinedEvent);
     }
@@ -100,19 +105,33 @@ pub fn generate_str(schema: &Schema, opts: &Options) -> Result<String, GenerateE
     let events = quent_events_build::generate_str(schema, event_opts, &event_runtime())?;
     let mut events =
         syn::parse_str::<syn::File>(&events).map_err(GenerateError::InvalidGeneratedCode)?;
-    if opts.entity_store.native {
-        entities::generate(schema, event_opts, &mut events, &opts.entity_store)?;
-    }
-
-    let loaders = event_loaders::generate(schema, opts.filesystem);
-    let model_store = opts
+    let resources = entities::resource::Resources::new(schema);
+    let ids = opts
         .entity_store
         .native
-        .then(|| model::generate(schema, &events))
+        .then(|| {
+            entities::generate(
+                schema,
+                event_opts,
+                &mut events,
+                &opts.entity_store,
+                &resources,
+            )
+        })
+        .transpose()?;
+
+    let resource_markers = resources.generate_markers();
+    let ordering = entities::ordering::generate(schema)?;
+    let loaders = event_loaders::generate(schema, opts.filesystem);
+    let model_store = ids
+        .as_ref()
+        .map(|ids| model::generate(schema, &events, ids))
         .transpose()?;
 
     let file = syn::parse2::<syn::File>(quote! {
         #events
+        #ordering
+        #resource_markers
 
         #loaders
         #model_store
@@ -125,6 +144,8 @@ pub fn generate_str(schema: &Schema, opts: &Options) -> Result<String, GenerateE
 /// Options controlling stored-event retrieval source generation.
 pub struct Options {
     /// Options for generated event types, records, and model types.
+    ///
+    /// Resource markers expose capacity declarations independently of entity stores.
     pub events: EventOptions,
 
     /// Generate model-wide filesystem loading support.
@@ -136,12 +157,41 @@ pub struct Options {
 
     /// Generate the selected entity stores and typed access to their events.
     ///
-    /// Generates a model-wide `<Model>Store` with typed entity access.
-    /// Defaults to a native in-memory store. Disabling all stores also disables
-    /// typed entity event access.
+    /// Generates a model-wide `<Model>Store` and `<Model>EntityId`.
+    /// The native in-memory store is enabled by default and provides the
+    /// access described below. Disabling all stores also disables typed entity
+    /// event access.
+    ///
+    /// ## Entity events
     ///
     /// Access traits and event handles are available in each entity's module,
     /// such as `model::connection`.
+    ///
+    /// ## Reference targets
+    ///
+    /// Event field accessors preserve the target entity type of references
+    /// declared with the ref-target constraint.
+    ///
+    /// ## Reference trees
+    ///
+    /// Reference Tree constraints are validated for every backend selection.
+    /// When the schema uses `quent.ref-tree`, supporting backends automatically
+    /// generate index construction and typed tree traversal.
+    ///
+    /// ## Finite-state machines
+    ///
+    /// FSM entities implement `quent_store::fsm::FsmHandle` and provide typed
+    /// transitions ordered by timestamp and sequence number.
+    /// A field whose accessor would collide with a transition method gets a
+    /// `field_` prefix, such as `field_name()` for a field named `name`.
+    ///
+    /// ## Resources
+    ///
+    /// Resource entity handles expose capacity declarations and recorded
+    /// bounds. FSM transition handles expose claims by resource type.
+    ///
+    /// Resource events named `capacities` or `bound_updates` use the
+    /// `event_capacities()` or `event_bound_updates()` accessor, respectively.
     pub entity_store: EntityStoreImplementations,
 
     /// Directory the generated file is written into.
@@ -179,6 +229,7 @@ impl Default for Options {
 
 /// An error from generating stored-event retrieval source.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum GenerateError {
     #[error("filesystem loading requires combined-event generation")]
     FilesystemRequiresCombinedEvent,
@@ -192,10 +243,23 @@ pub enum GenerateError {
     },
     #[error(transparent)]
     EventModel(#[from] quent_events_build::Error),
+    #[error(transparent)]
+    InvalidFsm(#[from] quent_fsm::FsmError),
+    #[error(transparent)]
+    InvalidResource(#[from] Box<quent_resource::ResourceError>),
+    #[error(
+        "resource record `{record}` field `{field}` must be an unsigned integer or an optional unsigned integer"
+    )]
+    InvalidResourceQuantity {
+        record: quent_schema::Path,
+        field: quent_schema::Identifier,
+    },
     #[error("generated stored-event retrieval code did not form a valid Rust file")]
     InvalidGeneratedCode(#[source] syn::Error),
     #[error("failed to write generated stored-event retrieval source")]
     Io(#[from] std::io::Error),
+    #[error("invalid Reference Tree schema: {0}")]
+    RefTree(#[from] quent_ref_tree::RefTreeError),
 }
 
 /// Information about generated stored-event retrieval source.
@@ -204,6 +268,27 @@ pub struct GenerateInfo {
     pub path: PathBuf,
     /// Constraint names without registered validators.
     pub warnings: Vec<String>,
+}
+
+/// Validates reference target, FSM, Reference Tree, and resource constraints.
+///
+/// Returns constraint names without registered validators as warnings.
+fn validate_schema(schema: &Schema) -> Result<Vec<String>, GenerateError> {
+    let report = quent_constraints::validate::<(
+        quent_ref_target::RefTargetConstraint,
+        quent_fsm::FsmConstraint,
+        quent_ref_tree::RefTreeConstraint,
+        quent_resource::ResourceConstraint,
+    )>(schema);
+    report
+        .base_constraints
+        .map_err(quent_events_build::Error::from)?;
+    let (ref_target, fsm, ref_tree, resource) = report.results;
+    ref_target.map_err(quent_events_build::Error::from)?;
+    fsm?;
+    ref_tree?;
+    resource.map_err(Box::new)?;
+    Ok(report.unregistered_constraints)
 }
 
 fn event_runtime() -> quent_events_build::Runtime {

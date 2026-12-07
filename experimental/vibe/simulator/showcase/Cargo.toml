@@ -1,0 +1,24 @@
+[package]
+name = "quent-simulator-showcase"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+quent-dynamic-attributes = { path = "../../../../crates/dynamic-attributes" }
+quent-simulator-instrumentation = { path = "../instrumentation" }
+quent-time = { path = "../../../../crates/time", features = ["__test-clock-override"] }
+uuid.workspace = true
+
+[dev-dependencies]
+postcard.workspace = true
+quent-events.workspace = true
+quent-instrumentation = { path = "../../../../crates/instrumentation" }
+quent-io = { path = "../../../../crates/io" }
+quent-query-engine-analyzer = { path = "../../../../domains/query_engine/analyzer" }
+quent-query-engine-ui = { path = "../../../../domains/query_engine/ui" }
+quent-simulator-analyzer = { path = "../analyzer" }
+quent-simulator-store = { path = "../store", features = ["filesystem"] }
+quent-store = { path = "../../../../crates/store", features = ["io-ndjson"] }
+quent-ui = { path = "../../../../crates/ui" }
+tempfile = "3"

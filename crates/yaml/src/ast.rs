@@ -18,6 +18,7 @@ use crate::extensions::{
     dag::{DagEntityDecl, DagRelationField},
     fsm::FsmSpec,
     log::LogSpec,
+    metric::MetricSpec,
     os::OsType,
     reference::{RefForm, ScopeForm},
     resource::{ResourceBoundsField, ResourceDecl, UsesForm},
@@ -53,6 +54,8 @@ pub(crate) struct Model {
     pub(crate) fsms: IndexMap<String, FsmSpec>,
     #[serde(default)]
     pub(crate) logs: IndexMap<String, LogSpec>,
+    #[serde(default)]
+    pub(crate) metrics: IndexMap<String, MetricSpec>,
 }
 
 /// A record: named fields plus annotations.

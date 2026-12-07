@@ -3,7 +3,7 @@
 
 import { useMemo } from 'react';
 import { Provider as JotaiProvider, createStore } from 'jotai';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vite-plus/test';
 import { render, waitFor } from '@/test/test-utils';
 import { expandedIdsAtom, pinnedCollapsedAtom, pinnedPanelSizeAtom } from '@/atoms/resourceTree';
 import { MAX_EXPANDED_RESOURCE_IDS } from './viewState.schema';
