@@ -2,20 +2,27 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { parseArgs } from 'node:util';
+import type { Engine } from '@quent/utils';
 import type { AskCommand } from './askCommand.types';
 import { createNonInteractiveSelector, createTerminalSelector, selectEngine } from './askSelection';
 import { machineResult, serializeMachineOutput } from './machineOutput';
 import {
   findQuerySource,
+  ids,
   inputDatabaseRunIds,
   optionalId,
   querySourceOptions,
   querySourceUsage,
   selectQuerySource,
   withQuerySources,
+  type QuerySource,
 } from './querySources';
 
 type NamedEntity = { id: string; instance_name: string | null };
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
 
 function sorted<T extends NamedEntity>(items: T[]): T[] {
   return items.sort(
@@ -65,12 +72,35 @@ ${querySourceUsage}
       const selectedSources = requestedSource
         ? [findQuerySource(sources, requestedSource)]
         : sources;
-      const catalogs = await Promise.all(
+      const results = await Promise.allSettled(
         selectedSources.map(async source => ({
           source,
           engines: sorted((await source.api.fetchListEngines()).items),
         }))
       );
+      const catalogs: Array<{ source: QuerySource; engines: Engine[] }> = [];
+      const failures: Array<{ source: QuerySource; reason: unknown }> = [];
+      results.forEach((result, index) => {
+        if (result.status === 'fulfilled') {
+          catalogs.push(result.value);
+        } else {
+          failures.push({ source: selectedSources[index]!, reason: result.reason });
+        }
+      });
+      if (catalogs.length === 0 && failures.length > 0) {
+        const summary = failures
+          .map(
+            ({ source, reason }) =>
+              `source "${source.label}" (${source.id}): ${errorMessage(reason)}`
+          )
+          .join('; ');
+        throw new Error(`Unable to list engines from ${summary}`);
+      }
+      for (const { source, reason } of failures) {
+        process.stderr.write(
+          `Warning: unable to list engines from source "${source.label}" (${source.id}): ${errorMessage(reason)}\n`
+        );
+      }
       const data =
         databaseMode || selectedSources.length > 1
           ? catalogs.flatMap(({ source, engines }) =>
@@ -120,6 +150,9 @@ ${querySourceUsage}
     });
     if (values.json && !values.engine) {
       throw new Error('JSON mode requires explicit --engine. Run "pnpm ask engines --json" first.');
+    }
+    if (values.json && values.db && ids(values['db-run']).length === 0) {
+      throw new Error('JSON mode requires explicit --db-run values instead of --db.');
     }
     await withQuerySources(values, inputDatabaseRunIds, async ({ sources, databaseMode }) => {
       const select = selector(values.json);

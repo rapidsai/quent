@@ -3,6 +3,12 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { enginesCommand, queriesCommand } from './discoveryCommands';
+import type { QuentOpenDbHandle } from './quentOpenDb';
+import {
+  withQuerySources,
+  withReusableQuerySources,
+  type QuerySourceRuntime,
+} from './querySources';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -125,5 +131,76 @@ describe('agent discovery commands', () => {
       'JSON mode requires explicit --engine'
     );
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects --db without --db-run in JSON queries mode before opening a prompt', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(queriesCommand.run(['--engine', 'engine-1', '--db', '--json'])).rejects.toThrow(
+      'JSON mode requires explicit --db-run values instead of --db.'
+    );
+    await expect(
+      queriesCommand.run(['--engine', 'engine-1', '--db', '--db-run', '   ', '--json'])
+    ).rejects.toThrow('JSON mode requires explicit --db-run values instead of --db.');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('reports unreachable sources on stderr and still prints engines from healthy sources', async () => {
+    const handle: QuentOpenDbHandle = {
+      run: '6647',
+      viewers: [{ label: 'viewer', apiBaseUrl: 'http://viewer.test/api' }],
+      stop: vi.fn(),
+    };
+    const runtime: QuerySourceRuntime = {
+      launch: vi.fn().mockResolvedValue([handle]),
+      stop: vi.fn().mockResolvedValue(undefined),
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string | URL) => {
+        const url = String(input);
+        if (url.startsWith('http://local.test/api')) {
+          throw new Error('connect ECONNREFUSED');
+        }
+        return jsonResponse({
+          items: [{ id: 'db-engine', instance_name: 'Database Engine' }],
+          initial_group_by_attribute: null,
+        });
+      })
+    );
+    const stdout = captureStdout();
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+
+    await withReusableQuerySources(async () => {
+      await withQuerySources(
+        { 'api-base': 'http://local.test/api', 'db-run': ['6647'] },
+        vi.fn(),
+        async () => {
+          await enginesCommand.run(['--json']);
+        },
+        runtime
+      );
+    });
+
+    expect(stderr).toHaveBeenCalledWith(
+      expect.stringContaining('source "local" (local): connect ECONNREFUSED')
+    );
+    expect(JSON.parse(String(stdout.mock.calls[0]![0])).data).toEqual([
+      {
+        sourceId: '6647',
+        sourceLabel: 'db 6647',
+        id: 'db-engine',
+        instance_name: 'Database Engine',
+      },
+    ]);
+  });
+
+  it('includes the failing source label when every selected source fails', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('connect ECONNREFUSED')));
+
+    await expect(
+      enginesCommand.run(['--api-base', 'http://local.test/api', '--json'])
+    ).rejects.toThrow('source "local" (local): connect ECONNREFUSED');
   });
 });
