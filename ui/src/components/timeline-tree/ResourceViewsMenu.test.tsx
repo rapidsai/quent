@@ -29,6 +29,7 @@ describe('ResourceViewsMenu', () => {
     );
 
     const trigger = screen.getByRole('button', { name: 'Timeline views' });
+    expect(trigger).toHaveAttribute('data-timeline-views', 'Operators Entities');
     await user.click(trigger);
 
     const operators = screen.getByRole('menuitemcheckbox', { name: 'Operators' });

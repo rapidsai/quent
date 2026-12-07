@@ -61,7 +61,7 @@ export function ResourceViewsMenu({ options, onActiveChange }: ResourceViewsMenu
             size="xs"
             aria-label="Timeline views"
             title="Timeline views"
-            data-timeline-views={options.map(option => option.label).join(',')}
+            data-timeline-views={options.map(option => option.label).join(' ')}
             className="h-6 shrink-0 gap-1 px-1.5 text-[11px] text-muted-foreground"
             onClick={stopRowClick}
           >

@@ -116,11 +116,12 @@ async function humanClick(
 }
 
 async function enableFirstTimelineView(page: Page, label: string) {
-  const trigger = page.locator(`button[data-timeline-views="${label}"]`).first();
-  const infoCell = trigger.locator(
-    'xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " group/info ")][1]'
-  );
+  const infoCell = page
+    .locator('[data-tree-info-cell]')
+    .filter({ has: page.locator(`button[data-timeline-views~="${label}"]`) })
+    .first();
   await infoCell.hover();
+  const trigger = infoCell.getByRole('button', { name: 'Timeline views' });
   await expect(trigger).toBeVisible();
   await humanClick(page, trigger);
 
@@ -387,7 +388,7 @@ test('exercises and records the README demo flow with generated simulator data',
   await expect(page.getByRole('button', { name: 'Clear all filters' })).toHaveCount(0);
   await beat(page);
 
-  const entityViewTriggers = page.locator('button[data-timeline-views="Entities"]');
+  const entityViewTriggers = page.locator('button[data-timeline-views~="Entities"]');
   if ((await entityViewTriggers.count()) === 0) {
     await humanClick(page, page.locator('[role="tree"]').getByText('worker-0', { exact: true }));
   }

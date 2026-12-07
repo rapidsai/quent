@@ -1040,6 +1040,7 @@ function TreeTableCells<I extends TreeTableDataItem>({
           return (
             <div
               key={column.key}
+              data-tree-info-cell=""
               ref={dragArea?.ref as React.Ref<HTMLDivElement> | undefined}
               {...dragArea?.attributes}
               {...dragArea?.listeners}

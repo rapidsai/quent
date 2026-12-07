@@ -26,14 +26,14 @@ async function openTimeline(page: Page) {
 }
 
 async function openOperatorGanttCharts(page: Page) {
-  const triggers = page.locator('button[data-timeline-views="Operators"]');
-  await expect(triggers).toHaveCount(2);
+  const infoCells = page
+    .locator('[data-tree-info-cell]')
+    .filter({ has: page.locator('button[data-timeline-views~="Operators"]') });
+  await expect(infoCells).toHaveCount(2);
 
   for (let index = 0; index < 2; index += 1) {
-    const trigger = triggers.nth(index);
-    const infoCell = trigger.locator(
-      'xpath=ancestor::*[contains(concat(" ", normalize-space(@class), " "), " group/info ")][1]'
-    );
+    const infoCell = infoCells.nth(index);
+    const trigger = infoCell.getByRole('button', { name: 'Timeline views' });
     await infoCell.hover();
     await expect(trigger).toBeVisible();
     await trigger.click();
