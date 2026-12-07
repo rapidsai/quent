@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useCallback, useMemo, useState } from 'react';
+import { useAtom } from 'jotai';
 import type { EntityRef, FiniteStateMachine, QueryBundle, ZoomRange } from '@quent/utils';
+import { selectedTimelineEntityIdAtom } from '@/atoms/resourceTree';
 import { EntityDetailDrawer } from '@/components/EntityDetailDrawer';
 import { useNvtxTreeModel } from './NvtxTree';
 import { createLongEntitiesTimelineSubRow, createOperatorGanttTimelineSubRow } from './sub-rows';
@@ -37,12 +39,27 @@ export function QueryResourceTree({
   const { entities } = queryBundle;
 
   const [drawerFsm, setDrawerFsm] = useState<FiniteStateMachine | null>(null);
+  const [selectedEntityId, setSelectedEntityId] = useAtom(selectedTimelineEntityIdAtom);
   const toggleDrawerFsm = useCallback(
-    (fsm: FiniteStateMachine) =>
-      setDrawerFsm(selectedFsm => (selectedFsm?.id === fsm.id ? null : fsm)),
-    []
+    (fsm: FiniteStateMachine) => {
+      const next = selectedEntityId === fsm.id ? null : fsm;
+      setDrawerFsm(next);
+      setSelectedEntityId(next?.id ?? null);
+    },
+    [selectedEntityId, setSelectedEntityId]
   );
-  const closeDrawer = useCallback(() => setDrawerFsm(null), []);
+  const resolveDrawerFsm = useCallback(
+    (fsm: FiniteStateMachine) => {
+      if (fsm.id === selectedEntityId) {
+        setDrawerFsm(fsm);
+      }
+    },
+    [selectedEntityId]
+  );
+  const closeDrawer = useCallback(() => {
+    setDrawerFsm(null);
+    setSelectedEntityId(null);
+  }, [setSelectedEntityId]);
 
   const resourceLabel = useCallback(
     (id: string) => {
@@ -77,16 +94,18 @@ export function QueryResourceTree({
         queryBundle,
         isDark,
         onEntitySelect: toggleDrawerFsm,
-        selectedEntityId: drawerFsm?.id,
+        selectedEntityId: selectedEntityId ?? undefined,
+        onSelectedEntityResolve: resolveDrawerFsm,
         onBackgroundClick: closeDrawer,
         zeroUtilizationResourceIds,
       }),
     [
       closeDrawer,
-      drawerFsm?.id,
       engineId,
       isDark,
       queryBundle,
+      resolveDrawerFsm,
+      selectedEntityId,
       toggleDrawerFsm,
       zeroUtilizationResourceIds,
     ]
