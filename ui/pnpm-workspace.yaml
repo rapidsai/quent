@@ -14,7 +14,7 @@ catalog:
   '@tanstack/react-virtual': ^3.14.26
   '@types/react': ^19.3.0
   '@types/react-dom': ^19.3.0
-  '@xyflow/react': ^12.12.1
+  '@xyflow/react': ^13.0.2
   clsx: ^2.1.1
   echarts: ^6.1.0
   echarts-for-react: ^3.0.6
