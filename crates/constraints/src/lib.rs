@@ -46,6 +46,7 @@ pub trait Constraint: Visitor + Default {
 ///
 /// Base constraints check the structural consistency of the schema.
 #[derive(Debug)]
+#[non_exhaustive]
 pub struct BaseConstraintsError {
     /// Invalid references
     pub invalid_references: Vec<String>,
