@@ -50,7 +50,7 @@ impl Annotations {
     }
 
     /// The declared constraints, in schema order.
-    pub fn constraints(&self) -> impl Iterator<Item = &Constraint> + '_ {
+    pub fn constraints(&self) -> impl ExactSizeIterator<Item = &Constraint> + '_ {
         self.constraints.iter()
     }
 
@@ -60,7 +60,7 @@ impl Annotations {
     }
 
     /// The declared metadata, in schema order.
-    pub fn metadata_entries(&self) -> impl Iterator<Item = &Metadata> + '_ {
+    pub fn metadata_entries(&self) -> impl ExactSizeIterator<Item = &Metadata> + '_ {
         self.metadata.iter()
     }
 }

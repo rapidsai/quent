@@ -63,7 +63,7 @@ impl Event {
     }
 
     /// The payload fields, in schema order.
-    pub fn fields(&self) -> impl Iterator<Item = &Field> + '_ {
+    pub fn fields(&self) -> impl ExactSizeIterator<Item = &Field> + '_ {
         self.payload.iter()
     }
 }

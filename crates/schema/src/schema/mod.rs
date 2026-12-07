@@ -88,7 +88,7 @@ impl Schema {
     }
 
     /// The declared entities, in schema order.
-    pub fn entities(&self) -> impl Iterator<Item = &Entity> + '_ {
+    pub fn entities(&self) -> impl ExactSizeIterator<Item = &Entity> + '_ {
         self.entities.iter()
     }
 
@@ -98,7 +98,7 @@ impl Schema {
     }
 
     /// The declared records, in schema order.
-    pub fn records(&self) -> impl Iterator<Item = &Record> + '_ {
+    pub fn records(&self) -> impl ExactSizeIterator<Item = &Record> + '_ {
         self.records.iter()
     }
 }
