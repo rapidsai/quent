@@ -10,9 +10,8 @@
 //! The functions in this module can panic and should only be used in tests.
 
 use crate::builder::{EntityBuilder, EventBuilder, RecordBuilder, SchemaBuilder};
-use crate::{
-    Annotations, Cardinality, DataType, Entity, Event, Field, Identifier, Path, Record, Schema,
-};
+use crate::schema::Schema;
+use crate::{Annotations, Cardinality, DataType, Entity, Event, Field, Identifier, Path, Record};
 
 pub fn ident(s: &str) -> Identifier {
     Identifier::try_new(s).unwrap()
@@ -74,13 +73,5 @@ pub fn unchecked_schema(
     entities: impl IntoIterator<Item = Entity>,
     records: impl IntoIterator<Item = Record>,
 ) -> Schema {
-    let entities = entities
-        .into_iter()
-        .map(|entity| (entity.path().clone(), entity))
-        .collect();
-    let records = records
-        .into_iter()
-        .map(|record| (record.path().clone(), record))
-        .collect();
     Schema::from_parts(ident(name), entities, records, Annotations::default())
 }

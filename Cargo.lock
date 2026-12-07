@@ -3047,9 +3047,7 @@ version = "0.2.0"
 dependencies = [
  "criterion",
  "fastrand",
- "indexmap",
  "quent-yaml",
- "rustc-hash",
  "serde",
  "serde_json",
  "smallvec",
@@ -4518,7 +4516,6 @@ version = "12.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "756050066659291d47a554a9f558125db17428b073c5ffce1daf5dcb0f7231d8"
 dependencies = [
- "indexmap",
  "serde_json",
  "thiserror",
  "ts-rs-macros",

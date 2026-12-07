@@ -92,9 +92,9 @@
       paneSelection.kind === 'resource' ||
       paneSelection.kind === 'resource-record'
     ) return 'resource';
-    const entity = schema.entities.find(([, value]) =>
+    const entity = schema.entities.find((value) =>
       detailPath && samePath(value.path, detailPath),
-    )?.[1];
+    );
     if (entity && parseFsm(entity)) return 'fsm';
     if (
       entity &&
@@ -106,7 +106,7 @@
     schema &&
       detailPath &&
       schema.entities.some(
-        ([, entity]) =>
+        (entity) =>
           samePath(entity.path, detailPath) && Boolean(parseFsm(entity)),
       )
       ? 'FSM'

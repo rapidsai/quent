@@ -102,7 +102,7 @@ entities:
             .as_array()
             .expect("schema entities")
             .iter()
-            .map(|entry| &entry[0])
+            .map(|entry| &entry["path"])
             .collect::<Vec<_>>();
         assert!(paths.contains(&&serde_json::json!({
             "namespace": ["Root"],
@@ -143,7 +143,7 @@ entities:
             .as_array()
             .expect("schema records")
             .iter()
-            .map(|entry| &entry[0])
+            .map(|entry| &entry["path"])
             .collect::<Vec<_>>();
         assert!(paths.contains(&&serde_json::json!({
             "namespace": ["quent", "os"],
@@ -181,7 +181,7 @@ entities:
             .as_array()
             .expect("schema records")
             .iter()
-            .map(|entry| &entry[0])
+            .map(|entry| &entry["path"])
             .collect::<Vec<_>>();
         assert!(paths.contains(&&serde_json::json!({
             "namespace": ["quent", "os"],

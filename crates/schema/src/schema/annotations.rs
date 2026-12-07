@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use crate::schema::{Map, constraint::Constraint, metadata::Metadata};
+use crate::schema::{constraint::Constraint, metadata::Metadata};
 
 /// Annotations for [`crate::Schema`] constituents.
 ///
@@ -16,18 +16,16 @@ pub struct Annotations {
     /// Potential documentation that can e.g. be added in code generation.
     docs: Option<String>,
     /// Opaque constraints that must be validated against the schema.
-    #[cfg_attr(feature = "ts", ts(as = "indexmap::IndexMap<String, Constraint>"))]
-    constraints: Map<String, Constraint>,
+    constraints: Vec<Constraint>,
     /// Opaque metadata passed through the schema.
-    #[cfg_attr(feature = "ts", ts(as = "indexmap::IndexMap<String, Metadata>"))]
-    metadata: Map<String, Metadata>,
+    metadata: Vec<Metadata>,
 }
 
 impl Annotations {
     pub(crate) fn from_parts(
         docs: Option<String>,
-        constraints: Map<String, Constraint>,
-        metadata: Map<String, Metadata>,
+        constraints: Vec<Constraint>,
+        metadata: Vec<Metadata>,
     ) -> Self {
         Self {
             docs,
@@ -43,7 +41,7 @@ impl Annotations {
 
     /// The constraint declared under `name`, if any.
     pub fn constraint(&self, name: &str) -> Option<&Constraint> {
-        self.constraints.get(name)
+        self.constraints().find(|item| item.name() == name)
     }
 
     /// Return true if the constraint declared under `name` is set.
@@ -51,18 +49,18 @@ impl Annotations {
         self.constraint(name).is_some()
     }
 
-    /// The declared constraints, in declaration order.
+    /// The declared constraints, in schema order.
     pub fn constraints(&self) -> impl Iterator<Item = &Constraint> + '_ {
-        self.constraints.values()
+        self.constraints.iter()
     }
 
     /// The metadata declared under `name`, if any.
     pub fn metadata(&self, name: &str) -> Option<&Metadata> {
-        self.metadata.get(name)
+        self.metadata_entries().find(|item| item.name() == name)
     }
 
-    /// The declared metadata, in declaration order.
+    /// The declared metadata, in schema order.
     pub fn metadata_entries(&self) -> impl Iterator<Item = &Metadata> + '_ {
-        self.metadata.values()
+        self.metadata.iter()
     }
 }
