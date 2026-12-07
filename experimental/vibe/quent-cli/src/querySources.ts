@@ -328,6 +328,18 @@ export async function withReusableQuerySources<T>(run: () => Promise<T>): Promis
   }
 }
 
+function requestedSourceOptionFlags(values: QuerySourceCliValues): string[] {
+  const flags: string[] = [];
+  if (optionalId(values['api-base'])) flags.push('--api-base');
+  if (values.db) flags.push('--db');
+  if (optionalId(values['db-api-base-url'])) flags.push('--db-api-base-url');
+  if (ids(values['db-run']).length > 0) flags.push('--db-run');
+  if (optionalId(values['db-token'])) flags.push('--db-token');
+  if (ids(values['db-trust']).length > 0) flags.push('--db-trust');
+  if (values['db-trust-all']) flags.push('--db-trust-all');
+  return flags;
+}
+
 export async function withQuerySources<T>(
   values: QuerySourceCliValues,
   inputText: InputText,
@@ -338,9 +350,16 @@ export async function withQuerySources<T>(
     return undefined;
   }
   if (reusableState?.session) {
+    const overridden = requestedSourceOptionFlags(values);
+    if (overridden.length > 0) {
+      throw new Error(
+        `Cannot pass ${overridden.join(', ')} inside an active session; configure sources when starting the session and select one with --source.`
+      );
+    }
     return run(reusableState.session);
   }
-  const configuredLocalApiBase = optionalId(values['api-base']) ?? process.env.QUENT_API_BASE_URL;
+  const configuredLocalApiBase =
+    optionalId(values['api-base']) ?? optionalId(process.env.QUENT_API_BASE_URL);
   const apiBase = configuredLocalApiBase ?? 'http://localhost:8080/api';
   setApiBaseUrl(apiBase.replace(/\/+$/u, ''));
   const abortController = reusableState?.abortController ?? new AbortController();

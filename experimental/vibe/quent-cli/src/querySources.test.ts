@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SelectFromList } from './askSelection';
 import type { QuentOpenDbHandle } from './quentOpenDb';
 import {
@@ -24,6 +24,20 @@ function sources(): QuerySource[] {
 }
 
 describe('query sources', () => {
+  const originalApiBaseUrl = process.env.QUENT_API_BASE_URL;
+
+  beforeEach(() => {
+    delete process.env.QUENT_API_BASE_URL;
+  });
+
+  afterEach(() => {
+    if (originalApiBaseUrl === undefined) {
+      delete process.env.QUENT_API_BASE_URL;
+    } else {
+      process.env.QUENT_API_BASE_URL = originalApiBaseUrl;
+    }
+  });
+
   it('resolves an explicit source without prompting', async () => {
     const select = vi.fn<SelectFromList>();
 
@@ -179,6 +193,38 @@ describe('query sources', () => {
     expect(sessions[1]).toBe(sessions[0]);
     expect(runtime.stop).toHaveBeenCalledOnce();
     expect(runtime.stop).toHaveBeenCalledWith([handle]);
+  });
+
+  it('rejects source overrides inside an active reusable session', async () => {
+    const handle: QuentOpenDbHandle = {
+      run: '6647',
+      viewers: [{ label: 'viewer', apiBaseUrl: 'http://viewer.test/api' }],
+      stop: vi.fn(),
+    };
+    const runtime: QuerySourceRuntime = {
+      launch: vi.fn().mockResolvedValue([handle]),
+      stop: vi.fn().mockResolvedValue(undefined),
+    };
+
+    await withReusableQuerySources(async () => {
+      await withQuerySources({ 'db-run': ['6647'] }, vi.fn(), async () => undefined, runtime);
+
+      await expect(
+        withQuerySources({ 'db-run': ['6753'] }, vi.fn(), async () => undefined, runtime)
+      ).rejects.toThrow('Cannot pass --db-run inside an active session');
+
+      await expect(
+        withQuerySources(
+          { 'api-base': 'http://other.test/api' },
+          vi.fn(),
+          async () => undefined,
+          runtime
+        )
+      ).rejects.toThrow('Cannot pass --api-base inside an active session');
+    });
+
+    expect(runtime.launch).toHaveBeenCalledTimes(1);
+    expect(runtime.stop).toHaveBeenCalledOnce();
   });
 
   it('keeps SIGINT, SIGTERM, and SIGHUP listeners installed until viewer shutdown finishes', async () => {
