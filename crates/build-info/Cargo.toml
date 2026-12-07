@@ -18,3 +18,4 @@ serde_json = { workspace = true, optional = true }
 [dev-dependencies]
 quent-schema = { path = "../schema", default-features = false, features = ["test-utils"] }
 serde_json.workspace = true
+tempfile.workspace = true

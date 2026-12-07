@@ -326,9 +326,8 @@ mod tests {
             test_utils::{entity, event, field, schema},
         };
 
-        let dir = std::env::temp_dir().join("quent_build_info_sidecar_test");
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let output = tempfile::tempdir().unwrap();
+        let dir = output.path();
 
         // Exercise the deepest field type accepted by the event generator.
         let mut ty = DataType::U8;
@@ -347,15 +346,13 @@ mod tests {
             schema: Some(model),
             ..ModelInfo::unknown()
         });
-        info.write_sidecar(&dir).unwrap();
+        info.write_sidecar(dir).unwrap();
 
         assert!(dir.join(SIDECAR_FILE_NAME).is_file());
         // The temp file used for the atomic rename must not linger.
         assert!(!dir.join(format!(".{SIDECAR_FILE_NAME}.tmp")).exists());
 
         // The sidecar reads back to an equal value.
-        assert_eq!(ArtifactInfo::read_sidecar(&dir).unwrap(), info);
-
-        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(ArtifactInfo::read_sidecar(dir).unwrap(), info);
     }
 }
