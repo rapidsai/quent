@@ -15,8 +15,9 @@ export const SUPPORTED_VIEW_STATE_VERSIONS = SUPPORTED_VIEW_STATE_SCHEMAS.map(
   entry => entry.version
 );
 export const VIEW_STATE_SEARCH_KEY = 's';
-export const MAX_VIEW_STATE_URL_LENGTH = 2048;
-export const MAX_DECOMPRESSED_STATE_LENGTH = 64 * 1024;
+export const MAX_VIEW_STATE_URL_LENGTH = MAX_ENCODED_STATE_LENGTH + 1024;
+// Must stay above MAX_STORED_STATE_LENGTH and the largest state the id limits allow.
+export const MAX_DECOMPRESSED_STATE_LENGTH = 1024 * 1024;
 
 export interface ViewStateCodecOptions {
   maxEncodedLength?: number;
@@ -172,7 +173,10 @@ export function buildViewStateUrlFromEncodedState(
   url.searchParams.set(VIEW_STATE_SEARCH_KEY, encodedState);
   const result = isAbsolute ? url.toString() : `${url.pathname}${url.search}${url.hash}`;
   if (result.length > MAX_VIEW_STATE_URL_LENGTH) {
-    return failure('url-too-long', 'The shareable URL exceeds 2,048 characters.');
+    return failure(
+      'url-too-long',
+      `The shareable URL exceeds ${MAX_VIEW_STATE_URL_LENGTH.toLocaleString('en-US')} characters.`
+    );
   }
   return { ok: true, value: result };
 }
