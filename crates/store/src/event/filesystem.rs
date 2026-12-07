@@ -308,6 +308,7 @@ mod tests {
     use quent_events::{CombinedEventModel, EntityMarker, Event, EventModel, EventPayload};
     use quent_instrumentation::{ContextExporter, ContextInner};
     use quent_io::{ExporterOptions, FileSystemExporterOptions, FileSystemFormat};
+    use quent_schema::test_utils::{record, schema};
     use serde::{Deserialize, Serialize};
 
     use crate::entity::{BorrowedEventSequenceStore, EntityHandle, EntityStore, native};
@@ -385,20 +386,10 @@ mod tests {
         }
     }
 
-    fn test_schema(events: [&str; 2]) -> quent_schema::Schema {
-        use quent_schema::test_utils::{entity, event, schema};
-
-        schema(
-            "Test",
-            [entity("Alpha", events.map(|name| event(name, [])))],
-            [],
-        )
-    }
-
     impl EventModel for TestModel {
         fn schema() -> &'static quent_schema::Schema {
             static SCHEMA: std::sync::LazyLock<quent_schema::Schema> =
-                std::sync::LazyLock::new(|| test_schema(["opened", "closed"]));
+                std::sync::LazyLock::new(|| schema("Test", [], []));
             &SCHEMA
         }
     }
@@ -591,7 +582,7 @@ mod tests {
         info.write_sidecar(&context).unwrap();
         assert_eq!(store.context(id).unwrap(), context);
 
-        info.model.schema = Some(test_schema(["closed", "opened"]));
+        info.model.schema = Some(schema("Test", [], [record("Extra", [])]));
         info.write_sidecar(&context).unwrap();
         assert!(
             matches!(store.context(id), Err(Error::SchemaMismatch { context, model }) if context == id && model == "Test")
