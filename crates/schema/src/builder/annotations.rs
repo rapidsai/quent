@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+use std::collections::HashSet;
+
 use crate::builder::BuilderError;
-use crate::schema::Map;
 use crate::{Annotations, Constraint, Metadata};
 
 /// Builder for [`Annotations`].
@@ -59,30 +60,21 @@ impl AnnotationsBuilder {
             constraints,
             metadata,
         } = self;
-        let constraints = collect_named(constraints, Constraint::name)?;
-        let metadata = collect_named(metadata, Metadata::name)?;
+        validate_names(constraints.iter().map(Constraint::name))?;
+        validate_names(metadata.iter().map(Metadata::name))?;
         Ok(Annotations::from_parts(docs, constraints, metadata))
     }
 }
 
-fn collect_named<T>(
-    values: impl IntoIterator<Item = T>,
-    mut name: impl FnMut(&T) -> &str,
-) -> Result<Map<String, T>, BuilderError> {
-    let mut map = Map::default();
-    for value in values {
-        let name = name(&value).to_owned();
+fn validate_names<'a>(names: impl Iterator<Item = &'a str>) -> Result<(), BuilderError> {
+    let mut seen = HashSet::with_capacity(names.size_hint().0);
+    for name in names {
         if name.is_empty() {
             return Err(BuilderError::EmptyName);
         }
-        match map.entry(name) {
-            indexmap::map::Entry::Occupied(entry) => {
-                return Err(BuilderError::DuplicateName(entry.key().clone()));
-            }
-            indexmap::map::Entry::Vacant(entry) => {
-                entry.insert(value);
-            }
+        if !seen.insert(name) {
+            return Err(BuilderError::DuplicateName(name.to_owned()));
         }
     }
-    Ok(map)
+    Ok(())
 }

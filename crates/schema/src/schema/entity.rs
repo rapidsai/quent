@@ -1,18 +1,17 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use crate::Path;
-use crate::schema::{Map, annotations::Annotations, event::Event, identifier::Identifier};
+use crate::schema::{annotations::Annotations, event::Event};
+use crate::{Identifier, Path};
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Entity {
     /// The path of the entity.
     path: Path,
     /// The events that this entity can emit.
-    #[cfg_attr(feature = "ts", ts(as = "indexmap::IndexMap<Identifier, Event>"))]
-    events: Map<Identifier, Event>,
+    events: Vec<Event>,
     /// Annotations of this entity.
     annotations: Annotations,
 }
@@ -20,12 +19,12 @@ pub struct Entity {
 impl Entity {
     pub(crate) fn from_parts(
         path: Path,
-        events: Map<Identifier, Event>,
+        events: impl IntoIterator<Item = Event>,
         annotations: Annotations,
     ) -> Self {
         Self {
             path,
-            events,
+            events: events.into_iter().collect(),
             annotations,
         }
     }
@@ -42,11 +41,11 @@ impl Entity {
 
     /// The event declared under `name`, if any.
     pub fn event(&self, name: &Identifier) -> Option<&Event> {
-        self.events.get(name)
+        self.events().find(|item| item.name() == name)
     }
 
-    /// The declared events, in declaration order.
+    /// The declared events, in schema order.
     pub fn events(&self) -> impl ExactSizeIterator<Item = &Event> + '_ {
-        self.events.values()
+        self.events.iter()
     }
 }

@@ -561,6 +561,70 @@ fn preserves_schema_namespaces_in_exported_names() {
     );
 }
 
+#[test]
+fn stub_event_arguments_match_bridge_identifiers() {
+    let schema = parse_from_str(
+        r#"
+quent: '0.1.0'
+model: keywords
+entities:
+  Worker:
+    events:
+      reported:
+        attributes:
+          self: { type: u64, doc: The reporting worker. }
+          crate: u64
+          super: u64
+          type: u64
+          from: u64
+"#,
+        None,
+    )
+    .unwrap()
+    .schema;
+    let options = timestamped();
+    let bridge = emit(&schema, &options).unwrap().remove(0);
+    let content = bridge.content.split_whitespace().collect::<String>();
+    assert!(content.contains("signature=(*,self_,crate_,super_,r#type,from_)"));
+
+    let stubs = emit_stubs(&schema, &options).unwrap();
+    let worker = class_body(&stubs[0].content, "WorkerHandle");
+    let fields = "self_: int, crate_: int, super_: int, type: int, from_: int";
+    assert!(
+        worker.contains(&format!("def reported(self, *, {fields}) -> None")),
+        "{worker}"
+    );
+    assert!(
+        worker.contains(&format!(
+            "def reported_at(self, timestamp_ns: int, *, {fields}) -> None"
+        )),
+        "{worker}"
+    );
+    assert!(
+        worker.contains("Args:\n            self_: The reporting worker."),
+        "{worker}"
+    );
+}
+
+#[test]
+fn rejects_event_arguments_with_same_bridge_identifier() {
+    let schema = parse_from_str(
+        r#"
+quent: '0.1.0'
+model: collision
+entities:
+  Worker: { events: { reported: { attributes: { crate: u64, crate_: u64 } } } }
+"#,
+        None,
+    )
+    .unwrap()
+    .schema;
+    assert!(matches!(
+        emit(&schema, &Options::default()),
+        Err(GenerateError::NameCollision { name }) if name == "crate_"
+    ));
+}
+
 fn python_stubs(model: &str, options: &Options) -> String {
     let schema = parse_from_str(model, None).unwrap().schema;
     emit_stubs(&schema, options)

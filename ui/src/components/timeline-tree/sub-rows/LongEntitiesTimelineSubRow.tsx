@@ -26,6 +26,7 @@ interface LongEntitiesTimelineSubRowOptions {
   isDark: boolean;
   onEntitySelect?: (fsm: FiniteStateMachine) => void;
   selectedEntityId?: string;
+  onSelectedEntityResolve?: (fsm: FiniteStateMachine) => void;
   onBackgroundClick?: () => void;
   zeroUtilizationResourceIds?: ReadonlySet<string>;
 }
@@ -36,6 +37,7 @@ export function createLongEntitiesTimelineSubRow({
   isDark,
   onEntitySelect,
   selectedEntityId,
+  onSelectedEntityResolve,
   onBackgroundClick,
   zeroUtilizationResourceIds,
 }: LongEntitiesTimelineSubRowOptions) {
@@ -70,6 +72,7 @@ export function createLongEntitiesTimelineSubRow({
           isDark={isDark}
           onEntitySelect={onEntitySelect}
           selectedEntityId={selectedEntityId}
+          onSelectedEntityResolve={onSelectedEntityResolve}
           onBackgroundClick={onBackgroundClick}
         />
       );

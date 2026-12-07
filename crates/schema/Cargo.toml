@@ -6,18 +6,16 @@ publish.workspace = true
 
 [features]
 default = ["visitor"]
-serde = ["dep:serde", "indexmap/serde"]
+serde = ["dep:serde"]
 visitor = ["dep:smallvec"]
 test-utils = []
 ts = ["dep:ts-rs", "serde"]
 
 [dependencies]
-indexmap = { workspace = true }
-rustc-hash = { workspace = true }
 serde = { workspace = true, optional = true }
 smallvec = { workspace = true, optional = true }
 thiserror = { workspace = true }
-ts-rs = { workspace = true, optional = true, features = ["indexmap-impl"] }
+ts-rs = { workspace = true, optional = true }
 
 [dev-dependencies]
 serde_json = { workspace = true }

@@ -5,7 +5,7 @@ import type { ButtonHTMLAttributes, HTMLAttributes } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { LongEntityDensity } from '@quent/hooks';
-import { MAX_TIMELINE_BINS } from '@quent/utils';
+import { MAX_TIMELINE_BINS, type FiniteStateMachine } from '@quent/utils';
 import { LongEntitiesRow } from './LongEntitiesRow';
 
 const mocks = vi.hoisted(() => ({
@@ -104,6 +104,35 @@ describe('LongEntitiesRow', () => {
     expect(mocks.longEntitiesGantt.mock.calls[0]?.[0]).toEqual(
       expect.objectContaining({ height: 110, minUsageSeconds: 0.09 })
     );
+  });
+
+  it('resolves a selected entity after its timeline data loads', () => {
+    const selectedEntity = {
+      id: 'entity-1',
+      type_name: 'Task',
+      instance_name: 'Task 1',
+      transitions: [],
+    } as FiniteStateMachine;
+    const onSelectedEntityResolve = vi.fn();
+    mocks.useEntityList.mockReturnValue({
+      data: { items: [{ entity: selectedEntity, usage_duration_s: 0.5 }], total: 1 },
+      isFetching: false,
+      isPlaceholderData: false,
+    });
+
+    render(
+      <LongEntitiesRow
+        engineId="engine-1"
+        queryId="query-1"
+        resourceId="resource-1"
+        durationSeconds={1}
+        isDark={false}
+        selectedEntityId={selectedEntity.id}
+        onSelectedEntityResolve={onSelectedEntityResolve}
+      />
+    );
+
+    expect(onSelectedEntityResolve).toHaveBeenCalledWith(selectedEntity);
   });
 
   it('uses the selected entity density in the query threshold', () => {

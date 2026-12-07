@@ -313,8 +313,8 @@ describe('XYFlow adapter', () => {
 
   test('converts an ELK FSM layout into read-only XYFlow elements', async () => {
     const entity = sampleSchema.entities.find(
-      ([path]) => pathKey(path) === 'Service::Worker',
-    )![1];
+      ({ path }) => pathKey(path) === 'Service::Worker',
+    )!;
     const topology = parseFsm(entity)!;
     const layout = await layoutFsmTopology(topology);
     const initial = layout.states.find(

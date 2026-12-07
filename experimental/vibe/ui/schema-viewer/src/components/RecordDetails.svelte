@@ -28,7 +28,6 @@
   }: Props = $props();
   let records = $derived(
     schema?.records
-      .map(([, record]) => record)
       .filter((record) => !path || samePath(record.path, path)) ?? [],
   );
 
