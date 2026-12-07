@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { beforeEach, describe, expect, it } from 'vite-plus/test';
-import { http, HttpResponse } from 'msw';
+import { http, HttpResponse } from 'msw/http';
 import { server } from '@/test/mocks/server';
 import { renderWithRouter, screen, userEvent, waitFor } from '@/test/test-utils';
 
