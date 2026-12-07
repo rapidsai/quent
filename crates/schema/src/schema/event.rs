@@ -31,13 +31,13 @@ impl Event {
     pub(crate) fn from_parts(
         name: Identifier,
         cardinality: Cardinality,
-        payload: Vec<Field>,
+        payload: impl IntoIterator<Item = Field>,
         annotations: Annotations,
     ) -> Self {
         Self {
             name,
             cardinality,
-            payload,
+            payload: payload.into_iter().collect(),
             annotations,
         }
     }

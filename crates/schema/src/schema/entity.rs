@@ -17,10 +17,14 @@ pub struct Entity {
 }
 
 impl Entity {
-    pub(crate) fn from_parts(path: Path, events: Vec<Event>, annotations: Annotations) -> Self {
+    pub(crate) fn from_parts(
+        path: Path,
+        events: impl IntoIterator<Item = Event>,
+        annotations: Annotations,
+    ) -> Self {
         Self {
             path,
-            events,
+            events: events.into_iter().collect(),
             annotations,
         }
     }

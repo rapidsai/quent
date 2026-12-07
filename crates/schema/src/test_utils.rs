@@ -48,7 +48,7 @@ pub fn entity(name: &str, events: impl IntoIterator<Item = Event>) -> Entity {
         .unwrap()
 }
 pub fn eventless_entity(name: &str) -> Entity {
-    Entity::from_parts(path(name), Default::default(), Annotations::default())
+    Entity::from_parts(path(name), [], Annotations::default())
 }
 pub fn record(name: &str, fields: impl IntoIterator<Item = Field>) -> Record {
     RecordBuilder::new(path(name))

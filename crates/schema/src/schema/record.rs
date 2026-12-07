@@ -17,10 +17,14 @@ pub struct Record {
 }
 
 impl Record {
-    pub(crate) fn from_parts(path: Path, fields: Vec<Field>, annotations: Annotations) -> Self {
+    pub(crate) fn from_parts(
+        path: Path,
+        fields: impl IntoIterator<Item = Field>,
+        annotations: Annotations,
+    ) -> Self {
         Self {
             path,
-            fields,
+            fields: fields.into_iter().collect(),
             annotations,
         }
     }
