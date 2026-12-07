@@ -285,6 +285,10 @@ fn base_validation_rejects_duplicate_declarations_after_deserialization() {
         entries.resize(3, entries[0].clone());
         let schema = serde_json::from_value(invalid).unwrap();
         let err = validate::<()>(&schema).base_constraints.unwrap_err();
+        if matches!(collection, "/entities" | "/records") {
+            let bullet = format!("  - duplicate type path `{expected}`");
+            assert!(err.to_string().lines().any(|line| line == bullet));
+        }
         let diagnostics: Vec<_> = err
             .duplicate_type_paths
             .into_iter()

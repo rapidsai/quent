@@ -61,6 +61,11 @@ pub struct BaseConstraintsError {
 }
 impl Display for BaseConstraintsError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let duplicate_type_paths: Vec<_> = self
+            .duplicate_type_paths
+            .iter()
+            .map(|path| format!("duplicate type path `{path}`"))
+            .collect();
         write!(
             f,
             "base constraints failed to validate:\n{}",
@@ -68,7 +73,7 @@ impl Display for BaseConstraintsError {
                 utils::bullet_list(&self.invalid_references),
                 utils::bullet_list(&self.recursive_records),
                 utils::bullet_list(&self.entities_without_events),
-                utils::bullet_list(&self.duplicate_type_paths),
+                utils::bullet_list(&duplicate_type_paths),
                 utils::bullet_list(&self.invalid_member_names),
             ]
             .join("\n")
