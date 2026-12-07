@@ -13,8 +13,8 @@ catalogs:
       specifier: ^7.3.1
       version: 7.3.1
     '@xyflow/svelte':
-      specifier: ^1.7.1
-      version: 1.7.1
+      specifier: ^2.0.2
+      version: 2.0.2
     elkjs:
       specifier: ^0.12.1
       version: 0.12.1
@@ -128,7 +128,7 @@ importers:
         version: link:../../../../crates/schema/ts
       '@xyflow/svelte':
         specifier: 'catalog:'
-        version: 1.7.1(svelte@5.59.1(@typescript-eslint/types@8.73.0))
+        version: 2.0.2(svelte@5.59.1(@typescript-eslint/types@8.73.0))
       elkjs:
         specifier: 'catalog:'
         version: 0.12.1
@@ -635,13 +635,15 @@ packages:
   '@vitest/spy@5.1.1':
     resolution: {integrity: sha512-6K8C6alQG1/Yc8/ZI22iJS7JEsxPdVzqtqDq+/xM4Z0mGVykemMVjLhqMy/q6/IHYG3kKD8hKSwRen/ZdyI9vQ==}
 
-  '@xyflow/svelte@1.7.1':
-    resolution: {integrity: sha512-dKyAJ8Thwu/zqjOtRDoGN1j1LGtK94B7vWQ7OgIiyQ06OscRXuSBJeH2xbVS5Sv52rq1uHBMUmkGDZH5mTlVOA==}
+  '@xyflow/svelte@2.0.2':
+    resolution: {integrity: sha512-QJZ5ZzMBqJWO8bQOrp1G09r0qFxsL9ueBQLPbtXAupx3guMrjAPfK32EEAkqyBsp0OUptKn7FIMNq5ky8Nr6zQ==}
+    engines: {node: '>=20'}
     peerDependencies:
       svelte: ^5.25.0
 
-  '@xyflow/system@0.0.84':
-    resolution: {integrity: sha512-96zfGFjH3oZ3T0MRdH4gJ0SlXuCIxbBuHVevZ4xry5UTxqjzjt010+LRdholgepq7jhrcaz1JNtzrETscwnkEA==}
+  '@xyflow/system@1.0.0':
+    resolution: {integrity: sha512-mOeG0ZIkEUY5V5XQS+LE3QKlJqL7gu5ukqxAniuDDpfxtkA4uagOmBiWKh3w59wZ5nBC7ojBcNrBukM3hUJBKg==}
+    engines: {node: '>=20'}
 
   acorn-jsx@5.3.2:
     resolution: {integrity: sha512-rq9s+JNhf0IChjtDXxllJ7g41oZk5SlXtp0LHwyA5cejwn7vKmKp4pPri6YEePv2PU65sAsegbXtIinmDFDXgQ==}
@@ -1903,13 +1905,13 @@ snapshots:
 
   '@vitest/spy@5.1.1': {}
 
-  '@xyflow/svelte@1.7.1(svelte@5.59.1(@typescript-eslint/types@8.73.0))':
+  '@xyflow/svelte@2.0.2(svelte@5.59.1(@typescript-eslint/types@8.73.0))':
     dependencies:
       '@svelte-put/shortcut': 4.2.0(svelte@5.59.1(@typescript-eslint/types@8.73.0))
-      '@xyflow/system': 0.0.84
+      '@xyflow/system': 1.0.0
       svelte: 5.59.1(@typescript-eslint/types@8.73.0)
 
-  '@xyflow/system@0.0.84':
+  '@xyflow/system@1.0.0':
     dependencies:
       '@types/d3-drag': 3.0.7
       '@types/d3-interpolate': 3.0.4
