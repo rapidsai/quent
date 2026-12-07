@@ -90,6 +90,31 @@ sort direction, non-default page size, current results page, and selected entity
 ID. Selection is restored after the matching page loads.
 Entity links do not require or store a timeline viewport.
 
+Timeline snapshots may set `timeline.selectedEntityId` to open an entity's
+detail drawer. The matching entity chart must be visible and scoped to a row
+that can resolve the entity. For example:
+
+```json
+{
+  "timeline": {
+    "zoomRange": { "start": 12.5, "end": 48.75 },
+    "selectedEntityId": "entity-a"
+  },
+  "resources": {
+    "expandedRowIds": [
+      "engine-a",
+      "worker-a",
+      "resource-a",
+      "__long_entities_disclosure__resource-a"
+    ],
+    "pinnedRowIds": ["resource-a"],
+    "showNestedChartRows": true,
+    "resourceTypeSelections": [{ "rowId": "resource-a", "resourceType": "executor_thread" }],
+    "fsmSelections": [{ "rowId": "resource-a", "fsmType": "task" }]
+  }
+}
+```
+
 ## Agent commands
 
 Create a relative timeline link:

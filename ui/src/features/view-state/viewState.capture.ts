@@ -32,13 +32,15 @@ function isOperatorGroup(value: string): value is (typeof OperatorGroupSchema.op
 
 export function captureTimeline(
   range: ZoomRange | null,
-  shared: SerializableViewState['timeline']
+  shared: SerializableViewState['timeline'],
+  selectedEntityId: string | null = null
 ): ViewStateV3['timeline'] {
   return nonEmpty({
     ...(range ? { zoomRange: range } : {}),
     ...(shared.longEntityDensity !== LONG_ENTITY_DENSITY_DEFAULT
       ? { longEntityDensity: shared.longEntityDensity }
       : {}),
+    ...(selectedEntityId ? { selectedEntityId } : {}),
   });
 }
 

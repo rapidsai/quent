@@ -12,7 +12,7 @@ import {
 } from '@quent/hooks';
 import type { Operator } from '@quent/utils';
 import { entitiesTableStateAtom } from '@/atoms/entitiesTable';
-import { expandedIdsAtom } from '@/atoms/resourceTree';
+import { expandedIdsAtom, selectedTimelineEntityIdAtom } from '@/atoms/resourceTree';
 import {
   OPERATOR_TABLE_INDEX_ORDER,
   OPERATOR_TABLE_PERSIST_KEY,
@@ -216,6 +216,7 @@ export function ViewStateBoundary({
     if (intake.initialExpandedResourceIds !== null) {
       store.set(expandedIdsAtom, new Set(intake.initialExpandedResourceIds));
     }
+    store.set(selectedTimelineEntityIdAtom, intake.fields?.timeline?.selectedEntityId ?? null);
     if (intake.fields) {
       hydrateResources(store, intake.fields.resources);
       hydrateSerializableViewState(toHydratableViewState(intake.fields));
@@ -259,7 +260,9 @@ export function ViewStateBoundary({
     }
 
     const sharedView = readSerializableViewState();
-    const timeline = captureTimeline(capturedRange, sharedView.timeline);
+    const selectedEntityId =
+      activeTab === 'timeline' ? store.get(selectedTimelineEntityIdAtom) : null;
+    const timeline = captureTimeline(capturedRange, sharedView.timeline, selectedEntityId);
     const selection = captureSelection(sharedView.selection);
     const resources = captureResources(store, defaultRootResourceType);
     const dag = captureDag(sharedView.dag);

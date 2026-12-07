@@ -62,6 +62,7 @@ const state: ViewStateV3 = {
       end: 48.75,
     },
     longEntityDensity: 2,
+    selectedEntityId: 'entity-a',
   },
   selection: {
     planId: 'plan-a',
