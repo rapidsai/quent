@@ -2544,6 +2544,7 @@ dependencies = [
  "petgraph",
  "quent-schema",
  "rustc-hash",
+ "serde_json",
  "thiserror",
 ]
 

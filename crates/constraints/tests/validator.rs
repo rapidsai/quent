@@ -236,3 +236,60 @@ fn empty_record_passes_base_validation() {
     let schema = schema("S", vec![], vec![record("Empty", vec![])]);
     assert!(validate::<()>(&schema).base_constraints.is_ok());
 }
+
+#[test]
+fn base_validation_rejects_duplicate_declarations_after_deserialization() {
+    let annotations = AnnotationsBuilder::new()
+        .with_constraint("rule", None)
+        .with_metadata("rule", None)
+        .build()
+        .unwrap();
+    let payload = field(
+        "size",
+        DataType::EntityRef {
+            data: None,
+            annotations,
+        },
+    );
+    let model = schema(
+        "S",
+        [entity("E", [event("tick", [payload.clone()])])],
+        [record("R", [payload])],
+    );
+    assert!(validate::<()>(&model).base_constraints.is_ok());
+    let json = serde_json::to_value(model).unwrap();
+    for (collection, expected) in [
+        ("/entities", "E"),
+        ("/records", "R"),
+        ("/entities/0/events", "S.E: duplicate event `tick`"),
+        (
+            "/entities/0/events/0/payload",
+            "S.E.tick: duplicate field `size`",
+        ),
+        ("/records/0/fields", "S.R: duplicate field `size`"),
+        (
+            "/records/0/fields/0/ty/EntityRef/annotations/constraints",
+            "S.R.size.EntityRef.Annotations: duplicate constraint `rule`",
+        ),
+        (
+            "/records/0/fields/0/ty/EntityRef/annotations/metadata",
+            "S.R.size.EntityRef.Annotations: duplicate metadata entry `rule`",
+        ),
+    ] {
+        let mut invalid = json.clone();
+        let entries = invalid
+            .pointer_mut(collection)
+            .unwrap()
+            .as_array_mut()
+            .unwrap();
+        entries.push(entries[0].clone());
+        let schema = serde_json::from_value(invalid).unwrap();
+        let err = validate::<()>(&schema).base_constraints.unwrap_err();
+        let diagnostics: Vec<_> = err
+            .duplicate_type_paths
+            .into_iter()
+            .chain(err.duplicate_member_names)
+            .collect();
+        assert_eq!(diagnostics, [expected], "{collection}");
+    }
+}
