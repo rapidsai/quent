@@ -180,4 +180,78 @@ describe('query sources', () => {
     expect(runtime.stop).toHaveBeenCalledOnce();
     expect(runtime.stop).toHaveBeenCalledWith([handle]);
   });
+
+  it('keeps SIGINT, SIGTERM, and SIGHUP listeners installed until viewer shutdown finishes', async () => {
+    const baseSigint = process.listenerCount('SIGINT');
+    const baseSigterm = process.listenerCount('SIGTERM');
+    const baseSighup = process.listenerCount('SIGHUP');
+    let countsDuringStop: [number, number, number] | undefined;
+    const handle: QuentOpenDbHandle = {
+      run: '6647',
+      viewers: [{ label: 'viewer', apiBaseUrl: 'http://viewer.test/api' }],
+      stop: vi.fn(),
+    };
+    const runtime: QuerySourceRuntime = {
+      launch: vi.fn().mockResolvedValue([handle]),
+      stop: vi.fn(async () => {
+        countsDuringStop = [
+          process.listenerCount('SIGINT'),
+          process.listenerCount('SIGTERM'),
+          process.listenerCount('SIGHUP'),
+        ];
+      }),
+    };
+
+    await withQuerySources({ 'db-run': ['6647'] }, vi.fn(), async () => undefined, runtime);
+
+    expect(countsDuringStop).toEqual([baseSigint + 1, baseSigterm + 1, baseSighup + 1]);
+    expect(process.listenerCount('SIGINT')).toBe(baseSigint);
+    expect(process.listenerCount('SIGTERM')).toBe(baseSigterm);
+    expect(process.listenerCount('SIGHUP')).toBe(baseSighup);
+
+    countsDuringStop = undefined;
+    await withReusableQuerySources(async () => {
+      await withQuerySources({ 'db-run': ['6647'] }, vi.fn(), async () => undefined, runtime);
+    });
+
+    expect(countsDuringStop).toEqual([baseSigint + 1, baseSigterm + 1, baseSighup + 1]);
+    expect(process.listenerCount('SIGINT')).toBe(baseSigint);
+    expect(process.listenerCount('SIGTERM')).toBe(baseSigterm);
+    expect(process.listenerCount('SIGHUP')).toBe(baseSighup);
+  });
+
+  it('aborts and stops database viewers on SIGHUP', async () => {
+    const previousExitCode = process.exitCode;
+    const existingListeners = new Set(process.listeners('SIGHUP'));
+    const handle: QuentOpenDbHandle = {
+      run: '6647',
+      viewers: [{ label: 'viewer', apiBaseUrl: 'http://viewer.test/api' }],
+      stop: vi.fn(),
+    };
+    const runtime: QuerySourceRuntime = {
+      launch: vi.fn().mockResolvedValue([handle]),
+      stop: vi.fn().mockResolvedValue(undefined),
+    };
+
+    try {
+      await withQuerySources(
+        { 'db-run': ['6647'] },
+        vi.fn(),
+        async session => {
+          const added = process
+            .listeners('SIGHUP')
+            .find(listener => !existingListeners.has(listener));
+          expect(added).toBeDefined();
+          (added as () => void)();
+          expect(session.signal.aborted).toBe(true);
+        },
+        runtime
+      );
+
+      expect(process.exitCode).toBe(129);
+      expect(runtime.stop).toHaveBeenCalledWith([handle]);
+    } finally {
+      process.exitCode = previousExitCode;
+    }
+  });
 });

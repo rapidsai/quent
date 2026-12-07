@@ -309,16 +309,22 @@ export async function withReusableQuerySources<T>(run: () => Promise<T>): Promis
   };
   const onInterrupt = () => stopOnSignal('SIGINT', 130);
   const onTerminate = () => stopOnSignal('SIGTERM', 143);
+  const onHangup = () => stopOnSignal('SIGHUP', 129);
   reusableState = state;
   process.once('SIGINT', onInterrupt);
   process.once('SIGTERM', onTerminate);
+  process.once('SIGHUP', onHangup);
   try {
     return await run();
   } finally {
-    process.removeListener('SIGINT', onInterrupt);
-    process.removeListener('SIGTERM', onTerminate);
     reusableState = undefined;
-    await stopReusableState(state);
+    try {
+      await stopReusableState(state);
+    } finally {
+      process.removeListener('SIGINT', onInterrupt);
+      process.removeListener('SIGTERM', onTerminate);
+      process.removeListener('SIGHUP', onHangup);
+    }
   }
 }
 
@@ -356,11 +362,13 @@ export async function withQuerySources<T>(
   };
   const onInterrupt = () => stopOnSignal('SIGINT', 130);
   const onTerminate = () => stopOnSignal('SIGTERM', 143);
+  const onHangup = () => stopOnSignal('SIGHUP', 129);
   if (reusableState) {
     reusableState.runtime = runtime;
   } else if (databaseMode) {
     process.once('SIGINT', onInterrupt);
     process.once('SIGTERM', onTerminate);
+    process.once('SIGHUP', onHangup);
   }
   try {
     if (databaseMode) {
@@ -408,9 +416,13 @@ export async function withQuerySources<T>(
     return undefined;
   } finally {
     if (databaseMode && !reusableState) {
-      process.removeListener('SIGINT', onInterrupt);
-      process.removeListener('SIGTERM', onTerminate);
-      await stopHandles();
+      try {
+        await stopHandles();
+      } finally {
+        process.removeListener('SIGINT', onInterrupt);
+        process.removeListener('SIGTERM', onTerminate);
+        process.removeListener('SIGHUP', onHangup);
+      }
     }
   }
 }
