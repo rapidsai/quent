@@ -2,15 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { createHash } from 'node:crypto';
-import {
-  createHttpApiClient,
-  fetchEntityList,
-  fetchListEngines,
-  fetchListQueries,
-  fetchQueryBundle,
-  setApiBaseUrl,
-  type ApiClient,
-} from '@quent/client';
+import { createHttpApiClient, type ApiClient } from '@quent/client';
 import {
   parseJsonWithBigInt,
   type Engine,
@@ -190,15 +182,6 @@ export function createHttpQuerySourceApi(baseUrl: string, signal?: AbortSignal):
   };
 }
 
-function globalQuerySourceApi(): QuerySourceApi {
-  return {
-    fetchListEngines,
-    fetchListQueries,
-    fetchQueryBundle,
-    fetchEntityList,
-  };
-}
-
 export function databaseQuerySources(
   handles: readonly QuentOpenDbHandle[],
   createApi: typeof createHttpQuerySourceApi = createHttpQuerySourceApi,
@@ -360,8 +343,7 @@ export async function withQuerySources<T>(
   }
   const configuredLocalApiBase =
     optionalId(values['api-base']) ?? optionalId(process.env.QUENT_API_BASE_URL);
-  const apiBase = configuredLocalApiBase ?? 'http://localhost:8080/api';
-  setApiBaseUrl(apiBase.replace(/\/+$/u, ''));
+  const apiBase = (configuredLocalApiBase ?? 'http://localhost:8080/api').replace(/\/+$/u, '');
   const abortController = reusableState?.abortController ?? new AbortController();
   const databaseRuns = await resolveDatabaseRunIds(values, inputText, abortController.signal);
   const databaseMode = Boolean(values.db) || databaseRuns.length > 0;
@@ -414,10 +396,7 @@ export async function withQuerySources<T>(
             {
               id: 'local',
               label: 'local',
-              api:
-                databaseMode || runtime.createApi
-                  ? createApi(apiBase.replace(/\/+$/u, ''), abortController.signal)
-                  : globalQuerySourceApi(),
+              api: createApi(apiBase, abortController.signal),
             },
           ]
         : []),
