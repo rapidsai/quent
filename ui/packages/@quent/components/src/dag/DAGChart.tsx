@@ -9,6 +9,7 @@ import {
   useRef,
   useState,
   MouseEvent,
+  type CSSProperties,
   type RefObject,
 } from 'react';
 import {
@@ -102,9 +103,10 @@ const EDGE_STATUS_GAP = 4;
 const VERTICAL_EDGE_EPSILON = 1;
 
 // Layout constants
-const FIT_VIEW_PADDING = 0.1;
+const FIT_VIEW_PADDING = '5%';
 const FLOW_MIN_ZOOM = 0.1;
 const FLOW_MAX_ZOOM = 2;
+const FLOW_STYLE = { '--xy-background-color': 'transparent' } as CSSProperties;
 
 // MiniMap constants
 const MINIMAP_SIZE = 125;
@@ -784,6 +786,7 @@ const FlowLayout = ({
       minZoom={FLOW_MIN_ZOOM}
       maxZoom={FLOW_MAX_ZOOM}
       defaultEdgeOptions={{ type: 'smoothstep' }}
+      style={FLOW_STYLE}
     >
       <Background />
       <DAGClearSelection />
@@ -795,7 +798,7 @@ const FlowLayout = ({
       <MiniMap
         pannable
         zoomable
-        className="overflow-hidden rounded-md shadow-md"
+        className="m-4 overflow-hidden rounded-md shadow-md"
         nodeStrokeWidth={MINIMAP_NODE_STROKE_WIDTH}
         style={{ width: MINIMAP_SIZE, height: MINIMAP_SIZE, background: 'hsl(var(--card))' }}
         maskColor="hsl(var(--muted) / 0.7)"
