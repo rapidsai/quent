@@ -101,12 +101,7 @@ that can resolve the entity. For example:
     "selectedEntityId": "entity-a"
   },
   "resources": {
-    "expandedRowIds": [
-      "engine-a",
-      "worker-a",
-      "resource-a",
-      "__long_entities_disclosure__resource-a"
-    ],
+    "expandedRowIds": ["engine-a", "worker-a", "resource-a", "__long_entities__resource-a"],
     "pinnedRowIds": ["resource-a"],
     "showNestedChartRows": true,
     "resourceTypeSelections": [{ "rowId": "resource-a", "resourceType": "executor_thread" }],
