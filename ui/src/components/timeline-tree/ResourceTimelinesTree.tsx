@@ -19,7 +19,6 @@ import {
 import { useBulkTimelines, useHighlightedItemIds, useShowNestedChartRows } from '@quent/hooks';
 import {
   ALL_FSMS,
-  cn,
   type EntityRef,
   type OperatorFilter,
   type QueryBundle,
@@ -399,7 +398,7 @@ export function useResourceTimelinesTreeModel({
   });
 
   const renderLabel = useCallback(
-    (item: TimelineTreeItem, description?: ReactNode, isPinned?: boolean) => {
+    (item: TimelineTreeItem, description?: ReactNode) => {
       const subRow = subRows.find(candidate => candidate.matches(item));
       if (subRow) {
         return subRow.renderLabel(item, description);
@@ -425,7 +424,7 @@ export function useResourceTimelinesTreeModel({
           <ResourceColumn
             item={item as TreeTableItem}
             description={description}
-            className={cn('min-w-0 flex-1', !isPinned && 'cursor-pointer')}
+            className="min-w-0 flex-1"
             selectedType={selectedType}
             onTypeChange={(itemId, newType) => {
               setSelectedTypes(previous => new Map(previous).set(itemId, newType));

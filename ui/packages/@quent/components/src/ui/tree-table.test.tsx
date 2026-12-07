@@ -141,6 +141,76 @@ describe('TreeTable row placement', () => {
     expect(screen.getByText('Row a-lane')).toBeInTheDocument();
     expect(screen.queryByText('Row a-child')).not.toBeInTheDocument();
   });
+
+  it('honors hidden and attached rows in non-virtualized trees too', () => {
+    render(
+      <TreeTable<Row>
+        data={[
+          {
+            ...row('a'),
+            children: [
+              { ...row('a-hidden'), rowPlacement: 'hidden' },
+              { ...row('a-attached'), rowPlacement: 'attached' },
+              row('a-regular'),
+            ],
+          },
+          {
+            ...row('leaf'),
+            children: [{ ...row('leaf-attached'), rowPlacement: 'attached' }],
+          },
+        ]}
+        columns={columns}
+        controlledExpandedIds={new Set()}
+      />
+    );
+
+    expect(screen.getByText('Row a')).toBeInTheDocument();
+    expect(screen.getByText('Row a-attached')).toBeInTheDocument();
+    expect(screen.queryByText('Row a-hidden')).not.toBeInTheDocument();
+    expect(screen.queryByText('Row a-regular')).not.toBeInTheDocument();
+    expect(screen.getByText('Row leaf')).toBeInTheDocument();
+    expect(screen.getByText('Row leaf-attached')).toBeInTheDocument();
+  });
+
+  it('keeps attached rows in tree order without duplicating when a non-virtualized parent opens', () => {
+    render(
+      <TreeTable<Row>
+        data={[
+          {
+            ...row('a'),
+            children: [{ ...row('a-attached'), rowPlacement: 'attached' }, row('a-regular')],
+          },
+        ]}
+        columns={columns}
+        controlledExpandedIds={new Set(['a'])}
+      />
+    );
+
+    expect(screen.getAllByText('Row a-attached')).toHaveLength(1);
+    expect(screen.getByText('Row a-regular')).toBeInTheDocument();
+  });
+
+  it('treats a parent with only hidden or attached children as non-expandable', () => {
+    const onExpandChange = vi.fn();
+    render(
+      <TreeTable<Row>
+        data={[
+          {
+            ...row('a'),
+            children: [{ ...row('a-hidden'), rowPlacement: 'hidden' }],
+          },
+        ]}
+        columns={columns}
+        virtualized
+        rowHeight={ROW_HEIGHT}
+        controlledExpandedIds={new Set()}
+        onExpandChange={onExpandChange}
+      />
+    );
+
+    fireEvent.click(screen.getByText('Row a'));
+    expect(onExpandChange).not.toHaveBeenCalled();
+  });
 });
 
 describe('TreeTable pinned section', () => {

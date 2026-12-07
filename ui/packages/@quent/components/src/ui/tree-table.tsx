@@ -248,6 +248,14 @@ const TreeActions = ({
   );
 };
 
+function getVisibleChildren(node: TreeTableDataItem): TreeTableDataItem[] {
+  return (node.children ?? []).filter(child => child.rowPlacement !== 'hidden');
+}
+
+function hasExpandableChildren(node: TreeTableDataItem): boolean {
+  return getVisibleChildren(node).some(child => child.rowPlacement !== 'attached');
+}
+
 // Tree-table specific TreeNode
 const TreeNode = ({
   item,
@@ -296,7 +304,9 @@ const TreeNode = ({
         : uncontrolledValue,
     [isControlled, controlledExpandedIds, item.id, itemExpanded, uncontrolledValue]
   );
-  const hasChildren = !!item.children?.length;
+  const visibleChildren = getVisibleChildren(item);
+  const attachedChildren = visibleChildren.filter(child => child.rowPlacement === 'attached');
+  const hasChildren = visibleChildren.some(child => child.rowPlacement !== 'attached');
   const isSelected = selectedItemId === item.id;
   const isOpen = value.includes(item.id);
   const isHighlighted = highlightedItemIds?.has(item.id) ?? false;
@@ -357,7 +367,7 @@ const TreeNode = ({
         </AccordionTrigger>
         <AccordionContent>
           <TreeItem
-            data={item.children ? item.children : item}
+            data={visibleChildren}
             selectedItemId={selectedItemId}
             handleSelectChange={handleSelectChange}
             expandedItemIds={expandedItemIds}
@@ -372,6 +382,22 @@ const TreeNode = ({
           />
         </AccordionContent>
       </AccordionPrimitive.Item>
+      {!isOpen && attachedChildren.length > 0 && (
+        <TreeItem
+          data={attachedChildren}
+          selectedItemId={selectedItemId}
+          handleSelectChange={handleSelectChange}
+          expandedItemIds={expandedItemIds}
+          controlledExpandedIds={controlledExpandedIds}
+          defaultLeafIcon={defaultLeafIcon}
+          defaultNodeIcon={defaultNodeIcon}
+          renderItem={renderItem}
+          onExpandChange={onExpandChange}
+          highlightedItemIds={highlightedItemIds}
+          indicatorItemIds={indicatorItemIds}
+          level={level + 1}
+        />
+      )}
     </AccordionPrimitive.Root>
   );
 };
@@ -497,40 +523,66 @@ const TreeItem = React.forwardRef<HTMLDivElement, TreeItemProps>(
     if (!(data instanceof Array)) {
       data = [data];
     }
+    const visibleItems = data.filter(item => item.rowPlacement !== 'hidden');
     return (
       <div ref={ref} role="tree" className={className} {...props}>
         <ul>
-          {data.map(item => (
-            <li key={item.id}>
-              {item.children?.length ? (
-                <TreeNode
-                  item={item}
-                  level={level ?? 0}
-                  selectedItemId={selectedItemId}
-                  expandedItemIds={expandedItemIds}
-                  controlledExpandedIds={controlledExpandedIds}
-                  handleSelectChange={handleSelectChange}
-                  defaultNodeIcon={defaultNodeIcon}
-                  defaultLeafIcon={defaultLeafIcon}
-                  renderItem={renderItem}
-                  onExpandChange={onExpandChange}
-                  highlightedItemIds={highlightedItemIds}
-                  indicatorItemIds={indicatorItemIds}
-                />
-              ) : (
-                <TreeLeaf
-                  item={item}
-                  level={level ?? 0}
-                  selectedItemId={selectedItemId}
-                  handleSelectChange={handleSelectChange}
-                  defaultLeafIcon={defaultLeafIcon}
-                  renderItem={renderItem}
-                  highlightedItemIds={highlightedItemIds}
-                  indicatorItemIds={indicatorItemIds}
-                />
-              )}
-            </li>
-          ))}
+          {visibleItems.map(item => {
+            const visibleChildren = getVisibleChildren(item);
+            const attachedChildren = visibleChildren.filter(
+              child => child.rowPlacement === 'attached'
+            );
+            const hasChildren = visibleChildren.some(child => child.rowPlacement !== 'attached');
+            return (
+              <li key={item.id}>
+                {hasChildren ? (
+                  <TreeNode
+                    item={item}
+                    level={level ?? 0}
+                    selectedItemId={selectedItemId}
+                    expandedItemIds={expandedItemIds}
+                    controlledExpandedIds={controlledExpandedIds}
+                    handleSelectChange={handleSelectChange}
+                    defaultNodeIcon={defaultNodeIcon}
+                    defaultLeafIcon={defaultLeafIcon}
+                    renderItem={renderItem}
+                    onExpandChange={onExpandChange}
+                    highlightedItemIds={highlightedItemIds}
+                    indicatorItemIds={indicatorItemIds}
+                  />
+                ) : (
+                  <>
+                    <TreeLeaf
+                      item={item}
+                      level={level ?? 0}
+                      selectedItemId={selectedItemId}
+                      handleSelectChange={handleSelectChange}
+                      defaultLeafIcon={defaultLeafIcon}
+                      renderItem={renderItem}
+                      highlightedItemIds={highlightedItemIds}
+                      indicatorItemIds={indicatorItemIds}
+                    />
+                    {attachedChildren.length > 0 && (
+                      <TreeItem
+                        data={attachedChildren}
+                        selectedItemId={selectedItemId}
+                        handleSelectChange={handleSelectChange}
+                        expandedItemIds={expandedItemIds}
+                        controlledExpandedIds={controlledExpandedIds}
+                        defaultLeafIcon={defaultLeafIcon}
+                        defaultNodeIcon={defaultNodeIcon}
+                        renderItem={renderItem}
+                        onExpandChange={onExpandChange}
+                        highlightedItemIds={highlightedItemIds}
+                        indicatorItemIds={indicatorItemIds}
+                        level={(level ?? 0) + 1}
+                      />
+                    )}
+                  </>
+                )}
+              </li>
+            );
+          })}
         </ul>
       </div>
     );
@@ -604,9 +656,15 @@ function collectInitialExpandedIds(
   if (expandAll) {
     const walkAll = (nodes: TreeTableDataItem[]) => {
       for (const node of nodes) {
-        if (node.children?.length) {
+        if (node.rowPlacement === 'hidden') {
+          continue;
+        }
+        const visibleChildren = getVisibleChildren(node);
+        if (hasExpandableChildren(node)) {
           ids.add(node.id);
-          walkAll(node.children);
+        }
+        if (visibleChildren.length) {
+          walkAll(visibleChildren);
         }
       }
     };
@@ -620,12 +678,20 @@ function collectInitialExpandedIds(
 
   const walkPath = (nodes: TreeTableDataItem[]): boolean => {
     for (const node of nodes) {
+      if (node.rowPlacement === 'hidden') {
+        continue;
+      }
       if (node.id === targetId) {
         return true;
       }
-      if (node.children?.length && walkPath(node.children)) {
-        ids.add(node.id);
-        return true;
+      const visibleChildren = getVisibleChildren(node);
+      for (const child of visibleChildren) {
+        if (walkPath([child])) {
+          if (child.rowPlacement !== 'attached') {
+            ids.add(node.id);
+          }
+          return true;
+        }
       }
     }
     return false;
@@ -646,9 +712,7 @@ function flattenVisibleRows(
       if (node.rowPlacement === 'hidden') {
         continue;
       }
-      const visibleChildren = (node.children ?? []).filter(
-        child => child.rowPlacement !== 'hidden'
-      );
+      const visibleChildren = getVisibleChildren(node);
       const hasChildren = visibleChildren.some(child => child.rowPlacement !== 'attached');
       const isOpen = hasChildren && expandedIds.has(node.id);
       rows.push({ item: node, level, hasChildren, isOpen });
@@ -942,6 +1006,7 @@ export type Column<I> = {
 type TreeTableCellsProps<I extends TreeTableDataItem> = {
   item: I;
   level: number;
+  hasChildren: boolean;
   isSelected: boolean;
   isPinned: boolean;
   columns: Column<I>[];
@@ -954,6 +1019,7 @@ type TreeTableCellsProps<I extends TreeTableDataItem> = {
 function TreeTableCells<I extends TreeTableDataItem>({
   item,
   level,
+  hasChildren,
   isSelected,
   isPinned,
   columns,
@@ -979,7 +1045,7 @@ function TreeTableCells<I extends TreeTableDataItem>({
               {...dragArea?.listeners}
               className={cn(
                 'group/info flex min-w-0 items-center overflow-hidden pr-1',
-                !dragArea && (item.children?.length ? 'cursor-pointer' : 'cursor-default'),
+                !dragArea && (hasChildren ? 'cursor-pointer' : 'cursor-default'),
                 dragArea && (dragArea.isDragging ? 'cursor-grabbing' : 'cursor-grab')
               )}
               style={{ paddingLeft: `${firstCellPaddingLeft}px`, paddingRight: '6px' }}
@@ -1057,6 +1123,7 @@ function PinnedTreeRows<I extends TreeTableDataItem>({
             <TreeTableCells
               item={row.item as I}
               level={row.level}
+              hasChildren={row.hasChildren}
               isSelected={false}
               isPinned
               columns={columns}
@@ -1294,10 +1361,11 @@ export function TreeTable<I extends TreeTableDataItem>({
     [renderItemTotalWidth, gridTemplateColumns]
   );
 
-  const renderItem = ({ item, level, isSelected }: TreeTableRenderItemParams) => (
+  const renderItem = ({ item, level, isSelected, hasChildren }: TreeTableRenderItemParams) => (
     <TreeTableCells
       item={item as I}
       level={level}
+      hasChildren={hasChildren}
       isSelected={isSelected}
       isPinned={false}
       columns={columns}
