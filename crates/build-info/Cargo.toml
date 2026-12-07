@@ -7,9 +7,14 @@ repository.workspace = true
 
 [features]
 default = ["sidecar"]
-serde = ["dep:serde"]
+serde = ["dep:serde", "quent-schema/serde"]
 sidecar = ["serde", "dep:serde_json"]
 
 [dependencies]
+quent-schema = { path = "../schema", default-features = false }
 serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
+
+[dev-dependencies]
+quent-schema = { path = "../schema", default-features = false, features = ["test-utils"] }
+serde_json.workspace = true

@@ -28,7 +28,9 @@ pub use context::ContextInner;
 pub use entity::{InstrumentedEntity, Observer};
 pub use fsm_handle::{FsmEvent, FsmHandleInner, FsmState, FsmStateMismatch, FsmTransitionError};
 pub use handle::{HandleError, HandleInner};
-pub use model::{Context, InstrumentedModel, ObserverBuilder, ObserverProvider, RuntimeOptions};
+pub use model::{
+    Context, InstrumentedModel, ObserverBuilder, ObserverProvider, RuntimeOptions, model_info,
+};
 pub use noop::Noop;
 pub use observer::{EventSender, ObserverInner};
 pub use sidecar::{ContextExporter, write_sidecar};
@@ -43,7 +45,7 @@ pub use quent_dynamic_attributes::{
 #[doc(hidden)]
 pub use quent_events as events;
 pub use quent_events::{
-    AnyEntity, CombinedEventModel, EntityMarker, EntityRef, Event, EventModel, EventPayload,
+    AnyEntity, CombinedEventModel, EntityMarker, EntityRef, Event, EventModel, EventPayload, Schema,
 };
 pub use quent_io::{ExporterOptions, ExporterProvider};
 #[cfg(any(feature = "io-ndjson", feature = "io-msgpack", feature = "io-postcard"))]
@@ -68,6 +70,19 @@ mod tests {
 
     struct TestModel;
 
+    impl EventModel for TestModel {
+        fn schema() -> &'static quent_schema::Schema {
+            static SCHEMA: std::sync::LazyLock<quent_schema::Schema> =
+                std::sync::LazyLock::new(|| {
+                    quent_schema::builder::SchemaBuilder::try_new("Test")
+                        .unwrap()
+                        .build()
+                        .unwrap()
+                });
+            &SCHEMA
+        }
+    }
+
     impl ModelSource for TestModel {
         fn package() -> &'static str {
             "quent-instrumentation"
@@ -84,8 +99,46 @@ mod tests {
         const NAME: &'static str = "TestEvent";
     }
 
-    impl EventModel for TestModel {
-        const NAME: &'static str = "Test";
+    #[test]
+    fn analyzer_package_threads_and_roundtrips() {
+        use quent_build_info::{BuildInfo, ModelInfo};
+
+        struct WithAnalyzer;
+        impl EventModel for WithAnalyzer {
+            fn schema() -> &'static Schema {
+                TestModel::schema()
+            }
+        }
+
+        impl ModelSource for WithAnalyzer {
+            fn package() -> &'static str {
+                "quent-build-info"
+            }
+            fn source() -> BuildInfo {
+                BuildInfo::unknown()
+            }
+            fn analyzer_package() -> Option<&'static str> {
+                Some("quent-simulator-analyzer")
+            }
+        }
+
+        // `model_info()` carries the declared analyzer package...
+        let info = model_info::<WithAnalyzer>();
+        assert_eq!(
+            info.analyzer_package.as_deref(),
+            Some("quent-simulator-analyzer")
+        );
+        let back: ModelInfo = serde_json::from_slice(&serde_json::to_vec(&info).unwrap()).unwrap();
+        assert_eq!(info, back);
+
+        // ...and absent by default, omitted from the serialized form.
+        let none = model_info::<TestModel>();
+        assert_eq!(none.analyzer_package, None);
+        assert!(
+            !serde_json::to_string(&none)
+                .unwrap()
+                .contains("analyzer_package")
+        );
     }
 
     #[test]
@@ -97,7 +150,7 @@ mod tests {
             FileSystemFormat::Ndjson,
             dir.path().to_path_buf(),
         ));
-        write_sidecar(&options, id, TestModel::model_info());
+        write_sidecar(&options, id, model_info::<TestModel>());
 
         let context_dir = dir.path().join(id.to_string());
 
@@ -109,10 +162,8 @@ mod tests {
             // Drop the observer to drain and flush before asserting.
         }
 
-        assert!(
-            context_dir.join("model.qmi").is_file(),
-            "sidecar should sit in the context directory"
-        );
+        let artifact = build_info::ArtifactInfo::read_sidecar(&context_dir).unwrap();
+        assert_eq!(artifact.model.schema.as_ref(), Some(TestModel::schema()));
         let ndjson_files: Vec<_> = std::fs::read_dir(context_dir.join("TestEvent"))
             .unwrap()
             .filter_map(Result::ok)

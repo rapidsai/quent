@@ -116,7 +116,7 @@ where
     let event_count = events.len();
     let payload = postcard::to_allocvec(&events)?;
     drop(events);
-    let quent = quent_events::build_info::quent();
+    let quent = quent_build_info::quent();
     let metadata = Metadata {
         format_version: FORMAT_VERSION,
         model_name: options.model_name.to_owned(),

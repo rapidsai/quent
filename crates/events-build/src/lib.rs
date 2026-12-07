@@ -177,6 +177,8 @@ pub enum Error {
         /// The shared generated Rust identifier.
         generated: String,
     },
+    #[error(transparent)]
+    SchemaSerialization(#[from] std::io::Error),
 }
 
 /// The kind of a schema declaration whose name becomes a Rust identifier.
@@ -275,9 +277,12 @@ pub struct NamespaceCode {
 
 /// Runtime paths supplied by a calling code generator.
 pub struct Runtime {
-    /// Module exporting event types, model traits, references, and build
-    /// metadata.
+    /// Module exporting event types, model traits, and `Schema` with binary
+    /// serialization support. Enable the `schema-binary` feature when using
+    /// `quent_events` directly.
     pub events: syn::Path,
+    /// Module exporting model source provenance.
+    pub build_info: syn::Path,
     /// Trait implemented by generated entity markers.
     pub entity_marker: syn::Path,
     /// Optional Serde re-export used by derives and their crate attribute.

@@ -11,6 +11,7 @@ pub mod fsm;
 pub mod ref_tree;
 pub mod resource;
 
+pub use quent_build_info as build_info;
 /// Event types and traits used by generated stores and event loaders.
 pub use quent_events as events;
 pub use quent_time::{OrderKey, TimeUnixNanoSec, Timestamp};

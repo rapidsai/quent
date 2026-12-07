@@ -154,7 +154,7 @@ impl<M> Loader<M>
 where
     M: EventModel,
 {
-    /// Returns the context directory after verifying that it exists and belongs to `M`.
+    /// Returns the context directory after checking its recorded schema, if present.
     fn context(&self, context_id: Uuid) -> Result<PathBuf> {
         let context = self.root.join(context_id.to_string());
         match std::fs::metadata(&context) {
@@ -176,10 +176,12 @@ where
             path: context.join(SIDECAR_FILE_NAME),
             source,
         })?;
-        if artifact.model.name != M::NAME {
-            return Err(Error::ModelMismatch {
-                expected: M::NAME.to_owned(),
-                actual: artifact.model.name,
+        if let Some(recorded) = &artifact.model.schema
+            && recorded != M::schema()
+        {
+            return Err(Error::SchemaMismatch {
+                context: context_id,
+                model: recorded.name().to_string(),
             });
         }
         Ok(context)
@@ -302,7 +304,7 @@ fn format_feature(extension: &str) -> Option<&'static str> {
 mod tests {
     use std::fs;
 
-    use quent_build_info::{BuildInfo, ModelInfo, ModelSource};
+    use quent_build_info::{BuildInfo, ModelSource};
     use quent_events::{CombinedEventModel, EntityMarker, Event, EventModel, EventPayload};
     use quent_instrumentation::{ContextExporter, ContextInner};
     use quent_io::{ExporterOptions, FileSystemExporterOptions, FileSystemFormat};
@@ -383,8 +385,22 @@ mod tests {
         }
     }
 
+    fn test_schema(events: [&str; 2]) -> quent_schema::Schema {
+        use quent_schema::test_utils::{entity, event, schema};
+
+        schema(
+            "Test",
+            [entity("Alpha", events.map(|name| event(name, [])))],
+            [],
+        )
+    }
+
     impl EventModel for TestModel {
-        const NAME: &'static str = "Test";
+        fn schema() -> &'static quent_schema::Schema {
+            static SCHEMA: std::sync::LazyLock<quent_schema::Schema> =
+                std::sync::LazyLock::new(|| test_schema(["opened", "closed"]));
+            &SCHEMA
+        }
     }
 
     impl ModelSource for TestModel {
@@ -417,7 +433,7 @@ mod tests {
             FileSystemFormat::Ndjson,
             root.to_path_buf(),
         ));
-        options.prepare_context(id, M::model_info());
+        options.prepare_context(id, quent_instrumentation::model_info::<M>());
         (context, options)
     }
 
@@ -548,7 +564,7 @@ mod tests {
     }
 
     #[test]
-    fn validates_context_and_model() {
+    fn reports_missing_context() {
         let root = tempfile::tempdir().unwrap();
         let store = Loader::<TestModel>::new(root.path(), ContextSet::one(Uuid::from_u128(1)));
 
@@ -557,17 +573,29 @@ mod tests {
             store.context(missing),
             Err(Error::ContextNotFound(id)) if id == missing
         ));
+    }
 
-        let mismatch = Uuid::from_u128(2);
-        let context = root.path().join(mismatch.to_string());
+    #[test]
+    fn checks_the_recorded_schema_when_present() {
+        let root = tempfile::tempdir().unwrap();
+        let id = Uuid::from_u128(1);
+        let context = root.path().join(id.to_string());
         fs::create_dir(&context).unwrap();
-        let mut model = ModelInfo::unknown();
-        model.name = "Other".to_owned();
-        ArtifactInfo::new(model).write_sidecar(&context).unwrap();
-        assert!(matches!(
-            store.context(mismatch),
-            Err(Error::ModelMismatch { actual, .. }) if actual == "Other"
-        ));
+        let store = Loader::<TestModel>::new(root.path(), ContextSet::one(id));
+        let mut info = ArtifactInfo::new(quent_instrumentation::model_info::<TestModel>());
+        info.model.name = "Other".to_owned();
+        info.write_sidecar(&context).unwrap();
+        assert_eq!(store.context(id).unwrap(), context);
+
+        info.model.schema = None;
+        info.write_sidecar(&context).unwrap();
+        assert_eq!(store.context(id).unwrap(), context);
+
+        info.model.schema = Some(test_schema(["closed", "opened"]));
+        info.write_sidecar(&context).unwrap();
+        assert!(
+            matches!(store.context(id), Err(Error::SchemaMismatch { context, model }) if context == id && model == "Test")
+        );
     }
 
     #[cfg(feature = "io-ndjson")]
