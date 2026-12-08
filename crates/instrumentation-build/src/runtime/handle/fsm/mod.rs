@@ -54,6 +54,7 @@ fn reserved_handle_method(state: &Identifier) -> Option<&'static str> {
 }
 
 pub(super) fn entity_handle(
+    schema: &Schema,
     entity: &Entity,
     timestamped_methods: bool,
 ) -> Result<Option<GeneratedHandle>, GenerateError> {
@@ -77,9 +78,13 @@ pub(super) fn entity_handle(
         }
     }
     let handle_ty = typestate::handle_type_path(entity);
-    let fsm_event = fsm_event_impl(entity);
-    let typestate = typestate::entity_impl(entity, &fsm, timestamped_methods)?;
-    let dynamic = dynamic::entity_impl(entity, &fsm, timestamped_methods)?;
+    let fsm_event = if quent_events_build::extern_type(entity)?.is_some() {
+        TokenStream::new()
+    } else {
+        fsm_event_impl(entity)
+    };
+    let typestate = typestate::entity_impl(schema, entity, &fsm, timestamped_methods)?;
+    let dynamic = dynamic::entity_impl(schema, entity, &fsm, timestamped_methods)?;
     Ok(Some(GeneratedHandle {
         tokens: quote! {
             #fsm_event
@@ -146,8 +151,16 @@ mod tests {
         }
     }
 
+    fn handle(
+        entity: &Entity,
+        timestamped_methods: bool,
+    ) -> Result<Option<GeneratedHandle>, GenerateError> {
+        let schema = quent_schema::test_utils::schema("Demo", [entity.clone()], []);
+        entity_handle(&schema, entity, timestamped_methods)
+    }
+
     fn source(entity: &Entity) -> String {
-        pretty(entity_handle(entity, true).unwrap().unwrap().tokens)
+        pretty(handle(entity, true).unwrap().unwrap().tokens)
     }
 
     #[test]
@@ -218,7 +231,7 @@ mod tests {
             .build()
             .unwrap();
 
-        let source = pretty(entity_handle(&entity, false).unwrap().unwrap().tokens);
+        let source = pretty(handle(&entity, false).unwrap().unwrap().tokens);
 
         assert!(source.contains("pub fn submitted("));
         assert!(source.contains("pub fn ready("));
@@ -325,7 +338,7 @@ mod tests {
             .build()
             .unwrap();
 
-        assert!(matches!(entity_handle(&entity, false), Ok(Some(_))));
+        assert!(matches!(handle(&entity, false), Ok(Some(_))));
     }
 
     #[test]
@@ -351,7 +364,7 @@ mod tests {
             .unwrap();
 
         assert!(matches!(
-            entity_handle(&entity, false),
+            handle(&entity, false),
             Err(GenerateError::TooManyFsmStates { count, .. }) if count == MAX_FSM_STATES + 1
         ));
     }
@@ -378,7 +391,7 @@ mod tests {
                 .unwrap();
 
             assert!(matches!(
-                entity_handle(&entity, false),
+                handle(&entity, false),
                 Err(GenerateError::ReservedFsmHandleMethod {
                     state,
                     method,

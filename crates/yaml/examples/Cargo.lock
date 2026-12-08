@@ -490,6 +490,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "quent-nvtx"
+version = "0.2.0"
+dependencies = [
+ "quent-constraints",
+ "quent-schema",
+ "thiserror",
+]
+
+[[package]]
 name = "quent-os"
 version = "0.2.0"
 dependencies = [
@@ -564,6 +573,7 @@ dependencies = [
  "quent-fsm",
  "quent-log",
  "quent-metric",
+ "quent-nvtx",
  "quent-os",
  "quent-ref-target",
  "quent-ref-tree",

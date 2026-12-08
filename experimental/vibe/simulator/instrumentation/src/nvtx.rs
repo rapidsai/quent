@@ -2,9 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Simulated NVTX capture for the query-engine simulator.
-//!
-//! Emits a verbatim [`NvtxEvent`] stream through the same context directory as
-//! the model, without linking the Linux-only NVTX C injection layer.
 
 use std::{
     collections::HashMap,
@@ -14,8 +11,8 @@ use std::{
     },
 };
 
-use quent_instrumentation::{ContextInner, ObserverInner};
-use quent_nvtx_events::{NvtxEvent, NvtxEventAttributes, NvtxMessage};
+use quent_instrumentation::{Event, Observer};
+use quent_nvtx_sink::quent::nvtx::{self, NvtxEventAttributes, NvtxMessage, SinkEvent};
 use uuid::Uuid;
 
 /// Domain `0` is NVTX's unnamed default; named libraries occupy `1..`.
@@ -107,10 +104,10 @@ impl NvtxCategory {
     }
 }
 
-/// Side-stream NVTX emitter sharing a simulator context id.
+/// Emits simulated NVTX events for a simulator sink instance.
 pub struct NvtxCapture {
-    context_id: Uuid,
-    observer: ObserverInner<NvtxEvent>,
+    sink_id: Uuid,
+    observer: Option<Observer<crate::quent::nvtx::Sink>>,
     layout: NvtxLayout,
     next_thread_id: AtomicU32,
     next_range_id: AtomicU64,
@@ -122,10 +119,10 @@ pub struct NvtxCapture {
 
 impl NvtxCapture {
     /// Discard every event. Used when the simulator exporter is no-op.
-    pub fn noop(context_id: Uuid, layout: NvtxLayout) -> Self {
+    pub fn noop(sink_id: Uuid, layout: NvtxLayout) -> Self {
         Self {
-            context_id,
-            observer: ObserverInner::noop(),
+            sink_id,
+            observer: None,
             layout,
             next_thread_id: AtomicU32::new(OS_THREAD_BASE),
             next_range_id: AtomicU64::new(1),
@@ -136,25 +133,23 @@ impl NvtxCapture {
         }
     }
 
-    /// Attach an NVTX stream to `context_id` using `provider`.
-    pub fn try_new(
-        context_id: Uuid,
-        provider: &impl quent_instrumentation::ExporterProvider<NvtxEvent>,
+    /// Emit simulated NVTX through the application's schema observer.
+    pub fn new(
+        context: &crate::Context<crate::Simulator>,
         layout: NvtxLayout,
     ) -> Result<Self, Box<dyn std::error::Error>> {
-        let inner = ContextInner::try_new(context_id)?;
-        let observer = inner.block_on(async { inner.observer::<NvtxEvent>(provider).await })?;
-        Ok(Self {
-            context_id,
-            observer,
-            layout,
-            next_thread_id: AtomicU32::new(OS_THREAD_BASE),
-            next_range_id: AtomicU64::new(1),
-            next_resource_handle: AtomicU64::new(1),
-            next_string_handle: AtomicU64::new(1),
-            ranges_emitted: AtomicUsize::new(0),
-            registered_strings: Mutex::new(HashMap::new()),
-        })
+        let mut capture = Self::noop(Uuid::now_v7(), layout);
+        if layout.num_domains > 0 {
+            let mut process = context.observer::<crate::Process>().handle();
+            process.started(crate::quent::os::Process {
+                native_id: std::process::id(),
+            })?;
+            capture.observer = Some(context.observer::<crate::quent::nvtx::Sink>());
+            capture.emit(SinkEvent::Initialized {
+                process: process.as_any_entity_ref(),
+            });
+        }
+        Ok(capture)
     }
 
     pub fn layout(&self) -> NvtxLayout {
@@ -217,16 +212,20 @@ impl NvtxCapture {
         for index in 0..self.layout.num_domains {
             let domain = domain_handle(index);
             if domain != 0 {
-                self.emit(NvtxEvent::DomainCreate {
-                    domain,
-                    name: domain_name(index),
+                self.emit(SinkEvent::DomainCreate {
+                    data: nvtx::DomainCreate {
+                        domain,
+                        name: domain_name(index),
+                    },
                 });
             }
             for category in 1..=self.layout.num_categories as u32 {
-                self.emit(NvtxEvent::NameCategory {
-                    domain,
-                    category,
-                    name: category_name(category),
+                self.emit(SinkEvent::NameCategory {
+                    data: nvtx::NameCategory {
+                        domain,
+                        category,
+                        name: category_name(category),
+                    },
                 });
             }
         }
@@ -237,7 +236,9 @@ impl NvtxCapture {
         for index in (0..self.layout.num_domains).rev() {
             let domain = domain_handle(index);
             if domain != 0 {
-                self.emit(NvtxEvent::DomainDestroy { domain });
+                self.emit(SinkEvent::DomainDestroy {
+                    data: nvtx::DomainDestroy { domain },
+                });
             }
         }
     }
@@ -250,17 +251,21 @@ impl NvtxCapture {
     /// Allocate a stable simulated OS thread id and name it.
     pub fn name_thread(&self, name: &str) -> u32 {
         let thread_id = self.alloc_thread();
-        self.emit(NvtxEvent::NameThread {
-            thread_id,
-            name: name.to_owned(),
+        self.emit(SinkEvent::NameThread {
+            data: nvtx::NameThread {
+                thread_id,
+                name: name.to_owned(),
+            },
         });
         thread_id
     }
 
     pub fn mark(&self, domain: u64, message: &str, category: u32) {
-        self.emit(NvtxEvent::Mark {
-            domain,
-            attributes: self.attributes(domain, message, category),
+        self.emit(SinkEvent::Mark {
+            data: nvtx::Mark {
+                domain,
+                attributes: self.attributes(domain, message, category),
+            },
         });
     }
 
@@ -285,10 +290,12 @@ impl NvtxCapture {
     ) -> NvtxPushGuard<'_> {
         let active = enabled && self.try_reserve_range();
         if active {
-            self.emit(NvtxEvent::RangePush {
-                domain,
-                thread_id,
-                attributes: self.attributes(domain, message, category),
+            self.emit(SinkEvent::RangePush {
+                data: nvtx::RangePush {
+                    domain,
+                    thread_id,
+                    attributes: self.attributes(domain, message, category),
+                },
             });
         }
         NvtxPushGuard {
@@ -318,10 +325,12 @@ impl NvtxCapture {
     pub fn start(&self, domain: u64, message: &str, category: u32) -> NvtxStartGuard<'_> {
         let range_id = self.try_reserve_range().then(|| {
             let range_id = self.next_range_id.fetch_add(1, Ordering::Relaxed);
-            self.emit(NvtxEvent::RangeStart {
-                domain,
-                range_id,
-                attributes: self.attributes(domain, message, category),
+            self.emit(SinkEvent::RangeStart {
+                data: nvtx::RangeStart {
+                    domain,
+                    range_id,
+                    attributes: self.attributes(domain, message, category),
+                },
             });
             range_id
         });
@@ -335,12 +344,14 @@ impl NvtxCapture {
     /// Create a generic-pointer resource; its matching destroy is emitted on drop.
     pub fn resource(&self, domain: u64, message: &str) -> NvtxResourceGuard<'_> {
         let handle = self.next_resource_handle.fetch_add(1, Ordering::Relaxed);
-        self.emit(NvtxEvent::ResourceCreate {
-            domain,
-            handle,
-            identifier_type: GENERIC_POINTER,
-            identifier: handle,
-            message: Some(self.message(domain, message)),
+        self.emit(SinkEvent::ResourceCreate {
+            data: nvtx::ResourceCreate {
+                domain,
+                handle,
+                identifier_type: GENERIC_POINTER,
+                identifier: handle,
+                message: Some(self.message(domain, message)),
+            },
         });
         NvtxResourceGuard {
             capture: self,
@@ -359,11 +370,13 @@ impl NvtxCapture {
             .is_ok()
     }
 
-    fn emit(&self, event: NvtxEvent) {
+    fn emit(&self, event: SinkEvent) {
         if self.layout.num_domains == 0 {
             return;
         }
-        self.observer.emit(self.context_id, event);
+        if let Some(observer) = &self.observer {
+            observer.forward(Event::new_now(self.sink_id, event));
+        }
     }
 
     fn attributes(&self, domain: u64, message: &str, category: u32) -> NvtxEventAttributes {
@@ -377,26 +390,34 @@ impl NvtxCapture {
 
     fn message(&self, domain: u64, message: &str) -> NvtxMessage {
         if domain == 0 {
-            return NvtxMessage::String(message.to_owned());
+            return NvtxMessage {
+                string: Some(message.to_owned()),
+                registered_handle: None,
+            };
         }
         let key = (domain, message.to_owned());
         let handle = {
             let mut strings = self.registered_strings.lock().unwrap();
             *strings.entry(key).or_insert_with(|| {
                 let handle = self.next_string_handle.fetch_add(1, Ordering::Relaxed);
-                self.emit(NvtxEvent::RegisterString {
-                    domain,
-                    handle,
-                    string: message.to_owned(),
+                self.emit(SinkEvent::RegisterString {
+                    data: nvtx::RegisterString {
+                        domain,
+                        handle,
+                        string: message.to_owned(),
+                    },
                 });
                 handle
             })
         };
-        NvtxMessage::RegisteredHandle(handle)
+        NvtxMessage {
+            string: None,
+            registered_handle: Some(handle),
+        }
     }
 }
 
-/// Pops the matching [`NvtxEvent::RangePush`] on drop.
+/// Pops the matching [`SinkEvent::RangePush`] on drop.
 pub struct NvtxPushGuard<'a> {
     capture: &'a NvtxCapture,
     domain: u64,
@@ -407,9 +428,11 @@ pub struct NvtxPushGuard<'a> {
 impl Drop for NvtxPushGuard<'_> {
     fn drop(&mut self) {
         if self.active {
-            self.capture.emit(NvtxEvent::RangePop {
-                domain: self.domain,
-                thread_id: self.thread_id,
+            self.capture.emit(SinkEvent::RangePop {
+                data: nvtx::RangePop {
+                    domain: self.domain,
+                    thread_id: self.thread_id,
+                },
             });
         }
     }
@@ -426,7 +449,7 @@ impl Drop for NvtxPushStack<'_> {
     }
 }
 
-/// Ends the matching [`NvtxEvent::RangeStart`] on drop.
+/// Ends the matching [`SinkEvent::RangeStart`] on drop.
 pub struct NvtxStartGuard<'a> {
     capture: &'a NvtxCapture,
     domain: u64,
@@ -436,15 +459,17 @@ pub struct NvtxStartGuard<'a> {
 impl Drop for NvtxStartGuard<'_> {
     fn drop(&mut self) {
         if let Some(range_id) = self.range_id {
-            self.capture.emit(NvtxEvent::RangeEnd {
-                domain: self.domain,
-                range_id,
+            self.capture.emit(SinkEvent::RangeEnd {
+                data: nvtx::RangeEnd {
+                    domain: self.domain,
+                    range_id,
+                },
             });
         }
     }
 }
 
-/// Destroys the matching [`NvtxEvent::ResourceCreate`] on drop.
+/// Destroys the matching [`SinkEvent::ResourceCreate`] on drop.
 pub struct NvtxResourceGuard<'a> {
     capture: &'a NvtxCapture,
     handle: u64,
@@ -452,8 +477,10 @@ pub struct NvtxResourceGuard<'a> {
 
 impl Drop for NvtxResourceGuard<'_> {
     fn drop(&mut self) {
-        self.capture.emit(NvtxEvent::ResourceDestroy {
-            handle: self.handle,
+        self.capture.emit(SinkEvent::ResourceDestroy {
+            data: nvtx::ResourceDestroy {
+                handle: self.handle,
+            },
         });
     }
 }
@@ -493,15 +520,25 @@ mod tests {
 
     use super::*;
 
-    fn collect(layout: NvtxLayout, body: impl FnOnce(&NvtxCapture)) -> Vec<Event<NvtxEvent>> {
-        let events = Arc::new(Mutex::new(Vec::<Event<NvtxEvent>>::new()));
-        let exporter = EventCallback::new({
+    fn collect(layout: NvtxLayout, body: impl FnOnce(&NvtxCapture)) -> Vec<Event<SinkEvent>> {
+        let events = Arc::new(Mutex::new(Vec::<Event<SinkEvent>>::new()));
+        let exporter = EventCallback::<crate::SimulatorEvent>::new({
             let events = Arc::clone(&events);
-            move |event| events.lock().unwrap().push(event)
+            move |event| {
+                if let crate::SimulatorEvent::Quent(crate::quent::QuentEvent::Nvtx(
+                    crate::quent::nvtx::NvtxEvent::Sink(data),
+                )) = event.data
+                {
+                    events
+                        .lock()
+                        .unwrap()
+                        .push(Event::new(event.id, event.timestamp, data));
+                }
+            }
         });
-        let context_id = Uuid::now_v7();
         {
-            let nvtx = NvtxCapture::try_new(context_id, &exporter, layout).unwrap();
+            let context = crate::Context::<crate::Simulator>::try_new(exporter).unwrap();
+            let nvtx = NvtxCapture::new(&context, layout).unwrap();
             body(&nvtx);
         }
         std::mem::take(&mut *events.lock().unwrap())
@@ -548,19 +585,22 @@ mod tests {
         });
         let kinds: HashSet<_> = captured
             .iter()
-            .map(|event| match event.data {
-                NvtxEvent::RangePush { .. } => "RangePush",
-                NvtxEvent::RangePop { .. } => "RangePop",
-                NvtxEvent::RangeStart { .. } => "RangeStart",
-                NvtxEvent::RangeEnd { .. } => "RangeEnd",
-                NvtxEvent::Mark { .. } => "Mark",
-                NvtxEvent::DomainCreate { .. } => "DomainCreate",
-                NvtxEvent::DomainDestroy { .. } => "DomainDestroy",
-                NvtxEvent::RegisterString { .. } => "RegisterString",
-                NvtxEvent::NameCategory { .. } => "NameCategory",
-                NvtxEvent::NameThread { .. } => "NameThread",
-                NvtxEvent::ResourceCreate { .. } => "ResourceCreate",
-                NvtxEvent::ResourceDestroy { .. } => "ResourceDestroy",
+            .filter_map(|event| {
+                Some(match event.data {
+                    SinkEvent::RangePush { .. } => "RangePush",
+                    SinkEvent::RangePop { .. } => "RangePop",
+                    SinkEvent::RangeStart { .. } => "RangeStart",
+                    SinkEvent::RangeEnd { .. } => "RangeEnd",
+                    SinkEvent::Mark { .. } => "Mark",
+                    SinkEvent::DomainCreate { .. } => "DomainCreate",
+                    SinkEvent::DomainDestroy { .. } => "DomainDestroy",
+                    SinkEvent::RegisterString { .. } => "RegisterString",
+                    SinkEvent::NameCategory { .. } => "NameCategory",
+                    SinkEvent::NameThread { .. } => "NameThread",
+                    SinkEvent::ResourceCreate { .. } => "ResourceCreate",
+                    SinkEvent::ResourceDestroy { .. } => "ResourceDestroy",
+                    _ => return None,
+                })
             })
             .collect();
         assert_eq!(
@@ -616,13 +656,15 @@ mod tests {
         let domains: Vec<_> = captured
             .iter()
             .filter_map(|event| match &event.data {
-                NvtxEvent::DomainCreate { domain, name } => Some((*domain, name.as_str())),
+                SinkEvent::DomainCreate {
+                    data: nvtx::DomainCreate { domain, name },
+                } => Some((*domain, name.as_str())),
                 _ => None,
             })
             .collect();
         let categories = captured
             .iter()
-            .filter(|event| matches!(event.data, NvtxEvent::NameCategory { .. }))
+            .filter(|event| matches!(event.data, SinkEvent::NameCategory { .. }))
             .count();
         assert_eq!(domains, vec![(3, "CCCL"), (1, "libcudf")]);
         assert_eq!(categories, 6);
@@ -637,28 +679,33 @@ mod tests {
         });
         assert!(captured.iter().any(|event| matches!(
             &event.data,
-            NvtxEvent::RangePush {
+            SinkEvent::RangePush { data: nvtx::RangePush {
                 domain: 0,
                 attributes: NvtxEventAttributes {
-                    message: Some(NvtxMessage::String(message)),
+                    message: Some(NvtxMessage { string: Some(message), .. }),
                     ..
                 },
                 ..
-            } if message == "pipeline"
+            } } if message == "pipeline"
         )));
         assert!(captured.iter().any(|event| matches!(
             &event.data,
-            NvtxEvent::RegisterString { domain: 1, string, .. } if string == "read_parquet"
+            SinkEvent::RegisterString { data: nvtx::RegisterString { domain: 1, string, .. } } if string == "read_parquet"
         )));
         assert!(captured.iter().any(|event| matches!(
             event.data,
-            NvtxEvent::RangePush {
-                domain: 1,
-                attributes: NvtxEventAttributes {
-                    message: Some(NvtxMessage::RegisteredHandle(_)),
+            SinkEvent::RangePush {
+                data: nvtx::RangePush {
+                    domain: 1,
+                    attributes: NvtxEventAttributes {
+                        message: Some(NvtxMessage {
+                            registered_handle: Some(_),
+                            ..
+                        }),
+                        ..
+                    },
                     ..
-                },
-                ..
+                }
             }
         )));
     }

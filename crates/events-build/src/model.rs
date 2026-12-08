@@ -12,10 +12,10 @@ use syn::Ident;
 use crate::{
     Declaration, DeclarationKind, Error, NameScope, Options, Runtime,
     common::{
-        check_unique_idents, derive_attr, module_ident, path_name_pascal, raw_ident,
-        relative_type_path, to_case, type_ident,
+        check_unique_idents, derive_attr, module_ident, path_name_pascal, raw_ident, to_case,
+        type_ident,
     },
-    events::entity_event_ident,
+    events::{entity_event_ident, event_type_path},
     namespace::Namespace,
 };
 
@@ -115,11 +115,15 @@ fn generate_combined(
         event_runtime.serde.as_ref(),
     )?;
 
-    let entity_variants = namespace.entities().iter().map(|entity| {
-        let variant = raw_ident(path_name_pascal(entity.path()));
-        let event = entity_event_ident(entity);
-        quote! { #variant(#event) }
-    });
+    let entity_variants = namespace
+        .entities()
+        .iter()
+        .map(|entity| {
+            let variant = raw_ident(path_name_pascal(entity.path()));
+            let event = event_type_path(entity, namespace.path())?;
+            Ok::<_, Error>(quote! { #variant(#event) })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     let child_variants = namespace.children_with_entities().map(|child| {
         let segment = child
             .path()
@@ -131,17 +135,21 @@ fn generate_combined(
         quote! { #variant(#module::#child_event) }
     });
 
-    let entity_conversions = namespace.entities().iter().map(|entity| {
-        let variant = raw_ident(path_name_pascal(entity.path()));
-        let source = entity_event_ident(entity);
-        quote! {
-            impl ::core::convert::From<#source> for #event {
-                fn from(event: #source) -> Self {
-                    Self::#variant(event)
+    let entity_conversions = namespace
+        .entities()
+        .iter()
+        .map(|entity| {
+            let variant = raw_ident(path_name_pascal(entity.path()));
+            let source = event_type_path(entity, namespace.path())?;
+            Ok::<_, Error>(quote! {
+                impl ::core::convert::From<#source> for #event {
+                    fn from(event: #source) -> Self {
+                        Self::#variant(event)
+                    }
                 }
-            }
-        }
-    });
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     let mut child_conversions = Vec::new();
     for child in namespace.children_with_entities() {
         let segment = child
@@ -161,7 +169,7 @@ fn generate_combined(
             }
         });
         for entity in child.all_entities() {
-            let source = relative_type_path(entity.path(), namespace.path(), "Event");
+            let source = event_type_path(entity, namespace.path())?;
             child_conversions.push(quote! {
                 impl ::core::convert::From<#source> for #event {
                     fn from(event: #source) -> Self {

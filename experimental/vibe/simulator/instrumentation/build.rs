@@ -20,6 +20,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         &Options {
             events: EventOptions {
                 serde: true,
+                combined_event: true,
                 ..Default::default()
             },
             analyzer_package: Some("quent-simulator-analyzer".to_owned()),

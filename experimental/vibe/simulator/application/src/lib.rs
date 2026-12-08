@@ -2019,7 +2019,8 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         max_ranges: args.max_nvtx_ranges,
     };
     let exporter = args.exporter.into_options();
-    let context = match exporter.clone() {
+    let has_exporter = exporter.is_some();
+    let context = match exporter {
         Some(provider) => SimulatorContext::try_new(provider)?,
         None => SimulatorContext::try_new(instr::Noop)?,
     };
@@ -2028,9 +2029,10 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         ENGINE_ID
     };
-    let nvtx = match exporter.as_ref() {
-        Some(provider) => NvtxCapture::try_new(context.id(), provider, nvtx_layout)?,
-        None => NvtxCapture::noop(context.id(), nvtx_layout),
+    let nvtx = if has_exporter {
+        NvtxCapture::new(&context, nvtx_layout)?
+    } else {
+        NvtxCapture::noop(context.id(), nvtx_layout)
     };
     simulate_with_nvtx(context, config, engine_id, nvtx);
     Ok(())

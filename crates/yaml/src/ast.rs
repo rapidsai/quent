@@ -50,6 +50,8 @@ pub(crate) struct Model {
     pub(crate) records: BTreeMap<String, Record>,
     #[serde(default, deserialize_with = "deserialize_unique_string_map")]
     pub(crate) entities: BTreeMap<String, Entity>,
+    #[serde(default)]
+    pub(crate) integrations: Integrations,
 
     // Built-in extension AST nodes.
     #[serde(default, deserialize_with = "deserialize_unique_string_map")]
@@ -58,6 +60,13 @@ pub(crate) struct Model {
     pub(crate) logs: BTreeMap<String, LogSpec>,
     #[serde(default, deserialize_with = "deserialize_unique_string_map")]
     pub(crate) metrics: BTreeMap<String, MetricSpec>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Integrations {
+    #[serde(default)]
+    pub(crate) nvtx: bool,
 }
 
 /// A record: named fields plus annotations.
