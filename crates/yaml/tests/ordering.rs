@@ -189,16 +189,31 @@ fn fields_and_attributes_require_sequences() {
 
 #[test]
 fn field_entries_require_exactly_one_key() {
-    for fields in [
-        "[{}]",
-        "[{ count: u64, message: string }]",
-        "[[count, u64]]",
-    ] {
+    for fields in ["[{}]", "[[count, u64]]"] {
         let source = format!(
             "quent: '0.2.0'\nmodel: Ordering\nrecords: {{ Result: {{ fields: {fields} }} }}\n"
         );
         assert!(parse_from_str(source, None).is_err(), "{fields}");
     }
+}
+
+#[test]
+fn field_entry_with_multiple_keys_names_the_keys() {
+    let source = "
+quent: '0.2.0'
+model: Ordering
+records:
+  Result:
+    fields:
+      - { count: u64, doc: text }
+";
+    let error = parse_from_str(source, None).unwrap_err().to_string();
+    assert!(
+        error.contains(
+            "expected a mapping with exactly one entry, found multiple keys including \"count\" and \"doc\""
+        ),
+        "{error}"
+    );
 }
 
 #[test]

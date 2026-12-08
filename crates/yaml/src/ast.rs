@@ -16,7 +16,7 @@ use std::fmt;
 use std::marker::PhantomData;
 
 use serde::Deserialize;
-use serde::de::{self, Deserializer, IgnoredAny, MapAccess, Visitor};
+use serde::de::{self, Deserializer, MapAccess, Visitor};
 
 use crate::extensions::{
     dag::{DagEntityDecl, DagRelationField},
@@ -182,14 +182,17 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for NamedEntry<T> {
             }
 
             fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
-                if let Some((name, value)) = map.next_entry()?
-                    && map.next_key::<IgnoredAny>()?.is_none()
-                {
-                    return Ok(NamedEntry { name, value });
+                let Some((name, value)) = map.next_entry()? else {
+                    return Err(de::Error::custom(
+                        "expected a mapping with exactly one entry",
+                    ));
+                };
+                if let Some(extra) = map.next_key::<String>()? {
+                    return Err(de::Error::custom(format!(
+                        "expected a mapping with exactly one entry, found multiple keys including {name:?} and {extra:?}"
+                    )));
                 }
-                Err(de::Error::custom(
-                    "expected a mapping with exactly one entry",
-                ))
+                Ok(NamedEntry { name, value })
             }
         }
 
