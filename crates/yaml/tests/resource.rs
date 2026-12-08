@@ -124,13 +124,18 @@ fn resource_capacities_require_one_key_per_sequence_entry() {
     for resource in [
         "{ slots: { kind: occupancy } }",
         "{ capacities: { slots: { kind: occupancy } } }",
+        "[{}]",
+        "{ capacities: [{}] }",
         "[{ slots: { kind: occupancy }, bytes: { kind: occupancy } }]",
         "[[{ slots: { kind: occupancy } }]]",
     ] {
         let errors = errors_of(&format!(
             "quent: '0.2.0'\nmodel: m\nentities:\n  Pool:\n    resource: {resource}\n    events: {{ ready: {{}} }}\n"
         ));
-        assert!(errors.contains("ResourceDecl"), "{resource}: {errors}");
+        assert!(
+            errors.contains("a sequence of one-key capacity mappings"),
+            "{resource}: {errors}"
+        );
     }
 }
 

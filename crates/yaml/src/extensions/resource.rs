@@ -16,7 +16,12 @@ use crate::lower::ident;
 
 /// A resource declaration.
 #[derive(Debug, Deserialize)]
-#[serde(untagged, deny_unknown_fields)]
+#[serde(
+    untagged,
+    deny_unknown_fields,
+    expecting = "expected `true`, a sequence of one-key capacity mappings, \
+                 or a mapping with optional `capacities`, `usage-record`, and `bounds-record` keys"
+)]
 pub(crate) enum ResourceDecl {
     Unit(bool),
     Detailed {
