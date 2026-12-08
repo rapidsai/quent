@@ -1,11 +1,10 @@
-quent: '0.1.0'
+quent: '0.2.0'
 model: resource_capacity
 
 entities:
   Memory:
     resource:
-      bytes:
-        kind: occupancy
+      - bytes: { kind: occupancy }
     events:
       created: {}
 
@@ -15,6 +14,6 @@ fsms:
       running:
         initial: true
         attributes:
-          memory: { uses: Memory }
+          - memory: { uses: Memory }
         to: [completed]
       completed: {}

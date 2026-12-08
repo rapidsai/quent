@@ -9,43 +9,38 @@ use quent_schema::builder::AnnotationsBuilder;
 use quent_schema::{Annotations, DataType, Field, Identifier, Path, Record};
 use serde::Deserialize;
 
-use crate::ast::Model;
+use crate::ast::{Model, NamedEntry};
 use crate::diag::Diagnostics;
 use crate::extensions::reference::entity_ref_type;
 use crate::lower::ident;
 
 /// A resource declaration.
 #[derive(Debug, Deserialize)]
-#[serde(untagged)]
+#[serde(untagged, deny_unknown_fields)]
 pub(crate) enum ResourceDecl {
     Unit(bool),
-    Detailed(ResourceSpec),
-    Capacities(IndexMap<String, CapacitySpec>),
-}
-
-/// A resource declaration with generated record name overrides.
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct ResourceSpec {
-    #[serde(default)]
-    pub(crate) capacities: IndexMap<String, CapacitySpec>,
-    #[serde(default, rename = "usage-record")]
-    pub(crate) usage_record: Option<String>,
-    #[serde(default, rename = "bounds-record")]
-    pub(crate) bounds_record: Option<String>,
+    Detailed {
+        #[serde(default)]
+        capacities: Vec<NamedEntry<CapacitySpec>>,
+        #[serde(default, rename = "usage-record")]
+        usage_record: Option<String>,
+        #[serde(default, rename = "bounds-record")]
+        bounds_record: Option<String>,
+    },
+    Capacities(Vec<NamedEntry<CapacitySpec>>),
 }
 
 impl ResourceDecl {
     fn usage_record(&self) -> Option<&str> {
         match self {
-            Self::Detailed(spec) => spec.usage_record.as_deref(),
+            Self::Detailed { usage_record, .. } => usage_record.as_deref(),
             _ => None,
         }
     }
 
     fn bounds_record(&self) -> Option<&str> {
         match self {
-            Self::Detailed(spec) => spec.bounds_record.as_deref(),
+            Self::Detailed { bounds_record, .. } => bounds_record.as_deref(),
             _ => None,
         }
     }
@@ -145,8 +140,8 @@ impl Elaborator {
 
         let mut builder =
             ResourceBuilder::with_record_names(id, usage_record_name, bounds_record_name);
-        let capacities = match resource {
-            ResourceDecl::Unit(true) => None,
+        let capacities: &[_] = match resource {
+            ResourceDecl::Unit(true) => &[],
             ResourceDecl::Unit(false) => {
                 sink.error(
                     &resource_path,
@@ -155,15 +150,14 @@ impl Elaborator {
                 );
                 return (Vec::new(), None, None);
             }
-            ResourceDecl::Capacities(capacities) => Some(capacities),
-            ResourceDecl::Detailed(spec) => Some(&spec.capacities),
+            ResourceDecl::Capacities(capacities) | ResourceDecl::Detailed { capacities, .. } => {
+                capacities
+            }
         };
-        if let Some(capacities) = capacities {
-            for (name, capacity) in capacities {
-                if let Some(name) = ident(name, &resource_path, sink) {
-                    builder = builder
-                        .with_capacity(name, Capacity::new(capacity.kind, capacity.known_bounds));
-                }
+        for NamedEntry { name, value } in capacities {
+            if let Some(name) = ident(name, &resource_path, sink) {
+                builder =
+                    builder.with_capacity(name, Capacity::new(value.kind, value.known_bounds));
             }
         }
 

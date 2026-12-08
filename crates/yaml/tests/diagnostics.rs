@@ -6,7 +6,7 @@
 use quent_yaml::{Error, Origin, parse_from_str};
 
 const HEADER: &str = "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 ";
 
@@ -30,7 +30,7 @@ fn expect_raw(src: &str, needles: &[&str]) {
     );
 }
 
-/// Like [`expect_raw`], prefixing the standard `quent: '0.1.0'` / `model: m` header
+/// Like [`expect_raw`], prefixing the standard `quent: '0.2.0'` / `model: m` header
 /// so a test spells out only the body under scrutiny.
 #[track_caller]
 fn expect_error(body: &str, needles: &[&str]) {
@@ -50,7 +50,7 @@ model: m
 
 #[test]
 fn compatible_versions() {
-    for version in ["0.1.1", "0.2.0", "0.2.1", "alpha"] {
+    for version in ["0.2", "0.2.0", "0.2.1"] {
         let source = format!("quent: '{version}'\nmodel: m\n");
         assert!(parse_from_str(&source, None).is_ok(), "{version}");
     }
@@ -58,9 +58,30 @@ fn compatible_versions() {
 
 #[test]
 fn unsupported_version() {
+    for version in ["alpha", "0.1.0", "0.3.0"] {
+        expect_raw(
+            &format!("quent: '{version}'\nmodel: m\n"),
+            &[
+                &format!("unsupported Quent version `{version}`"),
+                ">=0.2, <0.3",
+            ],
+        );
+    }
+}
+
+#[test]
+fn rejects_unsupported_version_before_decoding_legacy_attributes() {
     expect_raw(
-        "quent: '0.3.0'\nmodel: m\n",
-        &["unsupported Quent version `0.3.0`", ">=0.1, <0.3"],
+        "\
+model: m
+entities:
+  Worker:
+    events:
+      started:
+        attributes: { count: u32 }
+quent: '0.1.0'
+",
+        &["unsupported Quent version `0.1.0`", ">=0.2, <0.3"],
     );
 }
 
@@ -86,7 +107,7 @@ fn malformed_type_name() {
 records:
   R:
     fields:
-      f: Vec<u8>
+      - f: Vec<u8>
 ",
         &["invalid type `Vec<u8>`"],
     );
@@ -98,7 +119,7 @@ fn invalid_and_reserved_names() {
         "\
 records:
   'has space':
-    fields: { x: u8 }
+    fields: [{ x: u8 }]
 ",
         &["invalid name `has space`"],
     );
@@ -106,7 +127,7 @@ records:
         "\
 records:
   string:
-    fields: { x: u8 }
+    fields: [{ x: u8 }]
 ",
         &["`string` is a reserved type name"],
     );
@@ -119,7 +140,7 @@ fn unknown_record_reference() {
 records:
   R:
     fields:
-      f: Ghost
+      - f: Ghost
 ",
         &["unresolved reference"],
     );
@@ -132,7 +153,7 @@ fn recursive_record() {
 records:
   Node:
     fields:
-      next: { option: Node }
+      - next: { option: Node }
 ",
         &["record `Node` is recursive"],
     );
@@ -158,9 +179,9 @@ fn invalid_sibling_names_do_not_panic() {
         "\
 records:
   'a b':
-    fields: { x: u8 }
+    fields: [{ x: u8 }]
   'c d':
-    fields: { x: u8 }
+    fields: [{ x: u8 }]
 ",
         &["invalid name `a b`"],
     );
@@ -181,7 +202,7 @@ constraints:
 fn syntax_error_has_a_location() {
     let Err(Error::Invalid(diagnostics)) = parse_from_str(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: [
 ",
         None,

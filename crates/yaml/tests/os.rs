@@ -24,14 +24,14 @@ fn errors_of(src: &str) -> String {
 fn process_type_adds_canonical_record() {
     let schema = schema_of(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 entities:
   MyProcess:
     events:
       init:
         attributes:
-          process: { os: process }
+          - process: { os: process }
 ",
     );
 
@@ -57,16 +57,14 @@ entities:
 fn os_type_may_be_used_in_an_annotated_field() {
     let schema = schema_of(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 entities:
   MyProcess:
     events:
       init:
         attributes:
-          process:
-            type: { os: process }
-            doc: Platform process identity.
+          - process: { type: { os: process }, doc: Platform process identity. }
 ",
     );
 
@@ -88,20 +86,20 @@ entities:
 fn thread_type_adds_canonical_record_when_scoped_under_process() {
     let schema = schema_of(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 entities:
   MyProcess:
     events:
       init:
         attributes:
-          process: { os: process }
+          - process: { os: process }
   MyThread:
     events:
       init:
         attributes:
-          thread: { os: thread }
-          process: { scope-ref: MyProcess }
+          - thread: { os: thread }
+          - process: { scope-ref: MyProcess }
 ",
     );
 
@@ -113,15 +111,15 @@ entities:
 fn process_and_main_thread_may_share_an_entity_without_a_scope_reference() {
     let schema = schema_of(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 entities:
   Main:
     events:
       started:
         attributes:
-          process: { os: process }
-          thread: { os: thread }
+          - process: { os: process }
+          - thread: { os: thread }
 ",
     );
 
@@ -144,7 +142,7 @@ entities:
 fn process_record_on_multi_event_is_rejected() {
     let errors = errors_of(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 entities:
   MyProcess:
@@ -152,7 +150,7 @@ entities:
       observed:
         multi: true
         attributes:
-          process: { os: process }
+          - process: { os: process }
 ",
     );
 
@@ -163,14 +161,14 @@ entities:
 fn thread_without_process_ancestor_is_rejected() {
     let errors = errors_of(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 entities:
   MyThread:
     events:
       started:
         attributes:
-          thread: { os: thread }
+          - thread: { os: thread }
 ",
     );
 
@@ -181,7 +179,7 @@ entities:
 fn nested_os_records_are_rejected() {
     let errors = errors_of(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 entities:
   Target:
@@ -191,9 +189,9 @@ entities:
     events:
       init:
         attributes:
-          optional: { option: { os: process } }
-          processes: { list: { os: process } }
-          target: { ref: Target, data: { os: process } }
+          - optional: { option: { os: process } }
+          - processes: { list: { os: process } }
+          - target: { ref: Target, data: { os: process } }
 ",
     );
 
@@ -210,15 +208,15 @@ entities:
 fn duplicate_os_records_in_one_event_are_rejected() {
     let errors = errors_of(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 entities:
   MyProcess:
     events:
       init:
         attributes:
-          first: { os: process }
-          second: { os: process }
+          - first: { os: process }
+          - second: { os: process }
 ",
     );
 

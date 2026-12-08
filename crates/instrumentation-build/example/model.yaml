@@ -1,6 +1,6 @@
 # The event model, authored in YAML and compiled to instrumentation at build time.
 
-quent: '0.1.0'
+quent: '0.2.0'
 model: demo
 doc: Instrumentation model of the demo connection server.
 
@@ -8,16 +8,16 @@ records:
   Endpoint:
     doc: A network endpoint.
     fields:
-      host: string
-      port: u16
+      - host: string
+      - port: u16
   Meta:
     fields:
-      tags: { list: string }
-      extra: dynamic
+      - tags: { list: string }
+      - extra: dynamic
   Route:
     doc: Details of one routing edge to an upstream server.
     fields:
-      hops: u8
+      - hops: u8
 
 entities:
   Server:
@@ -30,7 +30,7 @@ entities:
     events:
       created:
         attributes:
-          process: { scope-ref: Server }
+          - process: { scope-ref: Server }
 
   Thread:
     doc: A worker thread on which queries can run.
@@ -38,18 +38,16 @@ entities:
     events:
       started:
         attributes:
-          pool: { scope-ref: ThreadPool }
+          - pool: { scope-ref: ThreadPool }
 
   MemoryPool:
     doc: A pool of memory used by queries.
     resource:
-      bytes:
-        kind: occupancy
-        known-bounds: true
+      - bytes: { kind: occupancy, known-bounds: true }
     events:
       created:
         attributes:
-          limits: { sets-resource-bounds: true }
+          - limits: { sets-resource-bounds: true }
 
   Connection:
     doc: A client connection.
@@ -57,18 +55,18 @@ entities:
       opened:
         doc: The connection was accepted.
         attributes:
-          peer: Endpoint
-          session: uuid
-          host: { scope-ref: Server }
+          - peer: Endpoint
+          - session: uuid
+          - host: { scope-ref: Server }
       transfer:
         multi: true
         attributes:
-          bytes: u64
-          meta: { option: Meta }
+          - bytes: u64
+          - meta: { option: Meta }
       routed:
         doc: Forwarded to an upstream server.
         attributes:
-          upstream: { ref: Server, data: Route }
+          - upstream: { ref: Server, data: Route }
       closed: {}
 
 fsms:
@@ -78,14 +76,14 @@ fsms:
       submitted:
         initial: true
         attributes:
-          text: string
-          connection: { scope-ref: Connection }
+          - text: string
+          - connection: { scope-ref: Connection }
         to: [running]
       running:
         attributes:
-          rows: u64
-          thread: { uses: Thread }
-          memory: { uses: MemoryPool }
+          - rows: u64
+          - thread: { uses: Thread }
+          - memory: { uses: MemoryPool }
         to: [running, ready]
       ready:
-        attributes: { ok: bool }
+        attributes: [{ ok: bool }]

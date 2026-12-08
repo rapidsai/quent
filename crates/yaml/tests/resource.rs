@@ -27,24 +27,24 @@ fn errors_of(src: &str) -> String {
 /// A memory resource used by a task FSM. Memory is bounded, so it
 /// carries a bounds event.
 const MEMORY_AND_TASK: &str = "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 entities:
   Memory:
     resource:
-      bandwidth: { kind: rate, known-bounds: true }
+      - bandwidth: { kind: rate, known-bounds: true }
     events:
       resized:
         multi: true
         attributes:
-          limits: { sets-resource-bounds: true }
+          - limits: { sets-resource-bounds: true }
 fsms:
   Task:
     states:
       running:
         initial: true
         attributes:
-          mem: { uses: Memory }
+          - mem: { uses: Memory }
         to: [done]
       done: {}
 ";
@@ -79,10 +79,66 @@ fn resource_declaration_generates_records_and_carries_bounds() {
 }
 
 #[test]
+fn generated_records_follow_capacity_sequence_order() {
+    let capacities = "[{ slots: { kind: occupancy, known-bounds: true } }, \
+                      { reads: { kind: rate } }, \
+                      { bytes: { kind: occupancy, known-bounds: true } }]";
+    let model = |resource: &str| {
+        format!(
+            "\
+quent: '0.2.0'
+model: m
+entities:
+  Pool:
+    resource: {resource}
+    events:
+      resized:
+        attributes:
+          - limits: {{ sets-resource-bounds: true }}
+"
+        )
+    };
+    let schema = schema_of(&model(capacities));
+    assert_eq!(
+        schema,
+        schema_of(&model(&format!("{{ capacities: {capacities} }}")))
+    );
+    for (record, expected) in [
+        ("PoolUsage", &["slots", "reads", "bytes"][..]),
+        ("PoolBounds", &["slots", "bytes"][..]),
+    ] {
+        assert_eq!(
+            schema
+                .record(&path(record))
+                .unwrap()
+                .fields()
+                .map(|field| field.name().to_string())
+                .collect::<Vec<_>>(),
+            expected,
+        );
+    }
+}
+
+#[test]
+fn resource_capacities_require_one_key_per_sequence_entry() {
+    for resource in [
+        "{ slots: { kind: occupancy } }",
+        "{ capacities: { slots: { kind: occupancy } } }",
+        "[{ slots: { kind: occupancy }, bytes: { kind: occupancy } }]",
+        "[[{ slots: { kind: occupancy } }]]",
+    ] {
+        let errors = errors_of(&format!(
+            "quent: '0.2.0'\nmodel: m\nentities:\n  Pool:\n    resource: {resource}\n    events: {{ ready: {{}} }}\n"
+        ));
+        assert!(errors.contains("ResourceDecl"), "{resource}: {errors}");
+    }
+}
+
+#[test]
 fn unit_resource_generates_an_empty_usage_record() {
     let schema = schema_of(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 entities:
   Thread:
@@ -107,7 +163,7 @@ entities:
 fn an_fsm_can_also_be_a_unit_resource() {
     let schema = schema_of(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 fsms:
   Worker:
@@ -128,19 +184,19 @@ fsms:
 fn an_fsm_resource_carries_its_bounds_on_a_transition() {
     let schema = schema_of(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 fsms:
   Pool:
     resource:
-      slots: { kind: occupancy, known-bounds: true }
+      - slots: { kind: occupancy, known-bounds: true }
     states:
       resizing:
         initial: true
         to: [resizing, done]
       done:
         attributes:
-          limits: { sets-resource-bounds: true }
+          - limits: { sets-resource-bounds: true }
 ",
     );
     let pool = schema.entity(&path("Pool")).unwrap();
@@ -178,7 +234,7 @@ fn uses_carries_the_usage_record_on_a_targeted_reference() {
 fn an_fsm_final_state_cannot_start_a_resource_usage() {
     let errors = errors_of(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 entities:
   Memory:
@@ -193,7 +249,7 @@ fsms:
         to: [finished]
       finished:
         attributes:
-          memory: { uses: Memory }
+          - memory: { uses: Memory }
 ",
     );
 
@@ -207,11 +263,11 @@ fsms:
 fn uses_target_must_declare_a_resource() {
     let errors = errors_of(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 records:
   WorkerUsage:
-    fields: {}
+    fields: []
 entities:
   Worker:
     events:
@@ -222,7 +278,7 @@ fsms:
       running:
         initial: true
         attributes:
-          worker: { uses: Worker }
+          - worker: { uses: Worker }
         to: [done]
       done: {}
 ",
@@ -238,30 +294,30 @@ fsms:
 fn generated_record_names_can_be_overridden() {
     let schema = schema_of(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 records:
   MemoryUsage:
-    fields: {}
+    fields: []
 entities:
   Memory:
     resource:
       capacities:
-        bytes: { kind: occupancy, known-bounds: true }
+        - bytes: { kind: occupancy, known-bounds: true }
       usage-record: MemoryClaim
       bounds-record: MemoryLimits
     events:
       resized:
         multi: true
         attributes:
-          limits: { sets-resource-bounds: true }
+          - limits: { sets-resource-bounds: true }
 fsms:
   Task:
     states:
       running:
         initial: true
         attributes:
-          memory: { uses: Memory }
+          - memory: { uses: Memory }
         to: [done]
       done: {}
 ",
@@ -309,17 +365,17 @@ fsms:
 fn resource_bounds_without_known_bounds_are_rejected() {
     let errors = errors_of(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 entities:
   Threads:
     resource:
-      slots: { kind: occupancy }
+      - slots: { kind: occupancy }
     events:
       resized:
         multi: true
         attributes:
-          limits: { sets-resource-bounds: true }
+          - limits: { sets-resource-bounds: true }
 ",
     );
     assert!(errors.contains("bounds are known"), "{errors}");
@@ -329,11 +385,11 @@ entities:
 fn generated_record_name_collision_is_rejected() {
     let errors = errors_of(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 records:
   MemoryUsage:
-    fields: {}
+    fields: []
 entities:
   Memory:
     resource: true
@@ -351,17 +407,17 @@ entities:
 fn resource_bounds_marker_must_be_true() {
     let errors = errors_of(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 entities:
   Memory:
     resource:
-      bytes: { kind: occupancy, known-bounds: true }
+      - bytes: { kind: occupancy, known-bounds: true }
     events:
       resized:
         multi: true
         attributes:
-          limits: { sets-resource-bounds: false }
+          - limits: { sets-resource-bounds: false }
 ",
     );
     assert!(errors.contains("must be `true`"), "{errors}");
@@ -371,7 +427,7 @@ entities:
 fn a_hand_written_resource_constraint_is_rejected() {
     let errors = errors_of(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 entities:
   Memory:
@@ -387,7 +443,7 @@ fn a_non_fsm_entity_using_a_resource_is_rejected() {
     // Requirement 3: only an FSM entity may use a resource.
     let errors = errors_of(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 entities:
   Thread:
@@ -398,7 +454,7 @@ entities:
     events:
       run:
         attributes:
-          thread: { uses: Thread }
+          - thread: { uses: Thread }
 ",
     );
     assert!(errors.contains("not an FSM"), "{errors}");

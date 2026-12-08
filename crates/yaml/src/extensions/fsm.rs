@@ -3,12 +3,13 @@
 
 //! FSM forms and their schema elaboration.
 
-use indexmap::IndexMap;
+use std::collections::BTreeMap;
+
 use quent_fsm::{FsmEntityBuilder, FsmEntityBuilderError, StateDecl};
 use quent_schema::{Entity, Record};
 use serde::Deserialize;
 
-use crate::ast::{AnnotationMap, Field};
+use crate::ast::{AnnotationMap, NamedField, deserialize_unique_string_map};
 use crate::diag::Diagnostics;
 use crate::extensions::Elaborator;
 use crate::extensions::dag::{self, DagEntityDecl};
@@ -22,13 +23,14 @@ pub(crate) struct FsmSpec {
     // Fields shared with core entities.
     #[serde(default)]
     pub(crate) doc: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_unique_string_map")]
     pub(crate) constraints: AnnotationMap,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_unique_string_map")]
     pub(crate) metadata: AnnotationMap,
 
     // FSM extension fields.
-    pub(crate) states: IndexMap<String, StateSpec>,
+    #[serde(deserialize_with = "deserialize_unique_string_map")]
+    pub(crate) states: BTreeMap<String, StateSpec>,
 
     // Fields contributed by composed extensions.
     #[serde(default)]
@@ -43,7 +45,7 @@ pub(crate) struct FsmSpec {
 pub(crate) struct StateSpec {
     // Fields shared with core events.
     #[serde(default)]
-    pub(crate) attributes: IndexMap<String, Field>,
+    pub(crate) attributes: Vec<NamedField>,
 
     // FSM extension fields.
     #[serde(default)]

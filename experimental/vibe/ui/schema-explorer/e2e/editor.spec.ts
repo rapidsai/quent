@@ -22,7 +22,7 @@ test('renders and edits YAML in the production build', async ({ page }) => {
   const executor = page.locator('.quent-entity-graph__node-content').filter({
     has: page.getByText('Executor', { exact: true }),
   });
-  await expect(executor.locator('small [data-quent-schema-name]')).toHaveText(['started', 'shut_down']);
+  await expect(executor.locator('small [data-quent-schema-name]')).toHaveText(['shut_down', 'started']);
 
   await editor.click();
   await page.keyboard.press('ControlOrMeta+Home');

@@ -3,7 +3,8 @@
 
 //! Log-sink forms and their schema elaboration.
 
-use indexmap::IndexMap;
+use std::collections::BTreeMap;
+
 use quent_log::{LevelDecl, LogEntityBuilder};
 use quent_schema::Entity;
 use quent_schema::builder::AnnotationsBuilder;
@@ -23,16 +24,16 @@ pub(crate) struct LogSpec {
     // Fields shared with core entities.
     #[serde(default)]
     doc: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "ast::deserialize_unique_string_map")]
     constraints: AnnotationMap,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "ast::deserialize_unique_string_map")]
     metadata: AnnotationMap,
-    #[serde(default)]
-    events: IndexMap<String, ast::Event>,
+    #[serde(default, deserialize_with = "ast::deserialize_unique_string_map")]
+    events: BTreeMap<String, ast::Event>,
 
     // Log extension fields.
     #[serde(default)]
-    attributes: IndexMap<String, ast::Field>,
+    attributes: Vec<ast::NamedField>,
     levels: Vec<LogLevel>,
 }
 
@@ -44,7 +45,7 @@ struct LogLevel {
     #[serde(default)]
     doc: Option<String>,
     #[serde(default)]
-    attributes: IndexMap<String, ast::Field>,
+    attributes: Vec<ast::NamedField>,
 }
 
 /// Elaborate a `logs:` declaration into one repeatable event per declared level.
