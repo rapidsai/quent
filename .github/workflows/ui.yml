@@ -151,6 +151,8 @@ jobs:
           path: |
             ui/playwright-report/
             ui/test-results/
+            ui/.e2e-data/server.log
+          include-hidden-files: true
           if-no-files-found: warn
           retention-days: 7
 
