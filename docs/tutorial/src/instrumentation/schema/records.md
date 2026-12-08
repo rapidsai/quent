@@ -3,6 +3,9 @@
 A record groups related fields into a named, reusable type. Event attributes
 can use a record name wherever they can use a scalar type.
 
+Declare `fields` as a sequence of one-key mappings, such as `- success: bool`.
+The generated record type keeps the fields in sequence order.
+
 ## YAML model
 
 ```yaml

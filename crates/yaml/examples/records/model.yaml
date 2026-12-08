@@ -1,12 +1,12 @@
-quent: '0.1.0'
+quent: '0.2.0'
 model: records
 
 records:
   # Reused by events on both Task and Batch.
   WorkResult:
     fields:
-      success: bool
-      items_processed: u64
+      - success: bool
+      - items_processed: u64
 
 entities:
   Task:
@@ -14,10 +14,10 @@ entities:
       started: {}
       ended:
         attributes:
-          result: WorkResult
+          - result: WorkResult
   Batch:
     events:
       started: {}
       ended:
         attributes:
-          result: WorkResult
+          - result: WorkResult

@@ -71,7 +71,7 @@ payload so mismatched or transplanted state can be rejected:
 
 Incoming state is treated as untrusted data and validated with the same Zod
 schema used by the UI and command-line tool. Limits are established on string
-and array lengths (see `deepLink.schema.ts`), and the complete absolute URL is
+and array lengths (see `viewState.schema.ts`), and the complete absolute URL is
 limited to 2,048 characters. Existing `v1` viewport/resource links remain
 decodable, as do `v2` timeline/operator snapshots. The v1
 `expandedResourceIds` name is retained for compatibility and may also contain
@@ -89,6 +89,31 @@ the selected operators, entity and resource filters, minimum usage, time window,
 sort direction, non-default page size, current results page, and selected entity
 ID. Selection is restored after the matching page loads.
 Entity links do not require or store a timeline viewport.
+
+Timeline snapshots may set `timeline.selectedEntityId` to open an entity's
+detail drawer. The matching entity chart must be visible and scoped to a row
+that can resolve the entity. For example:
+
+```json
+{
+  "timeline": {
+    "zoomRange": { "start": 12.5, "end": 48.75 },
+    "selectedEntityId": "entity-a"
+  },
+  "resources": {
+    "expandedRowIds": [
+      "engine-a",
+      "worker-a",
+      "resource-a",
+      "__long_entities_disclosure__resource-a"
+    ],
+    "pinnedRowIds": ["resource-a"],
+    "showNestedChartRows": true,
+    "resourceTypeSelections": [{ "rowId": "resource-a", "resourceType": "executor_thread" }],
+    "fsmSelections": [{ "rowId": "resource-a", "fsmType": "task" }]
+  }
+}
+```
 
 ## Agent commands
 

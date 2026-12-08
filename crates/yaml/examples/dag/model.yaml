@@ -1,4 +1,4 @@
-quent: '0.1.0'
+quent: '0.2.0'
 model: query_plan
 
 entities:
@@ -12,17 +12,13 @@ entities:
     events:
       declared:
         attributes:
-          plan:
-            dag: { in: Plan }
+          - plan: { dag: { in: Plan } }
 
   PlanEdge:
     dag: edge
     events:
       connected:
         attributes:
-          plan:
-            dag: { in: Plan }
-          source:
-            dag: { source: Operator }
-          target:
-            dag: { target: Operator }
+          - plan: { dag: { in: Plan } }
+          - source: { dag: { source: Operator } }
+          - target: { dag: { target: Operator } }

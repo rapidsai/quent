@@ -5,20 +5,18 @@
 Describe a worker with 16 threads and a job that requests four of them:
 
 ```yaml
-quent: "0.1.0"
+quent: "0.2.0"
 model: job_workload
 
 entities:
   Worker:
     resource:
-      threads:
-        kind: occupancy
-        known-bounds: true
+      - threads: { kind: occupancy, known-bounds: true }
     events:
       ready:
         attributes:
-          name: string
-          limits: { sets-resource-bounds: true }
+          - name: string
+          - limits: { sets-resource-bounds: true }
 
 fsms:
   Job:
@@ -26,12 +24,12 @@ fsms:
       queued:
         initial: true
         attributes:
-          name: string
-          requested_threads: u64
+          - name: string
+          - requested_threads: u64
         to: [running]
       running:
         attributes:
-          worker: { uses: Worker }
+          - worker: { uses: Worker }
         to: [completed]
       completed: {}
 ```
@@ -229,6 +227,10 @@ cargo run --manifest-path crates/yaml/examples/Cargo.toml --bin unit-resource
 A resource can expose a measured capacity instead of being indivisible. An
 `occupancy` usage records a quantity held for the duration of an FSM state.
 
+Put the capacity sequence directly under `resource`. To override a generated
+record name, put the sequence under `resource.capacities` and set
+`usage-record` or `bounds-record` alongside it.
+
 - [YAML model](examples/resource-capacity/model.yaml)
 - [Instrumentation API usage](examples/resource-capacity/src/main.rs)
 
@@ -292,17 +294,17 @@ logs:
   AppLog:
     doc: Application logging sink.
     attributes:
-      target: string
-      file: string
-      line: u32
-      module: string
-      thread_name: string
+      - target: string
+      - file: string
+      - line: u32
+      - module: string
+      - thread_name: string
     levels:
       - name: info
         doc: Informational messages.
       - name: error
         attributes:
-          error_code: u32
+          - error_code: u32
 ```
 
 Only `message` has built-in meaning. Names such as `target`, `file`, `line`, and
@@ -325,7 +327,7 @@ logs:
     events:
       initialized:
         attributes:
-          application: { scope-ref: Application }
+          - application: { scope-ref: Application }
     levels:
       - name: info
       - name: error
@@ -360,18 +362,18 @@ metrics:
     type: u64
     unit: "{item}"
     attributes:
-      average_batch_size: f64
+      - average_batch_size: f64
     events:
       initialized:
         attributes:
-          worker: { scope-ref: Worker }
+          - worker: { scope-ref: Worker }
     samples:
       enqueued:
         attributes:
-          priority: u8
+          - priority: u8
       dequeued:
         attributes:
-          context: dynamic
+          - context: dynamic
 ```
 
 The `type` must be a signed integer, unsigned integer, or floating-point type.
@@ -485,16 +487,11 @@ Write the version of Quent used when writing the YAML source in the `quent`
 field:
 
 ```yaml
-quent: "0.1.0"
+quent: "0.2.0"
 model: minimal
 
 # ...
 ```
 
-After upgrading Quent, the parser checks whether it still accepts sources based
-on that version. For example, Quent 0.2.0 may still accept the source above
-despite breaking changes elsewhere. If it no longer supports sources based on
-0.1.0, it reports an unsupported version. The source then needs migration.
-
-The current parser accepts versions in the range `>=0.1, <0.3`. See the
+The parser accepts versions in the range `>=0.2, <0.3`. See the
 [versioning policy](../../CONTRIBUTING.md#versioning).

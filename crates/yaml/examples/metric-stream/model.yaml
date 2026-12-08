@@ -13,11 +13,11 @@ metrics:
     events:
       initialized:
         attributes:
-          worker: { scope-ref: Worker }
+          - worker: { scope-ref: Worker }
     samples:
       enqueued:
         attributes:
-          priority: u8
+          - priority: u8
       dequeued:
         attributes:
-          context: dynamic
+          - context: dynamic

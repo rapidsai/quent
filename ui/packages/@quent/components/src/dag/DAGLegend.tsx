@@ -214,7 +214,7 @@ export const DAGLegend = ({ isDark, statQuantitySpecs = {}, statisticFields }: D
   }
 
   return (
-    <Panel position="bottom-left" className="min-w-[175px] max-w-[40%]">
+    <Panel position="bottom-left" className="m-4 min-w-[175px] max-w-[40%]">
       <div className="flex min-w-0 max-w-full flex-col gap-2.5 overflow-hidden rounded-md border bg-card/90 px-3 py-2.5 text-card-foreground shadow-md backdrop-blur-sm">
         <NodeLegendContent
           coloring={nodeColoring}

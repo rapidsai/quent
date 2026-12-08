@@ -48,7 +48,7 @@ fn ref_annotations<'s>(
 fn ref_emits_target_only() {
     let schema = schema_of(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 entities:
   Cluster:
@@ -58,7 +58,7 @@ entities:
     events:
       started:
         attributes:
-          cluster: { ref: Cluster }
+          - cluster: { ref: Cluster }
 ",
     );
     assert_eq!(cardinality(&schema, "Engine", "started"), Cardinality::Once);
@@ -71,7 +71,7 @@ entities:
 fn ref_can_carry_data() {
     let schema = schema_of(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 entities:
   Cluster:
@@ -82,9 +82,7 @@ entities:
       started:
         multi: true
         attributes:
-          cluster:
-            ref: Cluster
-            data: u64
+          - cluster: { ref: Cluster, data: u64 }
 ",
     );
     assert_eq!(
@@ -113,7 +111,7 @@ fn scope_emits_target_and_tree() {
     // Cluster is the root (no scope), Engine is scoped by it — a valid tree.
     let schema = schema_of(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 entities:
   Cluster:
@@ -123,9 +121,7 @@ entities:
     events:
       started:
         attributes:
-          parent:
-            scope-ref: Cluster
-            data: u64
+          - parent: { scope-ref: Cluster, data: u64 }
 ",
     );
     let field = schema
@@ -150,7 +146,7 @@ entities:
 fn scope_references_allow_separate_roots() {
     schema_of(
         "
-quent: '0.1.0'
+quent: '0.2.0'
 model: multiple_roots
 entities:
   RootA:
@@ -163,12 +159,12 @@ entities:
     events:
       created:
         attributes:
-          parent: { scope-ref: RootA }
+          - parent: { scope-ref: RootA }
   WorkerB:
     events:
       created:
         attributes:
-          parent: { scope-ref: RootB }
+          - parent: { scope-ref: RootB }
 ",
     );
 }

@@ -4,24 +4,24 @@
 use quent_instrumentation_build::{Options, generate};
 
 const MODEL: &str = r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: cpp_list_test
 
 records:
   Item:
     fields:
-      value: u32
+      - value: u32
 
 entities:
   Batch:
     events:
       recorded:
         attributes:
-          flags: { list: bool }
-          ids: { list: uuid }
-          items: { list: Item }
-          extras: { list: dynamic }
-          matrix: { list: { list: u16 } }
+          - flags: { list: bool }
+          - ids: { list: uuid }
+          - items: { list: Item }
+          - extras: { list: dynamic }
+          - matrix: { list: { list: u16 } }
 "#;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

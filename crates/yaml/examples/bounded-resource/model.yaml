@@ -1,18 +1,16 @@
-quent: '0.1.0'
+quent: '0.2.0'
 model: bounded_resource
 
 entities:
   Memory:
     resource:
-      bytes:
-        kind: occupancy
-        known-bounds: true
+      - bytes: { kind: occupancy, known-bounds: true }
     events:
       resized:
         multi: true
         attributes:
           # MemoryBounds is generated because bytes has known bounds.
-          limits: { sets-resource-bounds: true }
+          - limits: { sets-resource-bounds: true }
 
 fsms:
   Task:
@@ -20,6 +18,6 @@ fsms:
       running:
         initial: true
         attributes:
-          memory: { uses: Memory }
+          - memory: { uses: Memory }
         to: [completed]
       completed: {}

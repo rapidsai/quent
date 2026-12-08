@@ -29,11 +29,17 @@ mkdir -p "$DATA_DIR"
   --output-dir "$DATA_DIR" \
   > "$DATA_DIR/server.log" 2>&1 &
 SERVER_PID=$!
+trap '
+  if (( $? != 0 )); then
+    tail -n 100 "$DATA_DIR/server.log" >&2
+  fi
+' EXIT
 echo "$SERVER_PID" > "$DATA_DIR/server.pid"
 
 wait_for_url() {
   local url="$1"
-  local deadline=$(( $(date +%s) + 120 ))
+  # The startup deadline includes the Cargo build.
+  local deadline=$(( $(date +%s) + 300 ))
   until curl -sf "$url" > /dev/null 2>&1; do
     if ! kill -0 "$SERVER_PID" 2>/dev/null; then
       echo "quent-simulator-server (pid $SERVER_PID) exited before becoming ready" >&2

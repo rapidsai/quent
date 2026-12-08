@@ -48,20 +48,20 @@ for (const [name, entityCount] of examples) {
 }
 
 const osSchema = JSON.parse(parse_schema_json(`
-quent: "0.1.0"
+quent: "0.2.0"
 model: OsRecords
 entities:
   Process:
     events:
       started:
         attributes:
-          process: quent::os::Process
+          - process: quent::os::Process
 `));
 assert.ok(osSchema.records.some(({ path }) => (
   path.name === 'Process' && path.namespace.join('::') === 'quent::os'
 )));
 
 assert.throws(
-  () => parse_schema_json('quent: "0.1.0"\nmodel: broken\nentities: ['),
+  () => parse_schema_json('quent: "0.2.0"\nmodel: broken\nentities: ['),
   /editor\.yaml/,
 );

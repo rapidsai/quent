@@ -3,7 +3,8 @@
 
 //! Metric stream forms and their schema elaboration.
 
-use indexmap::IndexMap;
+use std::collections::BTreeMap;
+
 use quent_metric::{
     MetricEntityBuilder, MetricEntityBuilderError, SampleDecl, is_sample_value_type,
 };
@@ -23,17 +24,18 @@ use crate::lower::{
 pub(crate) struct MetricSpec {
     #[serde(default)]
     doc: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "ast::deserialize_unique_string_map")]
     constraints: AnnotationMap,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "ast::deserialize_unique_string_map")]
     metadata: AnnotationMap,
-    #[serde(default)]
-    events: IndexMap<String, ast::Event>,
+    #[serde(default, deserialize_with = "ast::deserialize_unique_string_map")]
+    events: BTreeMap<String, ast::Event>,
     r#type: ast::TypeExpr,
     unit: Option<String>,
     #[serde(default)]
-    attributes: IndexMap<String, ast::Field>,
-    samples: IndexMap<String, SampleSpec>,
+    attributes: Vec<ast::NamedField>,
+    #[serde(deserialize_with = "ast::deserialize_unique_string_map")]
+    samples: BTreeMap<String, SampleSpec>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -41,12 +43,12 @@ pub(crate) struct MetricSpec {
 struct SampleSpec {
     #[serde(default)]
     doc: Option<String>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "ast::deserialize_unique_string_map")]
     constraints: AnnotationMap,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "ast::deserialize_unique_string_map")]
     metadata: AnnotationMap,
     #[serde(default)]
-    attributes: IndexMap<String, ast::Field>,
+    attributes: Vec<ast::NamedField>,
 }
 
 /// Elaborate a `metrics:` declaration into an entity with repeatable sample events.
