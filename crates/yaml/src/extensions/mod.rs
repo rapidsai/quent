@@ -16,6 +16,7 @@ use quent_constraints::{Constraint, validate};
 use quent_dag::{DagConstraint, DagRole};
 use quent_fsm::FsmConstraint;
 use quent_log::LogConstraint;
+use quent_metric::MetricConstraint;
 use quent_os::OsConstraint;
 use quent_ref_target::RefTargetConstraint;
 use quent_ref_tree::RefTreeConstraint;
@@ -29,6 +30,7 @@ use crate::diag::{Diagnostic, Diagnostics};
 pub(crate) mod dag;
 pub(crate) mod fsm;
 pub(crate) mod log;
+pub(crate) mod metric;
 pub(crate) mod os;
 pub(crate) mod reference;
 pub(crate) mod resource;
@@ -87,6 +89,11 @@ impl Elaborator {
         }
         for (name, spec) in &model.logs {
             if let Some(entity) = log::elaborate(name, spec, self, sink) {
+                entities.push(entity);
+            }
+        }
+        for (name, spec) in &model.metrics {
+            if let Some(entity) = metric::elaborate(name, spec, self, sink) {
                 entities.push(entity);
             }
         }
@@ -230,6 +237,10 @@ impl Elaborator {
                 )
             } else if name == LogConstraint::NAME {
                 Some("the log constraint is set from a `logs:` declaration, not written directly")
+            } else if name == MetricConstraint::NAME {
+                Some(
+                    "the metric constraint is set from a `metrics:` declaration, not written directly",
+                )
             } else {
                 None
             };
@@ -251,6 +262,7 @@ pub(crate) fn validate_schema(schema: &Schema, sink: &mut Diagnostics) -> Option
         ResourceConstraint,
         OsConstraint,
         LogConstraint,
+        MetricConstraint,
         DagConstraint,
     )>(schema);
     if let Err(error) = report.base_constraints {
@@ -276,7 +288,7 @@ pub(crate) fn validate_schema(schema: &Schema, sink: &mut Diagnostics) -> Option
         }
     }
 
-    let (ref_target, ref_tree, fsm, resource, os, log, dag) = report.results;
+    let (ref_target, ref_tree, fsm, resource, os, log, metric, dag) = report.results;
     for result in [
         ref_target.map_err(|error| error.to_string()),
         ref_tree.map_err(|error| error.to_string()),
@@ -284,6 +296,7 @@ pub(crate) fn validate_schema(schema: &Schema, sink: &mut Diagnostics) -> Option
         resource.map_err(|error| error.to_string()),
         os.map_err(|error| error.to_string()),
         log.map_err(|error| error.to_string()),
+        metric.map_err(|error| error.to_string()),
         dag.map_err(|error| error.to_string()),
     ] {
         if let Err(error) = result {

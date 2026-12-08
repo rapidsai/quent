@@ -1,0 +1,16 @@
+[build-system]
+requires = ["maturin>=1.10,<2"]
+build-backend = "maturin"
+
+[project]
+name = "quent-tutorial-metric-stream"
+version = "0.2.0"
+requires-python = ">=3.11"
+
+[tool.maturin]
+manifest-path = "bridge/Cargo.toml"
+module-name = "quent_tutorial_metric_stream"
+include = [
+  { path = "quent_tutorial_metric_stream/__init__.pyi", from = "out-dir", to = "" },
+  { path = "quent_tutorial_metric_stream/py.typed", from = "out-dir", to = "" },
+]

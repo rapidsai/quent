@@ -5,8 +5,8 @@
 
 pub mod utils;
 
-mod duplicate_type_paths;
 mod entities_without_events;
+mod invalid_names;
 mod recursive_record;
 mod unregistered_constraints;
 mod unresolved_refs;
@@ -44,9 +44,9 @@ pub trait Constraint: Visitor + Default {
 
 /// Errors surfaced from validating base constraints.
 ///
-/// Base constraints are constraints that cause the non-annotated parts of the
-/// schema to be internally inconsistent.
+/// Base constraints check the structural consistency of the schema.
 #[derive(Debug)]
+#[non_exhaustive]
 pub struct BaseConstraintsError {
     /// Invalid references
     pub invalid_references: Vec<String>,
@@ -54,11 +54,18 @@ pub struct BaseConstraintsError {
     pub recursive_records: Vec<String>,
     /// Entities that declare no events.
     pub entities_without_events: Vec<String>,
-    /// Paths declared by both a record and an entity.
+    /// Paths declared more than once among entities and records.
     pub duplicate_type_paths: Vec<String>,
+    /// Duplicate member names and empty constraint or metadata names.
+    pub invalid_member_names: Vec<String>,
 }
 impl Display for BaseConstraintsError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let duplicate_type_paths: Vec<_> = self
+            .duplicate_type_paths
+            .iter()
+            .map(|path| format!("duplicate type path `{path}`"))
+            .collect();
         write!(
             f,
             "base constraints failed to validate:\n{}",
@@ -66,7 +73,8 @@ impl Display for BaseConstraintsError {
                 utils::bullet_list(&self.invalid_references),
                 utils::bullet_list(&self.recursive_records),
                 utils::bullet_list(&self.entities_without_events),
-                utils::bullet_list(&self.duplicate_type_paths),
+                utils::bullet_list(&duplicate_type_paths),
+                utils::bullet_list(&self.invalid_member_names),
             ]
             .join("\n")
         )
@@ -133,14 +141,14 @@ pub fn validate<C: Constraints>(schema: &Schema) -> Report<C::Output> {
         unregistered_constraints,
         recursive_records,
         entities_without_events,
-        duplicate_type_paths,
+        (duplicate_type_paths, invalid_member_names),
         results,
     ) = schema.walk((
-        unresolved_refs::UnresolvedReferences::default(),
+        unresolved_refs::UnresolvedReferences::new(schema),
         unregistered_constraints::UnregisteredConstraints::new(C::NAMES),
         recursive_record::RecursiveRecords::default(),
         entities_without_events::EntitiesWithoutEvents::default(),
-        duplicate_type_paths::DuplicateTypePaths::default(),
+        invalid_names::InvalidNames::default(),
         C::default(),
     ));
     Report {
@@ -150,13 +158,15 @@ pub fn validate<C: Constraints>(schema: &Schema) -> Report<C::Output> {
             recursive_records.len(),
             entities_without_events.len(),
             duplicate_type_paths.len(),
+            invalid_member_names.len(),
         ) {
-            (0, 0, 0, 0) => Ok(()),
+            (0, 0, 0, 0, 0) => Ok(()),
             _ => Err(BaseConstraintsError {
                 invalid_references,
                 recursive_records,
                 entities_without_events,
                 duplicate_type_paths,
+                invalid_member_names,
             }),
         },
         results,

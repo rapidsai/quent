@@ -20,6 +20,7 @@ tempfile = "3"
 
 [build-dependencies]
 quent-fsm = { path = "../../../fsm" }
+quent-resource = { path = "../../../resource" }
 quent-schema = { path = "../../../schema", features = ["test-utils"] }
 quent-store-build = { path = "../.." }
 quent-yaml = { path = "../../../yaml" }

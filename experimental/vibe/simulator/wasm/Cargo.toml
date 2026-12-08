@@ -13,6 +13,14 @@ generate = [
     "dep:tempfile",
     "quent-simulator-store/filesystem",
 ]
+generate-demo-gif = [
+    "dep:quent-instrumentation",
+    "dep:quent-browser-bundle-build",
+    "dep:quent-simulator-instrumentation",
+    "dep:quent-simulator-showcase",
+    "dep:tempfile",
+    "quent-simulator-store/filesystem",
+]
 
 [lib]
 crate-type = ["cdylib", "rlib"]
@@ -22,16 +30,19 @@ name = "generate-demo"
 path = "src/bin/generate.rs"
 required-features = ["generate"]
 
+[[bin]]
+name = "generate-demo-gif"
+path = "src/bin/generate_demo_gif.rs"
+required-features = ["generate-demo-gif"]
+
 [dependencies]
-postcard.workspace = true
 quent-browser-bundle.workspace = true
 quent-browser-bundle-build = { workspace = true, optional = true }
-quent-events = { path = "../../../../crates/events", features = ["serde"] }
 quent-instrumentation = { path = "../../../../crates/instrumentation", optional = true }
-quent-query-engine-analyzer = { path = "../../../../domains/query_engine/analyzer" }
 quent-query-engine-browser = { workspace = true, features = ["wasm"] }
 quent-simulator-analyzer = { path = "../analyzer", default-features = false }
 quent-simulator-instrumentation = { path = "../instrumentation", optional = true }
+quent-simulator-showcase = { path = "../showcase", optional = true }
 quent-simulator-store = { path = "../store", default-features = false }
 quent-simulator = { path = "../application", optional = true }
 wasm-bindgen-futures = "=0.4.80"

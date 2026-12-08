@@ -4,9 +4,9 @@
 //! Tests model-wide storage using events exported by the instrumentation example.
 
 use quent_store::{
-    Error, Id,
+    Error,
     context::ContextSet,
-    entity::{BorrowedEventSequenceStore, EntityHandle, EntityStore, native::NativeStore},
+    entity::{BorrowedEventSequenceStore, EntityHandle, EntityStore, Id, native::NativeStore},
     event::filesystem,
     fsm::{FsmHandle, TransitionHandle},
 };
@@ -30,9 +30,10 @@ fn loads_example_events_into_the_model_store() {
             store.entities::<demo::Server>().unwrap().count(),
             store.entities::<demo::ThreadPool>().unwrap().count(),
             store.entities::<demo::Thread>().unwrap().count(),
+            store.entities::<demo::MemoryPool>().unwrap().count(),
             store.entities::<Query>().unwrap().count(),
         ],
-        [1; 5]
+        [1; 6]
     );
 
     let id = store.entities::<Connection>().unwrap().next().unwrap();

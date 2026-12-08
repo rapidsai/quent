@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+use quent_resource::{Capacity, CapacityKind, Resource, ResourceBuilder};
 use quent_schema::{
     Cardinality, DataType, Schema,
-    builder::AnnotationsBuilder,
-    test_utils::{entity, event, event_with, field, record, record_type},
+    builder::{AnnotationsBuilder, EntityBuilder, RecordBuilder},
+    test_utils::{entity, event, event_with, field, ident, path, record, record_type},
 };
 
 fn task() -> quent_schema::Entity {
@@ -41,11 +42,71 @@ fn task() -> quent_schema::Entity {
         .unwrap()
 }
 
-fn reference(data: Option<DataType>) -> DataType {
+pub(super) fn resource_schema() -> Schema {
+    let annotation = |resource: Resource| {
+        AnnotationsBuilder::new()
+            .with_constraint(Resource::NAME, Some(resource.constraint_data().unwrap()))
+            .build()
+            .unwrap()
+    };
+    let memory_path = path("Hardware::Memory");
+    let parts =
+        ResourceBuilder::with_record_paths(memory_path.clone(), path("Usage"), path("Limits"))
+            .with_capacity(ident("bytes"), Capacity::new(CapacityKind::Occupancy, true))
+            .with_capacity(ident("ops"), Capacity::new(CapacityKind::Rate, false))
+            .build()
+            .unwrap();
+    let memory = EntityBuilder::new(memory_path.clone())
+        .with_annotations(annotation(parts.definition))
+        .with_event(event("capacities", [field("limit", record_type("Limits"))]))
+        .with_event(event_with(
+            "bound_updates",
+            Cardinality::Multi,
+            [field(
+                "limit",
+                DataType::Option(Box::new(record_type("Limits"))),
+            )],
+        ))
+        .build()
+        .unwrap();
+    let limits = parts.bounds.unwrap();
+    let usage = RecordBuilder::new(path("Usage"))
+        .with_annotations(annotation(Resource::Usage {
+            resource: memory_path,
+        }))
+        .with_field(field("bytes", DataType::Option(Box::new(DataType::U16))))
+        .with_field(field("ops", DataType::U64))
+        .build()
+        .unwrap();
+    let reference = DataType::EntityRef {
+        data: Some(Box::new(DataType::Option(Box::new(record_type("Usage"))))),
+        annotations: Default::default(),
+    };
+    let worker = quent_fsm::FsmEntityBuilder::new(path("Worker"))
+        .with_states([
+            quent_fsm::StateDecl {
+                name: ident("claim"),
+                attributes: vec![field("claims", DataType::List(Box::new(reference)))],
+                to: vec![ident("done")],
+                initial: true,
+            },
+            quent_fsm::StateDecl {
+                name: ident("done"),
+                attributes: vec![],
+                to: vec![],
+                initial: false,
+            },
+        ])
+        .build()
+        .unwrap();
+    quent_schema::test_utils::schema("ResourceDemo", [worker, memory], [limits, usage])
+}
+
+fn reference(target: &str, data: Option<DataType>) -> DataType {
     DataType::EntityRef {
         data: data.map(Box::new),
         annotations: AnnotationsBuilder::new()
-            .with_constraint("quent.ref-target.v0.1.0", Some("Parent".to_owned()))
+            .with_constraint("quent.ref-target.v0.1.0", Some(target.to_owned()))
             .build()
             .unwrap(),
     }
@@ -79,15 +140,19 @@ pub(super) fn schema() -> Schema {
                             field("attributes", DataType::DynamicRecord),
                             field("shared", record_type("Shared")),
                             field("local", record_type("Nested::Record")),
-                            field("parent", reference(None)),
+                            field("parent", reference("Parent", None)),
                             field(
                                 "peers",
-                                DataType::List(Box::new(reference(Some(record_type("Shared"))))),
+                                DataType::List(Box::new(reference(
+                                    "Parent",
+                                    Some(record_type("Shared")),
+                                ))),
                             ),
                         ],
                     ),
                     event("renamed", [field("string", DataType::String)]),
                     event("properties", []),
+                    event("parent_id", []),
                     event("key", []),
                     event(
                         "metadata",
@@ -112,5 +177,55 @@ pub(super) fn schema() -> Schema {
             record("Shared", [field("label", DataType::String)]),
             record("Nested::Record", [field("count", DataType::U64)]),
         ],
+    )
+}
+
+pub(super) fn tree_schema() -> Schema {
+    fn parent(target: &str) -> DataType {
+        DataType::EntityRef {
+            data: None,
+            annotations: AnnotationsBuilder::new()
+                .with_constraint("quent.ref-target.v0.1.0", Some(target.to_owned()))
+                .with_constraint("quent.ref-tree.v0.1.0", None)
+                .build()
+                .unwrap(),
+        }
+    }
+    quent_schema::test_utils::schema(
+        "Tree",
+        [
+            entity("Root", [event("created", [])]),
+            entity("OtherRoot", [event("created", [])]),
+            entity(
+                "Z::Branch",
+                [event("created", [field("parent", parent("Root"))])],
+            ),
+            entity(
+                "Branch",
+                [
+                    event("created", [field("parent", parent("Root"))]),
+                    event_with(
+                        "declared",
+                        Cardinality::Multi,
+                        [field("parent", parent("Root"))],
+                    ),
+                ],
+            ),
+            entity(
+                "Leaf",
+                [
+                    event("created", [field("parent", parent("Branch"))]),
+                    event("unrelated", [field("reference", reference("Branch", None))]),
+                    event("declared", [field("parent", record_type("ParentRecord"))]),
+                ],
+            ),
+        ],
+        [record(
+            "ParentRecord",
+            [field(
+                "type",
+                DataType::Option(Box::new(DataType::List(Box::new(parent("Branch"))))),
+            )],
+        )],
     )
 }

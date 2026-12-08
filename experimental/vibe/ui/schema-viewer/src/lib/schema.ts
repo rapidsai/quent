@@ -39,11 +39,7 @@ export function constraintData(
   annotations: Annotations,
   name: string,
 ): string | null | undefined {
-  const direct = annotations.constraints[name];
-  if (direct) {
-    return direct.data;
-  }
-  return Object.values(annotations.constraints).find(
+  return annotations.constraints.find(
     (constraint) => constraint.name === name,
   )?.data;
 }
@@ -52,12 +48,7 @@ export function hasConstraint(
   annotations: Annotations,
   name: string,
 ): boolean {
-  return (
-    name in annotations.constraints ||
-    Object.values(annotations.constraints).some(
-      (constraint) => constraint.name === name,
-    )
-  );
+  return annotations.constraints.some((constraint) => constraint.name === name);
 }
 
 export function parseConstraintPath(value: string | null | undefined): Path | null {
@@ -77,21 +68,22 @@ export function buildEntityGraph(schema: Schema | null): EntityGraphModel {
   }
 
   const records = new Map(
-    schema.records.map(([path, record]) => [pathKey(path), record]),
+    schema.records.map((record) => [pathKey(record.path), record]),
   );
   const references: EntityReference[] = [];
 
-  for (const [, entity] of schema.entities) {
+  for (const entity of schema.entities) {
     collectEntityReferences(entity, records, references);
   }
 
   return {
-    nodes: schema.entities.map(([path, entity]) => {
+    nodes: schema.entities.map((entity) => {
+      const { path } = entity;
       const resource = parseResource(entity.annotations);
       return {
         id: pathKey(path),
         path,
-        eventCount: Object.keys(entity.events).length,
+        eventCount: entity.events.length,
         referenceCount: references.filter(
           (reference) => pathKey(reference.source) === pathKey(path),
         ).length,
@@ -108,8 +100,8 @@ function collectEntityReferences(
   records: Map<string, SchemaRecord>,
   output: EntityReference[],
 ): void {
-  for (const event of Object.values(entity.events)) {
-    for (const field of Object.values(event.payload)) {
+  for (const event of entity.events) {
+    for (const field of event.payload) {
       collectTypeReferences({
         type: field.ty,
         source: entity.path,
@@ -194,7 +186,7 @@ function collectRecordReferences(
 
   const visitedRecords = new Set(input.visitedRecords);
   visitedRecords.add(key);
-  for (const field of Object.values(record.fields)) {
+  for (const field of record.fields) {
     collectTypeReferences({
       ...input,
       type: field.ty,
@@ -215,12 +207,12 @@ export function parseFsm(entity: Entity): FsmTopology | null {
     if (!isFsmPayload(value)) {
       return null;
     }
-    const explicitExit = Object.hasOwn(entity.events, 'exit') &&
+    const explicitExit = entity.events.some((event) => event.name === 'exit') &&
       value.transitions.some((transition) => transition.target === 'exit');
     const transitions = explicitExit
       ? value.transitions.filter((transition) => transition.target !== 'exit')
       : value.transitions;
-    const states = Object.keys(entity.events).filter(
+    const states = entity.events.map((event) => event.name).filter(
       (state) => !explicitExit || state !== 'exit',
     );
     const transitionSources = new Set(
@@ -319,19 +311,19 @@ export function buildResources(schema: Schema | null): ResourceDefinition[] {
     string,
     { kind: 'usage' | 'bounds'; resource: Path; fields: string[]; record: Path }
   >();
-  for (const [, record] of schema.records) {
+  for (const record of schema.records) {
     const role = parseResource(record.annotations);
     if (role?.kind === 'usage' || role?.kind === 'bounds') {
       recordRoles.set(pathKey(record.path), {
         ...role,
         record: record.path,
-        fields: Object.keys(record.fields),
+        fields: record.fields.map((field) => field.name),
       });
     }
   }
 
   const consumers = collectResourceConsumers(schema, recordRoles);
-  return schema.entities.flatMap(([, entity]) => {
+  return schema.entities.flatMap((entity) => {
     const role = parseResource(entity.annotations);
     if (role?.kind !== 'definition') {
       return [];
@@ -368,11 +360,11 @@ function collectResourceConsumers(
 ): Map<string, ResourceConsumer[]> {
   const output = new Map<string, ResourceConsumer[]>();
   const records = new Map(
-    schema.records.map(([path, record]) => [pathKey(path), record]),
+    schema.records.map((record) => [pathKey(record.path), record]),
   );
-  for (const [, entity] of schema.entities) {
-    for (const event of Object.values(entity.events)) {
-      for (const field of Object.values(event.payload)) {
+  for (const entity of schema.entities) {
+    for (const event of entity.events) {
+      for (const field of event.payload) {
         collectResourceConsumerFromType({
           type: field.ty,
           entity: entity.path,
@@ -447,7 +439,7 @@ function collectResourceConsumerFromType(
   }
   const visited = new Set(input.visited);
   visited.add(recordKey);
-  for (const field of Object.values(record.fields)) {
+  for (const field of record.fields) {
     collectResourceConsumerFromType({
       ...input,
       type: field.ty,
@@ -564,9 +556,9 @@ function collectDataTypeParts(type: DataType, parts: DataTypePart[]): void {
 }
 
 export function fieldsOf(
-  fields: Record<string, Field>,
+  fields: Field[],
 ): Array<{ name: string; type: string; ty: DataType }> {
-  return Object.values(fields).map((field) => ({
+  return fields.map((field) => ({
     name: field.name,
     type: formatDataType(field.ty),
     ty: field.ty,

@@ -19,7 +19,7 @@ describe('schema adapters', () => {
   test('stress fixture covers schema and built-in constraint variants', () => {
     const typeKinds = new Set<string>();
     const constraintNames = new Set<string>(
-      Object.keys(sampleSchema.annotations.constraints),
+      sampleSchema.annotations.constraints.map((entry) => entry.name),
     );
     const visitType = (type: DataType): void => {
       if (typeof type === 'string') {
@@ -41,7 +41,7 @@ describe('schema adapters', () => {
         return;
       }
       typeKinds.add('EntityRef');
-      for (const name of Object.keys(type.EntityRef.annotations.constraints)) {
+      for (const name of type.EntityRef.annotations.constraints.map((entry) => entry.name)) {
         constraintNames.add(name);
       }
       if (type.EntityRef.data) {
@@ -49,19 +49,19 @@ describe('schema adapters', () => {
       }
     };
 
-    for (const [, value] of [
+    for (const value of [
       ...sampleSchema.entities,
       ...sampleSchema.records,
     ]) {
-      for (const name of Object.keys(value.annotations.constraints)) {
+      for (const name of value.annotations.constraints.map((entry) => entry.name)) {
         constraintNames.add(name);
       }
       const fieldMaps =
         'events' in value
-          ? Object.values(value.events).map((item) => item.payload)
+          ? value.events.map((item) => item.payload)
           : [value.fields];
       for (const fields of fieldMaps) {
-        for (const item of Object.values(fields)) {
+        for (const item of fields) {
           visitType(item.ty);
         }
       }
@@ -99,10 +99,10 @@ describe('schema adapters', () => {
     );
     expect(sampleSchema.records).toHaveLength(21);
     expect(
-      sampleSchema.entities.filter(([, value]) => parseFsm(value)),
+      sampleSchema.entities.filter((value) => parseFsm(value)),
     ).toHaveLength(9);
     expect(sampleSchema.annotations.docs).not.toBeNull();
-    expect(Object.keys(sampleSchema.annotations.metadata)).not.toHaveLength(0);
+    expect(sampleSchema.annotations.metadata).not.toHaveLength(0);
   });
 
   test('extracts entity references and tree roles', () => {
@@ -283,8 +283,8 @@ describe('schema adapters', () => {
 
   test('decodes FSM topology', () => {
     const worker = sampleSchema.entities.find(
-      ([path]) => pathKey(path) === 'Service::Worker',
-    )![1];
+      ({ path }) => pathKey(path) === 'Service::Worker',
+    )!;
 
     expect(parseFsm(worker)).toEqual({
       initialState: 'starting',
@@ -298,22 +298,17 @@ describe('schema adapters', () => {
       exitStates: ['stopped'],
       states: ['starting', 'idle', 'busy', 'draining', 'stopped'],
     });
-    expect(worker.events.idle.cardinality).toBe('Multi');
-    expect(worker.events.busy.cardinality).toBe('Multi');
-    expect(worker.events.starting.cardinality).toBe('Once');
+    expect(worker.events.find((event) => event.name === 'idle')!.cardinality).toBe('Multi');
+    expect(worker.events.find((event) => event.name === 'busy')!.cardinality).toBe('Multi');
+    expect(worker.events.find((event) => event.name === 'starting')!.cardinality).toBe('Once');
   });
 
   test('adapts an explicit exit state to the topology exit marker', () => {
     const worker = structuredClone(sampleSchema.entities.find(
-      ([path]) => pathKey(path) === 'Service::Worker',
-    )![1]);
-    const exit = structuredClone(worker.events.stopped!);
-    delete worker.events.stopped;
-    worker.events.exit = {
-      ...exit,
-      name: 'exit',
-    };
-    worker.annotations.constraints[FSM_CONSTRAINT]!.data = JSON.stringify({
+      ({ path }) => pathKey(path) === 'Service::Worker',
+    )!);
+    worker.events.find((event) => event.name === 'stopped')!.name = 'exit';
+    worker.annotations.constraints.find((entry) => entry.name === FSM_CONSTRAINT)!.data = JSON.stringify({
       initial_state: 'starting',
       transitions: [
         { source: 'starting', target: 'idle' },

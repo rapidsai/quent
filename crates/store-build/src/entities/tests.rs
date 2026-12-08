@@ -37,6 +37,8 @@ fn generation_defaults_to_native_and_is_independent_of_loading() {
     assert!(!source.contains("pub type TaskStore"));
     assert!(source.contains("pub mod task"));
     assert!(source.contains("pub struct DemoStore"));
+    assert!(source.contains("pub enum DemoEntityId"));
+    assert!(!source.contains("pub fn walk_tree"));
     assert!(!source.contains("pub mod entity_events"));
     assert!(!source.contains("pub use self::entity_events"));
     let source = generate_str(
@@ -54,6 +56,7 @@ fn generation_defaults_to_native_and_is_independent_of_loading() {
     .unwrap();
     assert!(!source.contains("pub mod task"));
     assert!(!source.contains("pub struct DemoStore"));
+    assert!(!source.contains("pub enum DemoEntityId"));
     assert!(!source.contains("pub trait TaskEvents"));
     assert!(!source.contains("pub struct CreatedHandle"));
     assert!(!source.contains("pub type TaskStore"));
@@ -93,7 +96,11 @@ fn assert_name_conflict(schema: quent_schema::Schema) {
         },
     );
     assert!(
-        matches!(result, Err(GenerateError::EntityEventsNameConflict { .. })),
+        matches!(
+            result,
+            Err(GenerateError::EntityEventsNameConflict { .. }
+                | GenerateError::EventModel(quent_events_build::Error::NameCollision { .. }))
+        ),
         "expected a name conflict, got {result:?}"
     );
 }
@@ -211,6 +218,33 @@ fn rejects_fsm_accessor_and_transition_handle_name_conflicts() {
 }
 
 #[test]
+fn rejects_conflicts_with_prefixed_resource_event_accessors() {
+    use quent_schema::builder::{AnnotationsBuilder, EntityBuilder};
+
+    let definition = quent_resource::Resource::Definition(Default::default());
+    let annotations = AnnotationsBuilder::new()
+        .with_constraint(
+            quent_resource::Resource::NAME,
+            Some(definition.constraint_data().unwrap()),
+        )
+        .build()
+        .unwrap();
+    let events = [event("capacities", []), event("event_capacities", [])];
+    generate_str(
+        &schema("Demo", [entity("Memory", events.clone())], []),
+        &Options::default(),
+    )
+    .unwrap();
+    let memory = EntityBuilder::try_new("Memory")
+        .unwrap()
+        .with_annotations(annotations)
+        .with_events(events)
+        .build()
+        .unwrap();
+    assert_name_conflict(schema("Demo", [memory], []));
+}
+
+#[test]
 fn rejects_fsm_field_accessor_name_conflicts() {
     for name in [
         "name",
@@ -255,6 +289,123 @@ fn rejects_fsm_field_accessor_name_conflicts() {
                     .build()
                     .unwrap();
             assert_name_conflict(schema("Demo", [task], []));
+        }
+    }
+}
+
+#[test]
+fn ref_tree_generation_requires_native_store_and_schema_constraint() {
+    use quent_schema::builder::AnnotationsBuilder;
+    for ref_tree in [false, true] {
+        let mut annotations = AnnotationsBuilder::new()
+            .with_constraint("quent.ref-target.v0.1.0", Some("Root".to_owned()));
+        if ref_tree {
+            annotations = annotations.with_constraint("quent.ref-tree.v0.1.0", None);
+        }
+        let parent = DataType::EntityRef {
+            data: None,
+            annotations: annotations.build().unwrap(),
+        };
+        let schema = schema(
+            "Demo",
+            [
+                entity("Root", [event("created", [])]),
+                entity(
+                    "Nested::Child",
+                    [event(
+                        "created",
+                        [field(
+                            "parent",
+                            DataType::Option(Box::new(quent_schema::test_utils::record_type(
+                                "Parent",
+                            ))),
+                        )],
+                    )],
+                ),
+            ],
+            [record("Parent", [field("reference", parent)])],
+        );
+        for native in [false, true] {
+            let source = generate_str(
+                &schema,
+                &Options {
+                    filesystem: false,
+                    entity_store: EntityStoreImplementations { native },
+                    ..Options::default()
+                },
+            )
+            .unwrap();
+            let generates_ref_tree = native && ref_tree;
+            assert_eq!(
+                source
+                    .matches("::quent_store::ref_tree::RefTreeEntityMarker")
+                    .count(),
+                if generates_ref_tree { 2 } else { 0 }
+            );
+            assert_eq!(
+                source.contains("::quent_store::ref_tree::RefTreeIndex"),
+                generates_ref_tree
+            );
+            assert_eq!(
+                source.contains("pub fn build_ref_tree_index"),
+                generates_ref_tree
+            );
+        }
+    }
+}
+
+#[test]
+fn entity_annotation_does_not_enable_ref_tree_generation() {
+    use quent_schema::builder::{AnnotationsBuilder, EntityBuilder};
+
+    let task = EntityBuilder::try_new("Task")
+        .unwrap()
+        .with_event(event("parent_id", []))
+        .with_annotations(
+            AnnotationsBuilder::new()
+                .with_constraint("quent.ref-tree.v0.1.0", None)
+                .build()
+                .unwrap(),
+        )
+        .build()
+        .unwrap();
+    let source = generate_str(&schema("Demo", [task], []), &Options::default()).unwrap();
+
+    assert!(source.contains("fn parent_id(&self)"));
+    assert!(!source.contains("pub fn build_ref_tree_index"));
+}
+
+#[test]
+fn rejects_cyclic_parent_type_graphs_during_generation() {
+    use quent_schema::builder::AnnotationsBuilder;
+    let reference = |target: &str| DataType::EntityRef {
+        data: None,
+        annotations: AnnotationsBuilder::new()
+            .with_constraint("quent.ref-target.v0.1.0", Some(target.to_owned()))
+            .with_constraint("quent.ref-tree.v0.1.0", None)
+            .build()
+            .unwrap(),
+    };
+    for entities in [
+        vec![entity(
+            "A",
+            [event("created", [field("parent", reference("A"))])],
+        )],
+        vec![
+            entity("A", [event("created", [field("parent", reference("B"))])]),
+            entity("B", [event("created", [field("parent", reference("A"))])]),
+        ],
+    ] {
+        let schema = schema("Demo", entities, []);
+        for native in [false, true] {
+            let opts = Options {
+                entity_store: EntityStoreImplementations { native },
+                ..Options::default()
+            };
+            assert!(matches!(
+                generate_str(&schema, &opts),
+                Err(GenerateError::RefTree(_))
+            ));
         }
     }
 }

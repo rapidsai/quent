@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use quent_constraints::validate;
-use quent_metric::{MetricConstraint, MetricDefinition, MetricDefinitionError, MetricError};
+use quent_metric::{
+    MetricConstraint, MetricDefinition, MetricDefinitionError, MetricEntityBuilder,
+    MetricEntityBuilderError, MetricError, SampleDecl,
+};
 use quent_schema::{
     Annotations, Cardinality, DataType, Entity, Event, Field,
     builder::{AnnotationsBuilder, EntityBuilder, EventBuilder, SchemaBuilder},
@@ -44,6 +47,60 @@ fn check(entity: Entity) -> Result<(), MetricError> {
     report.base_constraints.unwrap();
     assert!(report.unregistered_constraints.is_empty());
     report.results.0
+}
+
+#[test]
+fn builder_generates_repeatable_samples_alongside_ordinary_events() {
+    let stream = MetricEntityBuilder::new(path("QueueDepth"), DataType::U64)
+        .with_unit("{item}")
+        .with_event(event("initialized", Cardinality::Once, []))
+        .with_samples([
+            SampleDecl {
+                name: ident("enqueued"),
+                annotations: Annotations::default(),
+                attributes: vec![field("priority", DataType::U8)],
+            },
+            SampleDecl {
+                name: ident("dequeued"),
+                annotations: Annotations::default(),
+                attributes: vec![field("context", DataType::DynamicRecord)],
+            },
+        ])
+        .build()
+        .unwrap();
+    let definition = MetricDefinition::from_entity(&stream).unwrap().unwrap();
+    assert_eq!(definition.unit(), Some("{item}"));
+    let initialized = stream.event(&ident("initialized")).unwrap();
+    assert_eq!(initialized.cardinality(), Cardinality::Once);
+    assert_eq!(initialized.fields().count(), 0);
+    for (name, attribute) in [("enqueued", "priority"), ("dequeued", "context")] {
+        let event = stream.event(&ident(name)).unwrap();
+        assert_eq!(event.cardinality(), Cardinality::Multi);
+        assert_eq!(
+            event.fields().map(|field| field.name()).collect::<Vec<_>>(),
+            [&ident("value"), &ident(attribute)]
+        );
+        assert_eq!(event.field(&ident("value")).unwrap().ty(), &DataType::U64);
+    }
+    check(stream).unwrap();
+}
+
+#[test]
+fn builder_rejects_repeated_shared_attributes() {
+    let error = MetricEntityBuilder::new(path("QueueDepth"), DataType::U64)
+        .with_attributes([field("thread", DataType::String)])
+        .with_attributes([field("thread", DataType::String)])
+        .with_sample(SampleDecl {
+            name: ident("sample"),
+            annotations: Annotations::default(),
+            attributes: vec![],
+        })
+        .build()
+        .unwrap_err();
+    assert!(matches!(
+        error,
+        MetricEntityBuilderError::CommonAttributeCollision { name } if name == "thread"
+    ));
 }
 
 #[test]

@@ -1,8 +1,10 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+use std::collections::HashSet;
+
 use quent_schema::{
-    DataType,
+    DataType, Path, Record, Schema,
     visitor::{Cursor, Element, Visitor},
 };
 
@@ -11,16 +13,32 @@ use quent_schema::{
 /// Note that constraints adding internal references to schema elements through
 /// annotations are responsible for validating those internal references
 /// themselves.
-#[derive(Default)]
-pub struct UnresolvedReferences {
+pub(crate) struct UnresolvedReferences<'a> {
+    schema: &'a Schema,
+    record_paths: Option<HashSet<&'a Path>>,
     found: Vec<String>,
 }
-impl Visitor for UnresolvedReferences {
+
+impl<'a> UnresolvedReferences<'a> {
+    pub(crate) fn new(schema: &'a Schema) -> Self {
+        Self {
+            schema,
+            record_paths: None,
+            found: Vec::new(),
+        }
+    }
+}
+
+impl Visitor for UnresolvedReferences<'_> {
     type Output = Vec<String>;
     fn visit(&mut self, cursor: &Cursor) {
-        if let Element::DataType(DataType::Record(name)) = cursor.current()
-            && cursor.root().record(name).is_none()
-        {
+        let Element::DataType(DataType::Record(name)) = cursor.current() else {
+            return;
+        };
+        let paths = self
+            .record_paths
+            .get_or_insert_with(|| self.schema.records().map(Record::path).collect());
+        if !paths.contains(name) {
             self.found.push(format!("{cursor}: {name}"));
         }
     }
@@ -32,11 +50,10 @@ impl Visitor for UnresolvedReferences {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use quent_schema::Schema;
     use quent_schema::test_utils::{entity, event, field, record, record_type, schema};
 
     fn unresolved(schema: &Schema) -> Vec<String> {
-        schema.walk(UnresolvedReferences::default())
+        schema.walk(UnresolvedReferences::new(schema))
     }
 
     #[test]
