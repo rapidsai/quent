@@ -145,9 +145,10 @@ impl<M: EventModel + InstrumentedModel> Context<M> {
         let inner = if provider.is_noop() {
             ContextInner::noop(id)
         } else {
-            ContextInner::try_new_with_options(id, options)?
+            let inner = ContextInner::try_new_with_options(id, options)?;
+            provider.prepare_context(id, model_info::<M>());
+            inner
         };
-        provider.prepare_context(id, model_info::<M>());
         let observers = M::build_observers(&inner, &provider)?;
         Ok(Self { observers, inner })
     }
