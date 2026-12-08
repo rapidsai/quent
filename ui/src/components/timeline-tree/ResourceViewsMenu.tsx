@@ -39,8 +39,8 @@ export function ResourceViewsMenu({ options, onActiveChange }: ResourceViewsMenu
   return (
     <span
       className={cn(
-        'inline-flex w-0 shrink-0 overflow-hidden opacity-0 group-hover/info:mx-1 group-hover/info:w-auto group-hover/info:overflow-visible group-hover/info:opacity-100 focus-within:mx-1 focus-within:w-auto focus-within:overflow-visible focus-within:opacity-100',
-        isOpen && 'mx-1 w-auto overflow-visible opacity-100'
+        'inline-flex w-0 shrink-0 overflow-hidden opacity-0 group-hover/info:ml-1 group-hover/info:w-auto group-hover/info:overflow-visible group-hover/info:opacity-100 focus-within:ml-1 focus-within:w-auto focus-within:overflow-visible focus-within:opacity-100',
+        isOpen && 'ml-1 w-auto overflow-visible opacity-100'
       )}
     >
       <DropdownMenu
@@ -62,7 +62,7 @@ export function ResourceViewsMenu({ options, onActiveChange }: ResourceViewsMenu
             aria-label="Timeline views"
             title="Timeline views"
             data-timeline-views={options.map(option => option.label).join(' ')}
-            className="h-6 shrink-0 gap-1 px-1.5 text-[11px] text-muted-foreground"
+            className="h-5 shrink-0 gap-0.5 px-[3px] text-[11px] text-muted-foreground [&_svg]:size-3.5"
             onClick={stopRowClick}
           >
             <Layers3 />
