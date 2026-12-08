@@ -100,6 +100,10 @@ impl<M> Loader<M> {
     /// The recorded schema must equal the schema of `M`. If a sidecar omits the
     /// schema, its recorded model name must match instead.
     ///
+    /// Keep each selected context directory and its `model.qmi` sidecar in place
+    /// while using the loader. If you replace a context or change its sidecar,
+    /// open a new loader to validate it.
+    ///
     /// # Errors
     ///
     /// Returns an error if a context directory or sidecar cannot be read, or if
