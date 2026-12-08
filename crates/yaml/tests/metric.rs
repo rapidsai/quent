@@ -116,10 +116,17 @@ fn lowers_stream_with_sample_attributes_and_scoped_initialization() {
 #[test]
 fn generates_repeatable_sample_methods_with_value_first() {
     let source = generate_str(&schema_of(MODEL), &Options::default()).unwrap();
-    assert_eq!(
-        source.matches("Sample value measured in `{item}`.").count(),
-        2
-    );
+    for variant in ["Enqueued {", "Dequeued {"] {
+        let (_, fields) = source.split_once(variant).expect("missing sample variant");
+        let mut lines = fields.trim_start().lines().map(str::trim);
+        let docs = lines.next().and_then(|line| line.strip_prefix("///"));
+        assert_eq!(
+            docs.map(str::trim),
+            Some("Sample value measured in `{item}`."),
+            "{variant}"
+        );
+        assert_eq!(lines.next(), Some("value: u64,"), "{variant}");
+    }
     for (name, attribute) in [("enqueued", "priority: u8"), ("dequeued", "context:")] {
         let signature = source
             .split_once(&format!("pub fn {name}("))
