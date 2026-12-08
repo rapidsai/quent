@@ -165,9 +165,9 @@ dependencies = [
 
 [[package]]
 name = "granit-parser"
-version = "1.3.0"
+version = "2.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e20f99e46474f56bd905c56e817ebddcf377a611f94c53ac4649e4d3fa3c0cd0"
+checksum = "9bd04d0d9c7079b416b458d2317aea4aa964c81938cb7c20f559758c4f422dc8"
 dependencies = [
  "arraydeque",
  "smallvec",
@@ -427,6 +427,7 @@ dependencies = [
  "quent-events-build",
  "quent-instrumentation",
  "quent-instrumentation-build",
+ "quent-store",
  "quent-yaml",
  "syn 3.0.9",
 ]
@@ -474,6 +475,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "quent-metric"
+version = "0.2.0"
+dependencies = [
+ "quent-constraints",
+ "quent-schema",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "quent-nvtx"
 version = "0.2.0"
 dependencies = [
@@ -509,6 +521,7 @@ version = "0.2.0"
 dependencies = [
  "petgraph",
  "quent-constraints",
+ "quent-events",
  "quent-ref-target",
  "quent-schema",
  "rustc-hash",
@@ -522,6 +535,7 @@ dependencies = [
  "indexmap",
  "quent-constraints",
  "quent-fsm",
+ "quent-ref-target",
  "quent-schema",
  "rustc-hash",
  "serde",
@@ -533,11 +547,25 @@ dependencies = [
 name = "quent-schema"
 version = "0.2.0"
 dependencies = [
- "indexmap",
- "rustc-hash",
  "serde",
  "smallvec",
  "thiserror",
+]
+
+[[package]]
+name = "quent-store"
+version = "0.2.0"
+dependencies = [
+ "quent-build-info",
+ "quent-events",
+ "quent-io",
+ "quent-ref-tree",
+ "quent-time",
+ "rustc-hash",
+ "smallvec",
+ "thiserror",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -556,6 +584,7 @@ dependencies = [
  "quent-dag",
  "quent-fsm",
  "quent-log",
+ "quent-metric",
  "quent-nvtx",
  "quent-os",
  "quent-ref-target",
@@ -621,9 +650,9 @@ dependencies = [
 
 [[package]]
 name = "serde-saphyr"
-version = "1.3.0"
+version = "2.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b8050abb251097357e24aff63ba2c52a6309ecb7d23a5474023df960a02694d8"
+checksum = "969cde0349344dbbf58b5f9badbfb8f806db13969364eb8007c057ef687007d9"
 dependencies = [
  "annotate-snippets",
  "base64",

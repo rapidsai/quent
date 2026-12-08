@@ -19,7 +19,7 @@ function getDataZoomState(instance: EChartsType): DataZoomComponentOption | unde
  */
 export function useTimelineWheelNavigation(minZoomSpanPct: number) {
   const minZoomSpanPctRef = useRef(minZoomSpanPct);
-  // eslint-disable-next-line react-hooks/refs -- latest-value mirror, only read from callbacks/effects
+  // oxlint-disable-next-line react-hooks/refs -- latest-value mirror, only read from callbacks/effects
   minZoomSpanPctRef.current = minZoomSpanPct;
   const cleanupRef = useRef<(() => void) | null>(null);
 
@@ -42,8 +42,9 @@ export function useTimelineWheelNavigation(minZoomSpanPct: number) {
       const handleWheel = (event: WheelEvent) => {
         const isHorizontalScroll =
           event.deltaX !== 0 && Math.abs(event.deltaX) > Math.abs(event.deltaY);
+        const hasZoomModifier = event.shiftKey || event.ctrlKey || event.metaKey;
 
-        if (event.shiftKey && !isHorizontalScroll) {
+        if (hasZoomModifier && !isHorizontalScroll) {
           if (event.deltaY < 0 && isAtZoomLimit()) {
             event.preventDefault();
             event.stopPropagation();

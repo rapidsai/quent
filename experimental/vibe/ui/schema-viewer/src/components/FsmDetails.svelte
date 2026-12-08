@@ -30,7 +30,6 @@
   }: Props = $props();
   let entities = $derived(
     schema?.entities
-      .map(([, entity]) => entity)
       .filter((entity) => !path || samePath(entity.path, path)) ?? [],
   );
 

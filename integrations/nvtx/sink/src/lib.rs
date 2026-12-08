@@ -4,3 +4,9 @@
 //! NVTX event payloads generated from the canonical Quent schema.
 
 include!(concat!(env!("OUT_DIR"), "/nvtx_events.rs"));
+
+impl quent_time::OrderKey for quent::nvtx::SinkEvent {
+    type Key = ();
+
+    fn order_key(&self) {}
+}

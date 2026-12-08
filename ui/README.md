@@ -87,6 +87,23 @@ Preview the production build:
 pnpm preview
 ```
 
+### Static WASM analyzer
+
+The simulator demonstrates the serverless browser transport used by
+model-specific analyzers:
+
+```bash
+pnpm demo:build
+pnpm test:e2e:simulator
+```
+
+The static entry point uses hash routing and accepts alternate `module` and
+`data` query parameters. The module must be hosted on the UI origin and export
+the standardized `BrowserServer` class; the bundle may be fetched cross-origin
+when its host permits CORS. `@quent/client` owns the generic worker, protocol,
+and `ApiClient` adapter, so model integrations do not need custom TypeScript
+workers.
+
 ### End-to-End Tests
 
 Install Playwright browser binaries if they are not already present:
@@ -178,9 +195,9 @@ pnpm dlx shadcn@latest add dropdown-menu
 - `pnpm bindings` - Generate TypeScript bindings from Rust types
 - `pnpm build` - Build the `@quent` packages and application for production
 - `pnpm preview` - Preview production build
-- `pnpm lint` - Run ESLint
-- `pnpm lint:fix` - Fix ESLint errors and format code
-- `pnpm format` - Format code with Prettier
+- `pnpm lint` - Run Oxlint
+- `pnpm lint:fix` - Fix Oxlint errors
+- `pnpm format` - Format code with Oxfmt
 - `pnpm deep-link` - Create or decode versioned shareable links
 - `pnpm test:e2e` - Run Playwright end-to-end tests
 

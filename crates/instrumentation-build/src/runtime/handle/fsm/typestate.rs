@@ -15,7 +15,7 @@ use quote::quote;
 use super::super::{event_construct, event_fields, event_params};
 use crate::{
     GenerateError,
-    common::{doc_attr_or, raw_ident, relative_root_type, to_case},
+    common::{raw_ident, relative_root_type, to_case},
     runtime::{marker_ident, model_ident},
 };
 
@@ -90,6 +90,7 @@ pub(super) fn entity_impl(
     schema: &Schema,
     entity: &Entity,
     fsm: &Fsm,
+    timestamped_methods: bool,
 ) -> Result<TokenStream, GenerateError> {
     let event_ty = event_type_path(entity, entity.path().namespace())?;
     let marker_ty = marker_ident(entity);
@@ -120,9 +121,9 @@ pub(super) fn entity_impl(
         entity,
         initial_event,
         &event_ty,
-        &marker_ty,
         &handle_ty,
         &state_module,
+        timestamped_methods,
     )?;
 
     let mut emitted_edges = HashSet::new();
@@ -145,9 +146,9 @@ pub(super) fn entity_impl(
                     entity,
                     target_event,
                     &event_ty,
-                    &marker_ty,
                     &handle_ty,
                     &state_module,
+                    timestamped_methods,
                 )
             })
             .collect::<Result<Vec<_>, _>>()?;
@@ -181,21 +182,35 @@ fn transition_method(
     entity: &Entity,
     event: &Event,
     event_ty: &TokenStream,
-    entity_ty: &syn::Ident,
     handle_ty: &TokenStream,
     state_module: &syn::Ident,
+    timestamped_methods: bool,
 ) -> Result<TokenStream, GenerateError> {
     let method = raw_ident(to_case(event.name(), Case::Snake));
+    let method_at = raw_ident(format!("{}_at", to_case(event.name(), Case::Snake)));
     let variant = raw_ident(to_case(event.name(), Case::Pascal));
+    let entity_ty = marker_ident(entity);
     let target_marker = raw_ident(to_case(event.name(), Case::Pascal));
-    let docs = doc_attr_or(
-        event.annotations().docs(),
-        &format!("Transition this FSM into `{}`.", event.name()),
-    );
+    let (docs, at_docs) = super::transition_docs(event);
     let params = event_params(schema, entity, event, Some(SEQUENCE_FIELD_NAME))?;
     let sequence_placeholder = quote! { 0 };
     let fields = event_fields(event, Some((SEQUENCE_FIELD_NAME, &sequence_placeholder)));
     let construct = event_construct(event_ty, &variant, &fields);
+    let timestamped = timestamped_methods.then(|| {
+        quote! {
+            #at_docs
+            pub fn #method_at(
+                self,
+                timestamp_ns: u64,
+                #(#params),*
+            ) -> #handle_ty<#entity_ty, #state_module::#target_marker> {
+                #handle_ty {
+                    inner: self.inner.transition_at(timestamp_ns, #construct),
+                    _state: ::core::marker::PhantomData,
+                }
+            }
+        }
+    });
 
     Ok(quote! {
         #docs
@@ -205,5 +220,7 @@ fn transition_method(
                 _state: ::core::marker::PhantomData,
             }
         }
+
+        #timestamped
     })
 }

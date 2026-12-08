@@ -4,7 +4,7 @@ model: Predefined
 records:
   Message:
     fields:
-      text: string
+      - text: string
 
 entities:
   Annotations:
@@ -12,11 +12,11 @@ entities:
       mark:
         multi: true
         attributes:
-          message: Message
+          - message: Message
       link:
         multi: true
         attributes:
-          target: ref
+          - target: ref
       closed: {}
 
 fsms:
@@ -25,6 +25,6 @@ fsms:
       started:
         initial: true
         attributes:
-          message: Message
+          - message: Message
         to: [finished]
       finished: {}

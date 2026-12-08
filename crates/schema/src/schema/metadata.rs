@@ -3,7 +3,8 @@
 
 /// Opaque named metadata passed through the schema.
 ///
-/// This is ignored by the canonical validator of the `quent-constraints` crate.
+/// Base validation requires nonempty, unique metadata names within each set of
+/// annotations. The metadata value is opaque.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]

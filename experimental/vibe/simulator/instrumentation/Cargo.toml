@@ -24,3 +24,7 @@ quent-yaml = { path = "../../../../crates/yaml" }
 
 [dev-dependencies]
 quent-collector-client = { workspace = true }
+quent-instrumentation = { path = "../../../../crates/instrumentation", features = ["io-callback"] }
+quent-io = { path = "../../../../crates/io" }
+quent-nvtx-analyzer = { path = "../../../../integrations/nvtx/analyzer" }
+tempfile = "3"

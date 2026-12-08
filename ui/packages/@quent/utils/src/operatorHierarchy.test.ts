@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 import type { Operator } from './types';
 import {
   buildRelatedOperatorIdsById,
@@ -129,6 +129,32 @@ describe('operator hierarchy', () => {
         selectionId: 'right',
         label: 'Right',
         operatorIds: new Set(['right']),
+      },
+    ]);
+  });
+
+  it('preserves descendants shared with another selected parent', () => {
+    const operators = [
+      makeOperator('source', 'Source'),
+      makeOperator('target', 'Target'),
+      makeOperator('shared', 'Shared', ['source', 'target']),
+    ];
+
+    expect(
+      toggleOperatorSelection(
+        operators,
+        new Set(['source', 'target', 'shared']),
+        new Map([
+          ['source', { label: 'Source', operatorIds: new Set(['source', 'shared']) }],
+          ['target', { label: 'Target', operatorIds: new Set(['target', 'shared']) }],
+        ]),
+        'source'
+      )
+    ).toEqual([
+      {
+        selectionId: 'target',
+        label: 'Target',
+        operatorIds: new Set(['target', 'shared']),
       },
     ]);
   });

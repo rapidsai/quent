@@ -14,6 +14,9 @@ The resource declaration generates both `MemoryUsage` and `MemoryBounds`. Both
 records use `u64` for the `bytes` field. Resource declarations do not currently
 support selecting another numeric width.
 
+The bounds record includes only capacities marked `known-bounds: true`, in the
+order they appear in the capacity sequence.
+
 ## Instrumentation API
 
 The memory entity publishes its current bound. The task separately records how

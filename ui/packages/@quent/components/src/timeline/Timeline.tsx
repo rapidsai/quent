@@ -116,11 +116,11 @@ export function Timeline({
     const markCount = marks?.length ?? 0;
     // Keep the highest mark count we've seen, so the chart always renders the
     // same number of series and doesn't flicker when marks are added/removed.
-    /* eslint-disable react-hooks/refs */
+    /* oxlint-disable react-hooks/refs */
     maxMarkCountRef.current = Math.max(maxMarkCountRef.current, markCount);
 
     for (let i = 0; i < maxMarkCountRef.current; i++) {
-      /* eslint-enable react-hooks/refs */
+      /* oxlint-enable react-hooks/refs */
       const m = marks?.[i];
       if (m) {
         const stateColor = m.color;
@@ -233,6 +233,7 @@ export function Timeline({
 
   const minZoomSpanPct = useMinZoomSpanPct(durationSeconds);
   const attachWheelNavigation = useTimelineWheelNavigation(minZoomSpanPct);
+  const wheelTargetRef = useRef<HTMLDivElement | null>(null);
 
   const eChartOptions: EChartsOption = useMemo(() => {
     return {
@@ -260,7 +261,7 @@ export function Timeline({
         },
         {
           type: 'inside',
-          zoomOnMouseWheel: 'shift',
+          zoomOnMouseWheel: true,
           moveOnMouseMove: false,
           moveOnMouseWheel: false,
           throttle: 30,
@@ -278,16 +279,16 @@ export function Timeline({
   // those closures read the current values on every event without re-binding
   // listeners or making `onChartReady` re-run.
   const showTooltipRef = useRef(showTooltip);
-  // eslint-disable-next-line react-hooks/refs -- latest-value mirror, only read from callbacks/effects
+  // oxlint-disable-next-line react-hooks/refs -- latest-value mirror, only read from callbacks/effects
   showTooltipRef.current = showTooltip;
   const onHoverChangeRef = useRef(onHoverChange);
-  // eslint-disable-next-line react-hooks/refs -- latest-value mirror, only read from callbacks/effects
+  // oxlint-disable-next-line react-hooks/refs -- latest-value mirror, only read from callbacks/effects
   onHoverChangeRef.current = onHoverChange;
   // The listeners attached in `onChartReady` close over `timestamps` for
   // bin snapping; mirror it into a ref so they always see the current array
   // (zoom changes can replace it) without re-binding.
   const timestampsRef = useRef(timestamps);
-  // eslint-disable-next-line react-hooks/refs -- latest-value mirror, only read from callbacks/effects
+  // oxlint-disable-next-line react-hooks/refs -- latest-value mirror, only read from callbacks/effects
   timestampsRef.current = timestamps;
 
   const onChartReady = (instance: EChartsInstance) => {
@@ -360,7 +361,7 @@ export function Timeline({
       isDraggingRef.current = false;
     });
 
-    attachWheelNavigation(instance);
+    attachWheelNavigation(instance, wheelTargetRef.current ?? undefined);
     onReady?.(instance);
   };
 
@@ -384,7 +385,7 @@ export function Timeline({
   });
 
   return (
-    <TimelinePointerArea className="h-full w-full">
+    <TimelinePointerArea ref={wheelTargetRef} className="h-full w-full">
       {(yAxisLabel != null || maxValue != null) && (
         <div
           className="absolute z-[8] pointer-events-none flex flex-col items-start gap-px text-[10px] leading-none"

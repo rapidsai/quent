@@ -21,7 +21,7 @@ records:
     metadata:
       quent.codegen.rust.type: "::quent_instrumentation_build_external_test::predefined::Message"
     fields:
-      text: string
+      - text: string
 
 entities:
   Annotations:
@@ -31,11 +31,11 @@ entities:
       mark:
         multi: true
         attributes:
-          message: Message
+          - message: Message
       link:
         multi: true
         attributes:
-          target: ref
+          - target: ref
       closed: {}
 
   Receiver:
@@ -43,8 +43,8 @@ entities:
       received:
         multi: true
         attributes:
-          message: Message
-          history: { list: { option: Message } }
+          - message: Message
+          - history: { list: { option: Message } }
 
 fsms:
   Task:
@@ -54,6 +54,6 @@ fsms:
       started:
         initial: true
         attributes:
-          message: Message
+          - message: Message
         to: [finished]
       finished: {}

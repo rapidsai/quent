@@ -189,7 +189,7 @@ function buildResourceTimelineData(
     return new Map();
   }
   const entities = new Map(
-    schema.entities.map(([path, entity]) => [pathKey(path), entity]),
+    schema.entities.map((entity) => [pathKey(entity.path), entity]),
   );
   const output = new Map<string, ResourceTimelineData>();
 

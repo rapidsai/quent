@@ -16,6 +16,7 @@ use quent_constraints::{Constraint, validate};
 use quent_dag::{DagConstraint, DagRole};
 use quent_fsm::FsmConstraint;
 use quent_log::LogConstraint;
+use quent_metric::MetricConstraint;
 use quent_nvtx::NvtxConstraint;
 use quent_os::OsConstraint;
 use quent_ref_target::RefTargetConstraint;
@@ -30,6 +31,7 @@ use crate::diag::{Diagnostic, Diagnostics};
 pub(crate) mod dag;
 pub(crate) mod fsm;
 pub(crate) mod log;
+pub(crate) mod metric;
 pub(crate) mod nvtx;
 pub(crate) mod os;
 pub(crate) mod reference;
@@ -89,6 +91,11 @@ impl Elaborator {
         }
         for (name, spec) in &model.logs {
             if let Some(entity) = log::elaborate(name, spec, self, sink) {
+                entities.push(entity);
+            }
+        }
+        for (name, spec) in &model.metrics {
+            if let Some(entity) = metric::elaborate(name, spec, self, sink) {
                 entities.push(entity);
             }
         }
@@ -236,6 +243,10 @@ impl Elaborator {
                 )
             } else if name == LogConstraint::NAME {
                 Some("the log constraint is set from a `logs:` declaration, not written directly")
+            } else if name == MetricConstraint::NAME {
+                Some(
+                    "the metric constraint is set from a `metrics:` declaration, not written directly",
+                )
             } else if name == NvtxConstraint::NAME {
                 Some(
                     "the NVTX constraint is set from `integrations.nvtx: true`, not written directly",
@@ -266,6 +277,7 @@ pub(crate) fn validate_schema(
         ResourceConstraint,
         OsConstraint,
         LogConstraint,
+        MetricConstraint,
         DagConstraint,
         NvtxConstraint,
     )>(schema);
@@ -292,7 +304,7 @@ pub(crate) fn validate_schema(
         }
     }
 
-    let (ref_target, ref_tree, fsm, resource, os, log, dag, nvtx) = report.results;
+    let (ref_target, ref_tree, fsm, resource, os, log, metric, dag, nvtx) = report.results;
     for result in [
         ref_target.map_err(|error| error.to_string()),
         ref_tree.map_err(|error| error.to_string()),
@@ -300,6 +312,7 @@ pub(crate) fn validate_schema(
         resource.map_err(|error| error.to_string()),
         os.map_err(|error| error.to_string()),
         log.map_err(|error| error.to_string()),
+        metric.map_err(|error| error.to_string()),
         dag.map_err(|error| error.to_string()),
         nvtx.map_err(|error| error.to_string()),
     ] {

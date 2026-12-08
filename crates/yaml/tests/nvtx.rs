@@ -6,7 +6,7 @@ use quent_nvtx::{NvtxConstraint, nvtx_path};
 use quent_yaml::parse_from_str;
 
 const PROCESS: &str = "\
-quent: alpha
+quent: '0.2.0'
 model: Application
 integrations:
   nvtx: true
@@ -15,7 +15,7 @@ entities:
     events:
       started:
         attributes:
-          identity: { os: process }
+          - identity: { os: process }
 ";
 
 #[test]
@@ -61,7 +61,7 @@ fn nvtx_requires_an_os_process() {
 #[test]
 fn multiple_process_types_share_the_canonical_nvtx_entity() {
     let source = "\
-quent: alpha
+quent: '0.2.0'
 model: Application
 integrations:
   nvtx: true
@@ -70,12 +70,12 @@ entities:
     events:
       started:
         attributes:
-          identity: { os: process }
+          - identity: { os: process }
   ProcessB:
     events:
       started:
         attributes:
-          identity: { os: process }
+          - identity: { os: process }
 ";
     let parsed = parse_from_str(source, None).unwrap();
     assert!(parsed.warnings.is_empty());

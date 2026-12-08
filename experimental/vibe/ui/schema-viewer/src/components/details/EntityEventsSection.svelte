@@ -68,7 +68,7 @@
         </span>
       </button>
       <div class="quent-schema-details__items">
-        {#each Object.values(entity.events).filter((event) => !eventName || event.name === eventName) as event (event.name)}
+        {#each entity.events.filter((event) => !eventName || event.name === eventName) as event (event.name)}
           {@const eventSelection = {
             kind: 'event',
             entity: entity.path,

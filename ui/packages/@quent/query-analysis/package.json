@@ -1,0 +1,22 @@
+{
+  "name": "@quent/query-analysis",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "prebuild": "pnpm --workspace-root bindings",
+    "build": "vp pack",
+    "build:ci": "vp pack"
+  },
+  "devDependencies": {
+    "vite-plus": "catalog:"
+  },
+  "dependencies": {
+    "@quent/utils": "workspace:*"
+  }
+}

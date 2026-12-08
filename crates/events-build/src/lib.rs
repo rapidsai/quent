@@ -17,7 +17,7 @@ pub use events::{event_type_path, extern_type};
 use proc_macro2::TokenStream;
 use quent_constraints::{BaseConstraintsError, Report};
 use quent_ref_target::{RefTargetConstraint, RefTargetError};
-use quent_schema::{Path, Schema};
+use quent_schema::{Identifier, Path, Schema};
 use quote::quote;
 
 /// Validates base and reference-target constraints and returns unregistered constraint names.
@@ -55,14 +55,50 @@ pub fn generate_str(schema: &Schema, opts: &Options, runtime: &Runtime) -> Resul
 ///
 /// # Errors
 ///
-/// Returns an error for invalid derives or excessive nesting in a schema event
-/// or record field's type, or invalid extern type metadata.
+/// Returns an error for invalid derives, invalid extern type metadata,
+/// excessive field type nesting, or schema names that generate the same Rust
+/// identifier.
 pub fn generate_namespace(
     schema: &Schema,
     opts: &Options,
     namespace: &namespace::Namespace<'_>,
     runtime: &Runtime,
 ) -> Result<NamespaceCode, Error> {
+    let model = namespace
+        .path()
+        .is_empty()
+        .then(|| (DeclarationKind::Model, schema.name()));
+    common::check_unique_idents(
+        model
+            .into_iter()
+            .chain(
+                namespace
+                    .records()
+                    .iter()
+                    .map(|record| (DeclarationKind::Record, record.path().name())),
+            )
+            .chain(
+                namespace
+                    .entities()
+                    .iter()
+                    .map(|entity| (DeclarationKind::Entity, entity.path().name())),
+            ),
+        common::type_ident,
+        || NameScope::Types {
+            namespace: namespace.path().to_vec(),
+        },
+    )?;
+    common::check_unique_idents(
+        namespace
+            .children()
+            .iter()
+            .filter_map(|child| child.path().last())
+            .map(|segment| (DeclarationKind::Namespace, segment)),
+        common::module_ident,
+        || NameScope::Modules {
+            namespace: namespace.path().to_vec(),
+        },
+    )?;
     let records = namespace
         .records()
         .iter()
@@ -145,6 +181,103 @@ pub enum Error {
     InvalidGeneratedCode(#[source] syn::Error),
     #[error("field type nesting exceeds the maximum depth of {max}")]
     TypeNestingTooDeep { max: usize },
+    #[error("{scope}: {first} and {second} both generate the Rust name `{generated}`")]
+    NameCollision {
+        /// Where the colliding names are declared.
+        scope: Box<NameScope>,
+        /// The first declaration that generates `generated`.
+        first: Declaration,
+        /// The later declaration that generates `generated`.
+        second: Declaration,
+        /// The shared generated Rust identifier.
+        generated: String,
+    },
+}
+
+/// The kind of a schema declaration whose name becomes a Rust identifier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeclarationKind {
+    Model,
+    Namespace,
+    Record,
+    Entity,
+    Event,
+    Field,
+}
+
+/// A named schema declaration.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Declaration {
+    pub kind: DeclarationKind,
+    pub name: Identifier,
+}
+
+impl std::fmt::Display for Declaration {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let kind = match self.kind {
+            DeclarationKind::Model => "model",
+            DeclarationKind::Namespace => "namespace",
+            DeclarationKind::Record => "record",
+            DeclarationKind::Entity => "entity",
+            DeclarationKind::Event => "event",
+            DeclarationKind::Field => "field",
+        };
+        write!(f, "{kind} `{}`", self.name)
+    }
+}
+
+/// A set of schema names whose generated Rust identifiers must be unique.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NameScope {
+    /// The model, entity, and record type names in a namespace.
+    Types { namespace: Vec<Identifier> },
+    /// The child namespace module names in a namespace.
+    Modules { namespace: Vec<Identifier> },
+    /// The variants of a namespace's combined event enum.
+    CombinedEventVariants { namespace: Vec<Identifier> },
+    /// Event names of an entity.
+    Events { entity: Path },
+    /// Field names of an entity's event.
+    EventFields { entity: Path, event: Identifier },
+    /// Field names of a record.
+    RecordFields { record: Path },
+}
+
+impl std::fmt::Display for NameScope {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        fn namespace(f: &mut std::fmt::Formatter<'_>, path: &[Identifier]) -> std::fmt::Result {
+            if path.is_empty() {
+                return f.write_str("the root namespace");
+            }
+            f.write_str("namespace `")?;
+            for (index, segment) in path.iter().enumerate() {
+                if index > 0 {
+                    f.write_str("::")?;
+                }
+                write!(f, "{segment}")?;
+            }
+            f.write_str("`")
+        }
+        match self {
+            Self::Types { namespace: path } => {
+                f.write_str("types in ")?;
+                namespace(f, path)
+            }
+            Self::Modules { namespace: path } => {
+                f.write_str("child namespaces of ")?;
+                namespace(f, path)
+            }
+            Self::CombinedEventVariants { namespace: path } => {
+                f.write_str("combined event variants of ")?;
+                namespace(f, path)
+            }
+            Self::Events { entity } => write!(f, "events of entity `{entity}`"),
+            Self::EventFields { entity, event } => {
+                write!(f, "fields of event `{event}` on entity `{entity}`")
+            }
+            Self::RecordFields { record } => write!(f, "fields of record `{record}`"),
+        }
+    }
 }
 
 /// Generated declarations for one schema namespace.

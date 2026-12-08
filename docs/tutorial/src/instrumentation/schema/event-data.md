@@ -1,8 +1,7 @@
 # Event data
 
-An event's `attributes` describe the data captured when that event occurs. The
-generated event method receives one typed argument for each attribute, in
-declaration order.
+Use `attributes` to declare the data an event captures. Each entry pairs an
+attribute name with its type, as in `- enabled: bool`.
 
 ## Data types
 

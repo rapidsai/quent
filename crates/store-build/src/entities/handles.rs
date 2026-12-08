@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 
 use proc_macro2::TokenStream;
+use quent_constraints::Constraint;
 use quent_events_build::{
     Options,
     common::{module_ident, type_ident},
@@ -21,6 +22,27 @@ pub(super) fn ident(event: &Event) -> syn::Ident {
     quote::format_ident!("{}Handle", variant.to_string().trim_start_matches("r#"))
 }
 
+pub(super) fn field_accessor_ident(field: &Identifier, is_fsm: bool) -> syn::Ident {
+    const EVENT_ACCESSORS: &[&str] = &["timestamp"];
+    const FSM_ACCESSORS: &[&str] = &[
+        "name",
+        "sequence",
+        "is_initial",
+        "is_final",
+        "is_valid_next",
+    ];
+
+    let field = module_ident(field);
+    let name = field.to_string();
+    if EVENT_ACCESSORS.contains(&name.as_str())
+        || (is_fsm && FSM_ACCESSORS.contains(&name.as_str()))
+    {
+        quote::format_ident!("field_{}", field)
+    } else {
+        field
+    }
+}
+
 /// Generates a borrowing event handle with timestamp and field accessors and
 /// checked conversion from a raw event.
 pub(super) fn generate(
@@ -34,15 +56,14 @@ pub(super) fn generate(
     let variant = type_ident(event.name());
     let handle = ident(event);
     let variant_pattern = variant_pattern(event, original);
+    let is_fsm = entity
+        .annotations()
+        .has_constraint(quent_fsm::FsmConstraint::NAME);
     let mut names = BTreeMap::from([("timestamp".to_owned(), "event timestamp".to_owned())]);
     let mut methods = Vec::new();
     for field in event.fields() {
         let field_ident = module_ident(field.name());
-        let method = if field_ident == "timestamp" {
-            quote::format_ident!("field_timestamp")
-        } else {
-            field_ident.clone()
-        };
+        let method = field_accessor_ident(field.name(), is_fsm);
         if let Some(first) = names.insert(method.to_string(), field.name().to_string()) {
             return Err(GenerateError::EntityEventsNameConflict {
                 name: method.to_string(),

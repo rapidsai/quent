@@ -3,15 +3,15 @@
 
 //! Generation of record structs.
 
-use convert_case::Case;
 use proc_macro2::TokenStream;
 use quent_schema::{Record, Schema};
 use quote::quote;
 
 use crate::{
-    Error, Options, Runtime,
+    DeclarationKind, Error, NameScope, Options, Runtime,
     common::{
-        derive_attr, doc_attr, doc_attr_or, parse_extern_type, path_name_pascal, raw_ident, to_case,
+        check_unique_idents, derive_attr, doc_attr, doc_attr_or, field_ident, parse_extern_type,
+        path_name_pascal, raw_ident,
     },
     data_type::map_data_type,
 };
@@ -39,10 +39,19 @@ pub(crate) fn record_struct(
         opts.serde,
         event_runtime.serde.as_ref(),
     )?;
+    check_unique_idents(
+        record
+            .fields()
+            .map(|field| (DeclarationKind::Field, field.name())),
+        field_ident,
+        || NameScope::RecordFields {
+            record: record.path().clone(),
+        },
+    )?;
     let fields = record
         .fields()
         .map(|field| {
-            let name = raw_ident(to_case(field.name(), Case::Snake));
+            let name = field_ident(field.name());
             let ty = map_data_type(
                 schema,
                 field.ty(),

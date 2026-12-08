@@ -7,6 +7,7 @@ publish = false
 [workspace]
 
 [dependencies]
+quent-store = { path = "../../../store", default-features = false }
 quent-events = { path = "../../../events" }
 quent-instrumentation = { path = "../../../instrumentation", features = ["io-callback"] }
 

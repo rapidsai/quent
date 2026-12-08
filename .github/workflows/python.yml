@@ -17,19 +17,6 @@ on:
       - "ruff.toml"
       - ".github/workflows/python.yml"
   pull_request:
-    paths:
-      - "**/*.rs"
-      - "**/*.py"
-      - "**/*.pyi"
-      - "**/CMakeLists.txt"
-      - "**/Cargo.toml"
-      - "**/Cargo.lock"
-      - "**/pyproject.toml"
-      - "crates/yaml/examples/**/*.yaml"
-      - "pixi.toml"
-      - "pixi.lock"
-      - "ruff.toml"
-      - ".github/workflows/python.yml"
 
 env:
   CARGO_INCREMENTAL: 0
@@ -39,21 +26,59 @@ env:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
+  changes:
+    name: Detect Python Changes
+    runs-on: ubuntu-latest
+    outputs:
+      relevant: ${{ github.event_name == 'push' || steps.filter.outputs.python == 'true' }}
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        if: github.event_name == 'pull_request'
+        id: filter
+        with:
+          filters: |
+            python:
+              - "**/*.rs"
+              - "**/*.py"
+              - "**/*.pyi"
+              - "**/CMakeLists.txt"
+              - "**/Cargo.toml"
+              - "**/Cargo.lock"
+              - "**/pyproject.toml"
+              - "crates/yaml/examples/**/*.yaml"
+              - "pixi.toml"
+              - "pixi.lock"
+              - "ruff.toml"
+              - ".github/workflows/python.yml"
+
   python:
     name: Python Examples
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: prefix-dev/setup-pixi@a09b6247153796b190642a2b53fac4241043cf6f # v0.10.0
+      - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
         with:
-          cache: true
+          cache: false
       - name: Check Python formatting
         run: pixi run --locked format-python-check
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.event_name == 'pull_request'
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.event_name == 'push'
         with:
           path: |
             ~/.cargo/registry/index/
@@ -90,3 +115,20 @@ jobs:
       - name: Type check schema codegen Python tutorials
         run: |
           pixi run ty check experimental/vibe/codegen/python/example/tutorial/
+
+  gate:
+    name: Python Gate
+    if: always() && github.event_name == 'pull_request'
+    needs: [changes, python]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify Python jobs
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          RELEVANT: ${{ needs.changes.outputs.relevant }}
+          PYTHON_RESULT: ${{ needs.python.result }}
+        run: |
+          test "$CHANGES_RESULT" = "success"
+          if [ "$RELEVANT" = "true" ]; then
+            test "$PYTHON_RESULT" = "success"
+          fi

@@ -1,4 +1,4 @@
-quent: alpha
+quent: '0.2.0'
 model: nvtx_sink
 
 integrations:
@@ -9,4 +9,4 @@ entities:
     events:
       started:
         attributes:
-          identity: { os: process }
+          - identity: { os: process }

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'vite-plus/test';
 import { continuousColor, scaleColor, SCALE_TYPE } from '@quent/utils';
 import type { StatValue } from '@quent/utils';
 import {
@@ -329,7 +329,7 @@ describe('getSchemaStatNames', () => {
   });
 
   it('returns unique stat names in first-appearance order', () => {
-    const rows = [
+    const rows: Array<{ id: string; stats: Record<string, number> }> = [
       { id: 'a', stats: { exec_ns: 1, rows: 2 } },
       { id: 'b', stats: { rows: 3, bytes: 4 } },
     ];

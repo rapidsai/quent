@@ -4,12 +4,14 @@
 //! Type definitions of entity events.
 
 mod entity_ref;
+mod id;
 
 use quent_time::{OrderKey, TimeUnixNanoSec, Timestamp, timestamp};
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
 pub use entity_ref::{AnyEntity, EntityRef};
+pub use id::Id;
 pub use quent_build_info as build_info;
 pub use quent_dynamic_attributes::DynamicAttributes;
 pub use uuid::Uuid;
@@ -93,6 +95,7 @@ pub struct Event<P> {
 }
 
 impl<P> Event<P> {
+    /// Creates an event timestamped with Quent's clock.
     #[inline(always)]
     pub fn new_now(id: Uuid, data: P) -> Self {
         Self {
@@ -102,6 +105,12 @@ impl<P> Event<P> {
         }
     }
 
+    /// Creates an event with a caller-supplied timestamp.
+    ///
+    /// `timestamp` must be an absolute Unix-epoch nanosecond timestamp in the
+    /// same time domain as other events in the trace. Quent stores it unchanged
+    /// without validating, synchronizing, or correcting it. See
+    /// [`TimeUnixNanoSec`] for the complete caller contract.
     #[inline(always)]
     pub fn new(id: Uuid, timestamp: TimeUnixNanoSec, data: P) -> Self {
         Self {

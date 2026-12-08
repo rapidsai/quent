@@ -1,4 +1,4 @@
-quent: '0.1.0'
+quent: '0.2.0'
 model: dynamic_data
 
 entities:
@@ -6,7 +6,7 @@ entities:
     events:
       started:
         attributes:
-          details: dynamic
+          - details: dynamic
       ended:
         attributes:
-          details: dynamic
+          - details: dynamic

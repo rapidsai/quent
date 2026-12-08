@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import { TIMELINE_SPACING } from '../timeline/types';
 import { buildGanttOption, type GanttRenderItem } from './options';
 
@@ -43,6 +43,7 @@ describe('buildGanttOption', () => {
       ],
     });
     expect((option.dataZoom as object[])[0]).toMatchObject({ type: 'slider', minSpan: 2 });
+    expect((option.dataZoom as object[])[2]).toMatchObject({ zoomOnMouseWheel: true });
   });
   it('uses the timeline spacing defaults when grid spacing is omitted', () => {
     const option = buildGanttOption({

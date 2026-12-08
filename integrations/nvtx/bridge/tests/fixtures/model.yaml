@@ -9,4 +9,4 @@ entities:
     events:
       started:
         attributes:
-          identity: { os: process }
+          - identity: { os: process }

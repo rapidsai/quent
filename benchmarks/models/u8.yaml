@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
-quent: '0.1.0'
+quent: '0.2.0'
 model: LatencyU8
 entities:
   Entity:
@@ -9,4 +9,4 @@ entities:
       instr_call:
         multi: true
         attributes:
-          value: u8
+          - value: u8

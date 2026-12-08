@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use quent_schema::builder::SchemaBuilder;
-use quent_schema::test_utils::{entity, event};
+use quent_fsm::{FsmEntityBuilder, StateDecl};
+use quent_schema::builder::{AnnotationsBuilder, EntityBuilder, EventBuilder, SchemaBuilder};
+use quent_schema::test_utils::{entity, event, ident, path};
 use quent_yaml::parse_from_str;
 
 use crate::{
@@ -11,6 +12,168 @@ use crate::{
 };
 
 const DEMO: &str = include_str!("../../../../../examples/readme/model.yaml");
+
+#[test]
+fn documents_public_event_payloads() {
+    let schema = parse_from_str(
+        r#"quent: '0.2.0'
+model: Test
+records:
+  Task:
+    fields:
+      - id: { type: string, doc: The task identifier. }
+entities:
+  Worker:
+    events:
+      finished:
+        doc: |-
+          Reports a completed task.
+          Includes the task identifier.
+        attributes:
+          - task: { type: Task, doc: Identifies the task. }
+"#,
+        None,
+    )
+    .unwrap()
+    .schema;
+    let files = emit(&schema, &Options::default()).unwrap();
+    let facade = files.iter().find(|file| file.name == "quent.hpp").unwrap();
+    assert!(facade.content.contains(
+        "/**\n * Reports a completed task.\n * Includes the task identifier.\n */\nstruct Finished {"
+    ));
+    assert!(
+        facade
+            .content
+            .contains("  /**\n   * Identifies the task.\n   */\n  ::quent::records::Task task;")
+    );
+    assert!(
+        facade
+            .content
+            .contains("  /**\n   * The task identifier.\n   */\n  std::string id;")
+    );
+}
+
+#[test]
+fn documents_readme_model() {
+    let schema = parse_from_str(DEMO, None).unwrap().schema;
+    let files = emit(&schema, &Options::default()).unwrap();
+    let facade = files.iter().find(|file| file.name == "quent.hpp").unwrap();
+    for documented_declaration in [
+        " * @file quent.hpp\n * Event model used by the README instrumentation example.",
+        " * A worker belonging to a cluster.\n */\nstruct Worker final",
+        " * A worker belonging to a cluster.\n */\nclass WorkerObserver final",
+        " * Details of the applied checksum.\n */\nstruct Checksum",
+        " * A simple unit of work.\n */\nclass JobObserver final",
+    ] {
+        assert!(
+            facade.content.contains(documented_declaration),
+            "{documented_declaration}"
+        );
+    }
+}
+
+fn facade(model: &str) -> String {
+    let schema = parse_from_str(model, None).unwrap().schema;
+    emit(&schema, &Options::default())
+        .unwrap()
+        .into_iter()
+        .find(|file| file.name == "quent.hpp")
+        .unwrap()
+        .content
+}
+
+#[test]
+fn sanitizes_doc_comments() {
+    let content = facade(
+        r#"quent: '0.2.0'
+model: Test
+entities:
+  Worker:
+    doc: "Reads logs/*.json /*/ and */ text.\r\nSplit *\\\r/ line \u202e\u0007end.  \n \nLast."
+    events:
+      started: { doc: "  " }
+"#,
+    );
+    assert!(content.contains(
+        "/**\n * Reads logs/ *.json / * / and * / text.\n * Split *\\\n * / line end.\n *\n * Last.\n */\ntemplate <>\nclass Handle<"
+    ));
+    assert!(!content.contains("/**\n  */"));
+    assert!(!content.contains("  /**\n"));
+}
+
+#[test]
+fn documents_handle_methods() {
+    let content = facade(
+        r#"quent: '0.2.0'
+model: Test
+entities:
+  Worker:
+    doc: A worker.
+    events:
+      started: { doc: Marks the start. }
+"#,
+    );
+    assert!(content.contains("  /**\n   * Marks the start.\n   */\n  void started()"));
+    assert!(content.contains(" * A worker.\n */\ntemplate <>\nclass Handle<"));
+}
+
+#[test]
+fn documents_fsm_handle_methods() {
+    // YAML states take no `doc`, so document the built state events here.
+    let state = |name: &str, initial, to: &[&str]| StateDecl {
+        name: ident(name),
+        attributes: Vec::new(),
+        to: to.iter().map(|target| ident(target)).collect(),
+        initial,
+    };
+    let built = FsmEntityBuilder::new(path("Job"))
+        .with_states([state("queued", true, &["done"]), state("done", false, &[])])
+        .build()
+        .unwrap();
+    let docs = |text: &str| AnnotationsBuilder::new().with_docs(text).build().unwrap();
+    let mut job = EntityBuilder::new(path("Job"));
+    for event in built.events() {
+        let mut documented = EventBuilder::new(event.name().clone(), event.cardinality())
+            .with_annotations(docs(&format!("State {}.", event.name())));
+        for field in event.fields() {
+            documented = documented.with_field(field.clone());
+        }
+        job = job.with_event(documented.build().unwrap());
+    }
+    let mut annotations = AnnotationsBuilder::from_annotations(built.annotations());
+    annotations = annotations.with_docs("A job.");
+    let job = job
+        .with_annotations(annotations.build().unwrap())
+        .build()
+        .unwrap();
+    let schema = SchemaBuilder::new(ident("Test"))
+        .with_entity(job)
+        .build()
+        .unwrap();
+    let files = emit(&schema, &Options::default()).unwrap();
+    let content = &files
+        .iter()
+        .find(|f| f.name == "quent.hpp")
+        .unwrap()
+        .content;
+
+    // `seq` is filtered out, so neither state has a payload struct.
+    assert!(!content.contains("struct Queued {"));
+    for (state, method) in [("queued", "queued"), ("done", "done")] {
+        let comment = format!("  /**\n   * State {state}.\n   */\n");
+        // Dynamic handle method.
+        assert!(content.contains(&format!("{comment}  void {method}()")));
+        // Typed transition declaration.
+        assert!(content.split(&comment).skip(1).any(|rest| {
+            rest.lines()
+                .next()
+                .is_some_and(|line| line.ends_with(&format!(" {method}() &&;")))
+        }));
+    }
+    for handle in ["FsmHandle<", "DynamicFsmHandle<"] {
+        assert!(content.contains(&format!(" * A job.\n */\ntemplate <>\nclass {handle}")));
+    }
+}
 
 #[test]
 fn generates_schema_driven_bridge() {
@@ -213,19 +376,19 @@ fn defaults_to_noop_exporter_only() {
 fn rejects_generated_name_collisions() {
     for schema in [
         r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: collision
 entities:
   Context: { events: { emitted: {} } }
 "#,
         r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: collision
 entities:
   Server: { events: { id: {} } }
 "#,
         r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: collision
 entities:
   Server:
@@ -234,21 +397,21 @@ entities:
       foo_bar: {}
 "#,
         r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: collision
 entities:
   Handle: { events: { emitted: {} } }
 "#,
         r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: collision
 entities:
   Worker:
     events:
-      worker_id: { attributes: { value: u32 } }
+      worker_id: { attributes: [{ value: u32 }] }
 "#,
         r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: collision
 fsms:
   Job:
@@ -317,15 +480,15 @@ fn prunes_stale_generated_bridge_files() {
 fn orders_dependent_public_value_types() {
     let schema = parse_from_str(
         r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: ordered
 records:
-  Envelope: { fields: { later: Later } }
-  Later: { fields: { label: string } }
+  Envelope: { fields: [{ later: Later }] }
+  Later: { fields: [{ label: string }] }
 entities:
   Server:
     events:
-      emitted: { attributes: { envelope: Envelope } }
+      emitted: { attributes: [{ envelope: Envelope }] }
 "#,
         None,
     )
@@ -342,14 +505,14 @@ entities:
 fn supports_boolean_list_conversion() {
     let schema = parse_from_str(
         r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: lists
 entities:
   Batch:
     events:
       recorded:
         attributes:
-          flags: { list: bool }
+          - flags: { list: bool }
 "#,
         None,
     )
@@ -365,7 +528,7 @@ entities:
 fn escapes_rust_keyword_bridge_modules() {
     let schema = parse_from_str(
         r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: keywords
 entities:
   Type: { events: { emitted: {} } }

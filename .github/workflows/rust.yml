@@ -16,18 +16,6 @@ on:
       - ".github/workflows/rust.yml"
       - "deny.toml"
   pull_request:
-    paths:
-      - "**/*.rs"
-      - "**/Cargo.toml"
-      - "**/Cargo.lock"
-      - "crates/yaml/examples/**/*.yaml"
-      - "**/*.proto"
-      - "pixi.toml"
-      - "pixi.lock"
-      - "ui/pnpm-lock.yaml"
-      - "ui/package.json"
-      - ".github/workflows/rust.yml"
-      - "deny.toml"
 
 env:
   CARGO_INCREMENTAL: 0
@@ -36,19 +24,61 @@ env:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
+  changes:
+    name: Detect Rust Changes
+    runs-on: ubuntu-latest
+    outputs:
+      relevant: ${{ github.event_name == 'push' || steps.filter.outputs.rust == 'true' }}
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        if: github.event_name == 'pull_request'
+        id: filter
+        with:
+          filters: |
+            rust:
+              - "**/*.rs"
+              - "**/Cargo.toml"
+              - "**/Cargo.lock"
+              - "crates/yaml/examples/**/*.yaml"
+              - "**/*.proto"
+              - "pixi.toml"
+              - "pixi.lock"
+              - "ui/pnpm-lock.yaml"
+              - "ui/package.json"
+              - ".github/workflows/rust.yml"
+              - "deny.toml"
+
   rust:
     name: Rust
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true'
     runs-on: ubuntu-latest
+    env:
+      SCCACHE_GHA_ENABLED: "true"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: prefix-dev/setup-pixi@a09b6247153796b190642a2b53fac4241043cf6f # v0.10.0
+      - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
         with:
-          cache: true
+          cache: false
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.18.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.event_name == 'pull_request'
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.event_name == 'push'
         with:
           path: |
             ~/.cargo/registry/index/
@@ -91,6 +121,8 @@ jobs:
   # compatibility path in the same PR instead of merging the breakage.
   open-compat:
     name: quent-open compatibility
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -99,7 +131,17 @@ jobs:
           persist-credentials: false
           # Picking the previous commit on push builds needs the parent of HEAD.
           fetch-depth: 2
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.event_name == 'pull_request'
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: github.event_name == 'push'
         with:
           path: |
             ~/.cargo/registry/index/
@@ -118,9 +160,9 @@ jobs:
           ref: ${{ steps.previous.outputs.commit }}
           path: compat
           persist-credentials: false
-      - uses: prefix-dev/setup-pixi@a09b6247153796b190642a2b53fac4241043cf6f # v0.10.0
+      - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
         with:
-          cache: true
+          cache: false
           working-directory: compat
       - run: pixi run --manifest-path compat/pixi.toml cargo test --package quent-open --locked -- --ignored opens_artifacts_built_by_a_previous_quent_commit
         env:
@@ -129,12 +171,35 @@ jobs:
 
   deny:
     name: cargo-deny
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: prefix-dev/setup-pixi@a09b6247153796b190642a2b53fac4241043cf6f # v0.10.0
+      - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
         with:
-          cache: true
+          cache: false
       - run: pixi run cargo deny check
+
+  gate:
+    name: Rust Gate
+    if: always() && github.event_name == 'pull_request'
+    needs: [changes, rust, open-compat, deny]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify Rust jobs
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          RELEVANT: ${{ needs.changes.outputs.relevant }}
+          RUST_RESULT: ${{ needs.rust.result }}
+          OPEN_COMPAT_RESULT: ${{ needs.open-compat.result }}
+          DENY_RESULT: ${{ needs.deny.result }}
+        run: |
+          test "$CHANGES_RESULT" = "success"
+          if [ "$RELEVANT" = "true" ]; then
+            test "$RUST_RESULT" = "success"
+            test "$OPEN_COMPAT_RESULT" = "success"
+            test "$DENY_RESULT" = "success"
+          fi

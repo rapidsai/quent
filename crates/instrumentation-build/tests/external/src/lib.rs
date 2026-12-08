@@ -20,3 +20,25 @@ pub fn annotation_message(event: &predefined::AnnotationsEvent) -> Option<&str> 
         _ => None,
     }
 }
+
+impl quent_store::OrderKey for predefined::AnnotationsEvent {
+    type Key = ();
+
+    fn order_key(&self) {}
+}
+
+impl quent_store::fsm::Sequence for predefined::TaskEvent {
+    fn sequence(&self) -> u16 {
+        match self {
+            Self::Started { seq, .. } | Self::Finished { seq } => *seq,
+        }
+    }
+}
+
+impl quent_store::OrderKey for predefined::TaskEvent {
+    type Key = u16;
+
+    fn order_key(&self) -> u16 {
+        quent_store::fsm::Sequence::sequence(self)
+    }
+}

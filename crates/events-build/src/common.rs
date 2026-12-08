@@ -7,10 +7,10 @@ use convert_case::{Boundary, Case, Casing};
 use proc_macro2::{Span, TokenStream};
 use quent_schema::{Annotations, Identifier, Path};
 use quote::{ToTokens, quote};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use syn::Ident;
 
-use crate::Error;
+use crate::{Declaration, DeclarationKind, Error, NameScope};
 
 /// Build a deduplicated `#[derive(..)]` attribute.
 pub(crate) fn derive_attr(
@@ -131,6 +131,42 @@ pub fn to_case(id: &Identifier, case: Case) -> String {
 /// Return the Pascal-case type name for the final path segment.
 pub fn path_name_pascal(path: &Path) -> String {
     to_case(path.name(), Case::Pascal)
+}
+
+/// Return the Rust field or method name for a schema identifier.
+pub(crate) fn field_ident(name: &Identifier) -> Ident {
+    raw_ident(to_case(name, Case::Snake))
+}
+
+/// Rejects schema names in `scope` that generate the same Rust identifier.
+///
+/// # Errors
+///
+/// Returns [`Error::NameCollision`] for the first pair of colliding names.
+pub(crate) fn check_unique_idents<'a>(
+    names: impl IntoIterator<Item = (DeclarationKind, &'a Identifier)>,
+    ident: impl Fn(&Identifier) -> Ident,
+    scope: impl FnOnce() -> NameScope,
+) -> Result<(), Error> {
+    let mut seen = HashMap::new();
+    for (kind, name) in names {
+        let generated = ident(name).to_string();
+        if let Some((first_kind, first)) = seen.insert(generated.clone(), (kind, name)) {
+            return Err(Error::NameCollision {
+                scope: Box::new(scope()),
+                first: Declaration {
+                    kind: first_kind,
+                    name: first.clone(),
+                },
+                second: Declaration {
+                    kind,
+                    name: name.clone(),
+                },
+                generated,
+            });
+        }
+    }
+    Ok(())
 }
 
 /// Return the Rust module name for a path segment.

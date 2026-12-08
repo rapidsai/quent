@@ -5,7 +5,7 @@ import { useEffect } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider } from 'jotai';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 import {
   useSelectedOperatorIds,
   useSelectedOperatorsData,
@@ -49,6 +49,14 @@ function ToolbarHarness() {
         label: 'Parent operator',
         operationType: 'logical',
         statistics: [],
+        relatedOperators: [
+          {
+            nodeId: 'child',
+            label: 'Child operator',
+            operationType: 'physical',
+            statistics: [],
+          },
+        ],
       },
     });
   }, [updateOperatorSelection]);
@@ -152,7 +160,20 @@ describe('QueryToolbar', () => {
     expect(screen.queryByText('No active filters')).not.toBeInTheDocument();
   });
 
-  it('clears the full operator selection and pinned details', async () => {
+  it('places the clear control before the selected operators', async () => {
+    render(
+      <Provider>
+        <SeedOperatorFilter />
+        <QueryToolbar />
+      </Provider>
+    );
+
+    const clear = await screen.findByRole('button', { name: 'Clear all filters' });
+    const operator = screen.getByText('Scan');
+    expect(clear.compareDocumentPosition(operator) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+  });
+
+  it('clears the full operator selection and details', async () => {
     const user = userEvent.setup();
     render(
       <Provider>

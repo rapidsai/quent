@@ -168,7 +168,7 @@ Quent's YAML-based source format is one way to capture your application event
 model:
 
 ```yaml
-quent: "0.1.0" # Version of Quent used when writing this source
+quent: "0.2.0" # Version of Quent used when writing this source
 model: Hello # Name of the model
 
 entities:
@@ -179,7 +179,7 @@ entities:
       started:
         attributes:
           # ... and what its arguments were
-          args: { list: string }
+          - args: { list: string }
 ```
 
 ### Generating an instrumentation library
@@ -231,7 +231,7 @@ example, every FSM has exactly one initial state, every transition target must
 be declared, and a state with no `to` transitions is final:
 
 ```yaml
-quent: "0.1.0"
+quent: "0.2.0"
 model: hello
 
 fsms:
@@ -242,7 +242,7 @@ fsms:
         to: [ended]
       ended:
         attributes:
-          success: bool
+          - success: bool
 ```
 
 ## Cross-language integration
