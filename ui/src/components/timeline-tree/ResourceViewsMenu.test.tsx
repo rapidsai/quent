@@ -3,12 +3,14 @@
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { Provider as JotaiProvider, createStore } from 'jotai';
 import { describe, expect, it, vi } from 'vite-plus/test';
+import { expandedIdsAtom } from '@/atoms/resourceTree';
 import { ResourceViewsMenu, type ResourceViewOption } from './ResourceViewsMenu';
 
 const OPTIONS: readonly ResourceViewOption[] = [
-  { id: '__operator_timeline__worker-1', label: 'Operators', isActive: false },
-  { id: '__long_entities__res-1', label: 'Entities', isActive: true },
+  { id: '__operator_timeline__worker-1', label: 'Operators' },
+  { id: '__long_entities__res-1', label: 'Entities' },
 ];
 
 describe('ResourceViewsMenu', () => {
@@ -22,10 +24,14 @@ describe('ResourceViewsMenu', () => {
     const user = userEvent.setup();
     const onRowClick = vi.fn();
     const onActiveChange = vi.fn();
+    const store = createStore();
+    store.set(expandedIdsAtom, new Set(['__long_entities__res-1']));
     render(
-      <div onClick={onRowClick}>
-        <ResourceViewsMenu options={OPTIONS} onActiveChange={onActiveChange} />
-      </div>
+      <JotaiProvider store={store}>
+        <div onClick={onRowClick}>
+          <ResourceViewsMenu options={OPTIONS} onActiveChange={onActiveChange} />
+        </div>
+      </JotaiProvider>
     );
 
     const trigger = screen.getByRole('button', { name: 'Timeline views' });

@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useRef, useState, type MouseEvent } from 'react';
+import { useMemo, useRef, useState, type MouseEvent } from 'react';
+import { atom, useAtomValue } from 'jotai';
 import { ChevronDown, Layers3 } from 'lucide-react';
 import {
   Button,
@@ -12,16 +13,44 @@ import {
   DropdownMenuTrigger,
 } from '@quent/components';
 import { cn } from '@quent/utils';
+import { expandedIdsAtom } from '@/atoms/resourceTree';
 
 export interface ResourceViewOption {
   id: string;
   label: string;
-  isActive: boolean;
 }
 
 interface ResourceViewsMenuProps {
   options: readonly ResourceViewOption[];
   onActiveChange: (id: string, isActive: boolean) => void;
+}
+
+function ResourceViewMenuItem({
+  option,
+  onActiveChange,
+  onPointerSelect,
+  onSelect,
+}: {
+  option: ResourceViewOption;
+  onActiveChange: (id: string, isActive: boolean) => void;
+  onPointerSelect: () => void;
+  onSelect: () => void;
+}) {
+  const isActiveAtom = useMemo(() => atom(get => get(expandedIdsAtom).has(option.id)), [option.id]);
+  const isActive = useAtomValue(isActiveAtom);
+
+  return (
+    <DropdownMenuCheckboxItem
+      checked={isActive}
+      onPointerDown={onPointerSelect}
+      onSelect={onSelect}
+      onCheckedChange={checked => {
+        onActiveChange(option.id, checked === true);
+      }}
+    >
+      {option.label}
+    </DropdownMenuCheckboxItem>
+  );
 }
 
 export function ResourceViewsMenu({ options, onActiveChange }: ResourceViewsMenuProps) {
@@ -93,22 +122,18 @@ export function ResourceViewsMenu({ options, onActiveChange }: ResourceViewsMenu
         >
           <DropdownMenuLabel className="text-xs">Timeline views</DropdownMenuLabel>
           {options.map(option => (
-            <DropdownMenuCheckboxItem
+            <ResourceViewMenuItem
               key={option.id}
-              checked={option.isActive}
-              onPointerDown={() => {
+              option={option}
+              onActiveChange={onActiveChange}
+              onPointerSelect={() => {
                 pointerSelectedRef.current = true;
               }}
               onSelect={() => {
                 hideTriggerAfterCloseRef.current = pointerSelectedRef.current;
                 pointerSelectedRef.current = false;
               }}
-              onCheckedChange={checked => {
-                onActiveChange(option.id, checked === true);
-              }}
-            >
-              {option.label}
-            </DropdownMenuCheckboxItem>
+            />
           ))}
         </DropdownMenuContent>
       </DropdownMenu>

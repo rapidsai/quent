@@ -396,9 +396,7 @@ export function useResourceTimelinesTreeModel({
 
       const viewOptions = (item.children ?? []).flatMap(child => {
         const childSubRow = subRowsByType.get(child.type);
-        return childSubRow
-          ? [{ id: child.id, label: childSubRow.label, isActive: expandedIds.has(child.id) }]
-          : [];
+        return childSubRow ? [{ id: child.id, label: childSubRow.label }] : [];
       });
       const selectedType = selectedTypes.get(item.id) || item.availableResourceTypes?.[0] || '';
       const groupDeclaration =
@@ -439,7 +437,6 @@ export function useResourceTimelinesTreeModel({
     [
       entities.resource_types,
       entities.resource_group_types,
-      expandedIds,
       onExpandChange,
       rootItem.id,
       selectedFsmTypes,
