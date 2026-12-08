@@ -85,7 +85,15 @@ where
     })))
 }
 
-/// Loads model events from filesystem exporter output.
+/// Loads application events from filesystem exporter output.
+///
+/// In the subdirectory for each context in `ContextSet` a `model.qmi` sidecar
+/// must exist. Also see `quent-build-info`.
+///
+/// [`EventLoader::events`] and [`CombinedEventLoader::combined_events`] compare
+/// the built-in schema of `M` with each selected context's recorded schema
+/// before returning an event iterator. If the sidecar omits the schema, loading
+/// proceeds without this check. In this case, decoding errors may arise.
 pub struct Loader<M> {
     root: PathBuf,
     contexts: ContextSet,
