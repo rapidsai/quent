@@ -39,10 +39,10 @@ The bridge and analyzer share the schema-generated event types in
 `quent-nvtx-sink`. The filesystem stream is named `quent::nvtx::Sink`.
 
 NVTX events use the application's generated schema loader. Application analysis
-reconstructs an `NvtxModel` for each sink and exposes it through
-the simulator analyzer's `nvtx_models` method. Application-owned routes serve
-these models using the same analyzer cache as the regular server, without a
-separate NVTX importer or cache. The query-engine domain does not depend on NVTX.
+reconstructs an `NvtxModel` for each sink and exposes it through the simulator
+analyzer's `nvtx_models` method. Application-owned routes serve these models
+using the same analyzer cache as the regular server, without a separate NVTX
+importer or cache. The query-engine domain does not depend on NVTX.
 
 ## How capture works
 
@@ -61,12 +61,14 @@ separate NVTX importer or cache. The query-engine domain does not depend on NVTX
 5. The worker owns the observer. Dropping the capture closes its queue, drains
    records accepted before it closed, and releases its observer. Exporter
    flushing occurs when the final observer owner is dropped. The hook and
-   callback pointers stay installed for the process lifetime. Later calls are ignored.
+   callback pointers stay installed for the process lifetime. Later calls are
+   ignored.
 
 ## Using it
 
 `Capture::install` accepts a regular `Observer<E>` whose payload is the shared
-`quent_nvtx_sink::quent::nvtx::SinkEvent`, plus a type-erased reference to the parent process:
+`quent_nvtx_sink::quent::nvtx::SinkEvent`, plus a type-erased reference to the
+parent process:
 
 ```rust
 let capture = Capture::install(
@@ -76,11 +78,11 @@ let capture = Capture::install(
 ```
 
 Installation creates an NVTX instance and emits `Initialized` with the process
-reference before captured events. The process reference is not validated at runtime.
-Captured events share the new instance UUID and retain their original timestamps.
-The capture worker drains accepted records before releasing its observer.
-Other observer owners, including handles and generated contexts, must also be
-released before exporter flushing completes.
+reference before captured events. The process reference is not validated at
+runtime. Captured events share the new instance UUID and retain their original
+timestamps. The capture worker drains accepted records before releasing its
+observer. Other observer owners, including handles and generated contexts, must
+also be released before exporter flushing completes.
 
 The [runnable example](example/src/main.rs) creates a process handle and obtains
 the sink observer from a generated application context. Its schema enables
