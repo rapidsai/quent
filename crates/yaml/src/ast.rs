@@ -11,12 +11,15 @@
 //! `flatten`, which cannot report unknown keys — and a clear error for a
 //! mistyped key is worth more than saving the repetition.
 
-use std::collections::{BTreeMap, btree_map::Entry};
+use std::collections::{
+    BTreeMap,
+    btree_map::{Entry, VacantEntry},
+};
 use std::fmt;
 use std::marker::PhantomData;
 
 use serde::Deserialize;
-use serde::de::{self, Deserializer, MapAccess, Visitor};
+use serde::de::{self, DeserializeSeed, Deserializer, MapAccess, Visitor};
 
 use crate::extensions::{
     dag::{DagEntityDecl, DagRelationField},
@@ -125,6 +128,26 @@ where
     D: Deserializer<'de>,
     V: Deserialize<'de>,
 {
+    struct UniqueKey<'a, V>(&'a mut BTreeMap<String, V>);
+
+    impl<'de, 'a, V> DeserializeSeed<'de> for UniqueKey<'a, V> {
+        type Value = VacantEntry<'a, String, V>;
+
+        fn deserialize<D: Deserializer<'de>>(
+            self,
+            deserializer: D,
+        ) -> Result<Self::Value, D::Error> {
+            let key = String::deserialize(deserializer)?;
+            match self.0.entry(key) {
+                Entry::Vacant(entry) => Ok(entry),
+                Entry::Occupied(entry) => Err(de::Error::custom(format!(
+                    "duplicate mapping key {:?}",
+                    entry.key()
+                ))),
+            }
+        }
+    }
+
     struct MappingVisitor<V>(PhantomData<V>);
 
     impl<'de, V: Deserialize<'de>> Visitor<'de> for MappingVisitor<V> {
@@ -136,18 +159,9 @@ where
 
         fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
             let mut entries = BTreeMap::new();
-            while let Some(key) = map.next_key()? {
-                match entries.entry(key) {
-                    Entry::Vacant(entry) => {
-                        entry.insert(map.next_value()?);
-                    }
-                    Entry::Occupied(entry) => {
-                        return Err(de::Error::custom(format!(
-                            "duplicate mapping key {:?}",
-                            entry.key()
-                        )));
-                    }
-                }
+            // Report collisions from the seed so serde-saphyr can attach the key location.
+            while let Some(entry) = map.next_key_seed(UniqueKey(&mut entries))? {
+                entry.insert(map.next_value()?);
             }
             Ok(entries)
         }

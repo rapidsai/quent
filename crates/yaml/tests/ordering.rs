@@ -3,7 +3,7 @@
 
 use quent_instrumentation_build::{Options, generate_str};
 use quent_schema::{Schema, test_utils::path};
-use quent_yaml::parse_from_str;
+use quent_yaml::{Error, Origin, parse_from_str};
 
 const MODEL: &str = "
 quent: '0.2.0'
@@ -143,11 +143,14 @@ fn metadata_rejects_keys_that_convert_to_the_same_string() {
     let entry = schema.annotations().metadata_entries().next().unwrap();
     assert_eq!((entry.name(), entry.data()), ("0", Some("a")));
 
-    for metadata in ["0: a, '0': b", "'0': b, 0: a"] {
-        let error = parse_from_str(format!("{source}metadata: {{ {metadata} }}\n"), None)
-            .unwrap_err()
-            .to_string();
-        assert!(error.contains("duplicate mapping key \"0\""), "{error}");
+    for metadata in ["  0: a\n  '0': b", "  '0': b\n  0: a"] {
+        let error = parse_from_str(format!("{source}metadata:\n{metadata}\n"), None).unwrap_err();
+        let Error::Invalid(diagnostics) = error else {
+            panic!("expected parse diagnostics, got {error}");
+        };
+        let diagnostic = diagnostics.iter().next().unwrap();
+        assert_eq!(diagnostic.message, "duplicate mapping key \"0\"");
+        assert_eq!(diagnostic.origin, Origin::Location { line: 5, column: 3 });
     }
 }
 
