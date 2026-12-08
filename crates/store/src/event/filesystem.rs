@@ -92,8 +92,8 @@ where
 ///
 /// [`EventLoader::events`] and [`CombinedEventLoader::combined_events`] compare
 /// the built-in schema of `M` with each selected context's recorded schema
-/// before returning an event iterator. If the sidecar omits the schema, loading
-/// proceeds without this check. In this case, decoding errors may arise.
+/// before returning an event iterator. If the sidecar omits the schema, the
+/// recorded model name must match the name in the built-in schema.
 pub struct Loader<M> {
     root: PathBuf,
     contexts: ContextSet,
@@ -162,7 +162,7 @@ impl<M> Loader<M>
 where
     M: EventModel,
 {
-    /// Returns the context directory after checking its recorded schema, if present.
+    /// Returns the context directory after checking its recorded schema or model name.
     fn context(&self, context_id: Uuid) -> Result<PathBuf> {
         let context = self.root.join(context_id.to_string());
         match std::fs::metadata(&context) {
@@ -184,13 +184,21 @@ where
             path: context.join(SIDECAR_FILE_NAME),
             source,
         })?;
-        if let Some(recorded) = &artifact.model.schema
-            && recorded != M::schema()
-        {
-            return Err(Error::SchemaMismatch {
-                context: context_id,
-                model: recorded.name().to_string(),
-            });
+        let expected = M::schema();
+        match artifact.model.schema {
+            Some(recorded) if &recorded != expected => {
+                return Err(Error::SchemaMismatch {
+                    context: context_id,
+                    model: recorded.name().to_string(),
+                });
+            }
+            None if expected.name() != artifact.model.name.as_str() => {
+                return Err(Error::ModelMismatch {
+                    expected: expected.name().to_string(),
+                    actual: artifact.model.name,
+                });
+            }
+            _ => {}
         }
         Ok(context)
     }
@@ -575,7 +583,7 @@ mod tests {
     }
 
     #[test]
-    fn checks_the_recorded_schema_when_present() {
+    fn checks_the_recorded_schema_or_legacy_model_name() {
         let root = tempfile::tempdir().unwrap();
         let id = Uuid::from_u128(1);
         let context = root.path().join(id.to_string());
@@ -587,6 +595,13 @@ mod tests {
         assert_eq!(store.context(id).unwrap(), context);
 
         info.model.schema = None;
+        info.write_sidecar(&context).unwrap();
+        assert!(matches!(
+            store.context(id),
+            Err(Error::ModelMismatch { expected, actual }) if expected == "Test" && actual == "Other"
+        ));
+
+        info.model.name = "Test".to_owned();
         info.write_sidecar(&context).unwrap();
         assert_eq!(store.context(id).unwrap(), context);
 

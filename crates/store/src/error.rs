@@ -29,6 +29,8 @@ pub enum Error {
     ContextNotFound(Uuid),
     #[error("context path `{0}` is not a directory")]
     ContextNotDirectory(PathBuf),
+    #[error("context model `{actual}` does not match expected model `{expected}`")]
+    ModelMismatch { expected: String, actual: String },
     #[error(
         "context `{context}` records a different schema for model `{model}` than the one compiled into the reader"
     )]
