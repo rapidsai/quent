@@ -11,7 +11,7 @@ use std::path::Path;
 
 use quent_schema::Schema;
 use serde::Deserialize;
-use serde_saphyr::{MessageFormatter, UserMessageFormatter};
+use serde_saphyr::{MessageFormatter, NonFiniteFloatPolicy, Options, UserMessageFormatter};
 
 mod ast;
 mod diag;
@@ -57,13 +57,18 @@ pub fn parse_from_str(src: impl AsRef<str>, source: Option<&str>) -> Result<Pars
 
     // Read the header first so an unsupported version is reported before
     // any type errors from decoding declarations with the current grammar.
-    let version::Header { quent } = deserialize(src, source)?;
+    // Ignored values are read without a target type during this pass. Allow
+    // non-finite floats here so the full parse can read them as text where expected.
+    let header_options = serde_saphyr::options! {
+        non_finite_float_policy: NonFiniteFloatPolicy::PassThrough,
+    };
+    let version::Header { quent } = deserialize(src, source, header_options)?;
     version::validate(&quent, &mut sink);
     if sink.has_errors() {
         return Err(Error::Invalid(sink));
     }
 
-    let model = deserialize(src, source)?;
+    let model = deserialize(src, source, Options::default())?;
     let schema = match lower::lower(&model, &mut sink) {
         Some(schema) => schema,
         None => {
@@ -84,8 +89,12 @@ pub fn parse_from_str(src: impl AsRef<str>, source: Option<&str>) -> Result<Pars
     Ok(Parsed { schema, warnings })
 }
 
-fn deserialize<'de, T: Deserialize<'de>>(src: &'de str, source: Option<&str>) -> Result<T, Error> {
-    serde_saphyr::from_str(src).map_err(|error| {
+fn deserialize<'de, T: Deserialize<'de>>(
+    src: &'de str,
+    source: Option<&str>,
+    options: Options,
+) -> Result<T, Error> {
+    serde_saphyr::from_str_with_options(src, options).map_err(|error| {
         let mut sink = Diagnostics::new(source);
         let location = error
             .location()

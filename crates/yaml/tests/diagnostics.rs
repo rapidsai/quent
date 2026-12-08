@@ -70,10 +70,20 @@ fn unsupported_version() {
 }
 
 #[test]
+fn metadata_preserves_non_finite_scalar_as_text() {
+    let parsed = parse_from_str(format!("{HEADER}metadata: {{ sentinel: .nan }}\n"), None)
+        .expect("metadata parses as text");
+    let annotations = parsed.schema.annotations();
+    let entry = annotations.metadata_entries().next().unwrap();
+    assert_eq!((entry.name(), entry.data()), ("sentinel", Some(".nan")));
+}
+
+#[test]
 fn rejects_unsupported_version_before_decoding_legacy_attributes() {
     expect_raw(
         "\
 model: m
+metadata: { sentinel: .nan }
 entities:
   Worker:
     events:
