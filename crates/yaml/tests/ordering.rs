@@ -220,6 +220,29 @@ records:
 }
 
 #[test]
+fn field_entry_with_missing_value_checks_for_misindented_keys() {
+    let source = "
+quent: '0.2.0'
+model: Ordering
+records:
+  Result:
+    fields:
+";
+    for (fields, expected) in [
+        (
+            "      - a:\n        type: u8\n",
+            "found multiple keys including \"a\" and \"type\"",
+        ),
+        ("      - a:\n", "missing value for key \"a\""),
+    ] {
+        let error = parse_from_str(format!("{source}{fields}"), None)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains(expected), "{error}");
+    }
+}
+
+#[test]
 fn duplicate_field_names_in_a_sequence_are_rejected() {
     let source = "
 quent: '0.2.0'

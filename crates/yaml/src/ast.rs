@@ -196,7 +196,8 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for NamedEntry<T> {
             }
 
             fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
-                let Some((name, value)) = map.next_entry()? else {
+                // A misindented sibling can leave the first key without a value.
+                let Some((name, value)) = map.next_entry::<String, Option<T>>()? else {
                     return Err(de::Error::custom(
                         "expected a mapping with exactly one entry",
                     ));
@@ -206,6 +207,8 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for NamedEntry<T> {
                         "expected a mapping with exactly one entry, found multiple keys including {name:?} and {extra:?}"
                     )));
                 }
+                let value = value
+                    .ok_or_else(|| de::Error::custom(format!("missing value for key {name:?}")))?;
                 Ok(NamedEntry { name, value })
             }
         }
