@@ -37,3 +37,13 @@ export function usePanelLayout(groupId: string, panelIds: string[]) {
   });
   return { defaultLayout, onLayoutChanged };
 }
+
+/** Reads a remembered pixel size for a panel, or `fallback` if none is usable. */
+export function readPanelSize(key: string, fallback: number): number {
+  const value = Number(safeStorage.getItem(`${PANEL_LAYOUT_PREFIX}:${key}`));
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+export function writePanelSize(key: string, pixels: number): void {
+  safeStorage.setItem(`${PANEL_LAYOUT_PREFIX}:${key}`, String(Math.round(pixels)));
+}
