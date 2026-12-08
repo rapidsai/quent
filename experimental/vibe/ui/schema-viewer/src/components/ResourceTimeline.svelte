@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 <script lang="ts">
-  import type { Schema } from '@quent/schema';
+  import type { SchemaInspector } from '@quent/schema';
 
   import { buildResourceTimeline } from '../lib/resourceTimeline';
   import { selectionMatches } from '../lib/selection';
@@ -13,7 +13,7 @@
   } from '../lib/types';
 
   interface Props {
-    schema: Schema;
+    schema: SchemaInspector;
     model: EntityGraphModel;
     selection: SchemaSelection | null;
     classes: EntityGraphClasses;

@@ -83,6 +83,9 @@ importers:
       '@quent/schema-viewer':
         specifier: workspace:*
         version: link:../schema-viewer
+      '@quent/schema':
+        specifier: link:../../../../crates/schema/ts
+        version: link:../../../../crates/schema/ts
       codemirror:
         specifier: ^6.0.2
         version: 6.0.2

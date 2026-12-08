@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, test } from 'vitest';
-import type { DataType } from '@quent/schema';
+import { openSchema, type DataTypeView } from '@quent/schema';
+import document from './fixtures/sample-schema.json';
 
 import { sampleSchema } from './fixtures/sample-schema';
 import { FSM_CONSTRAINT } from '../src/lib/constants';
@@ -21,32 +22,13 @@ describe('schema adapters', () => {
     const constraintNames = new Set<string>(
       sampleSchema.annotations.constraints.map((entry) => entry.name),
     );
-    const visitType = (type: DataType): void => {
-      if (typeof type === 'string') {
-        typeKinds.add(type);
-        return;
-      }
-      if ('Option' in type) {
-        typeKinds.add('Option');
-        visitType(type.Option);
-        return;
-      }
-      if ('List' in type) {
-        typeKinds.add('List');
-        visitType(type.List);
-        return;
-      }
-      if ('Record' in type) {
-        typeKinds.add('Record');
-        return;
-      }
-      typeKinds.add('EntityRef');
-      for (const name of type.EntityRef.annotations.constraints.map((entry) => entry.name)) {
-        constraintNames.add(name);
-      }
-      if (type.EntityRef.data) {
-        visitType(type.EntityRef.data);
-      }
+    const visitType = (type: DataTypeView): void => {
+      typeKinds.add(type.kind);
+      for (const entry of type.annotations?.constraints ?? []) constraintNames.add(entry.name);
+      const element = type.elementType;
+      if (element) visitType(element);
+      const data = type.referenceData;
+      if (data) visitType(data);
     };
 
     for (const value of [
@@ -58,35 +40,35 @@ describe('schema adapters', () => {
       }
       const fieldMaps =
         'events' in value
-          ? value.events.map((item) => item.payload)
+          ? value.events.map((item) => item.fields)
           : [value.fields];
       for (const fields of fieldMaps) {
         for (const item of fields) {
-          visitType(item.ty);
+          visitType(item.dataType);
         }
       }
     }
 
     expect(typeKinds).toEqual(
       new Set([
-        'Bool',
-        'Uuid',
-        'String',
-        'U8',
-        'U16',
-        'U32',
-        'U64',
-        'I8',
-        'I16',
-        'I32',
-        'I64',
-        'F32',
-        'F64',
-        'DynamicRecord',
-        'Option',
-        'List',
-        'Record',
-        'EntityRef',
+        'bool',
+        'uuid',
+        'string',
+        'u8',
+        'u16',
+        'u32',
+        'u64',
+        'i8',
+        'i16',
+        'i32',
+        'i64',
+        'f32',
+        'f64',
+        'dynamicRecord',
+        'option',
+        'list',
+        'record',
+        'entityRef',
       ]),
     );
     expect([...constraintNames]).toEqual(
@@ -298,15 +280,15 @@ describe('schema adapters', () => {
       exitStates: ['stopped'],
       states: ['starting', 'idle', 'busy', 'draining', 'stopped'],
     });
-    expect(worker.events.find((event) => event.name === 'idle')!.cardinality).toBe('Multi');
-    expect(worker.events.find((event) => event.name === 'busy')!.cardinality).toBe('Multi');
-    expect(worker.events.find((event) => event.name === 'starting')!.cardinality).toBe('Once');
+    expect(worker.events.find((event) => event.name === 'idle')!.cardinality).toBe('multi');
+    expect(worker.events.find((event) => event.name === 'busy')!.cardinality).toBe('multi');
+    expect(worker.events.find((event) => event.name === 'starting')!.cardinality).toBe('once');
   });
 
-  test('adapts an explicit exit state to the topology exit marker', () => {
-    const worker = structuredClone(sampleSchema.entities.find(
-      ({ path }) => pathKey(path) === 'Service::Worker',
-    )!);
+  test('adapts an explicit exit state to the topology exit marker', async () => {
+    const model = structuredClone(document);
+    const index = model.entities.findIndex(({ path }) => pathKey(path) === 'Service::Worker');
+    const worker = model.entities[index];
     worker.events.find((event) => event.name === 'stopped')!.name = 'exit';
     worker.annotations.constraints.find((entry) => entry.name === FSM_CONSTRAINT)!.data = JSON.stringify({
       initial_state: 'starting',
@@ -319,7 +301,8 @@ describe('schema adapters', () => {
       ],
     });
 
-    expect(parseFsm(worker)).toEqual({
+    const schema = await openSchema(model);
+    expect(parseFsm(schema.entities[index])).toEqual({
       initialState: 'starting',
       transitions: [
         { source: 'starting', target: 'idle' },

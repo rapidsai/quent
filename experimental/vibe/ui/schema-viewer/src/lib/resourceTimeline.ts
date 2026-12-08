@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { Schema } from '@quent/schema';
+import type { SchemaInspector } from '@quent/schema';
 
-import { buildResources, parseFsm, pathKey } from './schema';
+import { buildResources, parseFsm, pathKey, pathValue } from './schema';
 import type {
   EntityGraphModel,
   EntityGraphNode,
@@ -59,7 +59,7 @@ export interface ResourceTimelineLayout {
 
 export function buildResourceTimeline(
   model: EntityGraphModel,
-  schema: Schema | null,
+  schema: SchemaInspector | null,
 ): ResourceTimelineLayout {
   const nodes = new Map(model.nodes.map((node) => [node.id, node]));
   const parents = treeParents(model.references, nodes);
@@ -183,7 +183,7 @@ interface ResourceTimelineData {
 }
 
 function buildResourceTimelineData(
-  schema: Schema | null,
+  schema: SchemaInspector | null,
 ): Map<string, ResourceTimelineData> {
   if (!schema) {
     return new Map();
@@ -240,7 +240,7 @@ function buildResourceTimelineData(
         return null;
       }
       return createFsmSequence(
-        entity.path,
+        pathValue(entity.path),
         topology,
         new Map(targetStates),
         `${pathKey(resource.resource)}:${entityId}`,

@@ -10,7 +10,7 @@
     "check": "pnpm wasm:build && svelte-check --workspace ./src --tsconfig ../tsconfig.json --config ../vite.config.ts && tsc --noEmit",
     "lint": "eslint --config ../eslint.config.js \"src/**/*.ts\" \"e2e/**/*.ts\" vite.config.ts playwright.config.ts",
     "test:e2e": "playwright test",
-    "wasm:build": "sh scripts/build-yaml-wasm.sh",
+    "wasm:build": "pnpm --dir ../../../../crates/schema/ts build",
     "wasm:test": "pnpm wasm:build && node scripts/verify-yaml-wasm.mjs"
   },
   "dependencies": {
@@ -22,7 +22,8 @@
     "@quent/schema-viewer": "workspace:*",
     "codemirror": "^6.0.2",
     "paneforge": "1.0.2",
-    "svelte": "catalog:"
+    "svelte": "catalog:",
+    "@quent/schema": "link:../../../../crates/schema/ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

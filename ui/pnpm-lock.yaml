@@ -54,6 +54,9 @@ catalogs:
     tailwind-merge:
       specifier: ^3.7.1
       version: 3.7.1
+    typescript:
+      specifier: ^6.0.3
+      version: 6.0.3
     vite:
       specifier: npm:@voidzero-dev/vite-plus-core@8.3.8000
       version: 8.3.8000
@@ -82,6 +85,9 @@ importers:
       '@quent/hooks':
         specifier: workspace:*
         version: link:packages/@quent/hooks
+      '@quent/schema':
+        specifier: workspace:*
+        version: link:../crates/schema/ts
       '@quent/utils':
         specifier: workspace:*
         version: link:packages/@quent/utils
@@ -239,6 +245,12 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.1.0(@types/node@26.6.6)(@vitest/browser-preview@5.1.0)(@vitest/coverage-v8@5.1.0)(@vitest/ui@5.1.0(vitest@5.1.0))(@voidzero-dev/vite-plus-core@8.3.8000(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@6.0.3))(jsdom@31.0.1)(msw@3.0.7(@types/node@26.6.6)(@voidzero-dev/vite-plus-core@8.3.8000(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(typescript@6.0.3))(graphql@16.14.2)(supports-color@7.2.0)(typescript@6.0.3))
+
+  ../crates/schema/ts:
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
 
   packages/@quent/client:
     dependencies:

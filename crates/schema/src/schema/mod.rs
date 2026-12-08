@@ -39,7 +39,6 @@ pub mod record;
 /// Before relying on its semantic validity, call `quent_constraints::validate`
 /// with the constraints you rely on.
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Schema {
     /// The name of the model.

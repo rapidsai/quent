@@ -5,7 +5,6 @@ use crate::schema::{annotations::Annotations, field::Field, identifier::Identifi
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub enum Cardinality {
     /// The event can be emitted zero or one time.
     Once,
@@ -15,7 +14,6 @@ pub enum Cardinality {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Event {
     /// The name of the event.
     name: Identifier,

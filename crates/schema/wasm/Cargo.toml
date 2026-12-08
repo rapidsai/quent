@@ -1,0 +1,23 @@
+[package]
+name = "quent-schema-wasm"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+quent-constraints.workspace = true
+quent-dag = { path = "../../dag" }
+quent-fsm = { path = "../../fsm" }
+quent-log = { path = "../../log" }
+quent-metric = { path = "../../metric" }
+quent-os = { path = "../../os" }
+quent-ref-target = { path = "../../ref-target" }
+quent-ref-tree = { path = "../../ref-tree" }
+quent-resource.workspace = true
+quent-schema = { workspace = true, features = ["serde"] }
+quent-yaml = { path = "../../yaml" }
+serde_json.workspace = true
+wasm-bindgen = "=0.2.130"

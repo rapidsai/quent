@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { openSchema } from '@quent/schema';
+import documentFixture from './fixtures/sample-schema.json';
 import { tick } from 'svelte';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
@@ -344,10 +346,7 @@ describe('schema viewer elements', () => {
       ),
     ).toBe(initialFitVersion);
 
-    graph.schema = {
-      ...sampleSchema,
-      name: 'ReplacementSchema',
-    };
+    graph.schema = await openSchema({ ...documentFixture, name: 'ReplacementSchema' });
 
     await vi.waitFor(() => {
       expect(

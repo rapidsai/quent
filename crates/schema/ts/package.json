@@ -1,17 +1,27 @@
 {
   "name": "@quent/schema",
   "version": "0.2.0",
-  "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/generated/index.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./schema.wasm": "./dist/quent_schema_wasm_bg.wasm"
   },
-  "sideEffects": false,
+  "files": [
+    "dist"
+  ],
   "scripts": {
-    "build": "cargo test -p quent-schema --features ts --test export_bindings",
-    "typecheck": "pnpm build && tsc --noEmit"
+    "build": "cargo build --locked --release --target wasm32-unknown-unknown -p quent-schema-wasm && wasm-bindgen ../../../target/wasm32-unknown-unknown/release/quent_schema_wasm.wasm --target web --out-dir dist && tsc -p tsconfig.json",
+    "build:ci": "pnpm run build",
+    "prepack": "pnpm run build",
+    "example:browser": "pnpm run build && vp dev --open /examples/browser/",
+    "lint": "VP_LINT_ONLY=1 vp lint src examples vite.config.ts",
+    "format": "vp fmt src examples vite.config.ts tsconfig.json package.json",
+    "format:check": "pnpm run format --check"
   },
   "devDependencies": {
-    "typescript": "^6.0.3"
+    "typescript": "catalog:"
   }
 }

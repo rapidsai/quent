@@ -11,7 +11,6 @@ use crate::schema::{constraint::Constraint, metadata::Metadata};
 /// opaque [`Metadata`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Annotations {
     /// Potential documentation that can e.g. be added in code generation.
     docs: Option<String>,

@@ -11,7 +11,6 @@ use crate::Identifier;
 /// A nonempty absolute path of identifier segments.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Path {
     namespace: Vec<Identifier>,
     name: Identifier,

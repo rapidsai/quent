@@ -4,7 +4,7 @@
 <svelte:options customElement={{ tag: 'quent-entity-graph', shadow: 'none' }} />
 
 <script lang="ts">
-  import type { Schema } from '@quent/schema';
+  import type { SchemaInspector } from '@quent/schema';
 
   import { resolveEntityGraphConfig } from '../lib/config';
   import { buildEntityGraph } from '../lib/schema';
@@ -22,7 +22,7 @@
   import { ENTITY_GRAPH_VIEW_REGISTRY } from '../lib/viewRegistry';
 
   interface Props {
-    schema?: Schema | null;
+    schema?: SchemaInspector | null;
     selection?: SchemaSelection | null;
     classes?: EntityGraphClasses;
     config?: EntityGraphConfig;
