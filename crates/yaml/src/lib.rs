@@ -42,8 +42,8 @@ pub enum Error {
 /// Parse and lower model source text into a validated [`Schema`].
 ///
 /// The `quent` field declares the Quent version used when writing the source.
-/// Accepts Quent versions `>=0.2, <0.3` and checks the version before decoding
-/// model declarations.
+/// Accepts Quent versions `>=0.2, <0.3`. If the header can be read, unsupported
+/// versions are reported before declaration errors.
 ///
 /// Fields, attributes, and resource capacities are sequences of one-key
 /// mappings in declaration order. Declaration and annotation mappings are
@@ -55,20 +55,26 @@ pub fn parse_from_str(src: impl AsRef<str>, source: Option<&str>) -> Result<Pars
     let src = src.as_ref();
     let mut sink = diag::Diagnostics::new(source);
 
-    // Read the header first so an unsupported version is reported before
-    // any type errors from decoding declarations with the current grammar.
-    // Ignored values are read without a target type during this pass. Allow
-    // non-finite floats here so the full parse can read them as text where expected.
-    let header_options = serde_saphyr::options! {
-        non_finite_float_policy: NonFiniteFloatPolicy::PassThrough,
+    let model = deserialize::<ast::Model>(src, source, Options::default());
+    let header;
+    let quent = match &model {
+        Ok(model) => &model.quent,
+        Err(_) => {
+            // Read the header separately so version errors take precedence.
+            // Ignored values use untyped decoding, so allow non-finite floats.
+            let options = serde_saphyr::options! {
+                non_finite_float_policy: NonFiniteFloatPolicy::PassThrough,
+            };
+            header = deserialize::<version::Header>(src, source, options)?;
+            &header.quent
+        }
     };
-    let version::Header { quent } = deserialize(src, source, header_options)?;
-    version::validate(&quent, &mut sink);
+    version::validate(quent, &mut sink);
     if sink.has_errors() {
         return Err(Error::Invalid(sink));
     }
 
-    let model = deserialize(src, source, Options::default())?;
+    let model = model?;
     let schema = match lower::lower(&model, &mut sink) {
         Some(schema) => schema,
         None => {

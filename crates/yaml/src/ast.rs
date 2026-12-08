@@ -35,8 +35,7 @@ pub(crate) type AnnotationMap = BTreeMap<String, Option<String>>;
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Model {
-    #[serde(rename = "quent")]
-    _quent: IgnoredAny,
+    pub(crate) quent: String,
     pub(crate) model: String,
     #[serde(default)]
     pub(crate) doc: Option<String>,
