@@ -189,7 +189,8 @@ where
             Some(recorded) if &recorded != expected => {
                 return Err(Error::SchemaMismatch {
                     context: context_id,
-                    model: recorded.name().to_string(),
+                    expected: expected.name().to_string(),
+                    actual: recorded.name().to_string(),
                 });
             }
             None if expected.name() != artifact.model.name.as_str() => {
@@ -605,11 +606,15 @@ mod tests {
         info.write_sidecar(&context).unwrap();
         assert_eq!(store.context(id).unwrap(), context);
 
-        info.model.schema = Some(schema("Test", [], [record("Extra", [])]));
-        info.write_sidecar(&context).unwrap();
-        assert!(
-            matches!(store.context(id), Err(Error::SchemaMismatch { context, model }) if context == id && model == "Test")
-        );
+        for recorded_name in ["Test", "Other"] {
+            info.model.schema = Some(schema(recorded_name, [], [record("Extra", [])]));
+            info.write_sidecar(&context).unwrap();
+            assert!(matches!(
+                store.context(id),
+                Err(Error::SchemaMismatch { context, expected, actual })
+                    if context == id && expected == "Test" && actual == recorded_name
+            ));
+        }
     }
 
     #[cfg(feature = "io-ndjson")]

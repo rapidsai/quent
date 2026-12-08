@@ -32,9 +32,13 @@ pub enum Error {
     #[error("context model `{actual}` does not match expected model `{expected}`")]
     ModelMismatch { expected: String, actual: String },
     #[error(
-        "context `{context}` records a different schema for model `{model}` than the one compiled into the reader"
+        "schema mismatch in context `{context}` (recorded model `{actual}`, expected model `{expected}`)"
     )]
-    SchemaMismatch { context: Uuid, model: String },
+    SchemaMismatch {
+        context: Uuid,
+        expected: String,
+        actual: String,
+    },
     #[error("event file `{path}` requires the `{feature}` feature for `{format}` data")]
     DisabledFormat {
         path: PathBuf,
