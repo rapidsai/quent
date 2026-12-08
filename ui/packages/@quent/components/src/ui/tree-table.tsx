@@ -255,50 +255,65 @@ function isRowVisible(item: TreeTableDataItem, expandedIds?: ReadonlySet<string>
   );
 }
 
-function getVisibleChildren(
-  node: TreeTableDataItem,
-  expandedIds?: ReadonlySet<string>
-): TreeTableDataItem[] {
-  return (node.children ?? []).filter(child => isRowVisible(child, expandedIds));
+function getChildRows(node: TreeTableDataItem, expandedIds?: ReadonlySet<string>) {
+  const visibleChildren = (node.children ?? []).filter(child => isRowVisible(child, expandedIds));
+  return {
+    visibleChildren,
+    attachedChildren: visibleChildren.filter(child => child.rowPlacement === 'attached'),
+    hasChildren: visibleChildren.some(child => child.rowPlacement !== 'attached'),
+  };
 }
 
-function hasExpandableChildren(node: TreeTableDataItem): boolean {
-  return getVisibleChildren(node).some(child => child.rowPlacement !== 'attached');
-}
-
-// Tree-table specific TreeNode
-const TreeNode = ({
-  item,
-  handleSelectChange,
-  expandedItemIds,
-  controlledExpandedIds,
-  selectedItemId,
-  defaultNodeIcon,
-  defaultLeafIcon,
-  renderItem,
-  onExpandChange,
-  highlightedItemIds,
-  indicatorItemIds,
-  level = 0,
-}: {
-  item: TreeTableDataItem;
+type TreeItemSharedProps = {
+  selectedItemId?: string;
   handleSelectChange: (item: TreeTableDataItem | undefined) => void;
   expandedItemIds: string[];
-  /**
-   * When provided, the node's expanded state is fully controlled by this set
-   * (the parent is the source of truth). Without it, the node manages its own
-   * expansion via local state, seeded from `expandedItemIds` once at mount.
-   */
+  /** Parent-owned expansion state; omitted for locally managed trees. */
   controlledExpandedIds?: Set<string>;
-  selectedItemId?: string;
   defaultNodeIcon?: IconComponent;
   defaultLeafIcon?: IconComponent;
   renderItem?: (params: TreeTableRenderItemParams) => React.ReactNode;
   onExpandChange?: (itemId: string, isExpanded: boolean) => void;
   highlightedItemIds?: Set<string>;
   indicatorItemIds?: Set<string>;
+};
+
+type TreeItemProps = TreeItemSharedProps & {
+  data: TreeTableDataItem[] | TreeTableDataItem;
   level?: number;
-}) => {
+  className?: string;
+};
+
+type TreeNodeProps = TreeItemSharedProps & {
+  item: TreeTableDataItem;
+  level?: number;
+};
+
+function AttachedTreeItems({
+  items,
+  level,
+  ...treeItemProps
+}: TreeItemSharedProps & { items: TreeTableDataItem[]; level: number }) {
+  if (items.length === 0) {
+    return null;
+  }
+  return <TreeItem data={items} level={level} {...treeItemProps} />;
+}
+
+// Tree-table specific TreeNode
+const TreeNode = (props: TreeNodeProps) => {
+  const { item, level = 0, ...treeItemProps } = props;
+  const {
+    handleSelectChange,
+    expandedItemIds,
+    controlledExpandedIds,
+    selectedItemId,
+    defaultNodeIcon,
+    renderItem,
+    onExpandChange,
+    highlightedItemIds,
+    indicatorItemIds,
+  } = props;
   const itemExpanded = (item as { expanded?: boolean }).expanded;
   const shouldExpandByDefault = expandedItemIds.includes(item.id) || itemExpanded === true;
   const [uncontrolledValue, setUncontrolledValue] = useState(
@@ -314,9 +329,10 @@ const TreeNode = ({
         : uncontrolledValue,
     [isControlled, controlledExpandedIds, item.id, itemExpanded, uncontrolledValue]
   );
-  const visibleChildren = getVisibleChildren(item, controlledExpandedIds);
-  const attachedChildren = visibleChildren.filter(child => child.rowPlacement === 'attached');
-  const hasChildren = visibleChildren.some(child => child.rowPlacement !== 'attached');
+  const { visibleChildren, attachedChildren, hasChildren } = getChildRows(
+    item,
+    controlledExpandedIds
+  );
   const isSelected = selectedItemId === item.id;
   const isOpen = value.includes(item.id);
   const isHighlighted = highlightedItemIds?.has(item.id) ?? false;
@@ -376,37 +392,11 @@ const TreeNode = ({
           )}
         </AccordionTrigger>
         <AccordionContent>
-          <TreeItem
-            data={visibleChildren}
-            selectedItemId={selectedItemId}
-            handleSelectChange={handleSelectChange}
-            expandedItemIds={expandedItemIds}
-            controlledExpandedIds={controlledExpandedIds}
-            defaultLeafIcon={defaultLeafIcon}
-            defaultNodeIcon={defaultNodeIcon}
-            renderItem={renderItem}
-            onExpandChange={onExpandChange}
-            highlightedItemIds={highlightedItemIds}
-            indicatorItemIds={indicatorItemIds}
-            level={level + 1}
-          />
+          <TreeItem data={visibleChildren} level={level + 1} {...treeItemProps} />
         </AccordionContent>
       </AccordionPrimitive.Item>
-      {!isOpen && attachedChildren.length > 0 && (
-        <TreeItem
-          data={attachedChildren}
-          selectedItemId={selectedItemId}
-          handleSelectChange={handleSelectChange}
-          expandedItemIds={expandedItemIds}
-          controlledExpandedIds={controlledExpandedIds}
-          defaultLeafIcon={defaultLeafIcon}
-          defaultNodeIcon={defaultNodeIcon}
-          renderItem={renderItem}
-          onExpandChange={onExpandChange}
-          highlightedItemIds={highlightedItemIds}
-          indicatorItemIds={indicatorItemIds}
-          level={level + 1}
-        />
+      {!isOpen && (
+        <AttachedTreeItems items={attachedChildren} level={level + 1} {...treeItemProps} />
       )}
     </AccordionPrimitive.Root>
   );
@@ -493,23 +483,6 @@ const TreeLeaf = React.forwardRef<
 );
 TreeLeaf.displayName = 'TreeLeaf';
 
-// Tree-table specific TreeItem that uses custom TreeNode and TreeLeaf
-type TreeItemProps = {
-  data: TreeTableDataItem[] | TreeTableDataItem;
-  selectedItemId?: string;
-  handleSelectChange: (item: TreeTableDataItem | undefined) => void;
-  expandedItemIds: string[];
-  controlledExpandedIds?: Set<string>;
-  defaultNodeIcon?: IconComponent;
-  defaultLeafIcon?: IconComponent;
-  renderItem?: (params: TreeTableRenderItemParams) => React.ReactNode;
-  onExpandChange?: (itemId: string, isExpanded: boolean) => void;
-  highlightedItemIds?: Set<string>;
-  indicatorItemIds?: Set<string>;
-  level?: number;
-  className?: string;
-};
-
 const TreeItem = React.forwardRef<HTMLDivElement, TreeItemProps>(
   (
     {
@@ -530,6 +503,18 @@ const TreeItem = React.forwardRef<HTMLDivElement, TreeItemProps>(
     },
     ref
   ) => {
+    const treeItemProps: TreeItemSharedProps = {
+      selectedItemId,
+      handleSelectChange,
+      expandedItemIds,
+      controlledExpandedIds,
+      defaultNodeIcon,
+      defaultLeafIcon,
+      renderItem,
+      onExpandChange,
+      highlightedItemIds,
+      indicatorItemIds,
+    };
     if (!(data instanceof Array)) {
       data = [data];
     }
@@ -538,28 +523,11 @@ const TreeItem = React.forwardRef<HTMLDivElement, TreeItemProps>(
       <div ref={ref} role="tree" className={className} {...props}>
         <ul>
           {visibleItems.map(item => {
-            const visibleChildren = getVisibleChildren(item, controlledExpandedIds);
-            const attachedChildren = visibleChildren.filter(
-              child => child.rowPlacement === 'attached'
-            );
-            const hasChildren = visibleChildren.some(child => child.rowPlacement !== 'attached');
+            const { attachedChildren, hasChildren } = getChildRows(item, controlledExpandedIds);
             return (
               <li key={item.id}>
                 {hasChildren ? (
-                  <TreeNode
-                    item={item}
-                    level={level ?? 0}
-                    selectedItemId={selectedItemId}
-                    expandedItemIds={expandedItemIds}
-                    controlledExpandedIds={controlledExpandedIds}
-                    handleSelectChange={handleSelectChange}
-                    defaultNodeIcon={defaultNodeIcon}
-                    defaultLeafIcon={defaultLeafIcon}
-                    renderItem={renderItem}
-                    onExpandChange={onExpandChange}
-                    highlightedItemIds={highlightedItemIds}
-                    indicatorItemIds={indicatorItemIds}
-                  />
+                  <TreeNode item={item} level={level ?? 0} {...treeItemProps} />
                 ) : (
                   <>
                     <TreeLeaf
@@ -572,22 +540,11 @@ const TreeItem = React.forwardRef<HTMLDivElement, TreeItemProps>(
                       highlightedItemIds={highlightedItemIds}
                       indicatorItemIds={indicatorItemIds}
                     />
-                    {attachedChildren.length > 0 && (
-                      <TreeItem
-                        data={attachedChildren}
-                        selectedItemId={selectedItemId}
-                        handleSelectChange={handleSelectChange}
-                        expandedItemIds={expandedItemIds}
-                        controlledExpandedIds={controlledExpandedIds}
-                        defaultLeafIcon={defaultLeafIcon}
-                        defaultNodeIcon={defaultNodeIcon}
-                        renderItem={renderItem}
-                        onExpandChange={onExpandChange}
-                        highlightedItemIds={highlightedItemIds}
-                        indicatorItemIds={indicatorItemIds}
-                        level={(level ?? 0) + 1}
-                      />
-                    )}
+                    <AttachedTreeItems
+                      items={attachedChildren}
+                      level={(level ?? 0) + 1}
+                      {...treeItemProps}
+                    />
                   </>
                 )}
               </li>
@@ -669,8 +626,8 @@ function collectInitialExpandedIds(
         if (node.rowPlacement === 'hidden') {
           continue;
         }
-        const visibleChildren = getVisibleChildren(node);
-        if (hasExpandableChildren(node)) {
+        const { visibleChildren, hasChildren } = getChildRows(node);
+        if (hasChildren) {
           ids.add(node.id);
         }
         if (visibleChildren.length) {
@@ -694,7 +651,7 @@ function collectInitialExpandedIds(
       if (node.id === targetId) {
         return true;
       }
-      const visibleChildren = getVisibleChildren(node);
+      const { visibleChildren } = getChildRows(node);
       for (const child of visibleChildren) {
         if (walkPath([child])) {
           if (child.rowPlacement !== 'attached') {
@@ -723,8 +680,7 @@ function flattenVisibleRows(
       if (!isRowVisible(node, attachedExpandedIds)) {
         continue;
       }
-      const visibleChildren = getVisibleChildren(node, attachedExpandedIds);
-      const hasChildren = visibleChildren.some(child => child.rowPlacement !== 'attached');
+      const { visibleChildren, hasChildren } = getChildRows(node, attachedExpandedIds);
       const isOpen = hasChildren && expandedIds.has(node.id);
       rows.push({ item: node, level, hasChildren, isOpen });
       for (const child of visibleChildren) {
