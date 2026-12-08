@@ -84,10 +84,24 @@
 //! recommended to perform this validation after constructing the schema from
 //! any source that isn't inherently guaranteed to validate.
 //!
-//! ## Binary Format
+//! ## Serialization
 //!
-//! There is no stable binary format for schemas yet. As a stop-gap solution for
-//! serializing schemas, this crate has a `serde` feature.
+//! The `serde` feature enables serialization with Serde.
+#![cfg_attr(
+    feature = "binary",
+    doc = r"
+
+While the `binary` feature enables binary schema exchange, **⚠️ the encoding
+is unstable and intended for internal use only ⚠️** The encoding may change
+between crate versions. Quent's code generators and the generated code must
+use the same schema crate version. Avoid using the encoded bytes for things
+such as:
+
+- Archives that a later version of Quent must read.
+- Wire protocols whose producers and consumers can upgrade independently.
+- Hashes that serve as stable schema identifiers across builds or versions.
+"
+)]
 
 pub use schema::{
     Schema,
@@ -104,6 +118,8 @@ pub use schema::{
     record::Record,
 };
 
+#[cfg(feature = "binary")]
+mod binary;
 pub mod builder;
 pub mod schema;
 #[cfg(any(test, feature = "test-utils"))]

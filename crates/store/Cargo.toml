@@ -13,7 +13,7 @@ serde = ["dep:serde", "quent-events/serde"]
 
 [dependencies]
 quent-build-info = { path = "../build-info" }
-quent-events = { path = "../events" }
+quent-events = { path = "../events", features = ["schema-binary"] }
 quent-ref-tree = { path = "../ref-tree", features = ["analysis"] }
 quent-io = { path = "../io", default-features = false }
 quent-time = { path = "../time" }
@@ -25,5 +25,6 @@ tracing.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+quent-schema = { path = "../schema", default-features = false, features = ["test-utils"] }
 quent-instrumentation = { path = "../instrumentation", features = ["io-ndjson"] }
 tempfile = "3"

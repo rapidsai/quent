@@ -3,27 +3,27 @@
 
 //! Build-time provenance written alongside exported artifacts.
 //!
-//! An instrumentation `Context` writes an [`ArtifactInfo`] sidecar
-//! (`model.qmi`) into each context directory so downstream tools (e.g.
-//! `quent-open`) can locate & check out the crate that produced the artifacts,
-//! without a hand-maintained config:
-//!
 //! * [`BuildInfo`] — git provenance. The [`quent`] framework's info is captured
 //!   by this crate's `build.rs`; a downstream crate captures its own by calling
 //!   [`emit_source`] from its `build.rs`. Each field is optional so absent
 //!   provenance stays distinguishable from a real value.
-//! * [`ModelInfo`] — the model's identity and source provenance. A per-model
-//!   [`ModelSource`] impl records the defining package and git source.
+//! * [`ModelInfo`] — the model's identity, source provenance, and
+//!   schema.
+//! * [`ArtifactInfo`] combines the Quent build information and model information.
+//!   A context using a filesystem exporter writes it to `model.qmi` in the
+//!   context directory. Tools such as `quent-open` use the recorded provenance
+//!   to locate and check out the producer's source.
 //!
-//! Keeping the provenance in a sidecar (rather than embedded in the artifacts)
-//! means a single, format-agnostic implementation for all exporters and clean
-//! event streams that third-party importers can read as a single object type.
+//! Filesystem exporters use the same `model.qmi` sidecar format regardless of
+//! the event format.
 
 #[cfg(feature = "sidecar")]
 use std::path::Path;
 
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
+
+use quent_schema::Schema;
 
 mod git;
 
@@ -70,9 +70,7 @@ pub struct BuildInfo {
     pub built_at: Option<String>,
 }
 
-/// Identity of the model that produced an artifact. The Rust type to build a
-/// viewer from (an analyzer entry point) is supplied by `quent-open`; this only
-/// records provenance to locate & check out the producing crate.
+/// Identity, source provenance, and schema of the producing model.
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ModelInfo {
@@ -89,6 +87,24 @@ pub struct ModelInfo {
         serde(default, skip_serializing_if = "Option::is_none")
     )]
     pub analyzer_package: Option<String>,
+    /// Complete schema of the producing model, when recorded.
+    ///
+    /// It can be used to:
+    ///
+    /// - Inspect the model without the producer's source repository or viewer.
+    /// - In that situation, interpret event payloads in formats that are not
+    ///   self-describing, such as Postcard.
+    /// - Detect schema mismatches before decoding event data.
+    ///
+    /// When investigating event decoding errors where versions, commit hashes,
+    /// and schemas match, also check [`model.source.dirty`](BuildInfo::dirty).
+    /// Changes to the YAML parser, code generation crates, exporters or
+    /// importers may still explain decoding differences.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub schema: Option<Schema>,
 }
 
 impl BuildInfo {
@@ -141,6 +157,7 @@ impl ModelInfo {
             package: "unknown".to_string(),
             source: BuildInfo::unknown(),
             analyzer_package: None,
+            schema: None,
         }
     }
 }
@@ -252,16 +269,6 @@ pub trait ModelSource {
     }
 }
 
-/// Assemble model identity and source provenance.
-pub fn model_info<M: ModelSource + ?Sized>(name: &str) -> ModelInfo {
-    ModelInfo {
-        name: name.to_string(),
-        package: M::package().to_string(),
-        source: M::source(),
-        analyzer_package: M::analyzer_package().map(str::to_string),
-    }
-}
-
 /// Call from a downstream crate's `build.rs` to capture that crate's repository
 /// git into `QUENT_SOURCE_*` env vars. The `model!`/`instrumentation!` macros
 /// read them via `option_env!`, so the values bake into the downstream crate.
@@ -279,17 +286,6 @@ pub fn emit_source() {
 mod tests {
     use super::*;
 
-    struct TestModel;
-
-    impl ModelSource for TestModel {
-        fn package() -> &'static str {
-            "quent-build-info"
-        }
-        fn source() -> BuildInfo {
-            BuildInfo::unknown()
-        }
-    }
-
     #[test]
     fn unknown_build_info_omits_absent_fields() {
         // Only `version` is non-optional, so absent provenance serializes to a
@@ -300,7 +296,7 @@ mod tests {
 
     #[test]
     fn artifact_info_roundtrips() {
-        let info = ArtifactInfo::new(model_info::<TestModel>("Test"));
+        let info = ArtifactInfo::new(ModelInfo::unknown());
         let bytes = serde_json::to_vec(&info).unwrap();
         let back: ArtifactInfo = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(info, back);
@@ -317,59 +313,65 @@ mod tests {
         .unwrap();
         assert_eq!(info.name, "Test");
         assert_eq!(info.package, "quent-test");
+        assert!(info.schema.is_none());
     }
 
     #[test]
-    fn analyzer_package_threads_and_roundtrips() {
-        struct WithAnalyzer;
-        impl ModelSource for WithAnalyzer {
-            fn package() -> &'static str {
-                "quent-build-info"
-            }
-            fn source() -> BuildInfo {
-                BuildInfo::unknown()
-            }
-            fn analyzer_package() -> Option<&'static str> {
-                Some("quent-simulator-analyzer")
-            }
-        }
+    #[cfg(feature = "sidecar")]
+    fn reads_recorded_sidecar_with_schema() {
+        use quent_schema::{
+            DataType,
+            test_utils::{entity, event, field, record, record_type, schema},
+        };
 
-        // `model_info()` carries the declared analyzer package...
-        let info = model_info::<WithAnalyzer>("WithAnalyzer");
-        assert_eq!(
-            info.analyzer_package.as_deref(),
-            Some("quent-simulator-analyzer")
+        let expected = schema(
+            "Demo",
+            [entity(
+                "Worker",
+                [event("started", [field("job", record_type("Job"))])],
+            )],
+            [record("Job", [field("id", DataType::U64)])],
         );
-        let back: ModelInfo = serde_json::from_slice(&serde_json::to_vec(&info).unwrap()).unwrap();
-        assert_eq!(info, back);
-
-        // ...and absent by default, omitted from the serialized form.
-        let none = model_info::<TestModel>("Test");
-        assert_eq!(none.analyzer_package, None);
-        assert!(
-            !serde_json::to_string(&none)
-                .unwrap()
-                .contains("analyzer_package")
-        );
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/with-schema");
+        let artifact = ArtifactInfo::read_sidecar(&dir).unwrap();
+        assert_eq!(artifact.model.schema, Some(expected));
     }
 
     #[test]
     #[cfg(feature = "sidecar")]
     fn write_sidecar_is_atomic_and_named() {
-        let dir = std::env::temp_dir().join("quent_build_info_sidecar_test");
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        use quent_schema::{
+            DataType,
+            test_utils::{entity, event, field, schema},
+        };
 
-        let info = ArtifactInfo::new(model_info::<TestModel>("Test"));
-        info.write_sidecar(&dir).unwrap();
+        let output = tempfile::tempdir().unwrap();
+        let dir = output.path();
+
+        // Exercise the deepest field type accepted by the event generator.
+        let mut ty = DataType::U8;
+        for _ in 0..42 {
+            ty = DataType::EntityRef {
+                data: Some(Box::new(ty)),
+                annotations: Default::default(),
+            };
+        }
+        let model = schema(
+            "NestedReferences",
+            [entity("Node", [event("linked", [field("target", ty)])])],
+            [],
+        );
+        let info = ArtifactInfo::new(ModelInfo {
+            schema: Some(model),
+            ..ModelInfo::unknown()
+        });
+        info.write_sidecar(dir).unwrap();
 
         assert!(dir.join(SIDECAR_FILE_NAME).is_file());
         // The temp file used for the atomic rename must not linger.
         assert!(!dir.join(format!(".{SIDECAR_FILE_NAME}.tmp")).exists());
 
         // The sidecar reads back to an equal value.
-        assert_eq!(ArtifactInfo::read_sidecar(&dir).unwrap(), info);
-
-        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(ArtifactInfo::read_sidecar(dir).unwrap(), info);
     }
 }

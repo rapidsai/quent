@@ -6,12 +6,14 @@ publish.workspace = true
 
 [features]
 default = ["visitor"]
+binary = ["serde", "dep:postcard"]
 serde = ["dep:serde"]
 visitor = ["dep:smallvec"]
 test-utils = []
 ts = ["dep:ts-rs", "serde"]
 
 [dependencies]
+postcard = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 smallvec = { workspace = true, optional = true }
 thiserror = { workspace = true }

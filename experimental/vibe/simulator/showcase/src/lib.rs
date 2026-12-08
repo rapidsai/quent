@@ -979,10 +979,11 @@ mod tests {
         .unwrap();
         emit(&context);
         drop(context);
-        let mut events = Loader::<Simulator>::new(
+        let mut events = Loader::<Simulator>::try_new(
             output.path(),
             quent_store::context::ContextSet::one(CONTEXT_ID),
         )
+        .unwrap()
         .combined_events()
         .unwrap()
         .collect::<Result<Vec<_>, _>>()

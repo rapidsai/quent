@@ -253,6 +253,7 @@ fn rejects_combined_event_enum_name_collision() {
 pub(crate) fn runtime() -> crate::Runtime {
     crate::Runtime {
         events: syn::parse_quote!(::quent_events),
+        build_info: syn::parse_quote!(::quent_build_info),
         entity_marker: syn::parse_quote!(::quent_events::EntityMarker),
         serde: None,
     }

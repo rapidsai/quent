@@ -22,7 +22,8 @@ mod demo {
 fn loads_example_events_into_the_model_store() {
     let output = tempfile::tempdir().unwrap();
     let context_id = quent_instrumentation_build_example::run_with_ndjson(output.path()).unwrap();
-    let loader = filesystem::Loader::<Demo>::new(output.path(), ContextSet::one(context_id));
+    let loader =
+        filesystem::Loader::<Demo>::try_new(output.path(), ContextSet::one(context_id)).unwrap();
     let store = DemoStore::try_from_loader(&loader).unwrap();
     assert_eq!(
         [
@@ -78,9 +79,15 @@ fn loads_example_events_into_the_model_store() {
 #[test]
 fn propagates_loader_errors() {
     let output = tempfile::tempdir().unwrap();
-    let context_id = demo::Uuid::nil();
-    let loader = filesystem::Loader::<Demo>::new(output.path(), ContextSet::one(context_id));
+    let context_id = quent_instrumentation_build_example::run_with_ndjson(output.path()).unwrap();
+    let path = output
+        .path()
+        .join(context_id.to_string())
+        .join("Connection/broken.ndjson");
+    std::fs::write(&path, "invalid JSON\n").unwrap();
+    let loader =
+        filesystem::Loader::<Demo>::try_new(output.path(), ContextSet::one(context_id)).unwrap();
     assert!(
-        matches!(DemoStore::try_from_loader(&loader), Err(Error::ContextNotFound(id)) if id == context_id)
+        matches!(DemoStore::try_from_loader(&loader), Err(Error::Importer { path: failed, .. }) if failed == path)
     );
 }

@@ -27,7 +27,7 @@ quent-dynamic-attributes = { path = "../dynamic-attributes" }
 quent-build-info = { path = "../build-info" }
 quent-channel = { path = "../channel", optional = true }
 quent-collector-client = { workspace = true, optional = true }
-quent-events = { path = "../events", default-features = false }
+quent-events = { path = "../events", default-features = false, features = ["schema-binary"] }
 quent-io = { path = "../io", default-features = false }
 quent-io-callback = { path = "../io/callback", optional = true }
 quent-time = { path = "../time", default-features = false }
@@ -42,6 +42,8 @@ uuid = { workspace = true, features = ["serde"] }
 tokio = { workspace = true, features = ["rt-multi-thread"] }
 
 [dev-dependencies]
+serde_json.workspace = true
+quent-schema = { path = "../schema", default-features = false }
 http.workspace = true
 quent-collector = { path = "../collector/server" }
 quent-collector-proto = { path = "../collector/proto" }
