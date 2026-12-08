@@ -3,21 +3,19 @@
 
 //! Build-time provenance written alongside exported artifacts.
 //!
-//! An instrumentation `Context` writes an [`ArtifactInfo`] sidecar
-//! (`model.qmi`) into each context directory so downstream tools (e.g.
-//! `quent-open`) can locate & check out the crate that produced the artifacts,
-//! without a hand-maintained config:
-//!
 //! * [`BuildInfo`] — git provenance. The [`quent`] framework's info is captured
 //!   by this crate's `build.rs`; a downstream crate captures its own by calling
 //!   [`emit_source`] from its `build.rs`. Each field is optional so absent
 //!   provenance stays distinguishable from a real value.
 //! * [`ModelInfo`] — the model's identity, source provenance, and
 //!   schema.
+//! * [`ArtifactInfo`] combines the Quent build information and model information.
+//!   A context using a filesystem exporter writes it to `model.qmi` in the
+//!   context directory. Tools such as `quent-open` use the recorded provenance
+//!   to locate and check out the producer's source.
 //!
-//! Keeping the provenance in a sidecar (rather than embedded in the artifacts)
-//! means a single, format-agnostic implementation for all exporters and clean
-//! event streams that third-party importers can read as a single object type.
+//! Filesystem exporters use the same `model.qmi` sidecar format regardless of
+//! the event format.
 
 #[cfg(feature = "sidecar")]
 use std::path::Path;
