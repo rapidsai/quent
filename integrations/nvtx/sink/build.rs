@@ -24,6 +24,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
         &Runtime {
             events: syn::parse_quote!(::quent_events),
+            build_info: syn::parse_quote!(::quent_build_info),
             entity_marker: syn::parse_quote!(::quent_events::EntityMarker),
             serde: None,
         },

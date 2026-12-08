@@ -261,6 +261,7 @@ fn validate_schema(schema: &Schema) -> Result<Vec<String>, GenerateError> {
 fn event_runtime() -> quent_events_build::Runtime {
     quent_events_build::Runtime {
         events: syn::parse_quote!(::quent_instrumentation),
+        build_info: syn::parse_quote!(::quent_instrumentation::build_info),
         entity_marker: syn::parse_quote!(::quent_instrumentation::events::EntityMarker),
         serde: Some(syn::parse_quote!(::quent_instrumentation::serde)),
     }

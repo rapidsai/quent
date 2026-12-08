@@ -39,10 +39,11 @@ fn builds_each_query_view_when_queries_share_resources() {
     let context_dir = output.path().join(context_id.to_string());
     let inventory = Viewer::context_inventory(&context_dir).unwrap();
     let engine_id = inventory.analysis_target_ids.into_iter().next().unwrap();
-    let events = Loader::<Simulator>::new(
+    let events = Loader::<Simulator>::try_new(
         output.path(),
         quent_store::context::ContextSet::one(context_id),
     )
+    .unwrap()
     .combined_events()
     .unwrap()
     .collect::<Result<Vec<Event<SimulatorEvent>>, _>>()

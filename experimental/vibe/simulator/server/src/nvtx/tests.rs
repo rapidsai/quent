@@ -139,9 +139,9 @@ async fn schema_loader_and_cached_application_analysis_serve_independent_nvtx_si
     }
     write_events(root.path(), context, &events);
 
-    quent_events::build_info::ArtifactInfo::new(quent_events::build_info::model_info::<
-        schema::Simulator,
-    >("Simulator"))
+    quent_store::build_info::ArtifactInfo::new(quent_instrumentation::model_info::<
+        quent_simulator_instrumentation::Simulator,
+    >())
     .write_sidecar(&root.path().join(context.to_string()))
     .unwrap();
 

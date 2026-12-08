@@ -186,6 +186,7 @@ fn external_reference_fields_keep_existing_mapping() {
 fn events_runtime() -> quent_events_build::Runtime {
     quent_events_build::Runtime {
         events: syn::parse_quote!(::quent_events),
+        build_info: syn::parse_quote!(::quent_build_info),
         entity_marker: syn::parse_quote!(::quent_events::EntityMarker),
         serde: None,
     }

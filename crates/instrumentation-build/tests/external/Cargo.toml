@@ -8,7 +8,7 @@ publish = false
 
 [dependencies]
 quent-store = { path = "../../../store", default-features = false }
-quent-events = { path = "../../../events" }
+quent-events = { path = "../../../events", features = ["schema-binary"] }
 quent-instrumentation = { path = "../../../instrumentation", features = ["io-callback"] }
 
 [build-dependencies]

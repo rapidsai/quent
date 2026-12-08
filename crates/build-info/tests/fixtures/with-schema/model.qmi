@@ -1,0 +1,95 @@
+{
+  "quent": {
+    "version": "0.2.0",
+    "commit": "ef31c79bee28fb308f81d72bff7f7f438551f662",
+    "branch": "schema-in-model-qmi",
+    "dirty": true,
+    "remote": "git@github.com:johanpel/quent.git",
+    "built_at": "2026-12-08T13:41:06+01:00"
+  },
+  "model": {
+    "name": "Demo",
+    "package": "demo-instrumentation",
+    "source": {
+      "version": "0.2.0",
+      "commit": "ef31c79bee28fb308f81d72bff7f7f438551f662",
+      "branch": "schema-in-model-qmi",
+      "dirty": true,
+      "remote": "git@github.com:johanpel/quent.git",
+      "built_at": "2026-12-08T13:41:06+01:00"
+    },
+    "analyzer_package": "demo-analyzer",
+    "schema": {
+      "name": "Demo",
+      "entities": [
+        {
+          "path": {
+            "namespace": [],
+            "name": "Worker"
+          },
+          "events": [
+            {
+              "name": "started",
+              "cardinality": "Once",
+              "payload": [
+                {
+                  "name": "job",
+                  "ty": {
+                    "Record": {
+                      "namespace": [],
+                      "name": "Job"
+                    }
+                  },
+                  "annotations": {
+                    "docs": null,
+                    "constraints": [],
+                    "metadata": []
+                  }
+                }
+              ],
+              "annotations": {
+                "docs": null,
+                "constraints": [],
+                "metadata": []
+              }
+            }
+          ],
+          "annotations": {
+            "docs": null,
+            "constraints": [],
+            "metadata": []
+          }
+        }
+      ],
+      "records": [
+        {
+          "path": {
+            "namespace": [],
+            "name": "Job"
+          },
+          "fields": [
+            {
+              "name": "id",
+              "ty": "U64",
+              "annotations": {
+                "docs": null,
+                "constraints": [],
+                "metadata": []
+              }
+            }
+          ],
+          "annotations": {
+            "docs": null,
+            "constraints": [],
+            "metadata": []
+          }
+        }
+      ],
+      "annotations": {
+        "docs": null,
+        "constraints": [],
+        "metadata": []
+      }
+    }
+  }
+}

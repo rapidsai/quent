@@ -2454,6 +2454,7 @@ version = "0.2.0"
 dependencies = [
  "postcard",
  "quent-browser-bundle",
+ "quent-build-info",
  "quent-events",
  "quent-store",
  "serde",
@@ -2468,8 +2469,10 @@ dependencies = [
 name = "quent-build-info"
 version = "0.2.0"
 dependencies = [
+ "quent-schema",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -2570,8 +2573,8 @@ dependencies = [
 name = "quent-events"
 version = "0.2.0"
 dependencies = [
- "quent-build-info",
  "quent-dynamic-attributes",
+ "quent-schema",
  "quent-time",
  "serde",
  "uuid",
@@ -2619,8 +2622,10 @@ dependencies = [
  "quent-events",
  "quent-io",
  "quent-io-callback",
+ "quent-schema",
  "quent-time",
  "serde",
+ "serde_json",
  "tempfile",
  "thiserror",
  "tokio",
@@ -2855,6 +2860,7 @@ dependencies = [
 name = "quent-nvtx-sink"
 version = "0.2.0"
 dependencies = [
+ "quent-build-info",
  "quent-events",
  "quent-events-build",
  "quent-nvtx",
@@ -3061,6 +3067,7 @@ dependencies = [
 name = "quent-schema"
 version = "0.2.0"
 dependencies = [
+ "postcard",
  "serde",
  "serde_json",
  "smallvec",
@@ -3162,6 +3169,7 @@ dependencies = [
  "clap",
  "quent-analyzer",
  "quent-events",
+ "quent-instrumentation",
  "quent-io",
  "quent-mcp",
  "quent-nvtx-sink",
@@ -3244,6 +3252,7 @@ dependencies = [
  "quent-instrumentation",
  "quent-io",
  "quent-ref-tree",
+ "quent-schema",
  "quent-time",
  "rustc-hash",
  "serde",

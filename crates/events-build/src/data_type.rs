@@ -13,10 +13,12 @@ use crate::{
     common::{parse_extern_type, relative_root_type, relative_type_path},
 };
 
-/// Maximum nesting depth of `Option`/`List`/`EntityRef` wrappers in a schema event
-/// or record field's type, far above any realistic schema. Self-referential records
-/// are already ruled out by base validation.
-const MAX_TYPE_DEPTH: usize = 64;
+/// Maximum nesting depth for field types.
+///
+// This limit is well above any expected practical depth in schemas and leaves
+// room for the enclosing schema and provenance objects within the JSON reader's
+// recursion budget.
+const MAX_TYPE_DEPTH: usize = 42;
 
 /// Maps a schema event or record field's [`DataType`] to Rust type tokens.
 ///
@@ -122,22 +124,18 @@ mod tests {
     use quent_schema::DataType;
 
     #[test]
-    fn excessive_type_nesting_returns_error() {
+    fn field_nesting_accepts_42_levels_and_rejects_43() {
         let mut ty = DataType::U8;
-        for _ in 0..(MAX_TYPE_DEPTH + 5) {
+        for _ in 0..42 {
             ty = DataType::Option(Box::new(ty));
         }
+        let schema = quent_schema::test_utils::schema("M", [], []);
+        let runtime = crate::tests::runtime();
+        assert!(map_data_type(&schema, &ty, 0, &[], &runtime).is_ok());
+        let ty = DataType::Option(Box::new(ty));
         assert!(matches!(
-            map_data_type(
-                &quent_schema::test_utils::schema("M", [], []),
-                &ty,
-                0,
-                &[],
-                &crate::tests::runtime()
-            ),
-            Err(Error::TypeNestingTooDeep {
-                max: MAX_TYPE_DEPTH
-            })
+            map_data_type(&schema, &ty, 0, &[], &runtime),
+            Err(Error::TypeNestingTooDeep { max: 42 })
         ));
     }
 
