@@ -51,7 +51,9 @@ pub fn generate_str(schema: &Schema, opts: &Options, runtime: &Runtime) -> Resul
 ///
 /// Returns an error for invalid derives, excessive nesting in a schema event
 /// or record field's type, or schema names that generate the same Rust
-/// identifier.
+/// identifier. For the root namespace, this function also returns an error in
+/// the unexpected event that the schema cannot be encoded for embedding in the
+/// generated code.
 pub fn generate_namespace(
     schema: &Schema,
     opts: &Options,
