@@ -74,10 +74,11 @@ fn fixed_analyzer() -> SimulatorUiAnalyzer {
     let context_id = ctx.id();
     fixed::emit(&ctx);
     drop(ctx);
-    let events = Loader::<Simulator>::new(
+    let events = Loader::<Simulator>::try_new(
         output.path(),
         quent_store::context::ContextSet::one(context_id),
     )
+    .unwrap()
     .combined_events()
     .unwrap()
     .collect::<Result<Vec<Event<SimulatorEvent>>, _>>()

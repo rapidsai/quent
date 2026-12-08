@@ -27,7 +27,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let context_id = quent_instrumentation_build_example::run_with_ndjson(output.path())?;
 
     // Prepare the filesystem event loader.
-    let loader = filesystem::Loader::<Demo>::new(output.path(), ContextSet::one(context_id));
+    let loader = filesystem::Loader::<Demo>::try_new(output.path(), ContextSet::one(context_id))?;
 
     // A loader loads raw events through the [`EventLoader`] trait. This is a
     // trait such that loading can be backed by various implementations without

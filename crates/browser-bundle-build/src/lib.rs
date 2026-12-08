@@ -98,7 +98,7 @@ where
     let mut events = Vec::new();
     for context_id in &context_ids {
         events.extend(
-            filesystem::Loader::<M>::new(&root, ContextSet::one(*context_id))
+            filesystem::Loader::<M>::try_new(&root, ContextSet::one(*context_id))?
                 .combined_events()?
                 .collect::<std::result::Result<Vec<_>, quent_store::Error>>()?,
         );
