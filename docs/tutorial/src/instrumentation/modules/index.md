@@ -35,13 +35,14 @@ detail in the [Finite-State Machine lesson](finite-state-machine/index.md))
 contains state events and an opaque constraint describing its transitions:
 
 ```yaml
+# Schema for illustration purposes only. The constraint name is a placeholder.
 quent: '0.2.0'
 model: query
 
 entities:
   Query:
     constraints:
-      quent.fsm.v0.1.0: '{"initial_state":"queued","transitions":[{"source":"queued","target":"running"}]}'
+      quent.ugly-fsm.v0.2.0: '{"initial_state":"queued","transitions":[{"source":"queued","target":"running"}]}'
     events:
       queued:
         attributes:
