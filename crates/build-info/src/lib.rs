@@ -318,6 +318,27 @@ mod tests {
 
     #[test]
     #[cfg(feature = "sidecar")]
+    fn reads_recorded_sidecar_with_schema() {
+        use quent_schema::{
+            DataType,
+            test_utils::{entity, event, field, record, record_type, schema},
+        };
+
+        let expected = schema(
+            "Demo",
+            [entity(
+                "Worker",
+                [event("started", [field("job", record_type("Job"))])],
+            )],
+            [record("Job", [field("id", DataType::U64)])],
+        );
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/with-schema");
+        let artifact = ArtifactInfo::read_sidecar(&dir).unwrap();
+        assert_eq!(artifact.model.schema, Some(expected));
+    }
+
+    #[test]
+    #[cfg(feature = "sidecar")]
     fn write_sidecar_is_atomic_and_named() {
         use quent_schema::{
             DataType,
