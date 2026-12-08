@@ -29,12 +29,10 @@ function ResourceViewMenuItem({
   option,
   onActiveChange,
   onPointerSelect,
-  onSelect,
 }: {
   option: ResourceViewOption;
   onActiveChange: (id: string, isActive: boolean) => void;
   onPointerSelect: () => void;
-  onSelect: () => void;
 }) {
   const isActiveAtom = useMemo(() => atom(get => get(expandedIdsAtom).has(option.id)), [option.id]);
   const isActive = useAtomValue(isActiveAtom);
@@ -43,7 +41,6 @@ function ResourceViewMenuItem({
     <DropdownMenuCheckboxItem
       checked={isActive}
       onPointerDown={onPointerSelect}
-      onSelect={onSelect}
       onCheckedChange={checked => {
         onActiveChange(option.id, checked === true);
       }}
@@ -56,8 +53,7 @@ function ResourceViewMenuItem({
 export function ResourceViewsMenu({ options, onActiveChange }: ResourceViewsMenuProps) {
   const [isOpen, setIsOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const hideTriggerAfterCloseRef = useRef(false);
-  const pointerSelectedRef = useRef(false);
+  const pointerCloseRef = useRef(false);
 
   if (options.length === 0) {
     return null;
@@ -76,8 +72,7 @@ export function ResourceViewsMenu({ options, onActiveChange }: ResourceViewsMenu
         open={isOpen}
         onOpenChange={open => {
           if (open) {
-            hideTriggerAfterCloseRef.current = false;
-            pointerSelectedRef.current = false;
+            pointerCloseRef.current = false;
           }
           setIsOpen(open);
         }}
@@ -102,22 +97,16 @@ export function ResourceViewsMenu({ options, onActiveChange }: ResourceViewsMenu
           align="end"
           className="min-w-44"
           onClick={stopRowClick}
-          onKeyDown={() => {
-            pointerSelectedRef.current = false;
-          }}
-          onEscapeKeyDown={() => {
-            hideTriggerAfterCloseRef.current = false;
-          }}
           onCloseAutoFocus={event => {
             // Only blur after pointer dismissal so keyboard users keep focus on the trigger.
-            if (hideTriggerAfterCloseRef.current) {
-              hideTriggerAfterCloseRef.current = false;
+            if (pointerCloseRef.current) {
+              pointerCloseRef.current = false;
               event.preventDefault();
               triggerRef.current?.blur();
             }
           }}
           onPointerDownOutside={() => {
-            hideTriggerAfterCloseRef.current = true;
+            pointerCloseRef.current = true;
           }}
         >
           <DropdownMenuLabel className="text-xs">Timeline views</DropdownMenuLabel>
@@ -127,11 +116,7 @@ export function ResourceViewsMenu({ options, onActiveChange }: ResourceViewsMenu
               option={option}
               onActiveChange={onActiveChange}
               onPointerSelect={() => {
-                pointerSelectedRef.current = true;
-              }}
-              onSelect={() => {
-                hideTriggerAfterCloseRef.current = pointerSelectedRef.current;
-                pointerSelectedRef.current = false;
+                pointerCloseRef.current = true;
               }}
             />
           ))}
