@@ -30,7 +30,7 @@ pub(crate) fn generate(
     opts: &Options,
     event_runtime: &Runtime,
 ) -> Result<TokenStream, Error> {
-    let model = generate_model(schema, namespace, event_runtime);
+    let model = generate_model(schema, namespace, event_runtime)?;
     let combined =
         if opts.combined_event && (namespace.path().is_empty() || namespace.has_entities()) {
             generate_combined(schema, namespace, opts, event_runtime)?
@@ -215,26 +215,43 @@ fn generate_model(
     schema: &Schema,
     namespace: &Namespace<'_>,
     event_runtime: &Runtime,
-) -> TokenStream {
+) -> Result<TokenStream, Error> {
     if !namespace.path().is_empty() {
-        return quote! {};
+        return Ok(quote! {});
     }
 
     let model = raw_ident(to_case(schema.name(), Case::Pascal));
     let model_name = schema.name().to_string();
     let model_docs = format!("The `{model_name}` model.");
     let runtime = &event_runtime.events;
-    quote! {
+    let build_info = &event_runtime.build_info;
+    let mut bytes = Vec::new();
+    schema
+        .write_binary(&mut bytes)
+        .map_err(Error::SchemaSerialization)?;
+    let schema_bytes = proc_macro2::Literal::byte_string(&bytes);
+    Ok(quote! {
         #[doc = #model_docs]
         pub struct #model;
 
-        impl #runtime::build_info::ModelSource for #model {
+        impl #runtime::EventModel for #model {
+            fn schema() -> &'static #runtime::Schema {
+                static SCHEMA: ::std::sync::LazyLock<#runtime::Schema> =
+                    ::std::sync::LazyLock::new(|| {
+                        #runtime::Schema::read_binary(#schema_bytes.as_slice())
+                            .expect("runtime failed to deserialize schema serialized at build time")
+                    });
+                &SCHEMA
+            }
+        }
+
+        impl #build_info::ModelSource for #model {
             fn package() -> &'static str {
                 env!("CARGO_PKG_NAME")
             }
 
-            fn source() -> #runtime::build_info::BuildInfo {
-                #runtime::build_info::source_or_quent(
+            fn source() -> #build_info::BuildInfo {
+                #build_info::source_or_quent(
                     env!("CARGO_PKG_VERSION"),
                     option_env!("QUENT_SOURCE_REMOTE"),
                     option_env!("QUENT_SOURCE_COMMIT"),
@@ -244,11 +261,7 @@ fn generate_model(
                 )
             }
         }
-
-        impl #runtime::EventModel for #model {
-            const NAME: &'static str = #model_name;
-        }
-    }
+    })
 }
 
 /// Returns the Rust name of a schema namespace's combined event payload enum.

@@ -36,15 +36,8 @@ function annotations(
 ): Annotations {
   return {
     docs,
-    constraints: Object.fromEntries(
-      constraints.map(([name, data]) => [name, { name, data }]),
-    ),
-    metadata: Object.fromEntries(
-      Object.entries(metadata).map(([name, data]) => [
-        name,
-        { name, data },
-      ]),
-    ),
+    constraints: constraints.map(([name, data]) => ({ name, data })),
+    metadata: Object.entries(metadata).map(([name, data]) => ({ name, data })),
   };
 }
 
@@ -66,7 +59,7 @@ function event(
   return {
     name,
     cardinality,
-    payload: Object.fromEntries(fields.map((value) => [value.name, value])),
+    payload: fields,
     annotations: annotations(docs),
   };
 }
@@ -78,7 +71,7 @@ function record(
 ): SchemaRecord {
   return {
     path: path(name),
-    fields: Object.fromEntries(fields.map((value) => [value.name, value])),
+    fields,
     annotations: annotation,
   };
 }
@@ -90,7 +83,7 @@ function entity(
 ): Entity {
   return {
     path: path(name),
-    events: Object.fromEntries(events.map((value) => [value.name, value])),
+    events,
     annotations: annotation,
   };
 }
@@ -941,8 +934,8 @@ const entities = [
 
 export const stressSchema: Schema = {
   name: 'SchemaViewerStress',
-  entities: entities.map((value) => [value.path, value]),
-  records: records.map((value) => [value.path, value]),
+  entities,
+  records,
   annotations: annotations(
     'Large schema covering schema and built-in constraint features.',
     [['quent.example.schema-version.v0.1.0', '"2026.07"']],

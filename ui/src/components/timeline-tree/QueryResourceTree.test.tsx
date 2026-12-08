@@ -26,7 +26,11 @@ import {
   type TreeTableItem,
 } from '@quent/components';
 import { operatorTimelineRowId } from '@quent/components';
-import { pinnedIdsAtom, resourceFilterAtom } from '@/atoms/resourceTree';
+import {
+  pinnedIdsAtom,
+  resourceFilterAtom,
+  selectedTimelineEntityIdAtom,
+} from '@/atoms/resourceTree';
 import { EMPTY_RESOURCE_FILTER } from '@/features/resource-filter/resourceFilter';
 import { TIMELINE_SUB_ROW_DISCLOSURE_HEIGHT, type ResourceTimelineSubRow } from './sub-rows';
 
@@ -85,6 +89,7 @@ let capturedLongEntityProps:
   | {
       onEntitySelect?: (fsm: FiniteStateMachine) => void;
       selectedEntityId?: string;
+      onSelectedEntityResolve?: (fsm: FiniteStateMachine) => void;
     }
   | undefined;
 
@@ -367,6 +372,20 @@ describe('QueryResourceTree — TimelineController always shows full-range data'
 
     act(() => capturedLongEntityProps?.onEntitySelect?.(fsm));
     expect(capturedLongEntityProps?.selectedEntityId).toBeUndefined();
+  });
+
+  it('restores a selected timeline entity from shared state', () => {
+    vi.mocked(clientApi.fetchSingleTimeline).mockResolvedValue(makeTimeline(0, DURATION_S));
+    const store = createStore();
+    store.set(selectedTimelineEntityIdAtom, 'entity-1');
+
+    renderWithQuery(
+      <JotaiProvider store={store}>
+        <QueryResourceTree engineId="engine-1" queryBundle={makeBundle()} />
+      </JotaiProvider>
+    );
+
+    expect(capturedLongEntityProps?.selectedEntityId).toBe('entity-1');
   });
 
   it('passes full-range timeline data to TimelineController', async () => {
@@ -1575,6 +1594,45 @@ describe('QueryResourceTree — NVTX pinning', () => {
     await userEvent.click(getByRole('button', { name: 'Pin all 2' }));
 
     expect([...store.get(pinnedIdsAtom)].sort()).toEqual([NVTX_THREAD_ROW_ID, RESOURCE_ID].sort());
+  });
+
+  it.each([
+    ['worker 7', '1 match'],
+    ['Domain 1', '1 match'],
+    ['GPU 0, worker 7', '2 matches'],
+  ])('counts all matching rows for %s', async (search, count) => {
+    const store = createStore();
+    store.set(resourceFilterAtom, { ...EMPTY_RESOURCE_FILTER, search });
+    const { getByRole, getByText } = renderWithQuery(
+      <JotaiProvider store={store}>
+        <QueryResourceTree engineId="engine-1" queryBundle={makeBundle()} />
+      </JotaiProvider>
+    );
+
+    await userEvent.click(getByRole('button', { name: 'Resource filters, 1 selected filter' }));
+    expect(getByText(count)).toBeInTheDocument();
+  });
+
+  it.each([
+    { resourceTypes: ['GPU'], fsmTypes: [] },
+    { resourceTypes: [], fsmTypes: ['task'] },
+  ])('excludes NVTX matches with resource-specific filters: %j', async filters => {
+    const store = createStore();
+    store.set(resourceFilterAtom, {
+      ...EMPTY_RESOURCE_FILTER,
+      ...filters,
+      search: 'worker 7',
+    });
+    const { getByRole, getByText, queryByRole } = renderWithQuery(
+      <JotaiProvider store={store}>
+        <QueryResourceTree engineId="engine-1" queryBundle={makeBundle()} />
+      </JotaiProvider>
+    );
+
+    await userEvent.click(getByRole('button', { name: 'Resource filters, 2 selected filters' }));
+    expect(getByText('0 matches')).toBeInTheDocument();
+    expect(collectRowTypes(capturedTreeData)).not.toContain(NVTX_LANE_ROW_TYPE);
+    expect(queryByRole('button', { name: /^Pin all/ })).not.toBeInTheDocument();
   });
 
   it('offers a pin button on NVTX lane rows', async () => {

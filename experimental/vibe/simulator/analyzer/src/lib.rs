@@ -163,7 +163,8 @@ impl QuentViewer for Viewer {
     fn context_inventory(dir: &std::path::Path) -> quent_io::ImporterResult<ContextInventory> {
         let (context_id, root) = context_location(dir)?;
         let store =
-            Loader::<Simulator>::new(root, quent_store::context::ContextSet::one(context_id));
+            Loader::<Simulator>::try_new(root, quent_store::context::ContextSet::one(context_id))
+                .map_err(quent_io::ImporterError::other)?;
         let engine_ids = EventLoader::<schema::Engine>::events(&store)
             .map_err(quent_io::ImporterError::other)?
             .map(|event| event.map(|event| event.id))
@@ -198,7 +199,8 @@ impl QuentViewer for Viewer {
     ) -> quent_io::ImporterResult<ViewerEventStream<Self::Analyzer>> {
         let (context_id, root) = context_location(dir)?;
         let events =
-            Loader::<Simulator>::new(root, quent_store::context::ContextSet::one(context_id))
+            Loader::<Simulator>::try_new(root, quent_store::context::ContextSet::one(context_id))
+                .map_err(quent_io::ImporterError::other)?
                 .combined_events()
                 .map_err(quent_io::ImporterError::other)?
                 .collect::<Result<Vec<_>, _>>()

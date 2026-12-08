@@ -1,15 +1,15 @@
-quent: '0.1.0'
+quent: '0.2.0'
 model: logging_sink
 
 logs:
   AppLog:
     doc: Application logging sink.
     attributes:
-      target: string
-      file: string
-      line: u32
-      module: string
-      thread_name: string
+      - target: string
+      - file: string
+      - line: u32
+      - module: string
+      - thread_name: string
     levels:
       - name: trace
       - name: debug
@@ -17,7 +17,7 @@ logs:
         doc: Informational messages.
       - name: warning
         attributes:
-          category: string
+          - category: string
       - name: error
         attributes:
-          error_code: u32
+          - error_code: u32

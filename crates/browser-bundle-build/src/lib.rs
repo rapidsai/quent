@@ -98,7 +98,7 @@ where
     let mut events = Vec::new();
     for context_id in &context_ids {
         events.extend(
-            filesystem::Loader::<M>::new(&root, ContextSet::one(*context_id))
+            filesystem::Loader::<M>::try_new(&root, ContextSet::one(*context_id))?
                 .combined_events()?
                 .collect::<std::result::Result<Vec<_>, quent_store::Error>>()?,
         );
@@ -116,7 +116,7 @@ where
     let event_count = events.len();
     let payload = postcard::to_allocvec(&events)?;
     drop(events);
-    let quent = quent_events::build_info::quent();
+    let quent = quent_build_info::quent();
     let metadata = Metadata {
         format_version: FORMAT_VERSION,
         model_name: options.model_name.to_owned(),

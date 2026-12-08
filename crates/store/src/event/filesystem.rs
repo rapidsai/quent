@@ -85,7 +85,9 @@ where
     })))
 }
 
-/// Loads model events from filesystem exporter output.
+/// Loads application events from filesystem exporter output.
+///
+/// Each selected context must have a `model.qmi` sidecar in its directory.
 pub struct Loader<M> {
     root: PathBuf,
     contexts: ContextSet,
@@ -93,13 +95,32 @@ pub struct Loader<M> {
 }
 
 impl<M> Loader<M> {
-    /// Creates a loader for the selected contexts under an exporter output directory.
-    pub fn new(root: impl Into<PathBuf>, contexts: ContextSet) -> Self {
-        Self {
+    /// Opens the selected contexts and validates each sidecar once.
+    ///
+    /// The recorded schema must equal the schema of `M`. If a sidecar omits the
+    /// schema, its recorded model name must match instead.
+    ///
+    /// Keep each selected context directory and its `model.qmi` sidecar in place
+    /// while using the loader. If you replace a context or change its sidecar,
+    /// open a new loader to validate it.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a context directory or sidecar cannot be read, or if
+    /// the recorded schema or legacy model name differs from the expected one.
+    pub fn try_new(root: impl Into<PathBuf>, contexts: ContextSet) -> Result<Self>
+    where
+        M: EventModel,
+    {
+        let loader = Self {
             root: root.into(),
             contexts,
             model: PhantomData,
+        };
+        for &id in loader.contexts.as_slice() {
+            loader.validate_context(id)?;
         }
+        Ok(loader)
     }
 
     /// Returns the exporter output directory.
@@ -124,7 +145,7 @@ where
     fn events(&self) -> Result<EventIterator<E::Payload, Error>> {
         let mut files = Vec::new();
         for &context_id in self.contexts.as_slice() {
-            let context = self.context(context_id)?;
+            let context = self.root.join(context_id.to_string());
             files.extend(event_files(&context, E::Payload::NAME)?);
         }
         Ok(import_files::<E::Payload>(files))
@@ -140,7 +161,7 @@ where
     fn combined_events(&self) -> Result<EventIterator<M::CombinedEvent, Error>> {
         let mut streams = Vec::new();
         for &context_id in self.contexts.as_slice() {
-            let context = self.context(context_id)?;
+            let context = self.root.join(context_id.to_string());
             for descriptor in M::EVENT_IMPORTERS {
                 let files = event_files(&context, descriptor.entity)?;
                 streams.push((descriptor.import)(files)?);
@@ -154,8 +175,7 @@ impl<M> Loader<M>
 where
     M: EventModel,
 {
-    /// Returns the context directory after verifying that it exists and belongs to `M`.
-    fn context(&self, context_id: Uuid) -> Result<PathBuf> {
+    fn validate_context(&self, context_id: Uuid) -> Result<()> {
         let context = self.root.join(context_id.to_string());
         match std::fs::metadata(&context) {
             Ok(metadata) if metadata.is_dir() => {}
@@ -176,13 +196,24 @@ where
             path: context.join(SIDECAR_FILE_NAME),
             source,
         })?;
-        if artifact.model.name != M::NAME {
-            return Err(Error::ModelMismatch {
-                expected: M::NAME.to_owned(),
-                actual: artifact.model.name,
-            });
+        let expected = M::schema();
+        match artifact.model.schema {
+            Some(recorded) if &recorded != expected => {
+                return Err(Error::SchemaMismatch {
+                    context: context_id,
+                    expected: expected.name().to_string(),
+                    actual: recorded.name().to_string(),
+                });
+            }
+            None if expected.name() != artifact.model.name.as_str() => {
+                return Err(Error::ModelMismatch {
+                    expected: expected.name().to_string(),
+                    actual: artifact.model.name,
+                });
+            }
+            _ => {}
         }
-        Ok(context)
+        Ok(())
     }
 }
 
@@ -302,10 +333,11 @@ fn format_feature(extension: &str) -> Option<&'static str> {
 mod tests {
     use std::fs;
 
-    use quent_build_info::{BuildInfo, ModelInfo, ModelSource};
+    use quent_build_info::{BuildInfo, ModelSource};
     use quent_events::{CombinedEventModel, EntityMarker, Event, EventModel, EventPayload};
     use quent_instrumentation::{ContextExporter, ContextInner};
     use quent_io::{ExporterOptions, FileSystemExporterOptions, FileSystemFormat};
+    use quent_schema::test_utils::{record, schema};
     use serde::{Deserialize, Serialize};
 
     use crate::entity::{BorrowedEventSequenceStore, EntityHandle, EntityStore, native};
@@ -384,7 +416,11 @@ mod tests {
     }
 
     impl EventModel for TestModel {
-        const NAME: &'static str = "Test";
+        fn schema() -> &'static quent_schema::Schema {
+            static SCHEMA: std::sync::LazyLock<quent_schema::Schema> =
+                std::sync::LazyLock::new(|| schema("Test", [], []));
+            &SCHEMA
+        }
     }
 
     impl ModelSource for TestModel {
@@ -417,7 +453,7 @@ mod tests {
             FileSystemFormat::Ndjson,
             root.to_path_buf(),
         ));
-        options.prepare_context(id, M::model_info());
+        options.prepare_context(id, quent_instrumentation::model_info::<M>());
         (context, options)
     }
 
@@ -458,7 +494,7 @@ mod tests {
         let id = Uuid::from_u128(2);
         export_events(root.path(), id);
 
-        let store = Loader::<TestModel>::new(root.path(), ContextSet::one(id));
+        let store = Loader::<TestModel>::try_new(root.path(), ContextSet::one(id)).unwrap();
         let events = store
             .combined_events()
             .unwrap()
@@ -477,7 +513,7 @@ mod tests {
         let id = Uuid::from_u128(2);
         export_events(root.path(), id);
 
-        let store = Loader::<TestModel>::new(root.path(), ContextSet::one(id));
+        let store = Loader::<TestModel>::try_new(root.path(), ContextSet::one(id)).unwrap();
         let events = EventLoader::<Alpha>::events(&store)
             .unwrap()
             .collect::<Result<Vec<_>>>()
@@ -517,7 +553,7 @@ mod tests {
             [],
         );
         let contexts = ContextSet::try_new([second_context, first_context]).unwrap();
-        let store = Loader::<TestModel>::new(root.path(), contexts);
+        let store = Loader::<TestModel>::try_new(root.path(), contexts).unwrap();
         let entities = native::NativeStore::<Alpha>::try_from_loader(&store).unwrap();
 
         let handles = EntityStore::<Alpha>::entities(&entities)
@@ -548,26 +584,50 @@ mod tests {
     }
 
     #[test]
-    fn validates_context_and_model() {
+    fn reports_missing_context() {
         let root = tempfile::tempdir().unwrap();
-        let store = Loader::<TestModel>::new(root.path(), ContextSet::one(Uuid::from_u128(1)));
-
         let missing = Uuid::from_u128(1);
         assert!(matches!(
-            store.context(missing),
+            Loader::<TestModel>::try_new(root.path(), ContextSet::one(missing)),
             Err(Error::ContextNotFound(id)) if id == missing
         ));
+    }
 
-        let mismatch = Uuid::from_u128(2);
-        let context = root.path().join(mismatch.to_string());
+    #[test]
+    fn checks_the_recorded_schema_or_legacy_model_name() {
+        let root = tempfile::tempdir().unwrap();
+        let id = Uuid::from_u128(1);
+        let context = root.path().join(id.to_string());
         fs::create_dir(&context).unwrap();
-        let mut model = ModelInfo::unknown();
-        model.name = "Other".to_owned();
-        ArtifactInfo::new(model).write_sidecar(&context).unwrap();
+        let open = || Loader::<TestModel>::try_new(root.path(), ContextSet::one(id));
+        let mut info = ArtifactInfo::new(quent_instrumentation::model_info::<TestModel>());
+        info.model.name = "Other".to_owned();
+        info.write_sidecar(&context).unwrap();
+        let loader = open().unwrap();
+
+        info.model.schema = None;
+        info.write_sidecar(&context).unwrap();
         assert!(matches!(
-            store.context(mismatch),
-            Err(Error::ModelMismatch { actual, .. }) if actual == "Other"
+            open(),
+            Err(Error::ModelMismatch { expected, actual }) if expected == "Test" && actual == "Other"
         ));
+
+        info.model.name = "Test".to_owned();
+        info.write_sidecar(&context).unwrap();
+        open().unwrap();
+
+        for recorded_name in ["Test", "Other"] {
+            info.model.schema = Some(schema(recorded_name, [], [record("Extra", [])]));
+            info.write_sidecar(&context).unwrap();
+            assert!(matches!(
+                open(),
+                Err(Error::SchemaMismatch { context, expected, actual })
+                    if context == id && expected == "Test" && actual == recorded_name
+            ));
+        }
+
+        assert!(EventLoader::<Alpha>::events(&loader).is_ok());
+        assert!(loader.combined_events().is_ok());
     }
 
     #[cfg(feature = "io-ndjson")]

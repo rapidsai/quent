@@ -1,0 +1,15 @@
+[package]
+name = "quent-schema-bench"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dev-dependencies]
+criterion = { workspace = true }
+fastrand = { workspace = true }
+quent-schema = { workspace = true }
+quent-yaml = { path = "../../yaml" }
+
+[[bench]]
+name = "schema"
+harness = false

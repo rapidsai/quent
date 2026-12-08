@@ -35,20 +35,21 @@ detail in the [Finite-State Machine lesson](finite-state-machine/index.md))
 contains state events and an opaque constraint describing its transitions:
 
 ```yaml
-quent: '0.1.0'
+# Schema for illustration purposes only. The constraint name is a placeholder.
+quent: '0.2.0'
 model: query
 
 entities:
   Query:
     constraints:
-      quent.fsm.v0.1.0: '{"initial_state":"queued","transitions":[{"source":"queued","target":"running"}]}'
+      quent.ugly-fsm.v0.2.0: '{"initial_state":"queued","transitions":[{"source":"queued","target":"running"}]}'
     events:
       queued:
         attributes:
-          seq: u16 # required by the FSM constraint
+          - seq: u16 # required by the FSM constraint
       running:
         attributes:
-          seq: u16
+          - seq: u16
 ```
 
 This is not very readable and it adds a lot of noisy details. To express these
@@ -57,7 +58,7 @@ semantics more concisely, the YAML-based DSL provides module-specific syntax.
 For the example above, we can also write it as:
 
 ```yaml
-quent: '0.1.0'
+quent: '0.2.0'
 model: query
 
 fsms:

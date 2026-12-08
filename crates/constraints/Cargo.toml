@@ -11,4 +11,5 @@ rustc-hash = { workspace = true }
 thiserror.workspace = true
 
 [dev-dependencies]
-quent-schema = { path = "../schema", features = ["test-utils"] }
+quent-schema = { path = "../schema", features = ["serde", "test-utils"] }
+serde_json = { workspace = true }

@@ -1,4 +1,4 @@
-quent: '0.1.0'
+quent: '0.2.0'
 model: repeated_events
 
 entities:
@@ -6,11 +6,11 @@ entities:
     events:
       started:
         attributes:
-          command: string
+          - command: string
       progress:
         multi: true
         attributes:
-          items_processed: u64
+          - items_processed: u64
       ended:
         attributes:
-          success: bool
+          - success: bool

@@ -7,7 +7,7 @@ use quent_schema::{DataType, Path, test_utils::path};
 use quent_yaml::{Error, parse_from_str};
 
 const MODEL: &str = "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: SimplePlan
 entities:
   Plan:
@@ -19,19 +19,15 @@ entities:
     events:
       declared:
         attributes:
-          plan:
-            dag: { in: Plan }
+          - plan: { dag: { in: Plan } }
   PlanEdge:
     dag: edge
     events:
       connected:
         attributes:
-          plan:
-            dag: { in: Plan }
-          input:
-            dag: { source: Operator }
-          output:
-            dag: { target: Operator }
+          - plan: { dag: { in: Plan } }
+          - input: { dag: { source: Operator } }
+          - output: { dag: { target: Operator } }
 ";
 
 #[test]
@@ -85,7 +81,7 @@ fn dag_syntax_builds_and_validates_schema() {
 fn false_dag_marker_adds_no_role() {
     let parsed = parse_from_str(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 entities:
   Plain:
@@ -104,7 +100,7 @@ entities:
 fn dag_roles_do_not_generate_topology() {
     let errors = errors_of(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 entities:
   Plan:
@@ -159,7 +155,7 @@ fn topology_event_must_not_be_multi() {
 fn hand_written_dag_constraint_is_rejected_on_an_entity() {
     let errors = errors_of(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 entities:
   Plan:
@@ -176,18 +172,14 @@ entities:
 fn hand_written_dag_constraint_is_rejected_on_a_field() {
     let errors = errors_of(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 entities:
   Plan:
     events:
       declared:
         attributes:
-          endpoint:
-            type:
-              ref: Plan
-            constraints:
-              quent.dag.v0.1.0: source
+          - endpoint: { type: { ref: Plan }, constraints: { quent.dag.v0.1.0: source } }
 ",
     );
     assert!(errors.contains("DAG constraint is set from a `dag:` declaration"));
@@ -197,7 +189,7 @@ entities:
 fn fsm_vertex_can_declare_membership() {
     let parsed = parse_from_str(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 entities:
   Plan:
@@ -211,8 +203,7 @@ fsms:
       created:
         initial: true
         attributes:
-          plan:
-            dag: { in: Plan }
+          - plan: { dag: { in: Plan } }
         to: [done]
       done: {}
 ",
@@ -236,7 +227,7 @@ fsms:
 fn fsm_edge_can_declare_topology() {
     let parsed = parse_from_str(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 entities:
   Plan:
@@ -248,8 +239,7 @@ entities:
     events:
       declared:
         attributes:
-          plan:
-            dag: { in: Plan }
+          - plan: { dag: { in: Plan } }
 fsms:
   PlanEdge:
     dag: edge
@@ -257,12 +247,9 @@ fsms:
       connected:
         initial: true
         attributes:
-          plan:
-            dag: { in: Plan }
-          input:
-            dag: { source: Operator }
-          output:
-            dag: { target: Operator }
+          - plan: { dag: { in: Plan } }
+          - input: { dag: { source: Operator } }
+          - output: { dag: { target: Operator } }
         to: [done]
       done: {}
 ",
@@ -287,7 +274,7 @@ fsms:
 fn fsm_edge_topology_must_share_a_state() {
     let errors = errors_of(
         "\
-quent: '0.1.0'
+quent: '0.2.0'
 model: m
 entities:
   Plan:
@@ -299,8 +286,7 @@ entities:
     events:
       declared:
         attributes:
-          plan:
-            dag: { in: Plan }
+          - plan: { dag: { in: Plan } }
 fsms:
   PlanEdge:
     dag: edge
@@ -308,15 +294,12 @@ fsms:
       connected:
         initial: true
         attributes:
-          plan:
-            dag: { in: Plan }
-          input:
-            dag: { source: Operator }
+          - plan: { dag: { in: Plan } }
+          - input: { dag: { source: Operator } }
         to: [completed]
       completed:
         attributes:
-          output:
-            dag: { target: Operator }
+          - output: { dag: { target: Operator } }
 ",
     );
     assert!(

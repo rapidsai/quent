@@ -11,6 +11,8 @@ use uuid::Uuid;
 /// Prepares context-wide output for an exporter provider.
 pub trait ContextExporter {
     /// Returns whether this provider disables exporter pipelines.
+    ///
+    /// When this returns `true`, context creation skips [`Self::prepare_context`].
     fn is_noop(&self) -> bool {
         false
     }

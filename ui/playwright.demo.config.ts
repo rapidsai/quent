@@ -31,7 +31,7 @@ export default defineConfig({
   webServer: process.env.PLAYWRIGHT_BASE_URL
     ? undefined
     : {
-        command: 'pnpm demo:build && pnpm preview --host 127.0.0.1 --port 4173 --strictPort',
+        command: 'pnpm demo:gif:build && pnpm preview --host 127.0.0.1 --port 4173 --strictPort',
         url: baseURL,
         reuseExistingServer: false,
         timeout: 600_000,

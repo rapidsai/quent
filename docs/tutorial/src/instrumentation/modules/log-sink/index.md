@@ -107,14 +107,14 @@ entities:
     events:
       started:
         attributes:
-          process: { os: process }
+          - process: { os: process }
 
 logs:
   AppLog:
     events:
       initialized:
         attributes:
-          process: { scope-ref: CoolApp }
+          - process: { scope-ref: CoolApp }
       flushed: {}
     levels:
       - name: info

@@ -14,23 +14,38 @@ on:
       - "pixi.lock"
       - ".github/workflows/ui.yml"
   pull_request:
-    paths:
-      - "ui/**"
-      - "experimental/vibe/quent-cli/src/deepLink.compatibility.ts"
-      - "**/*.rs"
-      - "**/Cargo.toml"
-      - "**/Cargo.lock"
-      - "**/*.proto"
-      - "pixi.toml"
-      - "pixi.lock"
-      - ".github/workflows/ui.yml"
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
+  changes:
+    name: Detect UI Changes
+    runs-on: ubuntu-latest
+    outputs:
+      relevant: ${{ github.event_name == 'push' || steps.filter.outputs.ui == 'true' }}
+    steps:
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        if: github.event_name == 'pull_request'
+        id: filter
+        with:
+          filters: |
+            ui:
+              - "ui/**"
+              - "experimental/vibe/quent-cli/src/deepLink.compatibility.ts"
+              - "**/*.rs"
+              - "**/Cargo.toml"
+              - "**/Cargo.lock"
+              - "**/*.proto"
+              - "pixi.toml"
+              - "pixi.lock"
+              - ".github/workflows/ui.yml"
+
   fmt:
     name: Format
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,6 +59,8 @@ jobs:
 
   lint:
     name: Lint
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -58,6 +75,8 @@ jobs:
 
   boundaries:
     name: UI Boundaries
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -71,6 +90,8 @@ jobs:
 
   typecheck:
     name: Type Check
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -84,6 +105,8 @@ jobs:
 
   test:
     name: Test
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -106,6 +129,8 @@ jobs:
 
   e2e:
     name: UI E2E
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -126,11 +151,15 @@ jobs:
           path: |
             ui/playwright-report/
             ui/test-results/
+            ui/.e2e-data/server.log
+          include-hidden-files: true
           if-no-files-found: warn
           retention-days: 7
 
   audit:
     name: Audit
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -144,7 +173,8 @@ jobs:
 
   detect-binding-changes:
     name: Detect TS Binding Changes
-    if: github.event_name == 'pull_request'
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.relevant == 'true'
     outputs:
       changed: ${{ steps.compare.outputs.changed }}
     runs-on: ubuntu-latest
@@ -238,7 +268,8 @@ jobs:
 
   build:
     name: Build
-    needs: [fmt, lint, boundaries, typecheck, test, e2e]
+    needs: [changes, fmt, lint, boundaries, typecheck, test, e2e]
+    if: needs.changes.outputs.relevant == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -254,3 +285,52 @@ jobs:
           name: ui-dist
           path: ui/dist/
           retention-days: 7
+
+  gate:
+    name: UI Gate
+    if: always() && github.event_name == 'pull_request'
+    needs:
+      - changes
+      - fmt
+      - lint
+      - boundaries
+      - typecheck
+      - test
+      - e2e
+      - audit
+      - detect-binding-changes
+      - diff-bindings
+      - build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify UI jobs
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          RELEVANT: ${{ needs.changes.outputs.relevant }}
+          FMT_RESULT: ${{ needs.fmt.result }}
+          LINT_RESULT: ${{ needs.lint.result }}
+          BOUNDARIES_RESULT: ${{ needs.boundaries.result }}
+          TYPECHECK_RESULT: ${{ needs.typecheck.result }}
+          TEST_RESULT: ${{ needs.test.result }}
+          E2E_RESULT: ${{ needs.e2e.result }}
+          AUDIT_RESULT: ${{ needs.audit.result }}
+          BINDINGS_RESULT: ${{ needs.detect-binding-changes.result }}
+          DIFF_BINDINGS_RESULT: ${{ needs.diff-bindings.result }}
+          BUILD_RESULT: ${{ needs.build.result }}
+        run: |
+          test "$CHANGES_RESULT" = "success"
+          if [ "$RELEVANT" = "true" ]; then
+            test "$FMT_RESULT" = "success"
+            test "$LINT_RESULT" = "success"
+            test "$BOUNDARIES_RESULT" = "success"
+            test "$TYPECHECK_RESULT" = "success"
+            test "$TEST_RESULT" = "success"
+            test "$E2E_RESULT" = "success"
+            test "$AUDIT_RESULT" = "success"
+            test "$BINDINGS_RESULT" = "success"
+            test "$BUILD_RESULT" = "success"
+            case "$DIFF_BINDINGS_RESULT" in
+              success | skipped) ;;
+              *) exit 1 ;;
+            esac
+          fi

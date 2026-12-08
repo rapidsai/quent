@@ -131,10 +131,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // subdirectories; the analyzer cache chains this across all the contexts that
     // make up an engine instance.
     let importer = move |context_id| {
-        let events = Loader::<Simulator>::new(
+        let events = Loader::<Simulator>::try_new(
             &importer_output_dir,
             quent_store::context::ContextSet::one(context_id),
         )
+        .map_err(quent_io::ImporterError::other)?
         .combined_events()
         .map_err(quent_io::ImporterError::other)?
         .collect::<Result<Vec<_>, _>>()

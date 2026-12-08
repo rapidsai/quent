@@ -53,9 +53,10 @@ members = [
     "experimental/vibe/simulator/application",
     "experimental/vibe/simulator/instrumentation",
     "experimental/vibe/simulator/server",
+    "experimental/vibe/simulator/showcase",
     "experimental/vibe/simulator/store",
     "experimental/vibe/simulator/wasm",
-    # Deterministic query-engine event emitter (opt-in via `-p`).
+    # Deterministic query-engine event emitters (opt-in via `-p`).
     # Activates `quent-time/__test-clock-override`; excluded from default-members
     # so default builds keep `quent-time` zero-cost.
     "experimental/vibe/simulator/tests/fixed",
@@ -65,6 +66,7 @@ members = [
     "crates/metric",
     "crates/dag",
     "crates/schema",
+    "crates/schema/bench",
     "crates/ref-target",
     "crates/ref-tree",
     "crates/fsm",
@@ -129,6 +131,8 @@ bitcode = { version = "0.6.9", features = ["serde"] }
 cargo_metadata = "0.23"
 cc = "1.2"
 convert_case = "0.12"
+criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
+fastrand = "2"
 http = "1"
 indexmap = "2"
 log = {version = "0.4.28", features = ["kv"]}

@@ -10,7 +10,8 @@ held over the usage span, such as bytes of memory held while a task runs.
 ```
 
 Declaring the `bytes` capacity generates a `MemoryUsage` record with a `bytes`
-field.
+field. List capacities under `resource` as one-key mappings. The generated
+usage record keeps those fields in sequence order.
 
 ## Instrumentation API
 

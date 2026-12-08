@@ -51,7 +51,9 @@ pub fn generate_str(schema: &Schema, opts: &Options, runtime: &Runtime) -> Resul
 ///
 /// Returns an error for invalid derives, excessive nesting in a schema event
 /// or record field's type, or schema names that generate the same Rust
-/// identifier.
+/// identifier. For the root namespace, this function also returns an error in
+/// the unexpected event that the schema cannot be encoded for embedding in the
+/// generated code.
 pub fn generate_namespace(
     schema: &Schema,
     opts: &Options,
@@ -177,6 +179,8 @@ pub enum Error {
         /// The shared generated Rust identifier.
         generated: String,
     },
+    #[error("failed to encode schema for embedding: {0}")]
+    SchemaSerialization(#[source] std::io::Error),
 }
 
 /// The kind of a schema declaration whose name becomes a Rust identifier.
@@ -275,9 +279,12 @@ pub struct NamespaceCode {
 
 /// Runtime paths supplied by a calling code generator.
 pub struct Runtime {
-    /// Module exporting event types, model traits, references, and build
-    /// metadata.
+    /// Module exporting event types, model traits, and `Schema` with binary
+    /// serialization support. Enable the `schema-binary` feature when using
+    /// `quent_events` directly.
     pub events: syn::Path,
+    /// Module exporting model source provenance.
+    pub build_info: syn::Path,
     /// Trait implemented by generated entity markers.
     pub entity_marker: syn::Path,
     /// Optional Serde re-export used by derives and their crate attribute.

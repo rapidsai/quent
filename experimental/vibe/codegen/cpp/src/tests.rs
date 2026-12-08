@@ -16,12 +16,12 @@ const DEMO: &str = include_str!("../../../../../examples/readme/model.yaml");
 #[test]
 fn documents_public_event_payloads() {
     let schema = parse_from_str(
-        r#"quent: '0.1.0'
+        r#"quent: '0.2.0'
 model: Test
 records:
   Task:
     fields:
-      id: { type: string, doc: The task identifier. }
+      - id: { type: string, doc: The task identifier. }
 entities:
   Worker:
     events:
@@ -30,7 +30,7 @@ entities:
           Reports a completed task.
           Includes the task identifier.
         attributes:
-          task: { type: Task, doc: Identifies the task. }
+          - task: { type: Task, doc: Identifies the task. }
 "#,
         None,
     )
@@ -85,7 +85,7 @@ fn facade(model: &str) -> String {
 #[test]
 fn sanitizes_doc_comments() {
     let content = facade(
-        r#"quent: '0.1.0'
+        r#"quent: '0.2.0'
 model: Test
 entities:
   Worker:
@@ -104,7 +104,7 @@ entities:
 #[test]
 fn documents_handle_methods() {
     let content = facade(
-        r#"quent: '0.1.0'
+        r#"quent: '0.2.0'
 model: Test
 entities:
   Worker:
@@ -259,7 +259,7 @@ fn generates_nvtx_capture_for_every_exporter() {
 fn nvtx_names_are_reserved_only_when_support_is_enabled() {
     for name in ["NvtxCapture", "NvtxEvent"] {
         let schema = parse_from_str(
-            format!("quent: '0.1.0'\nmodel: Test\nentities:\n  {name}: {{ events: {{ emitted: {{}} }} }}\n"),
+            format!("quent: '0.2.0'\nmodel: Test\nentities:\n  {name}: {{ events: {{ emitted: {{}} }} }}\n"),
             None,
         )
         .unwrap()
@@ -479,19 +479,19 @@ fn defaults_to_noop_exporter_only() {
 fn rejects_generated_name_collisions() {
     for schema in [
         r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: collision
 entities:
   Context: { events: { emitted: {} } }
 "#,
         r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: collision
 entities:
   Server: { events: { id: {} } }
 "#,
         r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: collision
 entities:
   Server:
@@ -500,21 +500,21 @@ entities:
       foo_bar: {}
 "#,
         r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: collision
 entities:
   Handle: { events: { emitted: {} } }
 "#,
         r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: collision
 entities:
   Worker:
     events:
-      worker_id: { attributes: { value: u32 } }
+      worker_id: { attributes: [{ value: u32 }] }
 "#,
         r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: collision
 fsms:
   Job:
@@ -583,15 +583,15 @@ fn prunes_stale_generated_bridge_files() {
 fn orders_dependent_public_value_types() {
     let schema = parse_from_str(
         r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: ordered
 records:
-  Envelope: { fields: { later: Later } }
-  Later: { fields: { label: string } }
+  Envelope: { fields: [{ later: Later }] }
+  Later: { fields: [{ label: string }] }
 entities:
   Server:
     events:
-      emitted: { attributes: { envelope: Envelope } }
+      emitted: { attributes: [{ envelope: Envelope }] }
 "#,
         None,
     )
@@ -608,14 +608,14 @@ entities:
 fn supports_boolean_list_conversion() {
     let schema = parse_from_str(
         r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: lists
 entities:
   Batch:
     events:
       recorded:
         attributes:
-          flags: { list: bool }
+          - flags: { list: bool }
 "#,
         None,
     )
@@ -631,7 +631,7 @@ entities:
 fn escapes_rust_keyword_bridge_modules() {
     let schema = parse_from_str(
         r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: keywords
 entities:
   Type: { events: { emitted: {} } }
@@ -720,22 +720,22 @@ fn preserves_schema_namespaces() {
 fn prefixes_ffi_event_payload_structs_to_avoid_bridge_type_collisions() {
     let schema = parse_from_str(
         r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: event_collisions
 entities:
   Worker:
     events:
-      context: { attributes: { value: u32 } }
-      dynamic_attributes: { attributes: { label: string } }
-      worker_handle: { attributes: { count: u32 } }
+      context: { attributes: [{ value: u32 }] }
+      dynamic_attributes: { attributes: [{ label: string }] }
+      worker_handle: { attributes: [{ count: u32 }] }
   BridgeEventWorker:
     events:
-      worker_handle: { attributes: { count: u32 } }
+      worker_handle: { attributes: [{ count: u32 }] }
 fsms:
   Job:
     states:
-      context: { initial: true, to: [dynamic_attributes], attributes: { step: u32 } }
-      dynamic_attributes: { attributes: { note: string } }
+      context: { initial: true, to: [dynamic_attributes], attributes: [{ step: u32 }] }
+      dynamic_attributes: { attributes: [{ note: string }] }
 "#,
         None,
     )
@@ -840,16 +840,16 @@ fsms:
 fn rejects_record_colliding_with_fixed_ffi_entity_types() {
     let schema = parse_from_str(
         r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: record_ffi_collision
 records:
   FooHandle:
     fields:
-      value: u32
+      - value: u32
 entities:
   BridgeRecordFoo:
     events:
-      started: { attributes: { handle: FooHandle } }
+      started: { attributes: [{ handle: FooHandle }] }
 "#,
         None,
     )
