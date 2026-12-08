@@ -179,8 +179,8 @@ pub enum Error {
         /// The shared generated Rust identifier.
         generated: String,
     },
-    #[error(transparent)]
-    SchemaSerialization(#[from] std::io::Error),
+    #[error("failed to encode schema for embedding: {0}")]
+    SchemaSerialization(#[source] std::io::Error),
 }
 
 /// The kind of a schema declaration whose name becomes a Rust identifier.

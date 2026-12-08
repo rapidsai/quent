@@ -226,7 +226,9 @@ fn generate_model(
     let runtime = &event_runtime.events;
     let build_info = &event_runtime.build_info;
     let mut bytes = Vec::new();
-    schema.write_binary(&mut bytes)?;
+    schema
+        .write_binary(&mut bytes)
+        .map_err(Error::SchemaSerialization)?;
     let schema_bytes = proc_macro2::Literal::byte_string(&bytes);
     Ok(quote! {
         #[doc = #model_docs]
