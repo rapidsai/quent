@@ -236,3 +236,21 @@ records:
         "{error}"
     );
 }
+
+#[test]
+fn duplicate_event_attribute_names_in_a_sequence_are_rejected() {
+    let source = "
+quent: '0.2.0'
+model: Ordering
+entities:
+  Worker:
+    events:
+      started:
+        attributes:
+          - count: u64
+          - count: u32
+      ended: {}
+";
+    let error = parse_from_str(source, None).unwrap_err().to_string();
+    assert!(error.contains("duplicate name \"count\""), "{error}");
+}

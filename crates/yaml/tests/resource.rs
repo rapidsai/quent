@@ -140,6 +140,24 @@ fn resource_capacities_require_one_key_per_sequence_entry() {
 }
 
 #[test]
+fn duplicate_resource_capacity_names_in_a_sequence_are_rejected() {
+    let errors = errors_of(
+        "\
+quent: '0.2.0'
+model: m
+entities:
+  Pool:
+    resource:
+      - slots: { kind: occupancy }
+      - slots: { kind: rate }
+    events:
+      ready: {}
+",
+    );
+    assert!(errors.contains("duplicate capacity \"slots\""), "{errors}");
+}
+
+#[test]
 fn unit_resource_generates_an_empty_usage_record() {
     let schema = schema_of(
         "\
