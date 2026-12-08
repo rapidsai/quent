@@ -29,6 +29,7 @@ import {
   pinnedIdsAtom,
   resourceFilterAtom,
   selectedTimelineEntityIdAtom,
+  sharedCollapsedIdsAtom,
 } from '@/atoms/resourceTree';
 import { EMPTY_RESOURCE_FILTER } from '@/features/resource-filter/resourceFilter';
 import type { ResourceTimelineSubRow } from './sub-rows';
@@ -816,16 +817,17 @@ describe('QueryResourceTree — configurable resource subrows', () => {
     expect(capturedExpandedIds).toContain(operatorsRowId);
   });
 
-  it('shows and hides every entity and operator chart when the setting changes', async () => {
+  it('lets the global setting override shared and per-row chart choices', async () => {
+    const entitiesRowId = '__long_entities__res-1';
+    const operatorsRowId = '__operator_timeline__worker-id-1';
     const store = createStore();
+    store.set(sharedCollapsedIdsAtom, new Set([entitiesRowId]));
     renderWithQuery(
       <JotaiProvider store={store}>
         <QueryResourceTree engineId="engine-1" queryBundle={withPlanWorker(makeWorkerBundle())} />
       </JotaiProvider>
     );
 
-    const entitiesRowId = '__long_entities__res-1';
-    const operatorsRowId = '__operator_timeline__worker-id-1';
     await waitFor(() => expect(capturedExpandedIds).toContain(ENGINE_ID));
 
     act(() => store.set(showNestedChartRowsAtom, true));
@@ -834,10 +836,19 @@ describe('QueryResourceTree — configurable resource subrows', () => {
       expect(capturedExpandedIds).toContain(operatorsRowId);
     });
 
+    act(() => capturedOnExpandChange?.(entitiesRowId, false));
+    await waitFor(() => expect(capturedExpandedIds).not.toContain(entitiesRowId));
+
     act(() => store.set(showNestedChartRowsAtom, false));
     await waitFor(() => {
       expect(capturedExpandedIds).not.toContain(entitiesRowId);
       expect(capturedExpandedIds).not.toContain(operatorsRowId);
+    });
+
+    act(() => store.set(showNestedChartRowsAtom, true));
+    await waitFor(() => {
+      expect(capturedExpandedIds).toContain(entitiesRowId);
+      expect(capturedExpandedIds).toContain(operatorsRowId);
     });
   });
 

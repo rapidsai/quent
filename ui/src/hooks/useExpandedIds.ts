@@ -130,6 +130,7 @@ export function useInitializeAttachedRows(rowIds: readonly string[], showRows: b
       return;
     }
     previousShowRef.current = showRows;
+    // The global setting is an explicit expand/collapse-all action.
     setExpandedIds(previous =>
       showRows ? withAttachedRowsShown(previous, rowIds) : withAttachedRowsHidden(previous, rowIds)
     );
