@@ -248,8 +248,18 @@ const TreeActions = ({
   );
 };
 
-function getVisibleChildren(node: TreeTableDataItem): TreeTableDataItem[] {
-  return (node.children ?? []).filter(child => child.rowPlacement !== 'hidden');
+function isRowVisible(item: TreeTableDataItem, expandedIds?: ReadonlySet<string>): boolean {
+  return (
+    item.rowPlacement !== 'hidden' &&
+    (item.rowPlacement !== 'attached' || expandedIds === undefined || expandedIds.has(item.id))
+  );
+}
+
+function getVisibleChildren(
+  node: TreeTableDataItem,
+  expandedIds?: ReadonlySet<string>
+): TreeTableDataItem[] {
+  return (node.children ?? []).filter(child => isRowVisible(child, expandedIds));
 }
 
 function hasExpandableChildren(node: TreeTableDataItem): boolean {
@@ -304,7 +314,7 @@ const TreeNode = ({
         : uncontrolledValue,
     [isControlled, controlledExpandedIds, item.id, itemExpanded, uncontrolledValue]
   );
-  const visibleChildren = getVisibleChildren(item);
+  const visibleChildren = getVisibleChildren(item, controlledExpandedIds);
   const attachedChildren = visibleChildren.filter(child => child.rowPlacement === 'attached');
   const hasChildren = visibleChildren.some(child => child.rowPlacement !== 'attached');
   const isSelected = selectedItemId === item.id;
@@ -523,12 +533,12 @@ const TreeItem = React.forwardRef<HTMLDivElement, TreeItemProps>(
     if (!(data instanceof Array)) {
       data = [data];
     }
-    const visibleItems = data.filter(item => item.rowPlacement !== 'hidden');
+    const visibleItems = data.filter(item => isRowVisible(item, controlledExpandedIds));
     return (
       <div ref={ref} role="tree" className={className} {...props}>
         <ul>
           {visibleItems.map(item => {
-            const visibleChildren = getVisibleChildren(item);
+            const visibleChildren = getVisibleChildren(item, controlledExpandedIds);
             const attachedChildren = visibleChildren.filter(
               child => child.rowPlacement === 'attached'
             );
@@ -704,15 +714,16 @@ function collectInitialExpandedIds(
 function flattenVisibleRows(
   items: TreeTableDataItem[],
   expandedIds: Set<string>,
+  attachedExpandedIds?: ReadonlySet<string>,
   initialLevel = 0
 ): FlatTreeRow[] {
   const rows: FlatTreeRow[] = [];
   const walk = (nodes: TreeTableDataItem[], level: number) => {
     for (const node of nodes) {
-      if (node.rowPlacement === 'hidden') {
+      if (!isRowVisible(node, attachedExpandedIds)) {
         continue;
       }
-      const visibleChildren = getVisibleChildren(node);
+      const visibleChildren = getVisibleChildren(node, attachedExpandedIds);
       const hasChildren = visibleChildren.some(child => child.rowPlacement !== 'attached');
       const isOpen = hasChildren && expandedIds.has(node.id);
       rows.push({ item: node, level, hasChildren, isOpen });
@@ -730,7 +741,7 @@ function flattenVisibleRows(
 function flattenPinnedRows(item: TreeTableDataItem, expandedIds: Set<string>): FlatTreeRow[] {
   return [
     { item, level: 0, hasChildren: false, isOpen: false },
-    ...flattenVisibleRows(item.children ?? [], expandedIds, 1),
+    ...flattenVisibleRows(item.children ?? [], expandedIds, expandedIds, 1),
   ];
 }
 
@@ -787,8 +798,8 @@ const VirtualizedTreeView = React.forwardRef<HTMLDivElement, TreeViewProps>(
     const isControlled = controlledExpandedIds !== undefined;
 
     const visibleRows = useMemo(
-      () => flattenVisibleRows(normalizedData, effectiveExpandedIds),
-      [normalizedData, effectiveExpandedIds]
+      () => flattenVisibleRows(normalizedData, effectiveExpandedIds, controlledExpandedIds),
+      [normalizedData, effectiveExpandedIds, controlledExpandedIds]
     );
 
     // Key measurements by item id so cached sizes survive expand/collapse reorderings.

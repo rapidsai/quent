@@ -681,7 +681,7 @@ describe('QueryResourceTree — configurable resource subrows', () => {
     expect(rowTypes).toContain(LONG_ENTITIES_ROW_TYPE);
   });
 
-  it('keeps inactive chart rows in the model but hidden from layout', () => {
+  it('keeps inactive chart rows attached but out of the visible id set', () => {
     renderWithQuery(
       <JotaiProvider store={createStore()}>
         <QueryResourceTree engineId="engine-1" queryBundle={makeBundle()} />
@@ -693,11 +693,12 @@ describe('QueryResourceTree — configurable resource subrows', () => {
     expect(resource).toBeDefined();
     expect(chartRow).toMatchObject({
       id: '__long_entities__res-1',
-      rowPlacement: 'hidden',
+      rowPlacement: 'attached',
     });
+    expect(capturedExpandedIds).not.toContain(chartRow?.id);
   });
 
-  it('attaches an active chart row and hides it again when closed', async () => {
+  it('shows and hides an attached chart without changing its placement', async () => {
     const store = createStore();
     store.set(showNestedChartRowsAtom, true);
     renderWithQuery(
@@ -715,7 +716,28 @@ describe('QueryResourceTree — configurable resource subrows', () => {
 
     act(() => capturedOnExpandChange?.(entitiesRowId, false));
     await waitFor(() => expect(capturedExpandedIds).not.toContain(entitiesRowId));
-    expect(capturedTreeData[0]?.children?.[0]?.children?.[0]?.rowPlacement).toBe('hidden');
+    expect(capturedTreeData[0]?.children?.[0]?.children?.[0]?.rowPlacement).toBe('attached');
+  });
+
+  it('preserves tree identities when attached-row visibility changes', async () => {
+    renderWithQuery(
+      <JotaiProvider store={createStore()}>
+        <QueryResourceTree
+          engineId="engine-1"
+          queryBundle={makeTwoResourceBundle()}
+          resourceSubRows={[customSubRow]}
+        />
+      </JotaiProvider>
+    );
+
+    const rootBefore = capturedTreeData[0]!;
+    const childrenBefore = rootBefore.children;
+
+    act(() => capturedOnExpandChange?.('custom-sub-row', true));
+    await waitFor(() => expect(capturedExpandedIds).toContain('custom-sub-row'));
+
+    expect(capturedTreeData[0]).toBe(rootBefore);
+    expect(capturedTreeData[0]?.children).toBe(childrenBefore);
   });
 
   it('toggles attached lanes from the resource Views menu', async () => {

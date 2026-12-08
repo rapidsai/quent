@@ -89,22 +89,18 @@ function getEntityName(item: TreeTableItem): string | undefined {
   return 'instance_name' in item.entity ? (item.entity.instance_name ?? undefined) : undefined;
 }
 
-function placeSubRows(
-  item: TreeTableItem,
-  subRowTypes: ReadonlySet<string>,
-  expandedIds: ReadonlySet<string>
-): TreeTableItem {
+function markSubRowsAttached(item: TreeTableItem, subRowTypes: ReadonlySet<string>): TreeTableItem {
   if (!item.children?.length) {
     return item;
   }
   return {
     ...item,
     children: item.children.map(child => {
-      const next = placeSubRows(child, subRowTypes, expandedIds);
+      const next = markSubRowsAttached(child, subRowTypes);
       return subRowTypes.has(child.type)
         ? {
             ...next,
-            rowPlacement: expandedIds.has(child.id) ? 'attached' : 'hidden',
+            rowPlacement: 'attached',
           }
         : next;
     }),
@@ -203,10 +199,9 @@ export function useResourceTimelinesTreeModel({
   );
   const subRowTypes = useMemo(() => new Set(subRowsByType.keys()), [subRowsByType]);
   // The whole tree with sub-rows, before any filter. Pinned rows are looked up here.
-  const fullTree = useMemo(() => injectSubRows(rootItem), [injectSubRows, rootItem]);
-  const displayedFullTree = useMemo(
-    () => placeSubRows(fullTree, subRowTypes, expandedIds),
-    [expandedIds, fullTree, subRowTypes]
+  const fullTree = useMemo(
+    () => markSubRowsAttached(injectSubRows(rootItem), subRowTypes),
+    [injectSubRows, rootItem, subRowTypes]
   );
   const showNestedChartRows = useShowNestedChartRows();
   const attachedRowIds = useMemo(() => {
@@ -226,20 +221,19 @@ export function useResourceTimelinesTreeModel({
 
   const trees = useMemo(() => {
     if (!resourceFilterResult.isActive) {
-      return [displayedFullTree];
+      return [fullTree];
     }
     if (resourceFilter.showOthers) {
-      return [displayedFullTree];
+      return [fullTree];
     }
     if (resourceFilterResult.filteredItems.length === 0) {
       return [];
     }
 
     const filteredRoot = { ...rootItem, children: resourceFilterResult.filteredItems };
-    return placeSubRows(injectSubRows(filteredRoot), subRowTypes, expandedIds).children ?? [];
+    return markSubRowsAttached(injectSubRows(filteredRoot), subRowTypes).children ?? [];
   }, [
-    displayedFullTree,
-    expandedIds,
+    fullTree,
     injectSubRows,
     resourceFilter.showOthers,
     resourceFilterResult.filteredItems,
