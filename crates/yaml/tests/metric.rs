@@ -24,21 +24,21 @@ metrics:
     type: u64
     unit: '{item}'
     attributes:
-      average_batch_size: f64
+      - average_batch_size: f64
     events:
       initialized:
         attributes:
-          worker: { scope-ref: Worker }
+          - worker: { scope-ref: Worker }
     samples:
       enqueued:
         doc: Record a depth after enqueueing.
         metadata:
           source: enqueue
         attributes:
-          priority: u8
+          - priority: u8
       dequeued:
         attributes:
-          context: dynamic
+          - context: dynamic
 ";
 
 fn schema_of(source: &str) -> Schema {
@@ -157,15 +157,15 @@ fn rejects_invalid_stream_declarations() {
             "unknown field",
         ),
         (
-            "    type: u64\n    samples: { sample: { attributes: { value: u64 } } }\n",
+            "    type: u64\n    samples: { sample: { attributes: [{ value: u64 }] } }\n",
             "duplicate name \"value\"",
         ),
         (
-            "    type: u64\n    attributes: { value: u64 }\n    samples: { sample: {} }\n",
+            "    type: u64\n    attributes: [{ value: u64 }]\n    samples: { sample: {} }\n",
             "common metric attribute `value` conflicts",
         ),
         (
-            "    type: u64\n    attributes: { thread: string }\n    samples: { sample: { attributes: { thread: string } } }\n",
+            "    type: u64\n    attributes: [{ thread: string }]\n    samples: { sample: { attributes: [{ thread: string }] } }\n",
             "duplicate name \"thread\"",
         ),
         (
@@ -213,7 +213,7 @@ metrics:
       bad-sample: {}
       later:
         attributes:
-          bad-attribute: u8
+          - bad-attribute: u8
 ";
 
     let Err(Error::Invalid(diagnostics)) = parse_from_str(source, None) else {

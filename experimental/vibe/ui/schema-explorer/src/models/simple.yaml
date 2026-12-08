@@ -1,5 +1,5 @@
 # Generated entirely by coding agents from prompts without human review or refinement.
-quent: '0.1.0'
+quent: '0.2.0'
 model: AsyncExecutor
 doc: A minimal async executor showing one entity of each major kind.
 
@@ -9,29 +9,25 @@ entities:
     events:
       started:
         attributes:
-          name: string
-          worker_count: u16
+          - name: string
+          - worker_count: u16
       shut_down:
         attributes:
-          reason: string
+          - reason: string
 
   WorkerThread:
     doc: A worker thread that polls ready tasks.
     resource:
-      task_slots:
-        kind: occupancy
-        known-bounds: true
+      - task_slots: { kind: occupancy, known-bounds: true }
     events:
       declared:
         attributes:
-          parent:
-            scope-ref: Executor
-          index: u16
+          - parent: { scope-ref: Executor }
+          - index: u16
       bounds_changed:
         multi: true
         attributes:
-          bounds:
-            sets-resource-bounds: true
+          - bounds: { sets-resource-bounds: true }
 
 fsms:
   Task:
@@ -40,33 +36,31 @@ fsms:
       spawned:
         initial: true
         attributes:
-          parent:
-            scope-ref: Executor
-          name: string
+          - parent: { scope-ref: Executor }
+          - name: string
         to: [ready, cancelled]
       ready:
         attributes:
-          priority: u16
+          - priority: u16
         to: [polling, cancelled]
       polling:
         attributes:
-          worker:
-            uses: WorkerThread
+          - worker: { uses: WorkerThread }
         to: [waiting, completed, failed]
       waiting:
         attributes:
-          wakeup_source: string
+          - wakeup_source: string
         to: [ready, cancelled]
       completed:
         attributes:
-          result: string
+          - result: string
         to: [exit]
       cancelled:
         attributes:
-          reason: string
+          - reason: string
         to: [exit]
       failed:
         attributes:
-          error: string
+          - error: string
         to: [exit]
       exit: {}
