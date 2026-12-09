@@ -7,6 +7,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::{EntityView, RecordView};
 
+/// The operating system role identified by a process or thread record.
 #[wasm_bindgen]
 #[derive(Clone, Copy)]
 pub enum OsRole {
@@ -14,12 +15,16 @@ pub enum OsRole {
     Thread = "thread",
 }
 
+/// An event field that identifies an entity as a process or thread.
 #[wasm_bindgen(getter_with_clone)]
 pub struct OsRoleField {
+    /// The event that carries the identifying field.
     #[wasm_bindgen(readonly)]
     pub event: String,
+    /// The field within the event that carries a process or thread record.
     #[wasm_bindgen(readonly)]
     pub field: String,
+    /// The operating system role identified by the field.
     #[wasm_bindgen(readonly)]
     pub role: OsRole,
 }
@@ -49,9 +54,10 @@ impl EntityView {
 
 #[wasm_bindgen]
 impl RecordView {
+    /// The role of a recognized process or thread record, if applicable.
     #[wasm_bindgen(getter, js_name = osRole)]
     pub fn os_role(&self) -> Option<OsRole> {
-        os_role(self.0.path())
+        os_role(self.inner().path())
     }
 }
 

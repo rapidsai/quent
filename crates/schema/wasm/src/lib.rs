@@ -13,33 +13,49 @@ pub use types::{DataTypeKind, DataTypeView};
 
 use std::rc::Rc;
 
-use quent_schema::{Entity, Event, Field, Identifier, Path, Record, Schema};
+use quent_schema::{Entity, Event, Field, Path, Record, Schema};
 use wasm_bindgen::prelude::*;
 
-/// An absolute declaration path with individually addressable namespace segments.
+/// An absolute declaration path with individually addressable namespace
+/// segments.
 #[wasm_bindgen]
 pub struct SchemaPath(Path);
 
-/// A schema and its declarations in schema order.
+/// Read-only access to the declarations and annotations of a validated schema.
+///
+/// Views obtained from the inspector remain usable after the inspector is
+/// freed.
 #[wasm_bindgen]
 pub struct SchemaInspector(Rc<Schema>);
 
+/// An entity declaration and the events its instances can emit, in schema
+/// order.
 #[derive(Clone)]
 #[wasm_bindgen]
 pub struct EntityView {
     schema: Rc<Schema>,
-    path: Path,
+    index: usize,
 }
 
+/// A named record type and its fields in schema order.
+#[derive(Clone)]
 #[wasm_bindgen]
-pub struct RecordView(Record);
+pub struct RecordView {
+    schema: Rc<Schema>,
+    index: usize,
+}
 
+/// An event an entity can emit, with its cardinality and ordered payload
+/// fields.
+#[derive(Clone)]
 #[wasm_bindgen]
 pub struct EventView {
-    event: Event,
-    location: String,
+    entity: EntityView,
+    index: usize,
 }
 
+/// How often an entity instance may emit an event: `once` permits zero or one
+/// occurrence, and `multi` permits zero or more.
 #[wasm_bindgen]
 #[derive(Clone, Copy)]
 pub enum EventCardinality {
@@ -47,10 +63,19 @@ pub enum EventCardinality {
     Multi = "multi",
 }
 
+/// A named field of an event payload or record, with its data type and
+/// annotations.
+#[derive(Clone)]
 #[wasm_bindgen]
 pub struct FieldView {
-    field: Field,
-    location: String,
+    parent: FieldParent,
+    index: usize,
+}
+
+#[derive(Clone)]
+enum FieldParent {
+    Event(EventView),
+    Record(RecordView),
 }
 
 #[wasm_bindgen]
@@ -61,11 +86,14 @@ impl SchemaPath {
         Ok(Self(Path::try_new(namespace.into_iter().chain([name]))?))
     }
 
+    /// Namespace segments from outermost to innermost. A top-level declaration
+    /// has an empty namespace.
     #[wasm_bindgen(getter)]
     pub fn namespace(&self) -> Vec<String> {
         self.0.namespace().iter().map(ToString::to_string).collect()
     }
 
+    /// The final segment of the path, without its namespace.
     #[wasm_bindgen(getter)]
     pub fn name(&self) -> String {
         self.0.name().to_string()
@@ -74,59 +102,79 @@ impl SchemaPath {
 
 #[wasm_bindgen]
 impl SchemaInspector {
-    /// Opens a schema from JSON text. Unknown annotations are preserved.
+    /// Opens and validates a schema from JSON text, preserving unknown
+    /// annotations. Returns an error if the text cannot be decoded as a schema
+    /// or the schema fails validation.
     pub fn open(document: &str) -> Result<SchemaInspector, JsError> {
         let schema: Schema = serde_json::from_str(document)?;
         quent_yaml::validate_schema(&schema, None)?;
         Ok(Self(Rc::new(schema)))
     }
 
-    /// Opens a Quent YAML model. Invalid models produce a parser error.
+    /// Opens a Quent YAML model. Returns an error if parsing or schema
+    /// validation fails.
     #[wasm_bindgen(js_name = openFromYaml)]
     pub fn open_from_yaml(source: &str) -> Result<SchemaInspector, JsError> {
         let parsed = quent_yaml::parse_from_str(source, None)?;
         Ok(Self(Rc::new(parsed.schema)))
     }
 
+    /// The name of the application event model.
     #[wasm_bindgen(getter)]
     pub fn name(&self) -> String {
         self.0.name().to_string()
     }
 
+    /// Annotations attached to the schema as a whole.
     #[wasm_bindgen(getter)]
     pub fn annotations(&self) -> AnnotationsView {
-        AnnotationsView(self.0.annotations().clone())
+        AnnotationsView(annotations::Owner::Schema(self.0.clone()))
     }
 
+    /// All entity declarations in schema order.
     #[wasm_bindgen(getter)]
     pub fn entities(&self) -> Vec<EntityView> {
-        self.0
-            .entities()
-            .map(|entity| self.entity_view(entity))
+        (0..self.0.entities().len())
+            .map(|index| self.entity_view(index))
             .collect()
     }
 
+    /// Returns the entity at the given absolute path, if present.
     pub fn entity(&self, path: &SchemaPath) -> Option<EntityView> {
         self.0
-            .entity(&path.0)
-            .map(|entity| self.entity_view(entity))
+            .entities()
+            .position(|entity| entity.path() == &path.0)
+            .map(|index| self.entity_view(index))
     }
 
+    /// All record declarations in schema order.
     #[wasm_bindgen(getter)]
     pub fn records(&self) -> Vec<RecordView> {
-        self.0.records().cloned().map(RecordView).collect()
+        (0..self.0.records().len())
+            .map(|index| self.record_view(index))
+            .collect()
     }
 
+    /// Returns the record at the given absolute path, if present.
     pub fn record(&self, path: &SchemaPath) -> Option<RecordView> {
-        self.0.record(&path.0).cloned().map(RecordView)
+        self.0
+            .records()
+            .position(|record| record.path() == &path.0)
+            .map(|index| self.record_view(index))
     }
 }
 
 impl SchemaInspector {
-    fn entity_view(&self, entity: &Entity) -> EntityView {
+    fn entity_view(&self, index: usize) -> EntityView {
         EntityView {
             schema: self.0.clone(),
-            path: entity.path().clone(),
+            index,
+        }
+    }
+    fn record_view(&self, index: usize) -> RecordView {
+        RecordView {
+            schema: self.0.clone(),
+            index,
         }
     }
 }
@@ -134,98 +182,150 @@ impl SchemaInspector {
 impl EntityView {
     fn inner(&self) -> &Entity {
         self.schema
-            .entity(&self.path)
-            .expect("path belongs to the immutable schema")
+            .entities()
+            .nth(self.index)
+            .expect("entity belongs to the immutable schema")
     }
 
-    fn event_view(&self, event: &Event) -> EventView {
+    fn event_view(&self, index: usize) -> EventView {
         EventView {
-            event: event.clone(),
-            location: format!("{}::{}", self.path, event.name()),
+            entity: self.clone(),
+            index,
         }
+    }
+}
+
+impl RecordView {
+    fn inner(&self) -> &Record {
+        self.schema
+            .records()
+            .nth(self.index)
+            .expect("record belongs to the immutable schema")
+    }
+}
+
+impl EventView {
+    fn inner(&self) -> &Event {
+        self.entity
+            .inner()
+            .events()
+            .nth(self.index)
+            .expect("event belongs to the immutable entity")
+    }
+
+    fn location(&self) -> String {
+        format!("{}::{}", self.entity.inner().path(), self.inner().name())
     }
 }
 
 #[wasm_bindgen]
 impl EntityView {
+    /// The absolute path of this entity.
     #[wasm_bindgen(getter)]
     pub fn path(&self) -> SchemaPath {
-        SchemaPath(self.path.clone())
+        SchemaPath(self.inner().path().clone())
     }
 
+    /// Annotations attached to the entity declaration.
     #[wasm_bindgen(getter)]
     pub fn annotations(&self) -> AnnotationsView {
-        AnnotationsView(self.inner().annotations().clone())
+        AnnotationsView(annotations::Owner::Entity(self.clone()))
     }
 
+    /// The events this entity can emit, in schema order.
     #[wasm_bindgen(getter)]
     pub fn events(&self) -> Vec<EventView> {
-        self.inner().events().map(|e| self.event_view(e)).collect()
+        (0..self.inner().events().len())
+            .map(|index| self.event_view(index))
+            .collect()
     }
 
+    /// Returns the named event in this entity, if present.
     pub fn event(&self, name: &str) -> Option<EventView> {
         self.inner()
-            .event(&Identifier::try_new(name).ok()?)
-            .map(|e| self.event_view(e))
+            .events()
+            .position(|event| event.name() == name)
+            .map(|index| self.event_view(index))
     }
 }
 
 #[wasm_bindgen]
 impl RecordView {
+    /// The absolute path of this record.
     #[wasm_bindgen(getter)]
     pub fn path(&self) -> SchemaPath {
-        SchemaPath(self.0.path().clone())
+        SchemaPath(self.inner().path().clone())
     }
 
+    /// Annotations attached to the record declaration.
     #[wasm_bindgen(getter)]
     pub fn annotations(&self) -> AnnotationsView {
-        AnnotationsView(self.0.annotations().clone())
+        AnnotationsView(annotations::Owner::Record(self.clone()))
     }
 
+    /// The fields of this record in schema order.
     #[wasm_bindgen(getter)]
     pub fn fields(&self) -> Vec<FieldView> {
-        self.0
-            .fields()
-            .map(|f| FieldView::new(f, self.0.path()))
+        (0..self.inner().fields().len())
+            .map(|index| FieldView {
+                parent: FieldParent::Record(self.clone()),
+                index,
+            })
             .collect()
     }
 
+    /// Returns the named field in this record, if present.
     pub fn field(&self, name: &str) -> Option<FieldView> {
-        self.0
-            .field(&Identifier::try_new(name).ok()?)
-            .map(|f| FieldView::new(f, self.0.path()))
+        self.inner()
+            .fields()
+            .position(|field| field.name() == name)
+            .map(|index| FieldView {
+                parent: FieldParent::Record(self.clone()),
+                index,
+            })
     }
 }
 
 #[wasm_bindgen]
 impl EventView {
+    /// The event name within its declaring entity.
     #[wasm_bindgen(getter)]
     pub fn name(&self) -> String {
-        self.event.name().to_string()
+        self.inner().name().to_string()
     }
 
+    /// How often one instance of the entity may emit this event.
     #[wasm_bindgen(getter)]
     pub fn cardinality(&self) -> EventCardinality {
-        self.event.cardinality().into()
+        self.inner().cardinality().into()
     }
 
+    /// Annotations attached to the event declaration.
     #[wasm_bindgen(getter)]
     pub fn annotations(&self) -> AnnotationsView {
-        AnnotationsView(self.event.annotations().clone())
+        AnnotationsView(annotations::Owner::Event(self.clone()))
     }
 
+    /// The payload fields of this event in schema order.
     #[wasm_bindgen(getter)]
     pub fn fields(&self) -> Vec<FieldView> {
-        self.event
-            .fields()
-            .map(|f| FieldView::new(f, &self.location))
+        (0..self.inner().fields().len())
+            .map(|index| FieldView {
+                parent: FieldParent::Event(self.clone()),
+                index,
+            })
             .collect()
     }
 
+    /// Returns the named payload field in this event, if present.
     pub fn field(&self, name: &str) -> Option<FieldView> {
-        self.event
-            .field(&Identifier::try_new(name).ok()?)
-            .map(|f| FieldView::new(f, &self.location))
+        self.inner()
+            .fields()
+            .position(|field| field.name() == name)
+            .map(|index| FieldView {
+                parent: FieldParent::Event(self.clone()),
+                index,
+            })
     }
 }
 
@@ -239,31 +339,43 @@ impl From<quent_schema::Cardinality> for EventCardinality {
 }
 
 impl FieldView {
-    fn new(field: &Field, parent: impl std::fmt::Display) -> Self {
-        Self {
-            field: field.clone(),
-            location: format!("{parent}.{}", field.name()),
+    fn inner(&self) -> &Field {
+        match &self.parent {
+            FieldParent::Event(event) => event.inner().fields().nth(self.index),
+            FieldParent::Record(record) => record.inner().fields().nth(self.index),
         }
+        .expect("field belongs to its immutable parent")
+    }
+
+    fn location(&self) -> String {
+        let parent = match &self.parent {
+            FieldParent::Event(event) => event.location(),
+            FieldParent::Record(record) => record.inner().path().to_string(),
+        };
+        format!("{parent}.{}", self.inner().name())
     }
 }
 
 #[wasm_bindgen]
 impl FieldView {
+    /// The field name within its event or record.
     #[wasm_bindgen(getter)]
     pub fn name(&self) -> String {
-        self.field.name().to_string()
+        self.inner().name().to_string()
     }
 
+    /// Annotations attached to the field declaration.
     #[wasm_bindgen(getter)]
     pub fn annotations(&self) -> AnnotationsView {
-        AnnotationsView(self.field.annotations().clone())
+        AnnotationsView(annotations::Owner::Field(self.clone()))
     }
 
+    /// The schema type of values carried by this field.
     #[wasm_bindgen(getter, js_name = dataType)]
     pub fn data_type(&self) -> DataTypeView {
         DataTypeView {
-            ty: self.field.ty().clone(),
-            location: self.location.clone(),
+            field: self.clone(),
+            depth: 0,
         }
     }
 }

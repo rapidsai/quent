@@ -10,8 +10,9 @@ use crate::DataTypeView;
 
 #[wasm_bindgen]
 impl DataTypeView {
+    /// Whether this entity reference is marked as a tree reference.
     #[wasm_bindgen(getter, js_name = isTreeReference)]
     pub fn is_tree_reference(&self) -> bool {
-        matches!(&self.ty, DataType::EntityRef { annotations, .. } if annotations.has_constraint(RefTreeConstraint::NAME))
+        matches!(self.inner(), DataType::EntityRef { annotations, .. } if annotations.has_constraint(RefTreeConstraint::NAME))
     }
 }

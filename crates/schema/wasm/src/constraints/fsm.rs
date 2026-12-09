@@ -1,38 +1,43 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use std::rc::Rc;
-
 use quent_fsm::Fsm;
-use quent_schema::Schema;
 use wasm_bindgen::prelude::*;
 
 use crate::{EntityView, EventCardinality, EventView};
 
+/// An entity’s finite state machine, including its initial state and permitted
+/// transitions.
 #[wasm_bindgen]
 pub struct FsmView {
     fsm: Fsm,
     owner: EntityView,
 }
 
+/// A permitted transition between two named states.
 #[wasm_bindgen(getter_with_clone)]
 pub struct TransitionView {
+    /// The name of the state the transition leaves.
     #[wasm_bindgen(readonly)]
     pub source: String,
+    /// The name of the state the transition enters.
     #[wasm_bindgen(readonly)]
     pub target: String,
 }
 
+/// A state of an entity’s finite state machine, identified by its event name.
 #[wasm_bindgen]
 pub struct StateView {
-    pub(super) schema: Rc<Schema>,
     pub(super) event: EventView,
+    /// Whether the state has no outgoing transitions.
     #[wasm_bindgen(readonly, js_name = isFinal)]
     pub final_state: bool,
 }
 
 #[wasm_bindgen]
 impl EntityView {
+    /// The entity's finite state machine, if present. Returns an error if the
+    /// definition is invalid.
     #[wasm_bindgen(getter)]
     pub fn fsm(&self) -> Result<Option<FsmView>, JsError> {
         Ok(Fsm::try_from_entity(self.inner())?.map(|fsm| FsmView {
@@ -44,11 +49,13 @@ impl EntityView {
 
 #[wasm_bindgen]
 impl FsmView {
+    /// The name of the state in which the machine starts.
     #[wasm_bindgen(getter, js_name = initialState)]
     pub fn initial_state(&self) -> String {
         self.fsm.initial_state().to_string()
     }
 
+    /// The source and target states of each permitted transition.
     #[wasm_bindgen(getter)]
     pub fn transitions(&self) -> Vec<TransitionView> {
         self.fsm
@@ -61,14 +68,15 @@ impl FsmView {
             .collect()
     }
 
+    /// States in the order of the entity's events.
     #[wasm_bindgen(getter)]
     pub fn states(&self) -> Vec<StateView> {
         self.owner
             .inner()
             .events()
-            .map(|event| StateView {
-                schema: self.owner.schema.clone(),
-                event: self.owner.event_view(event),
+            .enumerate()
+            .map(|(index, event)| StateView {
+                event: self.owner.event_view(index),
                 final_state: self.fsm.is_final_state(event.name()),
             })
             .collect()
@@ -77,11 +85,13 @@ impl FsmView {
 
 #[wasm_bindgen]
 impl StateView {
+    /// The event name identifying this state.
     #[wasm_bindgen(getter)]
     pub fn name(&self) -> String {
         self.event.name()
     }
 
+    /// How often an entity instance may emit the event for this state.
     #[wasm_bindgen(getter)]
     pub fn cardinality(&self) -> EventCardinality {
         self.event.cardinality()

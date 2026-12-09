@@ -7,6 +7,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::{EntityView, RecordView, SchemaPath, StateView};
 
+/// Whether a capacity measures occupancy or rate.
 #[wasm_bindgen]
 #[derive(Clone, Copy)]
 pub enum ResourceCapacityKind {
@@ -14,22 +15,29 @@ pub enum ResourceCapacityKind {
     Rate = "rate",
 }
 
+/// A named resource capacity and whether it has a bound.
 #[derive(Clone)]
 #[wasm_bindgen(getter_with_clone)]
 pub struct CapacityView {
+    /// The name identifying this capacity within the resource.
     #[wasm_bindgen(readonly)]
     pub name: String,
+    /// Whether this capacity has a bound.
     #[wasm_bindgen(readonly)]
     pub bounded: bool,
+    /// Whether the capacity measures occupancy or rate.
     #[wasm_bindgen(readonly)]
     pub kind: ResourceCapacityKind,
 }
 
+/// The capacities of a resource entity. A unit resource has no named
+/// capacities.
 #[wasm_bindgen]
 pub struct ResourceView {
     capacities: Vec<CapacityView>,
 }
 
+/// Whether a record describes resource usage or capacity bounds.
 #[wasm_bindgen]
 #[derive(Clone, Copy)]
 pub enum ResourceRecordKind {
@@ -37,12 +45,15 @@ pub enum ResourceRecordKind {
     Bounds = "bounds",
 }
 
+/// The role of a resource record and the path of the resource it describes.
 #[wasm_bindgen]
 pub struct ResourceRecordView {
     kind: ResourceRecordKind,
     resource: Path,
 }
 
+/// A state event field that refers to a resource, with the paths of the
+/// resource and its usage record.
 #[wasm_bindgen]
 pub struct ResourceUsageView {
     field: String,
@@ -52,9 +63,11 @@ pub struct ResourceUsageView {
 
 #[wasm_bindgen]
 impl EntityView {
+    /// The entity's resource definition, if present. Returns an error if the
+    /// definition is invalid.
     #[wasm_bindgen(getter)]
     pub fn resource(&self) -> Result<Option<ResourceView>, JsError> {
-        match resource_annotation(self.inner().annotations(), &self.path)? {
+        match resource_annotation(self.inner().annotations(), self.inner().path())? {
             None => Ok(None),
             Some(Resource::Definition(capacities)) => Ok(Some(ResourceView {
                 capacities: capacities
@@ -71,7 +84,7 @@ impl EntityView {
             })),
             Some(_) => Err(JsError::new(&format!(
                 "{}: expected a resource definition",
-                self.path
+                self.inner().path()
             ))),
         }
     }
@@ -79,11 +92,14 @@ impl EntityView {
 
 #[wasm_bindgen]
 impl ResourceView {
+    /// Whether the resource has no named capacities.
     #[wasm_bindgen(getter, js_name = isUnit)]
     pub fn is_unit(&self) -> bool {
         self.capacities.is_empty()
     }
 
+    /// The named capacities of this resource. A unit resource has an empty
+    /// list.
     #[wasm_bindgen(getter)]
     pub fn capacities(&self) -> Vec<CapacityView> {
         self.capacities.clone()
@@ -92,11 +108,13 @@ impl ResourceView {
 
 #[wasm_bindgen]
 impl ResourceRecordView {
+    /// Whether the record describes usage or bounds.
     #[wasm_bindgen(getter)]
     pub fn kind(&self) -> ResourceRecordKind {
         self.kind
     }
 
+    /// The absolute path of the resource described by this record.
     #[wasm_bindgen(getter)]
     pub fn resource(&self) -> SchemaPath {
         SchemaPath(self.resource.clone())
@@ -105,36 +123,42 @@ impl ResourceRecordView {
 
 #[wasm_bindgen]
 impl RecordView {
+    /// The resource and role declared by this record, if present. Returns an
+    /// error if the annotation is invalid.
     #[wasm_bindgen(getter)]
     pub fn resource(&self) -> Result<Option<ResourceRecordView>, JsError> {
-        let (kind, resource) = match resource_annotation(self.0.annotations(), self.0.path())? {
-            None => return Ok(None),
-            Some(Resource::Usage { resource }) => (ResourceRecordKind::Usage, resource),
-            Some(Resource::Bounds { resource }) => (ResourceRecordKind::Bounds, resource),
-            Some(Resource::Definition(_)) => {
-                return Err(JsError::new(&format!(
-                    "{}: resource definition on a record",
-                    self.0.path()
-                )));
-            }
-        };
+        let (kind, resource) =
+            match resource_annotation(self.inner().annotations(), self.inner().path())? {
+                None => return Ok(None),
+                Some(Resource::Usage { resource }) => (ResourceRecordKind::Usage, resource),
+                Some(Resource::Bounds { resource }) => (ResourceRecordKind::Bounds, resource),
+                Some(Resource::Definition(_)) => {
+                    return Err(JsError::new(&format!(
+                        "{}: resource definition on a record",
+                        self.inner().path()
+                    )));
+                }
+            };
         Ok(Some(ResourceRecordView { kind, resource }))
     }
 }
 
 #[wasm_bindgen]
 impl StateView {
+    /// Resource usages referenced by this state's event fields. Returns an
+    /// error if a referenced record cannot be resolved or its resource
+    /// annotation is invalid.
     #[wasm_bindgen(getter)]
     pub fn usages(&self) -> Result<Vec<ResourceUsageView>, JsError> {
         let mut usages = Vec::new();
-        for field in self.event.event.fields() {
+        for field in self.event.inner().fields() {
             let Some(path) = reference_record(field.ty()) else {
                 continue;
             };
-            let record = self.schema.record(path).ok_or_else(|| {
+            let record = self.event.entity.schema.record(path).ok_or_else(|| {
                 JsError::new(&format!(
                     "{}.{}: unknown record {path}",
-                    self.event.location,
+                    self.event.location(),
                     field.name()
                 ))
             })?;
@@ -154,14 +178,17 @@ impl StateView {
 
 #[wasm_bindgen]
 impl ResourceUsageView {
+    /// The state event field that refers to the usage record.
     #[wasm_bindgen(getter)]
     pub fn field(&self) -> String {
         self.field.clone()
     }
+    /// The absolute path of the resource being used.
     #[wasm_bindgen(getter)]
     pub fn resource(&self) -> SchemaPath {
         SchemaPath(self.resource.clone())
     }
+    /// The absolute path of the record describing this usage.
     #[wasm_bindgen(getter)]
     pub fn record(&self) -> SchemaPath {
         SchemaPath(self.record.clone())

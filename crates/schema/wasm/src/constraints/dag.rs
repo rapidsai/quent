@@ -7,6 +7,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::{EntityView, FieldView};
 
+/// The role of an entity or reference field in a directed acyclic graph.
 #[wasm_bindgen]
 #[derive(Clone, Copy)]
 pub enum DagRoleKind {
@@ -20,17 +21,21 @@ pub enum DagRoleKind {
 
 #[wasm_bindgen]
 impl EntityView {
+    /// The entity's role in a directed acyclic graph, if present. Returns an
+    /// error if the role is invalid.
     #[wasm_bindgen(getter, js_name = dagRole)]
     pub fn dag_role(&self) -> Result<Option<DagRoleKind>, JsError> {
-        dag_role(self.inner().annotations(), &self.path)
+        dag_role(self.inner().annotations(), self.inner().path())
     }
 }
 
 #[wasm_bindgen]
 impl FieldView {
+    /// The field's role in a directed acyclic graph, if present. Returns an
+    /// error if the role is invalid.
     #[wasm_bindgen(getter, js_name = dagRole)]
     pub fn dag_role(&self) -> Result<Option<DagRoleKind>, JsError> {
-        dag_role(self.field.annotations(), &self.location)
+        dag_role(self.inner().annotations(), self.location())
     }
 }
 

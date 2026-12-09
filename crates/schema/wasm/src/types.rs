@@ -3,8 +3,9 @@
 use quent_schema::DataType;
 use wasm_bindgen::prelude::*;
 
-use crate::{AnnotationsView, SchemaPath};
+use crate::{AnnotationsView, FieldView, SchemaPath, annotations::Owner};
 
+/// Identifies the kind of value described by a schema data type.
 #[wasm_bindgen]
 #[derive(Clone, Copy)]
 pub enum DataTypeKind {
@@ -28,17 +29,21 @@ pub enum DataTypeKind {
     EntityRef = "entityRef",
 }
 
+/// A schema data type and any nested element type, record path, or reference
+/// data it describes.
+#[derive(Clone)]
 #[wasm_bindgen]
 pub struct DataTypeView {
-    pub(crate) ty: DataType,
-    pub(crate) location: String,
+    pub(crate) field: FieldView,
+    pub(crate) depth: usize,
 }
 
 #[wasm_bindgen]
 impl DataTypeView {
+    /// The kind of value this type represents.
     #[wasm_bindgen(getter)]
     pub fn kind(&self) -> DataTypeKind {
-        match &self.ty {
+        match self.inner() {
             DataType::Bool => DataTypeKind::Bool,
             DataType::Uuid => DataTypeKind::Uuid,
             DataType::String => DataTypeKind::String,
@@ -63,42 +68,59 @@ impl DataTypeView {
     /// The wrapped type of a list or optional value.
     #[wasm_bindgen(getter, js_name = elementType)]
     pub fn element_type(&self) -> Option<DataTypeView> {
-        match &self.ty {
-            DataType::Option(inner) | DataType::List(inner) => Some(self.nested(inner)),
+        match self.inner() {
+            DataType::Option(_) | DataType::List(_) => Some(self.nested()),
             _ => None,
         }
     }
 
+    /// The absolute path when this type refers to a named record.
     #[wasm_bindgen(getter, js_name = recordPath)]
     pub fn record_path(&self) -> Option<SchemaPath> {
-        match &self.ty {
+        match self.inner() {
             DataType::Record(path) => Some(SchemaPath(path.clone())),
             _ => None,
         }
     }
 
+    /// The type of data carried by an entity reference, if present.
     #[wasm_bindgen(getter, js_name = referenceData)]
     pub fn reference_data(&self) -> Option<DataTypeView> {
-        match &self.ty {
-            DataType::EntityRef { data, .. } => data.as_deref().map(|ty| self.nested(ty)),
+        match self.inner() {
+            DataType::EntityRef { data, .. } => data.as_ref().map(|_| self.nested()),
             _ => None,
         }
     }
 
+    /// Annotations on an entity reference, if applicable.
     #[wasm_bindgen(getter)]
     pub fn annotations(&self) -> Option<AnnotationsView> {
-        match &self.ty {
-            DataType::EntityRef { annotations, .. } => Some(AnnotationsView(annotations.clone())),
+        match self.inner() {
+            DataType::EntityRef { .. } => Some(AnnotationsView(Owner::Reference(self.clone()))),
             _ => None,
         }
     }
 }
 
 impl DataTypeView {
-    fn nested(&self, ty: &DataType) -> Self {
+    pub(crate) fn inner(&self) -> &DataType {
+        let mut ty = self.field.inner().ty();
+        for _ in 0..self.depth {
+            ty = match ty {
+                DataType::Option(inner) | DataType::List(inner) => inner,
+                DataType::EntityRef {
+                    data: Some(inner), ..
+                } => inner,
+                _ => unreachable!("nested view is only constructed for an existing child type"),
+            };
+        }
+        ty
+    }
+
+    fn nested(&self) -> Self {
         Self {
-            ty: ty.clone(),
-            location: self.location.clone(),
+            field: self.field.clone(),
+            depth: self.depth + 1,
         }
     }
 }

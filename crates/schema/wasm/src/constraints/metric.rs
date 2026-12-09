@@ -6,11 +6,14 @@ use wasm_bindgen::prelude::*;
 
 use crate::EntityView;
 
+/// The sample events of a metric and their optional measurement unit.
 #[wasm_bindgen]
 pub struct MetricView(MetricDefinition);
 
 #[wasm_bindgen]
 impl EntityView {
+    /// The entity's metric definition, if present. Returns an error if the
+    /// definition is invalid.
     #[wasm_bindgen(getter)]
     pub fn metric(&self) -> Result<Option<MetricView>, JsError> {
         MetricDefinition::from_entity(self.inner())
@@ -19,7 +22,7 @@ impl EntityView {
             .map_err(|error| {
                 JsError::new(&format!(
                     "{}: {}: {error}",
-                    self.path,
+                    self.inner().path(),
                     MetricDefinition::NAME
                 ))
             })
@@ -28,12 +31,14 @@ impl EntityView {
 
 #[wasm_bindgen]
 impl MetricView {
-    /// Sample event names. Each sample event's value field declares its numeric type.
+    /// Sample event names. Each sample event's value field declares its numeric
+    /// type.
     #[wasm_bindgen(getter)]
     pub fn samples(&self) -> Vec<String> {
         self.0.samples().map(ToString::to_string).collect()
     }
 
+    /// The measurement unit shared by the samples, if specified.
     #[wasm_bindgen(getter)]
     pub fn unit(&self) -> Option<String> {
         self.0.unit().map(str::to_owned)
