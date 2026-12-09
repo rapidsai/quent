@@ -32,6 +32,8 @@ export function useChartResize() {
         (instance.getWidth() !== clientWidth || instance.getHeight() !== clientHeight)
       ) {
         instance.resize({ width: 'auto', height: 'auto' });
+        // Resize changes the SVG viewport immediately but leaves its paths stale until the next frame.
+        instance.getZr().flush();
       }
     };
 
