@@ -19,21 +19,26 @@ export function useChartResize() {
     instanceRef.current = instance;
     resizeCleanupRef.current?.();
     resizeCleanupRef.current = null;
-    const dom = instance.getDom?.() as HTMLElement | null | undefined;
-    if (dom && typeof ResizeObserver !== 'undefined') {
-      // Skip first fire to preserve entrance animations (mirrors useChartConnect).
-      let initial = true;
-      const observer = new ResizeObserver(() => {
-        if (initial) {
-          initial = false;
-          return;
-        }
-        try {
-          instance.resize({ width: 'auto', height: 'auto' });
-        } catch {
-          // Instance disposed between layout and callback.
-        }
-      });
+    const dom = instance.getDom();
+    const resizeIfNeeded = () => {
+      if (instance.isDisposed()) {
+        return;
+      }
+
+      const { clientWidth, clientHeight } = dom;
+      if (
+        clientWidth > 0 &&
+        clientHeight > 0 &&
+        (instance.getWidth() !== clientWidth || instance.getHeight() !== clientHeight)
+      ) {
+        instance.resize({ width: 'auto', height: 'auto' });
+      }
+    };
+
+    // Correct stale dimensions before paint without interrupting animations at the right size.
+    resizeIfNeeded();
+    if (typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(resizeIfNeeded);
       observer.observe(dom);
       resizeCleanupRef.current = () => observer.disconnect();
     }
