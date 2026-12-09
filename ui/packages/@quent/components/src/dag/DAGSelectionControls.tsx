@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   EMPTY_OPERATOR_RULE,
   STAT_CONDITION_MODE,
@@ -104,6 +104,9 @@ interface ConditionRowProps {
 }
 
 function ConditionRow({ condition, statOptions, onChange, onRemove }: ConditionRowProps) {
+  // The typed text, kept apart from the rule so the box can be empty mid-edit.
+  const [draft, setDraft] = useState<string | null>(null);
+
   return (
     <div className="flex items-center gap-1.5">
       <SelectField
@@ -126,11 +129,15 @@ function ConditionRow({ condition, statOptions, onChange, onRemove }: ConditionR
         type="number"
         aria-label="Condition value"
         className="h-6 w-20 text-xs"
-        value={condition.value}
+        value={draft ?? condition.value}
         onChange={event => {
+          setDraft(event.target.value);
           const value = event.target.valueAsNumber;
-          onChange({ ...condition, value: Number.isFinite(value) ? value : 0 });
+          if (Number.isFinite(value)) {
+            onChange({ ...condition, value });
+          }
         }}
+        onBlur={() => setDraft(null)}
       />
       <Button
         type="button"

@@ -77,6 +77,20 @@ describe('DAGSelectionControls', () => {
     expect(screen.getByRole('combobox', { name: 'Condition type' })).toBeInTheDocument();
   });
 
+  it('lets the condition value be cleared and retyped without forcing a zero', async () => {
+    const user = userEvent.setup();
+    renderControls();
+
+    await user.click(screen.getByRole('button', { name: 'Add condition' }));
+    const input = screen.getByRole('spinbutton', { name: 'Condition value' });
+    await user.clear(input);
+
+    expect(input).toHaveValue(null);
+    await user.type(input, '12');
+    expect(input).toHaveValue(12);
+    expect(rule().statConditions[0].value).toBe(12);
+  });
+
   it('shows the match count and clears every filter', async () => {
     const user = userEvent.setup();
     renderControls(3);
