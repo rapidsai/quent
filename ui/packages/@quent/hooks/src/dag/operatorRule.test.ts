@@ -102,6 +102,25 @@ describe('matchOperatorRule', () => {
     expect(matchOperatorRule(above, operators).nodeIds).toEqual(new Set(['n2', 'n4']));
   });
 
+  it('ranks top N only among operators that pass the other filters', () => {
+    // The overall top operator is a Join, but the rule asks for the top Scan.
+    const topScan = rule({
+      typeNames: ['Scan'],
+      statConditions: [{ field: 'rows', mode: 'topN', value: 1 }],
+    });
+    expect(matchOperatorRule(topScan, operators).nodeIds).toEqual(new Set(['n2']));
+  });
+
+  it('keeps the type median computed over the whole query when filters are set', () => {
+    // Scan median over the whole query is 500, so scan-2 (900) is above it.
+    // A median taken from the filtered set alone would be 900 and match nothing.
+    const above = rule({
+      plans: ['plan-b'],
+      statConditions: [{ field: 'rows', mode: 'aboveMedian', value: 1 }],
+    });
+    expect(matchOperatorRule(above, operators).nodeIds).toEqual(new Set(['n2']));
+  });
+
   it('ignores operators missing the statistic', () => {
     const withMissing = [...operators, op('bare', 'n5', 'Scan')];
     const gt = rule({ statConditions: [{ field: 'rows', mode: 'gt', value: 0 }] });

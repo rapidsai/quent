@@ -104,15 +104,39 @@ function matchesFacets(rule: OperatorRule, operator: RuleOperator): boolean {
   return matchesSearch(rule.search, operator);
 }
 
-/** The operator ids that satisfy one statistic condition across the whole query. */
-function operatorsPassingCondition(
-  condition: StatCondition,
-  operators: readonly RuleOperator[]
-): Set<string> {
-  const withValue = operators.flatMap(operator => {
-    const value = operator.stats[condition.field];
+interface ValuedOperator {
+  operator: RuleOperator;
+  value: number;
+}
+
+function withStatValue(operators: readonly RuleOperator[], field: string): ValuedOperator[] {
+  return operators.flatMap(operator => {
+    const value = operator.stats[field];
     return value === undefined || !Number.isFinite(value) ? [] : [{ operator, value }];
   });
+}
+
+/** Per operator type (lowercased), the median of the statistic over the given operators. */
+function mediansByType(valued: readonly ValuedOperator[]): Map<string, number> {
+  const valuesByType = new Map<string, number[]>();
+  for (const { operator, value } of valued) {
+    const key = operator.typeName.toLowerCase();
+    valuesByType.set(key, [...(valuesByType.get(key) ?? []), value]);
+  }
+  return new Map([...valuesByType].map(([type, values]) => [type, median(values)] as const));
+}
+
+/**
+ * The candidate ids that satisfy one statistic condition. Top N ranks among the
+ * candidates only. The type median is measured across the whole query, so
+ * other filters never move what counts as a typical operator.
+ */
+function operatorsPassingCondition(
+  condition: StatCondition,
+  candidates: readonly RuleOperator[],
+  allOperators: readonly RuleOperator[]
+): Set<string> {
+  const withValue = withStatValue(candidates, condition.field);
 
   switch (condition.mode) {
     case STAT_CONDITION_MODE.GREATER_THAN:
@@ -125,14 +149,7 @@ function operatorsPassingCondition(
       return new Set(ranked.map(e => e.operator.id));
     }
     case STAT_CONDITION_MODE.ABOVE_MEDIAN: {
-      const valuesByType = new Map<string, number[]>();
-      for (const { operator, value } of withValue) {
-        const key = operator.typeName.toLowerCase();
-        valuesByType.set(key, [...(valuesByType.get(key) ?? []), value]);
-      }
-      const medians = new Map(
-        [...valuesByType].map(([type, values]) => [type, median(values)] as const)
-      );
+      const medians = mediansByType(withStatValue(allOperators, condition.field));
       return new Set(
         withValue
           .filter(
@@ -158,16 +175,13 @@ export function matchOperatorRule(
     return { nodeIds: new Set(), operatorIds: new Set() };
   }
 
+  const candidates = operators.filter(operator => matchesFacets(rule, operator));
   const conditionPasses = rule.statConditions.map(condition =>
-    operatorsPassingCondition(condition, operators)
+    operatorsPassingCondition(condition, candidates, operators)
   );
   const matchedNodeIds = new Set(
-    operators
-      .filter(
-        operator =>
-          matchesFacets(rule, operator) &&
-          conditionPasses.every(passing => passing.has(operator.id))
-      )
+    candidates
+      .filter(operator => conditionPasses.every(passing => passing.has(operator.id)))
       .map(operator => operator.nodeId)
   );
 
