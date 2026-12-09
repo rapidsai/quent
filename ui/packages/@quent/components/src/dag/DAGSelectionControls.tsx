@@ -30,10 +30,27 @@ interface DAGSelectionControlsProps {
 const DEFAULT_TOP_N = 5;
 
 const MODE_OPTIONS: SelectFieldOption[] = [
-  { value: STAT_CONDITION_MODE.TOP_N, label: 'Top N' },
-  { value: STAT_CONDITION_MODE.ABOVE_MEDIAN, label: '× type median' },
-  { value: STAT_CONDITION_MODE.GREATER_THAN, label: 'Greater than' },
-  { value: STAT_CONDITION_MODE.LESS_THAN, label: 'Less than' },
+  {
+    value: STAT_CONDITION_MODE.TOP_N,
+    label: 'Top N',
+    title: 'The N operators with the highest value, ranked among those passing the other filters.',
+  },
+  {
+    value: STAT_CONDITION_MODE.ABOVE_MEDIAN,
+    label: '× type median',
+    title:
+      'Operators whose value is above this multiple of the median for their operator type. The median is taken across the whole query, not just the filtered operators.',
+  },
+  {
+    value: STAT_CONDITION_MODE.GREATER_THAN,
+    label: 'Greater than',
+    title: 'Operators whose value is above this number.',
+  },
+  {
+    value: STAT_CONDITION_MODE.LESS_THAN,
+    label: 'Less than',
+    title: 'Operators whose value is below this number.',
+  },
 ];
 
 function distinctSorted(values: Iterable<string | undefined>): string[] {
