@@ -115,6 +115,23 @@ async function humanClick(
   await page.waitForTimeout(options.settleMs ?? 100);
 }
 
+async function enableFirstTimelineView(page: Page, label: string) {
+  const infoCell = page
+    .locator('[data-tree-info-cell]')
+    .filter({ has: page.locator(`button[data-timeline-views~="${label}"]`) })
+    .first();
+  await infoCell.hover();
+  const trigger = infoCell.getByRole('button', { name: 'Timeline views' });
+  await expect(trigger).toBeVisible();
+  await humanClick(page, trigger);
+
+  const option = page.getByRole('menuitemcheckbox', { name: label });
+  await expect(option).toBeVisible();
+  if ((await option.getAttribute('aria-checked')) !== 'true') {
+    await humanClick(page, option);
+  }
+}
+
 async function humanPointClick(page: Page, point: { x: number; y: number }) {
   await page.mouse.move(point.x, point.y, { steps: IS_RECORDING ? 12 : 2 });
   if (IS_RECORDING) {
@@ -371,15 +388,12 @@ test('exercises and records the README demo flow with generated simulator data',
   await expect(page.getByRole('button', { name: 'Clear all filters' })).toHaveCount(0);
   await beat(page);
 
-  // Disclosure rows only show once their resource row is expanded.
-  const entitiesDisclosure = page
-    .locator('[role="tree"] span.text-xs')
-    .filter({ hasText: /^Entities$/ })
-    .first();
-  if (!(await entitiesDisclosure.isVisible())) {
+  const entityViewTriggers = page.locator('button[data-timeline-views~="Entities"]');
+  if ((await entityViewTriggers.count()) === 0) {
     await humanClick(page, page.locator('[role="tree"]').getByText('worker-0', { exact: true }));
   }
-  await humanClick(page, entitiesDisclosure);
+  await expect(entityViewTriggers.first()).toBeAttached();
+  await enableFirstTimelineView(page, 'Entities');
   await expect(page.locator('[data-long-entities-gantt]').first()).toBeVisible();
   await zoomTimeline(page, 0.08);
   await beat(page, 1_000);

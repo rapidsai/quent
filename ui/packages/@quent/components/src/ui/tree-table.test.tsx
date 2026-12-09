@@ -9,7 +9,7 @@ import { TREE_TABLE_SCROLLER_SELECTOR, TreeTable, type Column } from './tree-tab
 interface Row {
   id: string;
   name: string;
-  rendersInParent?: boolean;
+  rowPlacement?: 'attached' | 'hidden';
   children?: Row[];
 }
 
@@ -81,16 +81,16 @@ function restoreLayout() {
   }
 }
 
-describe('TreeTable rows drawn by their parent', () => {
+describe('TreeTable row placement', () => {
   beforeEach(mockLayout);
   afterEach(restoreLayout);
 
   const parent: Row = {
     ...row('a'),
-    children: [{ ...row('a-chart'), rendersInParent: true }, row('a-next')],
+    children: [{ ...row('a-chart'), rowPlacement: 'hidden' }, row('a-next')],
   };
 
-  it('does not give an open parent a separate row for a child its parent draws', () => {
+  it('omits hidden children from an open parent', () => {
     render(
       <TreeTable<Row>
         data={[parent]}
@@ -106,20 +106,145 @@ describe('TreeTable rows drawn by their parent', () => {
     expect(screen.queryByText('Row a-chart')).not.toBeInTheDocument();
   });
 
-  it('does not give a pinned parent a separate row for it either', () => {
+  it('omits hidden children from pinned parents', () => {
     render(
       <TreeTable<Row>
         data={[]}
         columns={columns}
         virtualized
         rowHeight={ROW_HEIGHT}
-        pinnedItems={[{ ...row('x'), children: [{ ...row('x-chart'), rendersInParent: true }] }]}
+        pinnedItems={[{ ...row('x'), children: [{ ...row('x-chart'), rowPlacement: 'hidden' }] }]}
         controlledExpandedIds={new Set(['x'])}
       />
     );
 
     expect(screen.getByText('Row x')).toBeInTheDocument();
     expect(screen.queryByText('Row x-chart')).not.toBeInTheDocument();
+  });
+
+  it('shows an attached row without opening the parent or revealing regular children', () => {
+    render(
+      <TreeTable<Row>
+        data={[
+          {
+            ...row('a'),
+            children: [{ ...row('a-lane'), rowPlacement: 'attached' }, row('a-child')],
+          },
+        ]}
+        columns={columns}
+        virtualized
+        rowHeight={ROW_HEIGHT}
+        controlledExpandedIds={new Set(['a-lane'])}
+      />
+    );
+
+    expect(screen.getByText('Row a-lane')).toBeInTheDocument();
+    expect(screen.queryByText('Row a-child')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { label: 'virtualized', virtualized: true },
+    { label: 'non-virtualized', virtualized: false },
+  ])('uses controlled expansion to show attached rows in $label trees', ({ virtualized }) => {
+    const data = [
+      {
+        ...row('a'),
+        children: [{ ...row('a-lane'), rowPlacement: 'attached' as const }],
+      },
+    ];
+    const { rerender } = render(
+      <TreeTable<Row>
+        data={data}
+        columns={columns}
+        virtualized={virtualized}
+        rowHeight={ROW_HEIGHT}
+        controlledExpandedIds={new Set()}
+      />
+    );
+
+    expect(screen.queryByText('Row a-lane')).not.toBeInTheDocument();
+
+    rerender(
+      <TreeTable<Row>
+        data={data}
+        columns={columns}
+        virtualized={virtualized}
+        rowHeight={ROW_HEIGHT}
+        controlledExpandedIds={new Set(['a-lane'])}
+      />
+    );
+
+    expect(screen.getByText('Row a-lane')).toBeInTheDocument();
+  });
+
+  it('honors hidden and attached rows in non-virtualized trees too', () => {
+    render(
+      <TreeTable<Row>
+        data={[
+          {
+            ...row('a'),
+            children: [
+              { ...row('a-hidden'), rowPlacement: 'hidden' },
+              { ...row('a-attached'), rowPlacement: 'attached' },
+              row('a-regular'),
+            ],
+          },
+          {
+            ...row('leaf'),
+            children: [{ ...row('leaf-attached'), rowPlacement: 'attached' }],
+          },
+        ]}
+        columns={columns}
+        controlledExpandedIds={new Set(['a-attached', 'leaf-attached'])}
+      />
+    );
+
+    expect(screen.getByText('Row a')).toBeInTheDocument();
+    expect(screen.getByText('Row a-attached')).toBeInTheDocument();
+    expect(screen.queryByText('Row a-hidden')).not.toBeInTheDocument();
+    expect(screen.queryByText('Row a-regular')).not.toBeInTheDocument();
+    expect(screen.getByText('Row leaf')).toBeInTheDocument();
+    expect(screen.getByText('Row leaf-attached')).toBeInTheDocument();
+  });
+
+  it('keeps attached rows in tree order without duplicating when a non-virtualized parent opens', () => {
+    render(
+      <TreeTable<Row>
+        data={[
+          {
+            ...row('a'),
+            children: [{ ...row('a-attached'), rowPlacement: 'attached' }, row('a-regular')],
+          },
+        ]}
+        columns={columns}
+        controlledExpandedIds={new Set(['a', 'a-attached'])}
+      />
+    );
+
+    expect(screen.getAllByText('Row a-attached')).toHaveLength(1);
+    expect(screen.getByText('Row a-regular')).toBeInTheDocument();
+  });
+
+  it('treats a parent with only hidden or attached children as non-expandable', () => {
+    const onExpandChange = vi.fn();
+    render(
+      <TreeTable<Row>
+        data={[
+          {
+            ...row('a'),
+            children: [{ ...row('a-hidden'), rowPlacement: 'hidden' }],
+          },
+        ]}
+        columns={columns}
+        virtualized
+        rowHeight={ROW_HEIGHT}
+        controlledExpandedIds={new Set()}
+        onExpandChange={onExpandChange}
+      />
+    );
+
+    fireEvent.click(screen.getByText('Row a'));
+    expect(onExpandChange).not.toHaveBeenCalled();
   });
 });
 
@@ -162,6 +287,40 @@ describe('TreeTable pinned section', () => {
       Node.DOCUMENT_POSITION_FOLLOWING
     );
     expect(within(items[1]!).queryByText('Row x-child')).not.toBeInTheDocument();
+  });
+
+  it('uses controlled expansion to show attached rows beneath pinned rows', () => {
+    const pinnedItems = [
+      {
+        ...row('x'),
+        children: [{ ...row('x-chart'), rowPlacement: 'attached' as const }],
+      },
+    ];
+    const { rerender } = render(
+      <TreeTable<Row>
+        data={[]}
+        columns={columns}
+        pinnedItems={pinnedItems}
+        controlledExpandedIds={new Set()}
+        virtualized
+        rowHeight={ROW_HEIGHT}
+      />
+    );
+
+    expect(screen.queryByText('Row x-chart')).not.toBeInTheDocument();
+
+    rerender(
+      <TreeTable<Row>
+        data={[]}
+        columns={columns}
+        pinnedItems={pinnedItems}
+        controlledExpandedIds={new Set(['x-chart'])}
+        virtualized
+        rowHeight={ROW_HEIGHT}
+      />
+    );
+
+    expect(screen.getByText('Row x-chart')).toBeInTheDocument();
   });
 
   it("opens a pinned row's nested row with a caret that follows the shared expanded state", async () => {

@@ -11,10 +11,12 @@ interface ResourceRowProps {
 /** Leaf row displaying a single resource's instance name and type. */
 export const ResourceRow = ({ resource }: ResourceRowProps): React.ReactNode => {
   return (
-    <div className="my-0.5">
-      <span className="text-xs font-bold leading-none">{resource.instance_name}</span>
+    <div className="my-0.5 min-w-0">
+      <span className="block truncate text-xs font-bold leading-none">
+        {resource.instance_name}
+      </span>
       {resource.type_name !== resource.instance_name && resource.type_name && (
-        <p className="text-[11px] leading-none text-muted-foreground font-normal mt-0.5">
+        <p className="mt-0.5 truncate text-[11px] font-normal leading-none text-muted-foreground">
           Type: <DataText className="text-foreground">{resource.type_name}</DataText>
         </p>
       )}
