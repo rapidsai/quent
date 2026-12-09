@@ -861,6 +861,48 @@ describe('ViewStateBoundary', () => {
     });
   });
 
+  it('refuses to copy entity filters when a blank window end falls before the start', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    const toastSpy = vi.spyOn(toast, 'add');
+    const tableState: EntitiesTableState = {
+      filters: {
+        entityType: null,
+        resourceId: null,
+        minUsageS: '',
+        windowStart: String(BOUNDARY_PROPS.durationSeconds + 1),
+        windowEnd: '',
+        sortDir: 'Desc',
+        pageSize: 50,
+      },
+      page: 0,
+      selected: null,
+      selectedEntityId: null,
+    };
+
+    render(
+      <JotaiProvider>
+        <ViewStateBoundary {...BOUNDARY_PROPS} activeTab="entities">
+          <SeedEntitiesState state={tableState} />
+          <CopyLinkButton />
+        </ViewStateBoundary>
+      </JotaiProvider>
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Copy Link' }));
+
+    expect(toastSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'error',
+        description: 'Fix the entity filters before capturing view state.',
+      })
+    );
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
   it('shows an error toast when copying fails', async () => {
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,

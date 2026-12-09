@@ -113,7 +113,7 @@ export function captureEntitiesState(
   durationSeconds: number
 ): ViewStateEntitiesState | null {
   const filters = tableState.filters ?? defaultEntityFilters(durationSeconds);
-  if (validateEntityFilters(filters).errors.length > 0) {
+  if (validateEntityFilters(filters, durationSeconds).errors.length > 0) {
     return null;
   }
   const minUsageS = parseOptionalNumber(filters.minUsageS);
