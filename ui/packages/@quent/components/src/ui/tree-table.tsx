@@ -1396,13 +1396,12 @@ export function TreeTable<I extends TreeTableDataItem>({
           orientation="both"
           className="w-full min-w-0 max-h-full overscroll-none"
         >
-          <div style={{ minWidth: `${effectiveWidth}px` }}>
+          <div style={{ minWidth: hasAutoColumns ? undefined : effectiveWidth }}>
             {/* Sticky header container */}
             <div
               className="bg-background"
               style={{
-                width: `${effectiveWidth}px`,
-                minWidth: `${effectiveWidth}px`,
+                width: hasAutoColumns ? '100%' : effectiveWidth,
                 position: 'sticky',
                 top: 0,
                 zIndex: 10,
@@ -1410,10 +1409,7 @@ export function TreeTable<I extends TreeTableDataItem>({
             >
               {/* Header row */}
               {columns.some(col => col.headerContent) && (
-                <div
-                  className="flex bg-background shadow-md relative z-[1]"
-                  style={{ width: `${effectiveWidth}px`, minWidth: `${effectiveWidth}px` }}
-                >
+                <div className="flex bg-background shadow-md relative z-[1]">
                   <div className="shrink-0" style={{ width: `${leftSpacing}px` }} />
                   <div className="shrink-0" style={{ width: `${chevronSpace}px` }} />
                   {columns.map((column, index) => {
@@ -1445,10 +1441,7 @@ export function TreeTable<I extends TreeTableDataItem>({
               )}
               {/* Sub-header row */}
               {columns.some(col => col.subHeaderContent) && (
-                <div
-                  className="flex bg-background pt-[10px]"
-                  style={{ width: `${effectiveWidth}px`, minWidth: `${effectiveWidth}px` }}
-                >
+                <div className="flex bg-background pt-[10px]">
                   <div className="shrink-0" style={{ width: `${leftSpacing}px` }} />
                   <div className="shrink-0" style={{ width: `${chevronSpace}px` }} />
                   {columns.map(column => {

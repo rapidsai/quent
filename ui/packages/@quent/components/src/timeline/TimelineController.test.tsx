@@ -1,8 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { ReactNode } from 'react';
-import { render } from '@testing-library/react';
+import type { ReactNode, Ref } from 'react';
+import { act, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import { TimelineController } from './TimelineController';
 
@@ -27,7 +27,7 @@ vi.mock('@quent/hooks', async importOriginal => ({
 }));
 
 vi.mock('../lib/echartsReactCore', () => ({
-  EChartsReactCore: () => null,
+  EChartsReactCore: () => <div data-testid="controller-chart" />,
 }));
 
 vi.mock('../lib/useChartConnect', () => ({
@@ -46,7 +46,9 @@ vi.mock('./timelineEchartsTheme', () => ({
 }));
 
 vi.mock('./TimelinePointerArea', () => ({
-  TimelinePointerArea: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  TimelinePointerArea: ({ children, ref }: { children: ReactNode; ref: Ref<HTMLDivElement> }) => (
+    <div ref={ref}>{children}</div>
+  ),
 }));
 
 vi.mock('./PlayheadLine', () => ({
@@ -61,6 +63,41 @@ describe('TimelineController', () => {
     mocks.setIsPlaying.mockReset();
     mocks.setPlayheadTimeS.mockReset();
     mocks.setPlayheadLineTimeMs.mockReset();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it('waits for a measurable pane after a query switch without remounting on resize', () => {
+    const clientWidth = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(900);
+    let notifyResize: (width: number) => void = () => {};
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: ResizeObserverCallback) {
+          notifyResize = width =>
+            callback([{ contentRect: { width } } as ResizeObserverEntry], this);
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    const { rerender } = render(
+      <TimelineController key="query-a" durationSeconds={10} isDark={false} />
+    );
+    const firstChart = screen.getByTestId('controller-chart');
+
+    clientWidth.mockReturnValue(0);
+    rerender(<TimelineController key="query-b" durationSeconds={20} isDark={false} />);
+    expect(screen.queryByTestId('controller-chart')).not.toBeInTheDocument();
+
+    act(() => notifyResize(900));
+    const secondChart = screen.getByTestId('controller-chart');
+    expect(secondChart).not.toBe(firstChart);
+
+    act(() => notifyResize(0));
+    act(() => notifyResize(700));
+    expect(screen.getByTestId('controller-chart')).toBe(secondChart);
   });
 
   it('clamps and pauses the playhead when panning moves the viewport past it', () => {
