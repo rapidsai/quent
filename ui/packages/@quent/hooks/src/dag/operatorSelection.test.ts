@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   addOperatorSelection,
+  canRuleAddSelection,
   createEmptyOperatorSelectionState,
   getSelectedOperatorIds,
   removeOperatorSelection,
@@ -87,5 +88,30 @@ describe('operator selection', () => {
         ],
       ])
     );
+  });
+});
+
+describe('canRuleAddSelection', () => {
+  const existing = new Map([
+    ['clicked', new Set(['c1', 'c2'])],
+    ['owned', new Set(['o1'])],
+  ]);
+
+  it('allows an unrelated node', () => {
+    expect(canRuleAddSelection(new Set(['x']), existing, new Set(['owned']))).toBe(true);
+  });
+
+  it('refuses a node that would absorb a clicked selection', () => {
+    expect(canRuleAddSelection(new Set(['c1', 'c2', 'c3']), existing, new Set(['owned']))).toBe(
+      false
+    );
+  });
+
+  it('refuses a node already contained in an existing selection', () => {
+    expect(canRuleAddSelection(new Set(['c1']), existing, new Set(['owned']))).toBe(false);
+  });
+
+  it('allows a node that absorbs only a selection the rule owns', () => {
+    expect(canRuleAddSelection(new Set(['o1', 'o2']), existing, new Set(['owned']))).toBe(true);
   });
 });

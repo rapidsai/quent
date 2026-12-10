@@ -36,27 +36,3 @@ export function planRuleSelectionChanges({
   }
   return { add, remove, tracked: nextTracked };
 }
-
-const containsAll = (outer: ReadonlySet<string>, inner: ReadonlySet<string>): boolean =>
-  [...inner].every(id => outer.has(id));
-
-/**
- * Adding a selection merges by containment: a superset swallows the selections
- * inside it and a subset is ignored. A rule may only add a node when that
- * neither deletes a clicked selection nor gets dropped as a subset.
- */
-export function canRuleAddSelection(
-  operatorIds: ReadonlySet<string>,
-  existing: ReadonlyMap<string, ReadonlySet<string>>,
-  ruleOwned: ReadonlySet<string>
-): boolean {
-  for (const [selectionId, ids] of existing) {
-    if (containsAll(ids, operatorIds)) {
-      return false;
-    }
-    if (!ruleOwned.has(selectionId) && containsAll(operatorIds, ids)) {
-      return false;
-    }
-  }
-  return true;
-}

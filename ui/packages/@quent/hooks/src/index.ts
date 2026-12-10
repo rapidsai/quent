@@ -38,7 +38,8 @@ export type {
   StatCondition,
   StatConditionMode,
 } from './dag/operatorRule';
-export { canRuleAddSelection, planRuleSelectionChanges } from './dag/ruleSelectionPlan';
+export { planRuleSelectionChanges } from './dag/ruleSelectionPlan';
+export { canRuleAddSelection } from './dag/operatorSelection';
 
 // Timeline hooks
 export {
