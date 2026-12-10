@@ -3,7 +3,7 @@
 
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vite-plus/test';
-import { usePanelLayout } from './usePanelLayout';
+import { readPanelSize, usePanelLayout } from './usePanelLayout';
 
 describe('usePanelLayout', () => {
   beforeEach(() => localStorage.clear());
@@ -28,5 +28,17 @@ describe('usePanelLayout', () => {
     expect(
       renderHook(() => usePanelLayout('other', ['a', 'b'])).result.current.defaultLayout
     ).toBeUndefined();
+  });
+});
+
+describe('readPanelSize', () => {
+  beforeEach(() => localStorage.clear());
+
+  it('falls back when the stored size is missing or unusable', () => {
+    expect(readPanelSize('p', 200)).toBe(200);
+    for (const bad of ['abc', '0', '-5']) {
+      localStorage.setItem('quent.panelLayout.v1:p', bad);
+      expect(readPanelSize('p', 200)).toBe(200);
+    }
   });
 });

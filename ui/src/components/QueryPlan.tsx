@@ -45,6 +45,7 @@ import {
   computeEdgeColoring,
 } from '@quent/components';
 import { DataText } from '@quent/components';
+import { readPanelSize, writePanelSize } from '@/hooks/usePanelLayout';
 import { useTheme, THEME_DARK } from '@/contexts/ThemeContext';
 
 // Keep the visualization dependencies out of the initial query-page chunk.
@@ -52,6 +53,7 @@ const DAGChart = lazy(() => import('@quent/components').then(mod => ({ default: 
 
 const OPERATOR_DETAILS_COLLAPSED_HEIGHT = 32;
 const OPERATOR_DETAILS_DEFAULT_HEIGHT = 224;
+const OPERATOR_DETAILS_HEIGHT_KEY = 'query-plan-operator-details-height';
 
 export function QueryPlan({ queryId, engineId }: { queryId: string; engineId: string }) {
   const { theme } = useTheme();
@@ -63,7 +65,9 @@ export function QueryPlan({ queryId, engineId }: { queryId: string; engineId: st
   const [dagSettingsOpen, setDagSettingsOpen] = useState(false);
   const [operatorDetailsExpanded, setOperatorDetailsExpanded] = useState(false);
   const operatorDetailsPanelRef = useRef<PanelImperativeHandle | null>(null);
-  const operatorDetailsExpandedHeightRef = useRef(OPERATOR_DETAILS_DEFAULT_HEIGHT);
+  const operatorDetailsExpandedHeightRef = useRef(
+    readPanelSize(OPERATOR_DETAILS_HEIGHT_KEY, OPERATOR_DETAILS_DEFAULT_HEIGHT)
+  );
   const {
     data: queryBundle,
     isLoading: queryBundleLoading,
@@ -301,6 +305,7 @@ export function QueryPlan({ queryId, engineId }: { queryId: string; engineId: st
           onResize={size => {
             if (operatorDetailsExpanded && size.inPixels > OPERATOR_DETAILS_COLLAPSED_HEIGHT) {
               operatorDetailsExpandedHeightRef.current = size.inPixels;
+              writePanelSize(OPERATOR_DETAILS_HEIGHT_KEY, size.inPixels);
             }
           }}
         >
