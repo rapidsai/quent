@@ -24,7 +24,7 @@ interface DAGSelectionControlsProps {
   /** Every operator in the open query; the filter options come from these. */
   operators: readonly RuleOperator[];
   operatorStatFields: readonly StatisticField[];
-  matchedNodeCount: number;
+  selectedNodeCount: number;
 }
 
 const DEFAULT_TOP_N = 5;
@@ -156,7 +156,7 @@ function ConditionRow({ condition, statOptions, onChange, onRemove }: ConditionR
 export function DAGSelectionControls({
   operators,
   operatorStatFields,
-  matchedNodeCount,
+  selectedNodeCount,
 }: DAGSelectionControlsProps) {
   const [rule, setRule] = useOperatorRule();
 
@@ -192,7 +192,7 @@ export function DAGSelectionControls({
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           {!isEmpty && (
             <span>
-              {matchedNodeCount} {matchedNodeCount === 1 ? 'node' : 'nodes'} selected
+              {selectedNodeCount} {selectedNodeCount === 1 ? 'node' : 'nodes'} selected
             </span>
           )}
           <Button

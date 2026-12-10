@@ -12,7 +12,7 @@ interface DAGSettingsPopoverProps {
   operatorStatFields: StatisticField[];
   portStatFields: StatisticField[];
   selectionOperators?: readonly RuleOperator[];
-  selectionMatchCount?: number;
+  selectionSelectedCount?: number;
   isDark: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -22,7 +22,7 @@ export function DAGSettingsPopover({
   operatorStatFields,
   portStatFields,
   selectionOperators,
-  selectionMatchCount,
+  selectionSelectedCount,
   isDark,
   open: controlledOpen,
   onOpenChange,
@@ -56,7 +56,7 @@ export function DAGSettingsPopover({
           operatorStatFields={operatorStatFields}
           portStatFields={portStatFields}
           selectionOperators={selectionOperators}
-          selectionMatchCount={selectionMatchCount}
+          selectionSelectedCount={selectionSelectedCount}
           isDark={isDark}
         />
       </PopoverContent>

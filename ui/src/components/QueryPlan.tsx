@@ -115,7 +115,7 @@ export function QueryPlan({ queryId, engineId }: { queryId: string; engineId: st
   useDagEdgeColoring(dagData.edges, computeEdgeColoring);
   const operatorStatFields = useOperatorStatFields(dagData.nodes);
   const portStatFields = usePortStatFields(dagData.edges);
-  const { operators: ruleOperators, matchedNodeCount } = useOperatorRuleSelection(dagData.nodes);
+  const { operators: ruleOperators, selectedNodeCount } = useOperatorRuleSelection(dagData.nodes);
 
   const handlePlanSelect = (item: QueryPlanDataItem) => setPlanId(item.id);
   const closeDagSettings = useCallback(() => setDagSettingsOpen(false), []);
@@ -258,7 +258,7 @@ export function QueryPlan({ queryId, engineId }: { queryId: string; engineId: st
           operatorStatFields={operatorStatFields}
           portStatFields={portStatFields}
           selectionOperators={ruleOperators}
-          selectionMatchCount={matchedNodeCount}
+          selectionSelectedCount={selectedNodeCount}
           isDark={isDark}
           open={dagSettingsOpen}
           onOpenChange={setDagSettingsOpen}

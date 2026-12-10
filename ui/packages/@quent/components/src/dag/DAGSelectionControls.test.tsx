@@ -32,13 +32,13 @@ function RuleProbe() {
   return <output data-testid="rule">{JSON.stringify(rule)}</output>;
 }
 
-const renderControls = (matchedNodeCount = 0) =>
+const renderControls = (selectedNodeCount = 0) =>
   render(
     <Provider store={createStore()}>
       <DAGSelectionControls
         operators={operators}
         operatorStatFields={fields}
-        matchedNodeCount={matchedNodeCount}
+        selectedNodeCount={selectedNodeCount}
       />
       <RuleProbe />
     </Provider>

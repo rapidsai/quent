@@ -53,7 +53,7 @@ interface DAGControlsProps {
   portStatFields: StatisticField[];
   /** Operators of the open query. The Selection section is hidden when omitted. */
   selectionOperators?: readonly RuleOperator[];
-  selectionMatchCount?: number;
+  selectionSelectedCount?: number;
   /** Whether dark mode is active. Passed explicitly to decouple from ThemeContext. */
   isDark: boolean;
 }
@@ -93,7 +93,7 @@ export const DAGControls = ({
   operatorStatFields,
   portStatFields,
   selectionOperators,
-  selectionMatchCount = 0,
+  selectionSelectedCount = 0,
   isDark,
 }: DAGControlsProps) => {
   const [colorField, setColorField] = useSelectedColorField();
@@ -230,7 +230,7 @@ export const DAGControls = ({
         <DAGSelectionControls
           operators={selectionOperators}
           operatorStatFields={operatorStatFields}
-          matchedNodeCount={selectionMatchCount}
+          selectedNodeCount={selectionSelectedCount}
         />
       )}
 

@@ -27,7 +27,7 @@ function sameMembers(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
  */
 export function useOperatorRuleSelection(nodes: readonly DAGNode[]): {
   operators: RuleOperator[];
-  matchedNodeCount: number;
+  selectedNodeCount: number;
 } {
   const [rule] = useOperatorRule();
   const [tracked, setTracked] = useRuleSelectedNodeIds();
@@ -74,5 +74,10 @@ export function useOperatorRuleSelection(nodes: readonly DAGNode[]): {
     }
   }, [match, nodesById, selection, tracked, applySelectionAction, setTracked]);
 
-  return { operators, matchedNodeCount: match.nodeIds.size };
+  const selectedNodeCount = useMemo(
+    () => [...tracked].filter(id => selection.selections.has(id)).length,
+    [tracked, selection]
+  );
+
+  return { operators, selectedNodeCount };
 }

@@ -43,6 +43,7 @@ function setup() {
   const hook = renderHook(
     () => ({
       ruleSelection: useOperatorRuleSelection(nodes),
+      rule: useOperatorRule()[0],
       setRule: useOperatorRule()[1],
       selection: useOperatorSelection(),
       apply: useOperatorSelectionActions(),
@@ -114,9 +115,23 @@ describe('useOperatorRuleSelection', () => {
     expect(selectedIds()).toEqual(new Set(['child']));
   });
 
-  it('reports the match count', () => {
+  it('counts only the nodes the rule actually selected', () => {
     const { hook, setRule } = setup();
     setRule({ search: 'scan' });
-    expect(hook.result.current.ruleSelection.matchedNodeCount).toBe(2);
+    expect(hook.result.current.ruleSelection.selectedNodeCount).toBe(2);
+
+    act(() => hook.result.current.apply({ type: 'remove', selectionId: 'scan-1' }));
+    expect(hook.result.current.ruleSelection.selectedNodeCount).toBe(1);
+  });
+
+  it('resets the rule when the selection is cleared', () => {
+    const { hook, selectedIds, setRule } = setup();
+    setRule({ typeNames: ['Scan'] });
+
+    act(() => hook.result.current.apply({ type: 'clear' }));
+
+    expect(selectedIds()).toEqual(new Set());
+    expect(hook.result.current.rule).toEqual(EMPTY_OPERATOR_RULE);
+    expect(hook.result.current.ruleSelection.selectedNodeCount).toBe(0);
   });
 });
