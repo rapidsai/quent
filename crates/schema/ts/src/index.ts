@@ -5,7 +5,6 @@ import init, { SchemaInspector } from './quent_schema_wasm.js';
 
 export type * from './quent_schema_wasm.js';
 export { SchemaPath } from './quent_schema_wasm.js';
-export { init };
 
 /**
  * Opens a schema from a parsed JSON object.
