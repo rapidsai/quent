@@ -14,12 +14,12 @@
   ],
   "scripts": {
     "build": "pnpm run build:wasm && tsc -p tsconfig.json",
-    "build:wasm": "cargo build --locked --release --target wasm32-unknown-unknown -p quent-schema-wasm && wasm-bindgen ../../../target/wasm32-unknown-unknown/release/quent_schema_wasm.wasm --target web --out-dir dist",
+    "build:wasm": "node build-wasm.mjs",
     "build:ci": "pnpm run build",
     "prepack": "pnpm run build",
     "example:browser": "pnpm run build && vp dev --open /examples/browser/",
-    "lint": "VP_LINT_ONLY=1 vp lint src examples vite.config.ts",
-    "format": "vp fmt src examples vite.config.ts tsconfig.json package.json",
+    "lint": "VP_LINT_ONLY=1 vp lint src examples build-wasm.mjs vite.config.ts",
+    "format": "vp fmt src examples build-wasm.mjs vite.config.ts tsconfig.json package.json",
     "format:check": "pnpm run format --check"
   },
   "devDependencies": {
