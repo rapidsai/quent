@@ -59,6 +59,7 @@ fn state_usages_resolve_to_the_declared_resources_and_records() {
         .iter()
         .find(|state| state.name() == "running")
         .unwrap();
+    assert!(!running.final_state);
     let usage = &running.usages().unwrap()[0];
     assert_eq!(usage.field(), "memory");
     assert!(matches!(

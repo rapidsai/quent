@@ -71,13 +71,14 @@ impl FsmView {
     /// States in the order of the entity's events.
     #[wasm_bindgen(getter)]
     pub fn states(&self) -> Vec<StateView> {
+        let final_states = self.fsm.final_states();
         self.owner
             .inner()
             .events()
             .enumerate()
             .map(|(index, event)| StateView {
                 event: self.owner.event_view(index),
-                final_state: self.fsm.is_final_state(event.name()),
+                final_state: final_states.contains(event.name()),
             })
             .collect()
     }
