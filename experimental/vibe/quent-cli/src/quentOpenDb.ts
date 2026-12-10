@@ -1,13 +1,33 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { spawn, type ChildProcess } from 'node:child_process';
-import { once } from 'node:events';
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
 
 const REPOSITORY_ROOT = path.resolve(import.meta.dirname, '../../../..');
 const MAX_CAPTURED_OUTPUT = 64 * 1024;
 const STOP_TIMEOUT_MS = 5_000;
+const FORCE_STOP_TIMEOUT_MS = 1_000;
+const STDIO_DRAIN_TIMEOUT_MS = 250;
+const closedChildren = new WeakSet<ChildProcess>();
+const stoppingChildren = new WeakMap<ChildProcess, Promise<void>>();
+const activeChildren = new Set<ChildProcess>();
+let exitCleanupRegistered = false;
+
+export function stopActiveQuentOpenDbChildren(): void {
+  for (const child of activeChildren) {
+    signalChildTree(child, 'SIGTERM', { sync: true });
+  }
+  activeChildren.clear();
+}
+
+function trackActiveChild(child: ChildProcess): void {
+  activeChildren.add(child);
+  if (!exitCleanupRegistered) {
+    exitCleanupRegistered = true;
+    process.on('exit', stopActiveQuentOpenDbChildren);
+  }
+}
 
 export interface QuentOpenDbOptions {
   apiBaseUrl?: string;
@@ -70,7 +90,10 @@ export function createQuentOpenReadyTracker(): {
         expectedViewerCount > 0 &&
         viewers.length === expectedViewerCount
       ) {
-        return [...viewers];
+        return [...viewers].sort(
+          (left, right) =>
+            left.label.localeCompare(right.label) || left.apiBaseUrl.localeCompare(right.apiBaseUrl)
+        );
       }
       return undefined;
     },
@@ -117,56 +140,173 @@ function abortError(signal: AbortSignal): Error {
     : new DOMException('The operation was aborted.', 'AbortError');
 }
 
-async function stopChild(child: ChildProcess): Promise<void> {
-  if (child.exitCode !== null || child.signalCode !== null) {
+function waitForClose(child: ChildProcess, timeoutMs: number): Promise<boolean> {
+  if (closedChildren.has(child)) {
+    return Promise.resolve(false);
+  }
+  return new Promise<boolean>(resolve => {
+    const onClose = () => {
+      clearTimeout(timer);
+      resolve(false);
+    };
+    const timer = setTimeout(() => {
+      child.removeListener('close', onClose);
+      resolve(true);
+    }, timeoutMs);
+    timer.unref();
+    child.once('close', onClose);
+  });
+}
+
+export interface StopQuentOpenDbChildOptions {
+  stopTimeoutMs?: number;
+  killTimeoutMs?: number;
+  platform?: NodeJS.Platform;
+  spawnProcess?: typeof spawn;
+}
+
+export async function stopQuentOpenDbChild(
+  child: ChildProcess,
+  options: StopQuentOpenDbChildOptions = {}
+): Promise<void> {
+  if (closedChildren.has(child)) {
     return;
   }
-  child.kill('SIGINT');
-  let timeout: NodeJS.Timeout | undefined;
+  const existing = stoppingChildren.get(child);
+  if (existing) {
+    return existing;
+  }
+  const stopPromise = (async () => {
+    const waitingForClose = waitForClose(child, options.stopTimeoutMs ?? STOP_TIMEOUT_MS);
+    signalChildTree(child, 'SIGINT', options);
+    const shouldKill = await waitingForClose;
+    if (shouldKill && !closedChildren.has(child)) {
+      const waitingForKill = waitForClose(child, options.killTimeoutMs ?? FORCE_STOP_TIMEOUT_MS);
+      signalChildTree(child, 'SIGKILL', options);
+      const killTimedOut = await waitingForKill;
+      if (killTimedOut && !closedChildren.has(child)) {
+        child.stdout?.destroy();
+        child.stderr?.destroy();
+        closedChildren.add(child);
+      }
+    }
+    activeChildren.delete(child);
+  })().finally(() => {
+    stoppingChildren.delete(child);
+  });
+  stoppingChildren.set(child, stopPromise);
+  return stopPromise;
+}
+
+function killDirectChild(child: ChildProcess, signal: NodeJS.Signals): void {
   try {
-    await Promise.race([
-      once(child, 'exit'),
-      new Promise(resolve => {
-        timeout = setTimeout(resolve, STOP_TIMEOUT_MS);
-        timeout.unref();
-      }),
-    ]);
-  } finally {
-    clearTimeout(timeout);
+    child.kill(signal);
+  } catch {
+    // Ignore errors when the process has already exited.
   }
-  if (child.exitCode === null && child.signalCode === null) {
-    child.kill('SIGKILL');
-    await once(child, 'exit');
+}
+
+function signalChildTree(
+  child: ChildProcess,
+  signal: NodeJS.Signals,
+  options: { platform?: NodeJS.Platform; spawnProcess?: typeof spawn; sync?: boolean } = {}
+): void {
+  const platform = options.platform ?? process.platform;
+  if (child.pid) {
+    if (platform === 'win32') {
+      const args = [
+        '/PID',
+        String(child.pid),
+        '/T',
+        ...(signal === 'SIGKILL' || options.sync ? ['/F'] : []),
+      ];
+      if (options.sync) {
+        const result = spawnSync('taskkill', args, { stdio: 'ignore', windowsHide: true });
+        if (result.error) {
+          killDirectChild(child, signal);
+        }
+        return;
+      }
+      try {
+        const killer = (options.spawnProcess ?? spawn)('taskkill', args, {
+          stdio: 'ignore',
+          windowsHide: true,
+        });
+        killer.once('error', () => killDirectChild(child, signal));
+        killer.unref?.();
+        return;
+      } catch {
+        killDirectChild(child, signal);
+        return;
+      }
+    }
+    try {
+      process.kill(-child.pid, signal);
+      return;
+    } catch {
+      // The process group may already be gone; fall back to the direct child.
+    }
   }
+  killDirectChild(child, signal);
+}
+
+function isViewerFailureLine(line: string): boolean {
+  return /^viewer (?:build|startup) (?:failed|task error):/u.test(line.trim());
 }
 
 export async function launchQuentOpenDb(
   run: string,
-  options: QuentOpenDbOptions
+  options: QuentOpenDbOptions,
+  spawnProcess: typeof spawn = spawn
 ): Promise<QuentOpenDbHandle> {
   options.signal?.throwIfAborted();
-  const child = spawn('pixi', quentOpenDbArguments(run, options), {
+  const child = spawnProcess('pixi', quentOpenDbArguments(run, options), {
     cwd: REPOSITORY_ROOT,
+    detached: process.platform !== 'win32',
     env: childEnvironment(options),
     stdio: [options.interactive ? 'inherit' : 'ignore', 'pipe', 'pipe'],
   });
+  trackActiveChild(child);
+  child.once('close', () => {
+    closedChildren.add(child);
+    activeChildren.delete(child);
+  });
+  child.once('error', () => {
+    closedChildren.add(child);
+    activeChildren.delete(child);
+  });
   let output = '';
   let lineBuffer = '';
+  let stderrLineBuffer = '';
   let isReady = false;
+  let discoveredViewerCount: number | undefined;
+  const viewerFailureLines: string[] = [];
   const readyTracker = createQuentOpenReadyTracker();
+  const recordFailureLines = (chunk: string) => {
+    stderrLineBuffer += chunk;
+    const lines = stderrLineBuffer.split('\n');
+    stderrLineBuffer = lines.pop() ?? '';
+    for (const line of lines) {
+      if (isViewerFailureLine(line)) {
+        viewerFailureLines.push(line.trim());
+      }
+    }
+  };
   child.stderr?.on('data', chunk => {
     const text = String(chunk);
     if (!isReady) {
       output = captureOutput(output, text);
+      recordFailureLines(text);
     }
-    process.stderr.write(text);
+    if (options.interactive) {
+      process.stderr.write(text);
+    }
   });
 
   let onAbort: (() => void) | undefined;
   const ready = new Promise<QuentOpenDbViewer[]>((resolve, reject) => {
     if (options.signal) {
       onAbort = () => {
-        void stopChild(child);
         reject(abortError(options.signal!));
       };
       options.signal.addEventListener('abort', onAbort, { once: true });
@@ -176,15 +316,23 @@ export async function launchQuentOpenDb(
     }
     child.once('error', reject);
     child.once('exit', (code, signal) => {
-      reject(
-        new Error(
-          `quent-open for database run "${run}" exited before becoming ready (${signal ?? code ?? 'unknown'}).${outputTail(output) ? `\n${outputTail(output)}` : ''}`
-        )
-      );
+      activeChildren.delete(child);
+      if (isReady) {
+        return;
+      }
+      void waitForClose(child, STDIO_DRAIN_TIMEOUT_MS).finally(() => {
+        reject(
+          new Error(
+            `quent-open for database run "${run}" exited before becoming ready (${signal ?? code ?? 'unknown'}).${outputTail(output) ? `\n${outputTail(output)}` : ''}`
+          )
+        );
+      });
     });
     child.stdout?.on('data', chunk => {
       const text = String(chunk);
-      process.stderr.write(text);
+      if (options.interactive) {
+        process.stderr.write(text);
+      }
       if (isReady) {
         return;
       }
@@ -193,6 +341,10 @@ export async function launchQuentOpenDb(
       const lines = lineBuffer.split('\n');
       lineBuffer = lines.pop() ?? '';
       for (const line of lines) {
+        const discoveredMatch = line.match(/discovered \d+ context\(s\) -> (\d+) viewer\(s\)/u);
+        if (discoveredMatch) {
+          discoveredViewerCount = Number(discoveredMatch[1]);
+        }
         const viewers = readyTracker.consume(line);
         if (viewers) {
           isReady = true;
@@ -205,13 +357,31 @@ export async function launchQuentOpenDb(
 
   try {
     const viewers = await ready;
+    options.signal?.throwIfAborted();
+    if (isViewerFailureLine(stderrLineBuffer)) {
+      viewerFailureLines.push(stderrLineBuffer.trim());
+    }
+    if (
+      !options.interactive &&
+      (viewerFailureLines.length > 0 ||
+        (discoveredViewerCount !== undefined && viewers.length < discoveredViewerCount))
+    ) {
+      const countSummary =
+        discoveredViewerCount !== undefined && viewers.length < discoveredViewerCount
+          ? ` (${viewers.length} of ${discoveredViewerCount} viewer(s) started)`
+          : '';
+      const details = viewerFailureLines.length > 0 ? `\n${viewerFailureLines.join('\n')}` : '';
+      process.stderr.write(
+        `Warning: quent-open reported viewer failures for database run "${run}"${countSummary}.${details}\n`
+      );
+    }
     return {
       run,
       viewers,
-      stop: () => stopChild(child),
+      stop: () => stopQuentOpenDbChild(child),
     };
   } catch (error) {
-    await stopChild(child);
+    await stopQuentOpenDbChild(child);
     throw error;
   } finally {
     if (options.signal && onAbort) {
