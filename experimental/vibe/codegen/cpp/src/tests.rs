@@ -715,3 +715,149 @@ fn preserves_schema_namespaces() {
             .contains("class Handle<::quent::api::Request> final")
     );
 }
+
+#[test]
+fn prefixes_ffi_event_payload_structs_to_avoid_bridge_type_collisions() {
+    let schema = parse_from_str(
+        r#"
+quent: '0.2.0'
+model: event_collisions
+entities:
+  Worker:
+    events:
+      context: { attributes: [{ value: u32 }] }
+      dynamic_attributes: { attributes: [{ label: string }] }
+      worker_handle: { attributes: [{ count: u32 }] }
+  BridgeEventWorker:
+    events:
+      worker_handle: { attributes: [{ count: u32 }] }
+fsms:
+  Job:
+    states:
+      context: { initial: true, to: [dynamic_attributes], attributes: [{ step: u32 }] }
+      dynamic_attributes: { attributes: [{ note: string }] }
+"#,
+        None,
+    )
+    .unwrap()
+    .schema;
+    let files = emit(&schema, &Options::default()).unwrap();
+
+    let worker = files.iter().find(|file| file.name == "worker.rs").unwrap();
+    assert!(
+        worker
+            .content
+            .contains("pub struct BridgeEventContextPayload {")
+    );
+    assert!(
+        worker
+            .content
+            .contains("pub struct BridgeEventDynamicAttributesPayload {")
+    );
+    assert!(
+        worker
+            .content
+            .contains("pub struct BridgeEventWorkerHandlePayload {")
+    );
+    assert!(!worker.content.contains("pub struct Context {"));
+    assert!(!worker.content.contains("pub struct DynamicAttributes {"));
+    assert!(worker.content.contains("data: BridgeEventContextPayload"));
+    assert!(
+        worker
+            .content
+            .contains("data: ffi::BridgeEventContextPayload")
+    );
+    assert!(
+        worker
+            .content
+            .contains("data: BridgeEventDynamicAttributesPayload")
+    );
+    assert!(
+        worker
+            .content
+            .contains("data: ffi::BridgeEventDynamicAttributesPayload")
+    );
+
+    let bridge_event_worker = files
+        .iter()
+        .find(|file| file.name == "bridge_event_worker.rs")
+        .unwrap();
+    assert!(
+        bridge_event_worker
+            .content
+            .contains("pub struct BridgeEventWorkerHandlePayload {")
+    );
+    assert!(
+        bridge_event_worker
+            .content
+            .contains("type BridgeEventWorkerHandle;")
+    );
+
+    let job = files.iter().find(|file| file.name == "job.rs").unwrap();
+    assert!(
+        job.content
+            .contains("pub struct BridgeEventContextPayload {")
+    );
+    assert!(
+        job.content
+            .contains("pub struct BridgeEventDynamicAttributesPayload {")
+    );
+    assert!(!job.content.contains("pub struct Context {"));
+    assert!(!job.content.contains("pub struct DynamicAttributes {"));
+    assert!(job.content.contains("data: BridgeEventContextPayload"));
+    assert!(job.content.contains("data: ffi::BridgeEventContextPayload"));
+    assert!(
+        job.content
+            .contains("data: BridgeEventDynamicAttributesPayload")
+    );
+    assert!(
+        job.content
+            .contains("data: ffi::BridgeEventDynamicAttributesPayload")
+    );
+
+    let facade = files.iter().find(|file| file.name == "quent.hpp").unwrap();
+    assert!(facade.content.contains(
+        "inline ::quent::detail::worker::BridgeEventContextPayload worker_to_raw_Context(::quent::worker::Context value)"
+    ));
+    assert!(facade.content.contains(
+        "inline ::quent::detail::worker::BridgeEventDynamicAttributesPayload worker_to_raw_DynamicAttributes(::quent::worker::DynamicAttributes value)"
+    ));
+    assert!(facade.content.contains(
+        "inline ::quent::detail::worker::BridgeEventWorkerHandlePayload worker_to_raw_WorkerHandle(::quent::worker::WorkerHandle value)"
+    ));
+    assert!(facade.content.contains(
+        "inline ::quent::detail::bridge_event_worker::BridgeEventWorkerHandlePayload bridge_event_worker_to_raw_WorkerHandle(::quent::bridge_event_worker::WorkerHandle value)"
+    ));
+    assert!(facade.content.contains(
+        "inline ::quent::detail::job::BridgeEventContextPayload job_to_raw_Context(::quent::job::Context value)"
+    ));
+    assert!(facade.content.contains(
+        "inline ::quent::detail::job::BridgeEventDynamicAttributesPayload job_to_raw_DynamicAttributes(::quent::job::DynamicAttributes value)"
+    ));
+}
+
+#[test]
+fn rejects_record_colliding_with_fixed_ffi_entity_types() {
+    let schema = parse_from_str(
+        r#"
+quent: '0.2.0'
+model: record_ffi_collision
+records:
+  FooHandle:
+    fields:
+      - value: u32
+entities:
+  BridgeRecordFoo:
+    events:
+      started: { attributes: [{ handle: FooHandle }] }
+"#,
+        None,
+    )
+    .unwrap()
+    .schema;
+    let error = emit(&schema, &Options::default()).unwrap_err();
+    assert!(matches!(
+        error,
+        GenerateError::NameCollision { ref name } if name == "BridgeRecordFooHandle"
+    ));
+}

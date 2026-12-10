@@ -561,9 +561,10 @@ fn emit_conversion_declarations(schema: &Schema, options: &Options, output: &mut
                 continue;
             }
             let name = to_case(event.name(), Case::Pascal);
+            let raw_name = format!("BridgeEvent{name}Payload");
             let public_namespace = public_entity_namespace(entity, options);
             output.push_str(&format!(
-                "inline ::{raw_namespace}::{name} {prefix}_to_raw_{name}(::{public_namespace}::{name} value);\n"
+                "inline ::{raw_namespace}::{raw_name} {prefix}_to_raw_{name}(::{public_namespace}::{name} value);\n"
             ));
         }
     }
@@ -722,9 +723,10 @@ fn emit_conversions(schema: &Schema, options: &Options, output: &mut String) {
                 continue;
             }
             let name = to_case(event.name(), Case::Pascal);
+            let raw_name = format!("BridgeEvent{name}Payload");
             let public_namespace = public_entity_namespace(entity, options);
             output.push_str(&format!(
-                "inline ::{raw_namespace}::{name} {prefix}_to_raw_{name}(::{public_namespace}::{name} value) {{\n  return ::{raw_namespace}::{name}{{\n"
+                "inline ::{raw_namespace}::{raw_name} {prefix}_to_raw_{name}(::{public_namespace}::{name} value) {{\n  return ::{raw_namespace}::{raw_name}{{\n"
             ));
             for field in fields {
                 let field_name = cxx_safe(&to_case(field.name(), Case::Snake));

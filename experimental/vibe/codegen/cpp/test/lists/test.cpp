@@ -24,5 +24,16 @@ extern "C" int quent_cpp_list_smoke() {
       .extras = std::move(extras),
       .matrix = {{1, 2}, {3, 4}},
   });
+  batch.context(quent::batch::Context{.value = 1});
+  batch.dynamic_attributes(quent::batch::DynamicAttributes{.label = "ok"});
+  batch.batch_handle(quent::batch::BatchHandle{.count = 3});
+
+  auto worker = context.bridge_event_worker_observer()->handle();
+  worker.worker_handle(quent::bridge_event_worker::WorkerHandle{.count = 4});
+
+  auto job = context.job_observer()->handle();
+  auto in_context = std::move(job).context(quent::job::Context{.step = 1});
+  (void)std::move(in_context)
+      .dynamic_attributes(quent::job::DynamicAttributes{.note = "done"});
   return 0;
 }
