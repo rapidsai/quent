@@ -18,7 +18,11 @@ import {
 
 const api = {} as QuerySourceApi;
 
-afterEach(() => setNonInteractive(false));
+afterEach(() => {
+  setNonInteractive(false);
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 
 function sources(): QuerySource[] {
   return [
@@ -28,18 +32,8 @@ function sources(): QuerySource[] {
 }
 
 describe('query sources', () => {
-  const originalApiBaseUrl = process.env.QUENT_API_BASE_URL;
-
   beforeEach(() => {
-    delete process.env.QUENT_API_BASE_URL;
-  });
-
-  afterEach(() => {
-    if (originalApiBaseUrl === undefined) {
-      delete process.env.QUENT_API_BASE_URL;
-    } else {
-      process.env.QUENT_API_BASE_URL = originalApiBaseUrl;
-    }
+    vi.stubEnv('QUENT_API_BASE_URL', undefined);
   });
 
   it('rejects interactive database selection in non-interactive mode', async () => {
@@ -144,6 +138,56 @@ describe('query sources', () => {
       expect.objectContaining({ interactive: false })
     );
     expect(runtime.stop).toHaveBeenCalledWith([handle]);
+  });
+
+  it.each([false, true])('handles signals during viewer cleanup (reusable: %s)', async reusable => {
+    const previousExitCode = process.exitCode;
+    const previousInterrupts = process.listeners('SIGINT');
+    const previousTerminates = process.listeners('SIGTERM');
+    const kill = vi.spyOn(process, 'kill').mockReturnValue(true);
+    let finishCleanup!: () => void;
+    const cleanup = new Promise<void>(resolve => {
+      finishCleanup = resolve;
+    });
+    const handle: QuentOpenDbHandle = {
+      run: '6647',
+      viewers: [{ label: 'viewer', apiBaseUrl: 'http://viewer.test/api' }],
+      stop: vi.fn(),
+    };
+    const stop = vi.fn(() => cleanup);
+    const runtime = { launch: vi.fn().mockResolvedValue([handle]), stop };
+    const run = () =>
+      withQuerySources({ 'db-run': ['6647'] }, vi.fn(), async () => undefined, runtime);
+    const running = reusable ? withReusableQuerySources(run) : run();
+
+    try {
+      await vi.waitFor(() => expect(stop).toHaveBeenCalledExactlyOnceWith([handle]));
+      const interrupt = process.listeners('SIGINT').find(fn => !previousInterrupts.includes(fn));
+      const terminate = process.listeners('SIGTERM').find(fn => !previousTerminates.includes(fn));
+      expect(interrupt).toBeDefined();
+      expect(terminate).toBeDefined();
+      interrupt!('SIGINT');
+      terminate!('SIGTERM');
+
+      expect(process.exitCode).toBe(130);
+      expect(stop).toHaveBeenCalledOnce();
+      expect(kill).not.toHaveBeenCalled();
+    } finally {
+      finishCleanup();
+      try {
+        await running;
+      } finally {
+        process.exitCode = previousExitCode;
+      }
+    }
+
+    expect(process.listeners('SIGINT')).toEqual(previousInterrupts);
+    expect(process.listeners('SIGTERM')).toEqual(previousTerminates);
+    if (reusable) {
+      expect(kill).toHaveBeenCalledExactlyOnceWith(process.pid, 'SIGINT');
+    } else {
+      expect(kill).not.toHaveBeenCalled();
+    }
   });
 
   it('keeps local and Benchmarking API options distinct', async () => {

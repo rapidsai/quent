@@ -7,6 +7,7 @@ import type { SelectFromList } from './askSelection';
 import { isNonInteractive } from './cliContext';
 
 const EXIT_COMMAND = '__exit';
+const CI_VARIABLES = ['CI', 'GITHUB_ACTIONS', 'TRAVIS', 'JENKINS_URL', 'CIRCLECI'];
 
 export function shouldRunCommandLoop(
   args: readonly string[],
@@ -17,8 +18,18 @@ export function shouldRunCommandLoop(
   const usesDatabase = args.some(
     arg => arg === '--db' || arg === '--db-run' || arg.startsWith('--db-run=')
   );
+  const inCi = CI_VARIABLES.some(name => {
+    const value = process.env[name]?.trim().toLowerCase();
+    return value && value !== 'false' && value !== '0';
+  });
   return Boolean(
-    !isNonInteractive() && inputIsTTY && outputIsTTY && errorIsTTY && usesDatabase && !args.includes('--json')
+    !isNonInteractive() &&
+    !inCi &&
+    inputIsTTY &&
+    outputIsTTY &&
+    errorIsTTY &&
+    usesDatabase &&
+    !args.includes('--json')
   );
 }
 

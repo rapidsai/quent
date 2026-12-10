@@ -20,9 +20,14 @@ import {
   querySourceOptionDescriptors,
   selectQuerySource,
   withQuerySources,
+  type QuerySourceCliValues,
 } from './querySources';
 
 export function createQuestionCommand(question: RegisteredQuestion): AskCommand {
+  const parameters = question.metadata.parameters;
+  const parameterOptions = Object.fromEntries(
+    parameters.map(({ name }) => [name, { type: 'string' as const }])
+  );
   const options = [
     ...querySourceOptionDescriptors,
     {
@@ -45,7 +50,7 @@ export function createQuestionCommand(question: RegisteredQuestion): AskCommand 
       valueName: 'ID',
       description: 'Query source when multiple sources are available.',
     },
-    ...question.metadata.parameters.map(parameter => ({
+    ...parameters.map(parameter => ({
       name: parameter.name,
       type: 'string' as const,
       valueName: 'VALUE',
@@ -70,15 +75,14 @@ export function createQuestionCommand(question: RegisteredQuestion): AskCommand 
       'source when multiple sources are available',
       'engine',
       'query',
-      ...question.metadata.parameters
-        .filter(parameter => parameter.required)
-        .map(parameter => parameter.name),
+      ...parameters.filter(parameter => parameter.required).map(parameter => parameter.name),
     ],
     async run(args) {
       const { values } = parseArgs({
         args,
         allowPositionals: false,
         options: {
+          ...parameterOptions,
           ...querySourceOptions,
           base: { type: 'string' },
           engine: { type: 'string' },
@@ -88,6 +92,7 @@ export function createQuestionCommand(question: RegisteredQuestion): AskCommand 
           source: { type: 'string' },
         },
       });
+      const parsedValues: QuerySourceCliValues = values;
       const questionValues: QuestionCliValues = {
         base: values.base,
         engine: values.engine,
@@ -95,6 +100,12 @@ export function createQuestionCommand(question: RegisteredQuestion): AskCommand 
         operator: values.operator,
         query: values.query,
       };
+      for (const { name } of parameters) {
+        const value = parsedValues[name];
+        if (typeof value === 'string') {
+          questionValues[name] = value;
+        }
+      }
       await withQuerySources(values, inputDatabaseRunIds, async ({ sources, databaseMode }) => {
         const select = isNonInteractive()
           ? createNonInteractiveSelector()
@@ -105,7 +116,7 @@ export function createQuestionCommand(question: RegisteredQuestion): AskCommand 
           select,
           'Select the query source'
         );
-        const requireResource = question.metadata.parameters.some(
+        const requireResource = parameters.some(
           parameter => parameter.name === 'resource' && parameter.required
         );
         const selections = await resolveAskSelections({

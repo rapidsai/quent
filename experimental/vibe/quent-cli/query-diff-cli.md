@@ -21,6 +21,7 @@ pixi run quent query-diff \
   [--db-token TOKEN] \
   [--db-trust REMOTE ...] \
   [--db-trust-all] \
+  [--non-interactive] \
   [--json]
 ```
 
@@ -107,7 +108,8 @@ pixi run quent query-diff \
 The combined query tree labels sources as `local`, `db RUN`, or
 `db RUN · VIEWER` when a run has multiple viewers. Multi-viewer source IDs use
 `RUN#<fingerprint>`, where the fingerprint is stable for the viewer label. For
-JSON, identify sources explicitly when more than one is registered:
+automation, use the `sourceId` values returned by `engines` when more than one
+source is registered:
 
 ```sh
 pixi run quent query-diff \
@@ -115,14 +117,14 @@ pixi run quent query-diff \
   --db-run 6650 \
   --db-api-base-url https://accel-etl.nvidia.com \
   --db-token "$QUENT_OPEN_TOKEN" \
-  --baseline-source 6647 \
+  --baseline-source BASELINE_SOURCE_ID \
   --baseline-engine BASELINE_ENGINE \
   --baseline-query BASELINE_QUERY \
-  --candidate-source 6650 \
+  --candidate-source CANDIDATE_SOURCE_ID \
   --candidate-engine CANDIDATE_ENGINE \
   --candidate-query CANDIDATE_QUERY \
   --metric all \
-  --json
+  --non-interactive --json
 ```
 
 ## Agent usage
@@ -139,7 +141,7 @@ pixi run quent query-diff \
   --candidate-query QUERY \
   --candidate-query QUERY \
   --metric all \
-  --json
+  --non-interactive --json
 ```
 
 Candidates can also span engines:
@@ -152,15 +154,16 @@ pixi run quent query-diff \
   --candidate ENGINE:QUERY \
   --metric active_span_s \
   --metric output_rows \
-  --json
+  --non-interactive --json
 ```
 
-Use `pixi run quent engines` and `pixi run quent queries` with `--json` to
-discover those IDs.
+Use `pixi run quent engines` and `pixi run quent queries` with
+`--non-interactive --json` to discover those IDs.
+
 Successful output has the stable top-level shape
 `{ "schemaVersion": 3, "command": "query-diff", "data": ... }`. Candidate
 comparisons are returned in `data.comparisons`. Failures write
-the corresponding versioned error envelope to stderr and exit nonzero. Keep
+the corresponding versioned error envelope to stderr and exit nonzero.
 The Pixi task suppresses pnpm lifecycle messages so they do not alter the CLI
 streams.
 

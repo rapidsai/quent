@@ -6,6 +6,7 @@ import type { Readable } from 'node:stream';
 import { parseArgs } from 'node:util';
 import { renderCommandUsage, type AskCommand, type CliOptionDescriptor } from './askCommand.types';
 import { getAskCommand } from './askCommands';
+import { CliError } from './cliErrors';
 import { machineError, serializeMachineOutput, withCompactMachineOutput } from './machineOutput';
 import {
   ids,
@@ -26,8 +27,9 @@ export const jsonSessionUsage = renderCommandUsage(
   sessionOptions,
   '[options] --json',
   `Request:
-  {"command":"queries","args":["--source","RUN_ID","--engine","ENGINE_ID"]}
+  {"command":"queries","args":["--source","SOURCE_ID","--engine","ENGINE_ID"]}
 
+Use the sourceId returned by the engines command.
 Send {"command":"exit"} or close stdin to stop the session.`
 );
 
@@ -37,7 +39,12 @@ interface JsonSessionRequest {
 }
 
 function parseRequest(line: string): JsonSessionRequest {
-  const value: unknown = JSON.parse(line);
+  let value: unknown;
+  try {
+    value = JSON.parse(line);
+  } catch {
+    throw new CliError('Session request contains malformed JSON.', 'usage');
+  }
   if (!value || typeof value !== 'object') {
     throw new Error('Session request must be a JSON object.');
   }

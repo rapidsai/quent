@@ -44,12 +44,15 @@ describe('JSON command session', () => {
     const enginesRun = vi.spyOn(getAskCommand('engines'), 'run').mockResolvedValue();
     const write = vi.fn();
 
-    await runJsonSessionRequests(requestLines('not JSON', '{"command":"exit"}'), write);
+    await runJsonSessionRequests(
+      requestLines('not JSON', '{"command":"engines"}', '{"command":"exit"}'),
+      write
+    );
 
-    expect(enginesRun).not.toHaveBeenCalled();
+    expect(enginesRun).toHaveBeenCalledExactlyOnceWith(['--json']);
     expect(JSON.parse(write.mock.calls[0]![0])).toMatchObject({
       command: null,
-      error: { message: expect.stringContaining('JSON') },
+      error: { code: 'usage', message: 'Session request contains malformed JSON.' },
     });
   });
 

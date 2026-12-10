@@ -301,10 +301,14 @@ export function createNonInteractiveSelector(): SelectFromList {
 
 export function createNonInteractiveTreeSelector(): SelectFromQueryTree {
   return async prompt => {
-    throw missingSelection(
-      `${prompt} is required in non-interactive mode; pass source, engine, and query IDs explicitly.`
-    );
+    throw missingQueryTreeSelection(prompt);
   };
+}
+
+export function missingQueryTreeSelection(prompt: string) {
+  return missingSelection(
+    `${prompt} is required in non-interactive mode; pass source, engine, and query IDs explicitly.`
+  );
 }
 
 export function createNonInteractiveMultiSelector(): (

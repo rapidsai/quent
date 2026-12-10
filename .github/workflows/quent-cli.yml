@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
     paths:
-      - ".cursor/skills/quent-query-cli/**"
       - "experimental/vibe/AGENTS.md"
       - "experimental/vibe/quent-cli/**"
       - "experimental/vibe/quent-mcp/**"
@@ -18,7 +17,6 @@ on:
       - ".github/workflows/quent-cli.yml"
   pull_request:
     paths:
-      - ".cursor/skills/quent-query-cli/**"
       - "experimental/vibe/AGENTS.md"
       - "experimental/vibe/quent-cli/**"
       - "experimental/vibe/quent-mcp/**"

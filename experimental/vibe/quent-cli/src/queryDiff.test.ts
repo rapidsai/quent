@@ -69,15 +69,35 @@ function metricBundle(queryId: string, metrics: string[]): QueryBundle<EntityRef
 }
 
 describe('query diff selections', () => {
-  it('never prompts when global non-interactive mode is enabled', async () => {
-    setNonInteractive(true);
+  it.each([
+    { args: [], missing: 'baseline query' },
+    { args: ['--baseline-query', 'query-1'], missing: 'baseline engine' },
+    {
+      args: ['--engine', 'engine-1', '--baseline-query', 'query-1'],
+      missing: 'candidate queries',
+    },
+  ])(
+    'reports a missing $missing without contacting sources in non-interactive mode',
+    async ({ args, missing }) => {
+      setNonInteractive(true);
+      const api = discoveryApi();
+      vi.mocked(api.fetchListEngines).mockRejectedValue(new Error('fetch failed'));
+      const createDiscoveryApi = vi.fn(() => api);
+      const launchDatabaseRuns = vi.fn().mockRejectedValue(new Error('API unavailable'));
 
-    await expect(
-      runQueryDiffCommand(['--json'], undefined, {
-        createDiscoveryApi: () => discoveryApi(),
-      })
-    ).rejects.toMatchObject({ code: 'missing_selection' });
-  });
+      await expect(
+        runQueryDiffCommand([...args, '--db-run', '6647', '--json'], undefined, {
+          createDiscoveryApi,
+          launchDatabaseRuns,
+        })
+      ).rejects.toMatchObject({
+        code: 'missing_selection',
+        message: expect.stringContaining(missing),
+      });
+      expect(createDiscoveryApi).not.toHaveBeenCalled();
+      expect(launchDatabaseRuns).not.toHaveBeenCalled();
+    }
+  );
 
   it('keeps query and metric selection interactive in JSON mode', async () => {
     const api = discoveryApi();
@@ -331,59 +351,63 @@ describe('query diff selections', () => {
     });
   });
 
-  it('fetches and emits every candidate through the JSON command', async () => {
-    const fetch = vi.fn(async (_engineId: string, queryId: string) => {
-      return {
-        query_id: queryId,
-        duration_s: 1,
-        entities: {
-          plans: {
-            logical: { id: 'logical', worker_id: null },
-          },
-          operators: {
-            operator: {
-              id: 'operator',
-              plan_id: 'logical',
-              parent_operator_ids: [],
-              operator_type_name: 'Scan',
-              active_span: { start: 0, end: 1 },
-              statistics: { custom_statistics: [] },
+  it.each([
+    ['--candidate-query', 'query-2', '--candidate-query', 'query-3'],
+    ['--candidate', 'engine-1:query-2', '--candidate', 'engine-1:query-3'],
+  ])(
+    'fetches and emits every candidate provided with %s in non-interactive mode',
+    async (...candidates) => {
+      setNonInteractive(true);
+      const fetch = vi.fn(async (_engineId: string, queryId: string) => {
+        return {
+          query_id: queryId,
+          duration_s: 1,
+          entities: {
+            plans: {
+              logical: { id: 'logical', worker_id: null },
+            },
+            operators: {
+              operator: {
+                id: 'operator',
+                plan_id: 'logical',
+                parent_operator_ids: [],
+                operator_type_name: 'Scan',
+                active_span: { start: 0, end: 1 },
+                statistics: { custom_statistics: [] },
+              },
             },
           },
-        },
-      } as unknown as QueryBundle<EntityRef>;
-    });
-    const api = { ...discoveryApi(), fetchQueryBundle: fetch };
-    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+        } as unknown as QueryBundle<EntityRef>;
+      });
+      const api = { ...discoveryApi(), fetchQueryBundle: fetch };
+      const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
 
-    await runQueryDiffCommand(
-      [
-        '--engine',
-        'engine-1',
-        '--baseline-query',
-        'query-1',
-        '--candidate-query',
-        'query-2',
-        '--candidate-query',
-        'query-3',
-        '--metric',
-        'all',
-        '--json',
-      ],
-      undefined,
-      { createDiscoveryApi: () => api }
-    );
+      await runQueryDiffCommand(
+        [
+          '--engine',
+          'engine-1',
+          '--baseline-query',
+          'query-1',
+          ...candidates,
+          '--metric',
+          'all',
+          '--json',
+        ],
+        undefined,
+        { createDiscoveryApi: () => api }
+      );
 
-    expect(fetch.mock.calls).toEqual([
-      ['engine-1', 'query-1'],
-      ['engine-1', 'query-2'],
-      ['engine-1', 'query-3'],
-    ]);
-    const output = JSON.parse(String(write.mock.calls[0]![0]));
-    expect(output.schemaVersion).toBe(3);
-    expect(output.data.comparisons).toHaveLength(2);
-    expect(output.data.metrics).toEqual(['active_span_s']);
-  });
+      expect(fetch.mock.calls).toEqual([
+        ['engine-1', 'query-1'],
+        ['engine-1', 'query-2'],
+        ['engine-1', 'query-3'],
+      ]);
+      const output = JSON.parse(String(write.mock.calls[0]![0]));
+      expect(output.schemaVersion).toBe(3);
+      expect(output.data.comparisons).toHaveLength(2);
+      expect(output.data.metrics).toEqual(['active_span_s']);
+    }
+  );
 
   it('uses a combined operator table by default and allows grouped output', async () => {
     const api = {

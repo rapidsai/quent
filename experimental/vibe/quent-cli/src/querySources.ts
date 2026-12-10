@@ -281,7 +281,8 @@ export async function selectQuerySource(
   sources: readonly QuerySource[],
   requestedId: string | undefined,
   select: SelectFromList,
-  prompt = 'Select a query source'
+  prompt = 'Select a query source',
+  signal?: AbortSignal
 ): Promise<QuerySource> {
   if (requestedId) {
     return findQuerySource(sources, requestedId);
@@ -292,10 +293,8 @@ export async function selectQuerySource(
   if (sources.length === 0) {
     throw new Error('No query sources are available.');
   }
-  const sourceId = await select(
-    prompt,
-    sources.map(source => ({ value: source.id, label: source.label }))
-  );
+  const choices = sources.map(source => ({ value: source.id, label: source.label }));
+  const sourceId = await (signal ? select(prompt, choices, signal) : select(prompt, choices));
   return findQuerySource(sources, sourceId);
 }
 
@@ -345,30 +344,40 @@ export async function withReusableQuerySources<T>(run: () => Promise<T>): Promis
     interrupted: false,
   };
   const stopOnSignal = (signal: NodeJS.Signals, exitCode: number) => {
+    if (state.interrupted) {
+      return;
+    }
     state.interrupted = true;
     process.exitCode = exitCode;
     state.abortController.abort();
     if (state.session || state.handles.length > 0) {
-      void stopReusableState(state).finally(() => process.kill(process.pid, signal));
+      const terminate = () => {
+        removeSignalHandlers();
+        process.kill(process.pid, signal);
+      };
+      void stopReusableState(state).then(terminate, terminate);
     }
   };
   const onInterrupt = () => stopOnSignal('SIGINT', 130);
   const onTerminate = () => stopOnSignal('SIGTERM', 143);
   const onHangup = () => stopOnSignal('SIGHUP', 129);
+  const removeSignalHandlers = () => {
+    process.removeListener('SIGINT', onInterrupt);
+    process.removeListener('SIGTERM', onTerminate);
+    process.removeListener('SIGHUP', onHangup);
+  };
   reusableState = state;
-  process.once('SIGINT', onInterrupt);
-  process.once('SIGTERM', onTerminate);
-  process.once('SIGHUP', onHangup);
+  process.on('SIGINT', onInterrupt);
+  process.on('SIGTERM', onTerminate);
+  process.on('SIGHUP', onHangup);
   try {
     return await run();
   } finally {
-    reusableState = undefined;
     try {
       await stopReusableState(state);
     } finally {
-      process.removeListener('SIGINT', onInterrupt);
-      process.removeListener('SIGTERM', onTerminate);
-      process.removeListener('SIGHUP', onHangup);
+      removeSignalHandlers();
+      reusableState = undefined;
     }
   }
 }
@@ -416,11 +425,15 @@ export async function withQuerySources<T>(
   let stopPromise: Promise<void> | undefined;
   const stopHandles = () => (stopPromise ??= runtime.stop(handles));
   const stopOnSignal = (signal: NodeJS.Signals, exitCode: number) => {
+    if (interrupted) {
+      return;
+    }
     interrupted = true;
     process.exitCode = exitCode;
     abortController.abort(new DOMException(`Interrupted by ${signal}.`, 'AbortError'));
     if (handles.length > 0) {
-      void stopHandles();
+      // The teardown path awaits the same promise and reports failures.
+      void stopHandles().catch(() => {});
     }
   };
   const onInterrupt = () => stopOnSignal('SIGINT', 130);
@@ -429,9 +442,9 @@ export async function withQuerySources<T>(
   if (reusableState) {
     reusableState.runtime = runtime;
   } else if (databaseMode) {
-    process.once('SIGINT', onInterrupt);
-    process.once('SIGTERM', onTerminate);
-    process.once('SIGHUP', onHangup);
+    process.on('SIGINT', onInterrupt);
+    process.on('SIGTERM', onTerminate);
+    process.on('SIGHUP', onHangup);
   }
   try {
     if (databaseMode) {
