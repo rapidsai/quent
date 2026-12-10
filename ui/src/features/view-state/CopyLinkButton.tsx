@@ -37,7 +37,9 @@ export function CopyLinkButton() {
     let result: { ok: true } | { ok: false; message: string; messages: readonly string[] } =
       captured;
     if (captured.ok) {
-      const canonicalPageUrl = `${window.location.origin}${window.location.pathname}`;
+      const { origin, pathname, hash } = window.location;
+      // A `#/` fragment is the route itself under hash history; other anchors are dropped.
+      const canonicalPageUrl = `${origin}${pathname}${hash.startsWith('#/') ? hash : ''}`;
       const link = buildViewStateUrlFromEncodedState(canonicalPageUrl, captured.value);
       if (!link.ok) {
         result = link;

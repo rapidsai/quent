@@ -759,6 +759,59 @@ describe('ViewStateBoundary', () => {
     expect(window.location.href).toBe(originalUrl);
   });
 
+  it('keeps the hash route when copying a link under hash history', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    window.history.replaceState(null, '', '/simulator/#/profile/engine/e/query/q/timeline');
+
+    render(
+      <JotaiProvider>
+        <ViewStateBoundary {...BOUNDARY_PROPS}>
+          <CopyLinkButton />
+        </ViewStateBoundary>
+      </JotaiProvider>
+    );
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Copy Link' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+
+    const copiedUrl = new URL(writeText.mock.calls[0][0] as string);
+    expect(copiedUrl.pathname).toBe('/simulator/');
+    expect(copiedUrl.search).toBe('');
+    expect(copiedUrl.hash).toMatch(/^#\/profile\/engine\/e\/query\/q\/timeline\?s=v3\./);
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('removes a restored state from the hash route', () => {
+    const encoded = encodeViewState({
+      route: { engineId: 'e', queryId: 'q', tab: 'timeline' },
+      timeline: { zoomRange: { start: 10, end: 40 } },
+    });
+    expect(encoded.ok).toBe(true);
+    if (!encoded.ok) {
+      return;
+    }
+    window.history.replaceState(
+      null,
+      '',
+      `/simulator/#/profile/engine/e/query/q/timeline?s=${encodeURIComponent(encoded.value)}`
+    );
+
+    render(
+      <JotaiProvider>
+        <ViewStateBoundary {...BOUNDARY_PROPS} encodedState={encoded.value}>
+          <UrlViewState active />
+        </ViewStateBoundary>
+      </JotaiProvider>
+    );
+
+    expect(window.location.hash).toBe('#/profile/engine/e/query/q/timeline');
+    window.history.replaceState(null, '', '/');
+  });
+
   it('includes Show All when copying an active resource filter', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {
