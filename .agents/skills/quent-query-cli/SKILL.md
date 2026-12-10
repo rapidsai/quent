@@ -33,7 +33,8 @@ explicitly. JSON output alone does not prevent prompts.
 - Local plus database: combine `--api-base LOCAL_QUENT_API` with `--db-run`.
 - Never pass the Benchmarking API to `--api-base`; use `--db-api-base-url` or
   `QUENT_OPEN_API_BASE_URL`.
-- If `quent-open` requires trust, use the narrowest suitable `--db-trust REMOTE`.
+- If `quent-open` requires trust, use the narrowest suitable
+  `--db-trust REMOTE`.
 
 Database mode excludes the implicit local API. When multiple sources exist,
 pass `--source` to single-query commands. For `query-diff`, pass
@@ -161,8 +162,8 @@ pixi run quent session --db-run RUN_ID --non-interactive --json
 
 Each request receives `--json` automatically. The session returns compact
 responses in order, reports individual request errors without exiting, and stops
-viewers on `exit` or EOF. Pass `--db-run` explicitly; session mode does not accept
-the interactive `--db` prompt.
+viewers on `exit` or EOF. Pass `--db-run` explicitly; session mode does not
+accept the interactive `--db` prompt.
 
 One-shot errors write a versioned JSON envelope to stderr and exit nonzero.
 Session errors are response lines. Check `schemaVersion` before relying on
