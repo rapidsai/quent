@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "ui/**"
+      - "crates/schema/ts/**"
       - "experimental/vibe/quent-cli/src/deepLink.compatibility.ts"
       - "**/*.rs"
       - "**/Cargo.toml"
@@ -33,6 +34,7 @@ jobs:
           filters: |
             ui:
               - "ui/**"
+              - "crates/schema/ts/**"
               - "experimental/vibe/quent-cli/src/deepLink.compatibility.ts"
               - "**/*.rs"
               - "**/Cargo.toml"

@@ -75,7 +75,6 @@ export default defineConfig({
     ignorePatterns: [
       'dist',
       'src/routeTree.gen.ts',
-      'examples/**',
       '**/dist/**',
       '**/node_modules/**',
       'generated/ts-bindings/**',
