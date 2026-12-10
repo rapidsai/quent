@@ -119,7 +119,12 @@ function mediansByType(valued: readonly ValuedOperator[]): Map<string, number> {
   const valuesByType = new Map<string, number[]>();
   for (const { operator, value } of valued) {
     const key = operator.typeName.toLowerCase();
-    valuesByType.set(key, [...(valuesByType.get(key) ?? []), value]);
+    const values = valuesByType.get(key);
+    if (values) {
+      values.push(value);
+    } else {
+      valuesByType.set(key, [value]);
+    }
   }
   return new Map([...valuesByType].map(([type, values]) => [type, median(values)] as const));
 }
