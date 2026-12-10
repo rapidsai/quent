@@ -202,6 +202,7 @@ jobs:
           restore-keys: ${{ runner.os }}-cargo-
       - run: pixi run pnpm --dir ui install --frozen-lockfile
       - run: pixi run cargo run -p quent-query-engine-ui-bindings --locked
+      - run: pixi run pnpm --dir ui --filter @quent/schema run build:ci
       - name: Generate base bindings
         run: |
           if [ -d base/domains/query_engine/ui-bindings ]; then
@@ -221,27 +222,41 @@ jobs:
               -p quent-simulator-server \
               --locked
           fi
+      - name: Generate base schema bindings
+        if: hashFiles('base/crates/schema/wasm/Cargo.toml') != ''
+        working-directory: base
+        run: |
+          pixi run --locked pnpm --dir ui install --frozen-lockfile
+          pixi run --locked pnpm --dir ui --filter @quent/schema run build:ci
       - name: Compare generated bindings
         id: compare
         run: |
-          diff_status=0
           if [ -d base/ui/generated/ts-bindings ]; then
             base_bindings=base/ui/generated/ts-bindings
           else
             base_bindings=base/examples/simulator/server/ts-bindings
           fi
-          cp --recursive "$base_bindings" ui/binding-base
+          cp -R "$base_bindings" ui/binding-base
           pixi run pnpm --dir ui bindings:format
           pixi run pnpm --dir ui exec vp fmt "binding-base/**/*.ts"
-          diff --recursive --unified=3 ui/binding-base \
-            ui/generated/ts-bindings > ts-bindings.diff || diff_status=$?
-          if [ "$diff_status" -gt 1 ]; then
-            exit "$diff_status"
-          elif [ "$diff_status" -eq 1 ]; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          fi
+          changed=false
+          compare() {
+            local status=0
+            diff --recursive --unified=3 "$@" || status=$?
+            if [ "$status" -gt 1 ]; then
+              exit "$status"
+            elif [ "$status" -eq 1 ]; then
+              changed=true
+            fi
+          }
+          {
+            compare ui/binding-base ui/generated/ts-bindings
+            for declaration in index.d.ts quent_schema_wasm.d.ts; do
+              path="crates/schema/ts/dist/$declaration"
+              compare --new-file "base/$path" "$path"
+            done
+          } > ts-bindings.diff
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.compare.outputs.changed == 'true'
         with:
@@ -249,6 +264,8 @@ jobs:
           path: |
             ts-bindings.diff
             ui/generated/ts-bindings/
+            crates/schema/ts/dist/index.d.ts
+            crates/schema/ts/dist/quent_schema_wasm.d.ts
           retention-days: 7
 
   diff-bindings:
