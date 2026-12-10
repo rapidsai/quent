@@ -3,7 +3,34 @@
 
 import init, { SchemaInspector } from './quent_schema_wasm.js';
 
-export type * from './quent_schema_wasm.js';
+// Only re-export the types used to inspect schemas.
+export type {
+  AnnotationEntry,
+  AnnotationsView,
+  CapacityView,
+  DagRoleKind,
+  DataTypeKind,
+  DataTypeView,
+  EntityView,
+  EventCardinality,
+  EventView,
+  FieldView,
+  FsmView,
+  LogView,
+  MetricView,
+  OsRole,
+  OsRoleField,
+  RecordView,
+  ResourceCapacityKind,
+  ResourceRecordKind,
+  ResourceRecordView,
+  ResourceUsageView,
+  ResourceView,
+  SchemaInspector,
+  SchemaPath,
+  StateView,
+  TransitionView,
+} from './quent_schema_wasm.js';
 
 /**
  * Opens a schema from a parsed JSON object.
