@@ -163,6 +163,10 @@ impl<'a> SimulatorModelQueryView<'a> {
             tasks,
         })
     }
+
+    pub(crate) fn has_tasks(&self) -> bool {
+        !self.tasks.is_empty()
+    }
 }
 
 impl<'a> QueryEngineModel for SimulatorModelQueryView<'a> {

@@ -6,7 +6,6 @@ export type { BinnedSpanSec } from '../../../../../generated/ts-bindings/BinnedS
 export type { BulkTimelineRequest } from '../../../../../generated/ts-bindings/BulkTimelineRequest';
 export type { BulkTimelinesResponse } from '../../../../../generated/ts-bindings/BulkTimelinesResponse';
 export type { BulkTimelinesResponseEntry } from '../../../../../generated/ts-bindings/BulkTimelinesResponseEntry';
-export type { CapacityDecl } from '../../../../../generated/ts-bindings/CapacityDecl';
 export type { CapacityKind } from '../../../../../generated/ts-bindings/CapacityKind';
 export type { CategoricalDecl } from '../../../../../generated/ts-bindings/CategoricalDecl';
 export type { CategoricalSeries } from '../../../../../generated/ts-bindings/CategoricalSeries';
@@ -27,10 +26,7 @@ export type { EntityRef } from '../../../../../generated/ts-bindings/EntityRef';
 export type { EntityScope } from '../../../../../generated/ts-bindings/EntityScope';
 export type { EntitySortKey } from '../../../../../generated/ts-bindings/EntitySortKey';
 export type { FiniteStateMachine } from '../../../../../generated/ts-bindings/FiniteStateMachine';
-export type { FsmStateTypeDecl } from '../../../../../generated/ts-bindings/FsmStateTypeDecl';
 export type { FsmTransition } from '../../../../../generated/ts-bindings/FsmTransition';
-export type { FsmTransitionDecl } from '../../../../../generated/ts-bindings/FsmTransitionDecl';
-export type { FsmTypeDecl } from '../../../../../generated/ts-bindings/FsmTypeDecl';
 export type { FsmUsage } from '../../../../../generated/ts-bindings/FsmUsage';
 export type { DynamicList } from '../../../../../generated/ts-bindings/DynamicList';
 export type { Operator } from '../../../../../generated/ts-bindings/Operator';
@@ -60,7 +56,7 @@ export type { ResourceTimelineBinned } from '../../../../../generated/ts-binding
 export type { ResourceTimelineBinnedByState } from '../../../../../generated/ts-bindings/ResourceTimelineBinnedByState';
 export type { ResourceTimelineRequest } from '../../../../../generated/ts-bindings/ResourceTimelineRequest';
 export type { ResourceTree } from '../../../../../generated/ts-bindings/ResourceTree';
-export type { ResourceTypeDecl } from '../../../../../generated/ts-bindings/ResourceTypeDecl';
+export type { ResourceTypePresentation } from '../../../../../generated/ts-bindings/ResourceTypePresentation';
 export type { SingleTimelineRequest } from '../../../../../generated/ts-bindings/SingleTimelineRequest';
 export type { SingleTimelineResponse } from '../../../../../generated/ts-bindings/SingleTimelineResponse';
 export type { Sort } from '../../../../../generated/ts-bindings/Sort';

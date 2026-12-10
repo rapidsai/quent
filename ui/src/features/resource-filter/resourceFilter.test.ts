@@ -36,8 +36,16 @@ const worker = group('worker-a', 'Worker A', [gpu0, gpu1]);
 const root = group('query', 'Query resources', [worker, cpu0]);
 const entities = {
   resource_types: {
-    gpu: { name: 'gpu', display_order: [{ Type: 'task' }, { Type: 'transfer' }], capacities: [] },
-    cpu: { name: 'cpu', display_order: [{ Type: 'task' }], capacities: [] },
+    gpu: {
+      schema_path: 'Gpu',
+      display_order: [{ Type: 'Workload::Task' }, { Type: 'Io::Transfer' }],
+      capacity_quantities: {},
+    },
+    cpu: {
+      schema_path: 'Cpu',
+      display_order: [{ Type: 'Workload::Task' }],
+      capacity_quantities: {},
+    },
   },
 } satisfies Pick<QueryEntities, 'resource_types'>;
 
@@ -83,14 +91,21 @@ describe('filterResourceTree', () => {
   });
 
   it('matches selected FSM declarations as alternatives', () => {
-    const result = filter({ fsmTypes: ['transfer', 'task'] });
+    const result = filter({ fsmTypes: ['Io::Transfer', 'Workload::Task'] });
 
     expect(result.directMatchIds).toEqual(new Set(['gpu-0', 'gpu-1', 'cpu-0']));
     expect(result.filteredItems.map(item => item.id)).toEqual(['gpu-0', 'gpu-1', 'cpu-0']);
   });
 
+  it('matches FSM type paths case-sensitively and includes the namespace', () => {
+    expect(filter({ fsmTypes: ['Workload::task', 'Task'] }).matchCount).toBe(0);
+    expect(filter({ fsmTypes: ['Io::Transfer'] }).directMatchIds).toEqual(
+      new Set(['gpu-0', 'gpu-1'])
+    );
+  });
+
   it('ANDs the search and specific filters', () => {
-    const result = filter({ search: 'GPU 0', fsmTypes: ['task'] });
+    const result = filter({ search: 'GPU 0', fsmTypes: ['Workload::Task'] });
 
     expect(result.directMatchIds).toEqual(new Set(['gpu-0']));
   });

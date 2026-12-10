@@ -39,7 +39,7 @@ import type {
   QueryFilter,
   OperatorFilter,
   QuantitySpec,
-  ResourceTypeDecl,
+  CapacityDecl,
 } from '@quent/utils';
 const Timeline = lazy(() => import('./Timeline').then(mod => ({ default: mod.Timeline })));
 
@@ -55,7 +55,7 @@ type ResourceTimelineProps = {
   showTooltip?: boolean;
   /** Pre-fetched timeline data from bulk endpoint; skips individual fetch when present */
   preloadedData?: SingleTimelineResponse;
-  resourceTypeDecl?: ResourceTypeDecl;
+  capacities?: readonly CapacityDecl[];
   quantitySpecs?: { [key in string]?: QuantitySpec };
   /** Whether dark mode is active. Passed explicitly to decouple from ThemeContext. */
   isDark: boolean;
@@ -81,7 +81,7 @@ export function ResourceTimeline({
   fsmTypeName,
   resourceTypeName,
   showTooltip = true,
-  resourceTypeDecl,
+  capacities,
   quantitySpecs,
   isDark,
   showPlayheadIndicator = false,
@@ -205,7 +205,7 @@ export function ResourceTimeline({
       data.config,
       colorFsmState,
       allFsmsColor,
-      resourceTypeDecl,
+      capacities,
       quantitySpecs
     );
 
@@ -220,7 +220,7 @@ export function ResourceTimeline({
             overlayPreloadedData.config,
             colorFsmState,
             allFsmsColor,
-            resourceTypeDecl,
+            capacities,
             quantitySpecs
           );
           return {
@@ -247,7 +247,7 @@ export function ResourceTimeline({
     fetchedData,
     hasOperatorFilter,
     overlayPreloadedData,
-    resourceTypeDecl,
+    capacities,
     quantitySpecs,
     operatorLabel,
     colorFsmState,

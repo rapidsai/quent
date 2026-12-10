@@ -50,7 +50,7 @@ export interface FsmCapacityQuantitySpec {
 }
 
 export interface FsmCapacityDecl {
-  quantity: string;
+  quantity?: string;
   kind: 'Occupancy' | 'Rate';
 }
 
@@ -129,7 +129,7 @@ export function FsmCapacityChart({
           return;
         }
         const capDecl = getCapacityDecl(resourceId, name);
-        const spec = capDecl ? quantitySpecs[capDecl.quantity] : undefined;
+        const spec = capDecl?.quantity ? quantitySpecs[capDecl.quantity] : undefined;
         const statLabel = spec?.symbol ? `${name} (${spec.symbol})` : name;
         const formatter: (v: number | bigint) => string =
           capDecl && spec ? v => formatQuantity(v, spec, capDecl.kind) : v => formatBytes(v);
