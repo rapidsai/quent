@@ -13,14 +13,6 @@ const packageRoot = fileURLToPath(new URL('..', import.meta.url));
 
 const targets = [`${packageRoot}/README.md`, `${packageRoot}/AGENTS.md`];
 
-function tableOptions(options: string[]): string {
-  const groups: string[] = [];
-  for (let index = 0; index < options.length; index += 4) {
-    groups.push(options.slice(index, index + 4).join(', '));
-  }
-  return groups.join('<br>') || '—';
-}
-
 function generatedCatalog(): string {
   const commands = [...askCommandRegistry.values()].map(command => ({
     id: command.id,
@@ -33,7 +25,7 @@ function generatedCatalog(): string {
   const summary = commands
     .map(
       command =>
-        `| \`${command.id}\` | ${command.explanation} | ${tableOptions(command.options)} | \`${command.outputSchema}\` |`
+        `| \`${command.id}\` | ${command.explanation} | ${command.options.join(', ') || '—'} | \`${command.outputSchema}\` |`
     )
     .join('\n');
   const exits = Object.entries(cliExitCodes)
