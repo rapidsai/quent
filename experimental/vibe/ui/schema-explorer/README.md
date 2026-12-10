@@ -30,8 +30,8 @@ the page.
 
 ## YAML WebAssembly
 
-The editor parses YAML through `openSchemaFromYaml` from `@quent/schema`. Regenerate the
-local bindings after changing that crate:
+The editor parses YAML through `openSchemaFromYaml` from `@quent/schema`.
+Regenerate the local bindings after changing that crate:
 
 ```sh
 pixi run --frozen pnpm --dir experimental/vibe/ui wasm:build
