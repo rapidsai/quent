@@ -15,6 +15,7 @@ uuid = { workspace = true }
 [dev-dependencies]
 quent-events = { workspace = true }
 quent-instrumentation = { path = "../../../../../crates/instrumentation" }
+quent-schema-wasm = { path = "../../../../../crates/schema/wasm" }
 quent-simulator = { path = "../../application" }
 quent-simulator-analyzer = { path = "../../analyzer" }
 quent-simulator-store = { path = "../../store" }
@@ -22,4 +23,5 @@ quent-store = { path = "../../../../../crates/store", features = ["io-ndjson"] }
 quent-query-engine-analyzer = { path = "../../../../../domains/query_engine/analyzer" }
 quent-query-engine-ui = { path = "../../../../../domains/query_engine/ui" }
 quent-ui = { path = "../../../../../crates/ui" }
+serde_json.workspace = true
 tempfile = "3"

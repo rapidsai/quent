@@ -361,4 +361,13 @@ pub struct QueryBundle<E = EntityRef> {
     pub start_time_unix_ns: TimeUnixNanoSec,
     /// The duration of this query, in seconds.
     pub duration_s: TimeSec,
+
+    /// The event model schema.
+    ///
+    /// This is best inspected by passing the field to `openSchema()` of the
+    /// @quent/schema TS library.
+    // This override describes the Serde-serialized schema as an opaque object
+    // in TypeScript.
+    #[ts(type = "Record<string, unknown>")]
+    pub schema: &'static quent_schema::Schema,
 }

@@ -3002,6 +3002,7 @@ dependencies = [
  "async-trait",
  "quent-analyzer",
  "quent-dynamic-attributes",
+ "quent-schema",
  "quent-time",
  "quent-ui",
  "serde",
@@ -3152,6 +3153,7 @@ dependencies = [
  "quent-io",
  "quent-query-engine-analyzer",
  "quent-query-engine-ui",
+ "quent-schema-wasm",
  "quent-simulator",
  "quent-simulator-analyzer",
  "quent-simulator-instrumentation",
@@ -3159,6 +3161,7 @@ dependencies = [
  "quent-store",
  "quent-time",
  "quent-ui",
+ "serde_json",
  "tempfile",
  "uuid",
 ]
