@@ -5,6 +5,7 @@
 
 use quent_constraints::{Constraint, utils::bullet_list};
 use quent_fsm::{Fsm, FsmConstraint};
+use quent_ref_target::RefTarget;
 use quent_schema::{
     Annotations, DataType, Identifier, Path,
     visitor::{Cursor, Element, Visitor},
@@ -41,8 +42,10 @@ pub use builder::{BuildError, ResourceBuilder, ResourceParts};
 /// 5. The resource named by a usage or bounds is a declared resource.
 /// 6. A usage claims only capacities declared by its resource.
 /// 7. A usage record is used only as data carried by an entity reference and
-///    cannot be nested in a list within that data.
-/// 8. A bounds record is used only by events of the resource it names.
+///    cannot be nested in a list within that data. An explicit reference target
+///    must match the resource named by the usage record.
+/// 8. A bounds record is used only by events of the resource it names and
+///    cannot be carried by an entity reference.
 /// 9. Bounds records may be optional, but cannot be used in a list.
 ///
 /// ## Unit resources
@@ -115,6 +118,23 @@ impl Resource {
     /// Constraint identifier.
     pub const NAME: &'static str = "quent.resource.v0.1.0";
 
+    /// Decodes the resource constraint attached to these annotations, if any.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the constraint payload is missing or invalid.
+    pub fn try_from_annotations(annotations: &Annotations) -> Result<Option<Self>, String> {
+        let Some(constraint) = annotations.constraint(Self::NAME) else {
+            return Ok(None);
+        };
+        let raw = constraint
+            .data()
+            .ok_or_else(|| "constraint data is missing".to_string())?;
+        serde_json::from_str(raw)
+            .map(Some)
+            .map_err(|error| format!("failed to decode resource: {error}"))
+    }
+
     /// Encode this resource as a constraint payload.
     ///
     /// # Errors
@@ -158,6 +178,7 @@ struct BoundsRecord {
 struct RecordRef {
     record: Path,
     on_entity_ref: bool,
+    ref_target: Option<RefTarget>,
     in_list: bool,
     in_reference_list: bool,
     entity: Option<(Path, bool)>,
@@ -250,17 +271,28 @@ impl Visitor for ResourceConstraint {
             // Record roles are visited after entity fields, so references are
             // resolved in `finish`.
             Element::DataType(DataType::Record(record)) => {
-                let entity_ref_index = cursor.elements().iter().rposition(|element| {
-                    matches!(element, Element::DataType(DataType::EntityRef { .. }))
-                });
+                let entity_ref =
+                    cursor
+                        .elements()
+                        .iter()
+                        .enumerate()
+                        .rev()
+                        .find_map(|(index, element)| match element {
+                            Element::DataType(DataType::EntityRef { annotations, .. }) => {
+                                Some((index, annotations))
+                            }
+                            _ => None,
+                        });
                 self.record_refs.push(RecordRef {
                     record: record.clone(),
-                    on_entity_ref: entity_ref_index.is_some(),
+                    on_entity_ref: entity_ref.is_some(),
+                    ref_target: entity_ref
+                        .and_then(|(_, annotations)| RefTarget::from_annotations(annotations)),
                     in_list: cursor
                         .elements()
                         .iter()
                         .any(|element| matches!(element, Element::DataType(DataType::List(_)))),
-                    in_reference_list: entity_ref_index.is_some_and(|index| {
+                    in_reference_list: entity_ref.is_some_and(|(index, _)| {
                         cursor.elements()[index + 1..]
                             .iter()
                             .any(|element| matches!(element, Element::DataType(DataType::List(_))))
@@ -322,6 +354,7 @@ impl Visitor for ResourceConstraint {
         for RecordRef {
             record,
             on_entity_ref,
+            ref_target,
             in_list,
             in_reference_list,
             entity,
@@ -340,6 +373,16 @@ impl Visitor for ResourceConstraint {
                 if !on_entity_ref {
                     errors.push(ResourceError::UsageNotOnReference {
                         location: location.clone(),
+                    });
+                    continue;
+                }
+                if let Some(target) = ref_target
+                    && target.as_ref() != &usage.resource
+                {
+                    errors.push(ResourceError::UsageTargetMismatch {
+                        location: location.clone(),
+                        target: target.as_ref().clone(),
+                        resource: usage.resource.clone(),
                     });
                     continue;
                 }
@@ -375,6 +418,12 @@ impl Visitor for ResourceConstraint {
             } else if let Some(bounds) = bounds_records.get(record) {
                 if *in_list {
                     errors.push(ResourceError::BoundsInList {
+                        location: location.clone(),
+                    });
+                    continue;
+                }
+                if *on_entity_ref {
+                    errors.push(ResourceError::BoundsOnReference {
                         location: location.clone(),
                     });
                     continue;
@@ -463,35 +512,21 @@ impl ResourceConstraint {
         cursor: &Cursor,
         annotations: &Annotations,
     ) -> Option<Resource> {
-        match parse_resource_annotation(annotations) {
-            None => None,
-            Some(Err(message)) => {
+        match Resource::try_from_annotations(annotations) {
+            Ok(resource) => resource,
+            Err(message) => {
                 self.errors.push(ResourceError::InvalidData {
                     location: cursor.to_string(),
                     message,
                 });
                 None
             }
-            Some(Ok(resource)) => Some(resource),
         }
     }
 }
 
 impl Constraint for ResourceConstraint {
     const NAME: &'static str = Resource::NAME;
-}
-
-/// Parse the [`Resource`] variant attached to `annotations`.
-///
-/// Return `None` when no resource constraint is attached and an error when its
-/// data is missing or invalid.
-fn parse_resource_annotation(annotations: &Annotations) -> Option<Result<Resource, String>> {
-    let constraint = annotations.constraint(Resource::NAME)?;
-    Some(match constraint.data() {
-        None => Err("constraint data is missing".to_string()),
-        Some(raw) => serde_json::from_str::<Resource>(raw)
-            .map_err(|e| format!("failed to decode resource: {e}")),
-    })
 }
 
 /// Decode a valid FSM topology, leaving malformed data to [`FsmConstraint`].
@@ -532,6 +567,12 @@ pub enum ResourceError {
     },
     #[error("{location}: a usage record is used outside an entity reference")]
     UsageNotOnReference { location: String },
+    #[error("{location}: reference targets \"{target}\" but the usage record names \"{resource}\"")]
+    UsageTargetMismatch {
+        location: String,
+        target: Path,
+        resource: Path,
+    },
     #[error("{location}: a usage record cannot be nested in list-valued reference data")]
     UsageInList { location: String },
     #[error("entity \"{entity}\" uses resource \"{resource}\" but is not an FSM")]
@@ -549,6 +590,8 @@ pub enum ResourceError {
     ForeignBounds { location: String, resource: Path },
     #[error("{location}: a bounds record cannot be used in a list")]
     BoundsInList { location: String },
+    #[error("{location}: a bounds record cannot be carried by an entity reference")]
+    BoundsOnReference { location: String },
     #[error(
         "{location}: bounds declare \"{capacity}\", which resource \"{resource}\" does not bound"
     )]

@@ -243,13 +243,9 @@ fn validate_names(schema: &Schema, options: &Options) -> Result<(), GenerateErro
         {
             return Err(GenerateError::NameCollision { name: entity_name });
         }
-        let mut scope = [
-            format!("{entity_name}Id"),
-            format!("{entity_name}Observer"),
-            format!("{entity_name}Handle"),
-        ]
-        .into_iter()
-        .collect::<std::collections::BTreeSet<_>>();
+        let mut scope = [format!("{entity_name}Id"), format!("{entity_name}Observer")]
+            .into_iter()
+            .collect::<std::collections::BTreeSet<_>>();
         let mut fsm_variants = Fsm::try_from_entity(entity)
             .ok()
             .flatten()

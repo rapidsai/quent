@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 /// An error from selecting contexts, storing entities, or loading events.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum Error {
     #[error("entity {0} has no events")]
     EmptyEventSequence(Uuid),
@@ -30,6 +31,14 @@ pub enum Error {
     ContextNotDirectory(PathBuf),
     #[error("context model `{actual}` does not match expected model `{expected}`")]
     ModelMismatch { expected: String, actual: String },
+    #[error(
+        "schema mismatch in context `{context}` (recorded model `{actual}`, expected model `{expected}`)"
+    )]
+    SchemaMismatch {
+        context: Uuid,
+        expected: String,
+        actual: String,
+    },
     #[error("event file `{path}` requires the `{feature}` feature for `{format}` data")]
     DisabledFormat {
         path: PathBuf,
@@ -49,4 +58,6 @@ pub enum Error {
         #[source]
         source: quent_io::ImporterError,
     },
+    #[error(transparent)]
+    RefTree(#[from] quent_ref_tree::analysis::Error),
 }

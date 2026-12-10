@@ -7,7 +7,6 @@ import { useCallback, useDeferredValue, useEffect, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { fetchSingleTimeline, DEFAULT_STALE_TIME } from '@quent/client';
 import {
-  DEFAULT_TIMELINE_HEIGHT,
   ResourceColumn,
   UsageColumn,
   buildBulkParamsForItem,
@@ -38,25 +37,30 @@ import {
   selectedTypesAtom,
 } from '@/atoms/resourceTree';
 import { findAncestorNames, resolvePinnedRows } from '@/features/pinned-rows/pinnedRows';
-import { ResourceFilterSearch } from '@/features/resource-filter/ResourceFilterSearch';
 import { filterResourceTree } from '@/features/resource-filter/resourceFilter';
 import {
   useAutoExpandMatchingAncestors,
   useExpandedIds,
-  useInitializeDisclosureExpansion,
+  useInitializeAttachedRows,
 } from '@/hooks/useExpandedIds';
-import { usePinnedCollapsed, usePinnedIds } from '@/hooks/usePinnedIds';
+import { usePinnedIds } from '@/hooks/usePinnedIds';
 import { PinnedRowPath } from './PinnedRowPath';
-import { TIMELINE_SUB_ROW_DISCLOSURE_HEIGHT, type ResourceTimelineSubRow } from './sub-rows';
+import { ResourceViewsMenu } from './ResourceViewsMenu';
+import type { ResourceTimelineSubRow } from './sub-rows';
+import { TimelineTreeFilterControls } from './TimelineTreeFilterControls';
 import {
   TimelineTreeTable,
   useTimelineTreeSetup,
   type TimelineTreeControls,
   type TimelineTreeItem,
   type TimelineTreeModel,
-  type PinningControls,
   type RowPinning,
 } from './TimelineTreeTable';
+import type {
+  TimelineTreeFilterSummary,
+  TimelineTreePinningSource,
+} from './timelineTreeComposition';
+import { useCombinedTimelineTreePinning } from './timelineTreeComposition';
 
 function getRootResourceGroupId(resourceTree: ResourceTree<EntityRef>): string | null {
   if (!('ResourceGroup' in resourceTree)) {
@@ -65,9 +69,14 @@ function getRootResourceGroupId(resourceTree: ResourceTree<EntityRef>): string |
   return unpackEntityRef(resourceTree.ResourceGroup.id).id;
 }
 
-export interface ResourceTimelinesTreeModel extends TimelineTreeModel, TimelineTreeControls {
-  filterMatchCount: number;
-  isFilterActive: boolean;
+export interface ResourceTimelinesTreeModel
+  extends TimelineTreeModel, Omit<TimelineTreeControls, 'filters' | 'pinning'> {
+  filter: TimelineTreeFilterSummary;
+  filterOptions: {
+    fsmTypes: string[];
+    resourceTypes: string[];
+  };
+  pinningSource: TimelineTreePinningSource;
   rootItem: TreeTableItem;
   showOthers: boolean;
 }
@@ -80,6 +89,24 @@ function getEntityName(item: TreeTableItem): string | undefined {
   return 'instance_name' in item.entity ? (item.entity.instance_name ?? undefined) : undefined;
 }
 
+function markSubRowsAttached(item: TreeTableItem, subRowTypes: ReadonlySet<string>): TreeTableItem {
+  if (!item.children?.length) {
+    return item;
+  }
+  return {
+    ...item,
+    children: item.children.map(child => {
+      const next = markSubRowsAttached(child, subRowTypes);
+      return subRowTypes.has(child.type)
+        ? {
+            ...next,
+            rowPlacement: 'attached',
+          }
+        : next;
+    }),
+  };
+}
+
 export interface ResourceTimelinesTreeProps {
   engineId: string;
   queryBundle: QueryBundle<EntityRef>;
@@ -87,19 +114,8 @@ export interface ResourceTimelinesTreeProps {
   seedRootExpanded?: boolean;
 }
 
-// Rows from another tree in the same table (the NVTX tree) that share this model's pinned
-// section and "pin all" button.
-export interface SiblingPinning {
-  // The sibling tree before any filter, and as it is displayed now.
-  fullRoots: readonly TimelineTreeItem[];
-  displayedRoots: readonly TimelineTreeItem[];
-  // Matching rows of the sibling tree that "pin all" should include.
-  matchIds: readonly string[];
-}
-
 interface UseResourceTimelinesTreeModelProps extends ResourceTimelinesTreeProps {
   isDark: boolean;
-  siblingPinning?: SiblingPinning;
 }
 
 // QueryResourceTree reuses the model to combine multiple trees in one table.
@@ -110,19 +126,21 @@ export function useResourceTimelinesTreeModel({
   isDark,
   subRows = EMPTY_SUB_ROWS,
   seedRootExpanded = true,
-  siblingPinning,
 }: UseResourceTimelinesTreeModelProps): ResourceTimelinesTreeModel {
   const { entities, resource_tree: resourceTree } = queryBundle;
   const durationSeconds = queryBundle.duration_s;
   const [selectedTypes, setSelectedTypes] = useAtom(selectedTypesAtom);
   const [selectedFsmTypes, setSelectedFsmTypes] = useAtom(selectedFsmTypesAtom);
   const [rootResourceType, setRootResourceType] = useAtom(rootResourceTypeAtom);
-  const [resourceFilter, setResourceFilter] = useAtom(resourceFilterAtom);
+  const [resourceFilter] = useAtom(resourceFilterAtom);
   const deferredResourceFilter = useDeferredValue(resourceFilter);
 
   const rootItem = useMemo(
     () => transformResourceTree(entities, resourceTree),
     [resourceTree, entities]
+  );
+  const { expandedIds, handleExpandChange } = useExpandedIds(
+    seedRootExpanded ? rootItem.id : undefined
   );
   const indicatorItemIds = useHighlightedItemIds(rootItem);
   const resourceFilterResult = useMemo(
@@ -175,30 +193,31 @@ export function useResourceTimelinesTreeModel({
     (item: TreeTableItem) => subRows.reduce((current, subRow) => subRow.injectRows(current), item),
     [subRows]
   );
+  const subRowsByType = useMemo(
+    () => new Map(subRows.map(subRow => [subRow.rowType, subRow])),
+    [subRows]
+  );
+  const subRowTypes = useMemo(() => new Set(subRowsByType.keys()), [subRowsByType]);
   // The whole tree with sub-rows, before any filter. Pinned rows are looked up here.
-  const fullTree = useMemo(() => injectSubRows(rootItem), [injectSubRows, rootItem]);
+  const fullTree = useMemo(
+    () => markSubRowsAttached(injectSubRows(rootItem), subRowTypes),
+    [injectSubRows, rootItem, subRowTypes]
+  );
   const showNestedChartRows = useShowNestedChartRows();
-  const disclosureExpansion = useMemo(() => {
-    const subRowsByDisclosureType = new Map(
-      subRows.map(subRow => [subRow.disclosureRowType, subRow])
-    );
-    const expansion: { id: string; ownerId?: string }[] = [];
+  const attachedRowIds = useMemo(() => {
+    const rowIds: string[] = [];
     const visit = (item: TimelineTreeItem) => {
       for (const child of item.children ?? []) {
-        const subRow = subRowsByDisclosureType.get(child.type);
-        if (subRow) {
-          expansion.push({
-            id: child.id,
-            ...(subRow.expandOwnerByDefault ? { ownerId: item.id } : {}),
-          });
+        if (subRowTypes.has(child.type)) {
+          rowIds.push(child.id);
         }
         visit(child);
       }
     };
     visit(fullTree as TimelineTreeItem);
-    return expansion;
-  }, [fullTree, subRows]);
-  useInitializeDisclosureExpansion(disclosureExpansion, showNestedChartRows);
+    return rowIds;
+  }, [fullTree, subRowTypes]);
+  useInitializeAttachedRows(attachedRowIds, showNestedChartRows);
 
   const trees = useMemo(() => {
     if (!resourceFilterResult.isActive) {
@@ -212,7 +231,7 @@ export function useResourceTimelinesTreeModel({
     }
 
     const filteredRoot = { ...rootItem, children: resourceFilterResult.filteredItems };
-    return injectSubRows(filteredRoot).children ?? [];
+    return markSubRowsAttached(injectSubRows(filteredRoot), subRowTypes).children ?? [];
   }, [
     fullTree,
     injectSubRows,
@@ -220,46 +239,30 @@ export function useResourceTimelinesTreeModel({
     resourceFilterResult.filteredItems,
     resourceFilterResult.isActive,
     rootItem,
+    subRowTypes,
   ]);
 
-  const { pinnedIds, togglePin, pinMany, clearPins, movePin } = usePinnedIds();
-  const { isPinnedCollapsed, togglePinnedCollapsed } = usePinnedCollapsed();
-  // A pin whose row a filter has removed is hidden, not forgotten; clearing the filter restores it.
-  const { shownItems: pinnedItems, hiddenCount: hiddenPinnedCount } = useMemo(() => {
-    // Rows that are pinned with their owner (Entities) cannot be pinned on their own, so an id
-    // for one, such as from an old shared link, is ignored.
-    const ownedRowIds = new Set<string>();
-    const collectOwnedRows = (item: TimelineTreeItem) => {
-      if (subRows.some(subRow => subRow.pinsWithOwner && subRow.matches(item))) {
-        ownedRowIds.add(item.id);
-      }
-      item.children?.forEach(collectOwnedRows);
-    };
-    collectOwnedRows(fullTree as TimelineTreeItem);
-    const standalonePinnedIds = new Set([...pinnedIds].filter(id => !ownedRowIds.has(id)));
-
-    const resolved = resolvePinnedRows(
-      standalonePinnedIds,
-      [fullTree, ...(siblingPinning?.fullRoots ?? [])],
-      [...trees, ...(siblingPinning?.displayedRoots ?? [])]
-    );
-    // A pinned copy shows only the disclosure rows pinned with it (each with its chart row), not
-    // the rest of its subtree.
-    const shownItems = resolved.shownItems.map(item => {
+  const { pinnedIds } = usePinnedIds();
+  // The root and attached chart sub-rows cannot be pinned independently.
+  const isPinnable = useCallback(
+    (item: TimelineTreeItem) =>
+      item.id !== rootItem.id && !subRows.some(subRow => subRow.matches(item)),
+    [rootItem.id, subRows]
+  );
+  const preparePinnedItem = useCallback(
+    (item: TimelineTreeItem) => {
       const ownedRows = (item.children ?? []).filter(child =>
-        subRows.some(subRow => subRow.pinsWithOwner && subRow.disclosureRowType === child.type)
+        subRows.some(subRow => subRow.pinsWithOwner && subRow.matches(child))
       );
       return { ...item, children: ownedRows.length > 0 ? ownedRows : undefined };
-    });
-    return { shownItems, hiddenCount: resolved.hiddenCount };
-  }, [
-    fullTree,
-    pinnedIds,
-    siblingPinning?.displayedRoots,
-    siblingPinning?.fullRoots,
-    subRows,
-    trees,
-  ]);
+    },
+    [subRows]
+  );
+  // A pin whose row a filter has removed is hidden, not forgotten; clearing the filter restores it.
+  const { shownItems: pinnedItems } = useMemo(() => {
+    const resolved = resolvePinnedRows(pinnedIds, [fullTree], trees, isPinnable);
+    return { shownItems: resolved.shownItems.map(preparePinnedItem) };
+  }, [fullTree, isPinnable, pinnedIds, preparePinnedItem, trees]);
   const getPinnedRowDescription = useCallback(
     (item: TimelineTreeItem) => {
       // A row pinned with its owner (Entities) is drawn under that owner, which already has the path.
@@ -276,18 +279,7 @@ export function useResourceTimelinesTreeModel({
     },
     [entities.workers, fullTree, subRows]
   );
-  // The root group is already summarized by the overview bar, so it has no pin button.
-  const isPinnable = useCallback(
-    (item: TimelineTreeItem) =>
-      item.id !== rootItem.id &&
-      !subRows.some(
-        subRow =>
-          subRow.disclosureRowType === item.type || (subRow.pinsWithOwner && subRow.matches(item))
-      ),
-    [rootItem.id, subRows]
-  );
-  // Matches the user can pin with "pin all": the matching resource rows, in tree order, then the
-  // sibling tree's matches. Entities and Operators rows are left out for now, and so is the root.
+  // Entities and Operators rows are left out of "pin all" for now, and so is the root.
   const pinnableMatchIds = useMemo(() => {
     const { directMatchIds } = resourceFilterResult;
     const ids: string[] = [];
@@ -299,8 +291,8 @@ export function useResourceTimelinesTreeModel({
       item.children?.forEach(visit);
     };
     (trees as TimelineTreeItem[]).forEach(visit);
-    return [...ids, ...(siblingPinning?.matchIds ?? [])];
-  }, [resourceFilterResult, rootItem.id, siblingPinning?.matchIds, subRows, trees]);
+    return ids;
+  }, [resourceFilterResult, rootItem.id, subRows, trees]);
   const getRowName = useCallback(
     (item: TimelineTreeItem) =>
       subRows.find(subRow => subRow.matches(item))?.label ??
@@ -311,28 +303,6 @@ export function useResourceTimelinesTreeModel({
   const rowPinning = useMemo<RowPinning>(
     () => ({ isPinnable, getName: getRowName, getDescription: getPinnedRowDescription }),
     [getPinnedRowDescription, getRowName, isPinnable]
-  );
-  const pinning = useMemo<PinningControls>(
-    () => ({
-      items: pinnedItems as TimelineTreeItem[],
-      hiddenCount: hiddenPinnedCount,
-      ids: pinnedIds,
-      onToggle: togglePin,
-      isCollapsed: isPinnedCollapsed,
-      onToggleCollapsed: togglePinnedCollapsed,
-      onClear: clearPins,
-      onReorder: movePin,
-    }),
-    [
-      clearPins,
-      hiddenPinnedCount,
-      isPinnedCollapsed,
-      movePin,
-      pinnedIds,
-      pinnedItems,
-      togglePin,
-      togglePinnedCollapsed,
-    ]
   );
   // Only real resources and groups have bulk timeline data; sub-rows load their own.
   const pinnedBulkItems = useMemo(
@@ -345,9 +315,6 @@ export function useResourceTimelinesTreeModel({
   );
   const firstResourceTimelineId = trees[0]?.id ?? null;
 
-  const { expandedIds, handleExpandChange } = useExpandedIds(
-    seedRootExpanded ? rootItem.id : undefined
-  );
   const bulkRootItem = useMemo(
     () =>
       !resourceFilterResult.isActive || resourceFilter.showOthers
@@ -421,12 +388,16 @@ export function useResourceTimelinesTreeModel({
   });
 
   const renderLabel = useCallback(
-    (item: TimelineTreeItem, description?: ReactNode, isPinned?: boolean) => {
+    (item: TimelineTreeItem, description?: ReactNode) => {
       const subRow = subRows.find(candidate => candidate.matches(item));
       if (subRow) {
         return subRow.renderLabel(item, description);
       }
 
+      const viewOptions = (item.children ?? []).flatMap(child => {
+        const childSubRow = subRowsByType.get(child.type);
+        return childSubRow ? [{ id: child.id, label: childSubRow.label }] : [];
+      });
       const selectedType = selectedTypes.get(item.id) || item.availableResourceTypes?.[0] || '';
       const groupDeclaration =
         entities.resource_group_types[
@@ -437,32 +408,36 @@ export function useResourceTimelinesTreeModel({
         groupDeclaration
       );
       return (
-        <ResourceColumn
-          item={item as TreeTableItem}
-          description={description}
-          className={isPinned ? undefined : 'cursor-pointer'}
-          selectedType={selectedType}
-          onTypeChange={(itemId, newType) => {
-            setSelectedTypes(previous => new Map(previous).set(itemId, newType));
-            if (itemId === rootItem.id) {
-              setRootResourceType(newType);
-            }
-          }}
-          availableFsmTypes={availableFsmTypes}
-          selectedFsmType={resolveResourceFsmType({
-            resourceType: entities.resource_types[selectedType],
-            selectedFsmType: selectedFsmTypes.get(item.id),
-            resourceGroupType: groupDeclaration,
-          })}
-          onFsmChange={(itemId, fsmType) => {
-            setSelectedFsmTypes(previous => new Map(previous).set(itemId, fsmType));
-          }}
-        />
+        <div className="flex min-w-0 items-center">
+          <ResourceColumn
+            item={item as TreeTableItem}
+            description={description}
+            className="min-w-0 flex-1"
+            selectedType={selectedType}
+            onTypeChange={(itemId, newType) => {
+              setSelectedTypes(previous => new Map(previous).set(itemId, newType));
+              if (itemId === rootItem.id) {
+                setRootResourceType(newType);
+              }
+            }}
+            availableFsmTypes={availableFsmTypes}
+            selectedFsmType={resolveResourceFsmType({
+              resourceType: entities.resource_types[selectedType],
+              selectedFsmType: selectedFsmTypes.get(item.id),
+              resourceGroupType: groupDeclaration,
+            })}
+            onFsmChange={(itemId, fsmType) => {
+              setSelectedFsmTypes(previous => new Map(previous).set(itemId, fsmType));
+            }}
+          />
+          <ResourceViewsMenu options={viewOptions} onActiveChange={onExpandChange} />
+        </div>
       );
     },
     [
       entities.resource_types,
       entities.resource_group_types,
+      onExpandChange,
       rootItem.id,
       selectedFsmTypes,
       selectedTypes,
@@ -470,6 +445,7 @@ export function useResourceTimelinesTreeModel({
       setSelectedFsmTypes,
       setSelectedTypes,
       subRows,
+      subRowsByType,
     ]
   );
 
@@ -477,7 +453,7 @@ export function useResourceTimelinesTreeModel({
     (item: TimelineTreeItem) => {
       const subRow = subRows.find(candidate => candidate.matches(item));
       if (subRow) {
-        return subRow.renderTimeline(item, expandedIds.has(item.id));
+        return subRow.renderTimeline(item);
       }
 
       return (
@@ -502,53 +478,34 @@ export function useResourceTimelinesTreeModel({
       selectedFsmTypes,
       selectedTypes,
       subRows,
-      expandedIds,
     ]
   );
-  // A disclosure row is a thin header while closed. While open it draws the chart, so it is as
-  // tall as one.
-  const getRowHeight = useCallback(
-    (item: TimelineTreeItem) =>
-      subRows.some(subRow => subRow.disclosureRowType === item.type) && !expandedIds.has(item.id)
-        ? TIMELINE_SUB_ROW_DISCLOSURE_HEIGHT
-        : DEFAULT_TIMELINE_HEIGHT,
-    [expandedIds, subRows]
+  const pinningSource = useMemo<TimelineTreePinningSource>(
+    () => ({
+      fullRoots: [fullTree],
+      displayedRoots: trees as TimelineTreeItem[],
+      isPinnable,
+      preparePinnedItem,
+    }),
+    [fullTree, isPinnable, preparePinnedItem, trees]
   );
 
   return {
-    filterMatchCount: resourceFilterResult.matchCount,
-    isFilterActive: resourceFilterResult.isActive,
+    filter: {
+      isActive: resourceFilterResult.isActive,
+      matchCount: resourceFilterResult.matchCount,
+      pinnableMatchIds,
+    },
+    filterOptions: {
+      fsmTypes: fsmTypeOptions,
+      resourceTypes: resourceTypeOptions,
+    },
+    pinningSource,
     rootItem,
     showOthers: resourceFilter.showOthers,
     trees: trees as TimelineTreeItem[],
-    pinning,
     rowPinning,
-    getRowHeight,
     emptyMessage: 'No resources match this filter.',
-    filters: (
-      <>
-        <ResourceFilterSearch
-          fsmTypes={fsmTypeOptions}
-          matchCount={resourceFilterResult.matchCount}
-          matchIds={pinnableMatchIds}
-          onPinMany={pinMany}
-          pinnedIds={pinnedIds}
-          onFsmTypesChange={fsmTypes => setResourceFilter(current => ({ ...current, fsmTypes }))}
-          onResourceTypesChange={resourceTypes =>
-            setResourceFilter(current => ({ ...current, resourceTypes }))
-          }
-          onSearchChange={search => setResourceFilter(current => ({ ...current, search }))}
-          onShowOthersChange={showOthers =>
-            setResourceFilter(current => ({ ...current, showOthers }))
-          }
-          resourceTypes={resourceTypeOptions}
-          search={resourceFilter.search}
-          selectedFsmTypes={resourceFilter.fsmTypes}
-          selectedResourceTypes={resourceFilter.resourceTypes}
-          showOthers={resourceFilter.showOthers}
-        />
-      </>
-    ),
     initialSelectedItemId: rootItem.id,
     expandedIds,
     highlightedItemIds,
@@ -575,8 +532,19 @@ export function ResourceTimelinesTree({
     subRows,
     seedRootExpanded,
   });
+  const pinningSources = useMemo(() => [resourceTree.pinningSource], [resourceTree.pinningSource]);
+  const { pinning, pinMany } = useCombinedTimelineTreePinning(pinningSources);
+  const filters = (
+    <TimelineTreeFilterControls
+      {...resourceTree.filterOptions}
+      matchCount={resourceTree.filter.matchCount}
+      matchIds={resourceTree.filter.pinnableMatchIds}
+      onPinMany={pinMany}
+      pinnedIds={pinning.ids}
+    />
+  );
   const trees =
-    resourceTree.isFilterActive && resourceTree.showOthers && resourceTree.filterMatchCount === 0
+    resourceTree.filter.isActive && resourceTree.showOthers && resourceTree.filter.matchCount === 0
       ? []
       : [resourceTree];
 
@@ -585,7 +553,7 @@ export function ResourceTimelinesTree({
       durationSeconds={durationSeconds}
       isDark={isDark}
       trees={trees}
-      controls={resourceTree}
+      controls={{ ...resourceTree, filters, pinning }}
     />
   );
 }

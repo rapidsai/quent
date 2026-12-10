@@ -11,12 +11,7 @@ import {
   workerIdFromOperatorTimelineRowId,
 } from '@quent/components';
 import type { EntityRef, QueryBundle } from '@quent/utils';
-import {
-  createSyntheticSubRow,
-  createTimelineSubRow,
-  createTimelineSubRowDisclosure,
-  mapTreeItems,
-} from './subRow';
+import { createSyntheticSubRow, createTimelineSubRow, mapTreeItems } from './subRow';
 
 interface OperatorGanttTimelineSubRowOptions {
   queryBundle: QueryBundle<EntityRef>;
@@ -43,11 +38,7 @@ export function createOperatorGanttTimelineSubRow({
       mapTreeItems(rootItem, (item, children) =>
         workerIds.has(item.id)
           ? [
-              createTimelineSubRowDisclosure(
-                item.id,
-                OPERATOR_TIMELINE_ROW_TYPE,
-                createSyntheticSubRow(operatorTimelineRowId(item.id), OPERATOR_TIMELINE_ROW_TYPE)
-              ),
+              createSyntheticSubRow(operatorTimelineRowId(item.id), OPERATOR_TIMELINE_ROW_TYPE),
               ...children,
             ]
           : children

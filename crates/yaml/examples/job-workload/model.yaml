@@ -1,18 +1,16 @@
-quent: '0.1.0'
+quent: '0.2.0'
 model: job_workload
 
 entities:
   Worker:
     # Generates WorkerUsage and WorkerBounds.
     resource:
-      threads:
-        kind: occupancy
-        known-bounds: true
+      - threads: { kind: occupancy, known-bounds: true }
     events:
       ready:
         attributes:
-          name: string
-          limits: { sets-resource-bounds: true }
+          - name: string
+          - limits: { sets-resource-bounds: true }
 
 fsms:
   Job:
@@ -20,11 +18,11 @@ fsms:
       queued:
         initial: true
         attributes:
-          name: string
-          requested_threads: u64
+          - name: string
+          - requested_threads: u64
         to: [running]
       running:
         attributes:
-          worker: { uses: Worker }
+          - worker: { uses: Worker }
         to: [completed]
       completed: {}

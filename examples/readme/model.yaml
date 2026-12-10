@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 # Quent version used when writing this source.
-quent: '0.1.0'
+quent: '0.2.0'
 # Top-level name of the application event model. This name is re-used in various
 # generated marker types and provides the file name of the generated code.
 model: App
@@ -15,21 +15,21 @@ records:
   Checksum:
     doc: Details of the applied checksum.
     fields:
-      algorithm: string
-      value: string
+      - algorithm: string
+      - value: string
 
   Decompressed:
     doc: Details of the decompression stage.
     fields:
-      algorithm: string
-      ratio: f64
+      - algorithm: string
+      - ratio: f64
 
   Details:
     doc: Compile-time and run-time worker details.
     fields:
-      version: string
+      - version: string
       # `dynamic` stores run-time-defined key-value attributes.
-      custom: dynamic
+      - custom: dynamic
 
 # Entities group one or more event types under an entity type.
 #
@@ -41,23 +41,23 @@ entities:
     events:
       declaration:
         attributes:
-          instance_name: string
+          - instance_name: string
 
   Worker:
     doc: A worker belonging to a cluster.
     events:
       declaration:
         attributes:
-          instance_name: string
+          - instance_name: string
           # Entities can reference other entities in various semantically
           # enriched ways.`scope-ref` is one example of a strongly-typed
           # reference in a tree of entity types. This tree is useful to
           # establish some "preferred" top-down path through which developers
           # typically explore all telemetry. See the `quent-ref-tree` crate for
           # more details.
-          cluster: { scope-ref: Cluster }
+          - cluster: { scope-ref: Cluster }
           # A field using a previously declared record.
-          details: Details
+          - details: Details
 
   # Quent's flexible application event model allows you to easily express
   # traditional telemetry signals. Here is an example of how a stream of info
@@ -70,10 +70,10 @@ entities:
         # explicitly marked `multi`.
         multi: true
         attributes:
-          message: string
+          - message: string
           # `option` maps to Rust's `Option<T>`.
-          source: { option: string }
-          worker: { scope-ref: Worker }
+          - source: { option: string }
+          - worker: { scope-ref: Worker }
 
   # Entities can have multiple events.
   FileStats:
@@ -83,11 +83,11 @@ entities:
       scheduled: {}
       checksum:
         attributes:
-          details: Checksum
-          worker: { scope-ref: Worker }
+          - details: Checksum
+          - worker: { scope-ref: Worker }
       decompressed:
         attributes:
-          details: Decompressed
+          - details: Decompressed
 
   # Resources are entities with capacities that other entities can use. They do
   # not need to be FSMs unless their states are meaningful to the application.
@@ -97,41 +97,41 @@ entities:
     resource:
       # `occupancy` measures an amount held over time. This generates a
       # `QueueUsage` record containing an `entries` field.
-      entries: { kind: occupancy }
+      - entries: { kind: occupancy }
     events:
       declaration:
         attributes:
-          instance_name: string
-          worker: { scope-ref: Worker }
+          - instance_name: string
+          - worker: { scope-ref: Worker }
 
   Cache:
     doc: A cache holding recent items.
     resource:
       # `known-bounds` also generates a `CacheBounds` record.
-      slots: { kind: occupancy, known-bounds: true }
+      - slots: { kind: occupancy, known-bounds: true }
     events:
       declaration:
         attributes:
-          instance_name: string
-          worker: { scope-ref: Worker }
+          - instance_name: string
+          - worker: { scope-ref: Worker }
           # A bounds field reports the resource's current capacity.
-          limits: { sets-resource-bounds: true }
+          - limits: { sets-resource-bounds: true }
 
   MemoryPool:
     doc: A resizable memory pool.
     resource:
-      bytes: { kind: occupancy, known-bounds: true }
+      - bytes: { kind: occupancy, known-bounds: true }
     events:
       declaration:
         attributes:
-          instance_name: string
-          worker: { scope-ref: Worker }
-          limits: { sets-resource-bounds: true }
+          - instance_name: string
+          - worker: { scope-ref: Worker }
+          - limits: { sets-resource-bounds: true }
       # `multi` permits subsequent capacity changes on the same entity.
       resized:
         multi: true
         attributes:
-          limits: { sets-resource-bounds: true }
+          - limits: { sets-resource-bounds: true }
 
 # FSMs are specialized entities that add finite-state-machine semantics to
 # entities.
@@ -148,7 +148,7 @@ fsms:
         initial: true
         attributes:
           # The scope reference places this FSM under `Worker` in the entity tree.
-          worker: { scope-ref: Worker }
+          - worker: { scope-ref: Worker }
         # `to` lists the states that may follow this state.
         to: [running]
       running:
@@ -164,7 +164,7 @@ fsms:
       idle:
         initial: true
         attributes:
-          worker: { scope-ref: Worker }
+          - worker: { scope-ref: Worker }
         to: [active, exit]
       active:
         to: [idle]
@@ -176,17 +176,17 @@ fsms:
       queued:
         initial: true
         attributes:
-          instance_name: string
-          index: u64
-          worker: { scope-ref: Worker }
+          - instance_name: string
+          - index: u64
+          - worker: { scope-ref: Worker }
           # `uses` generates an `EntityRef<Queue, QueueUsage>`. Wrapping it in
           # `option` allows the state to omit that resource claim.
-          use_queue: { option: { uses: Queue } }
+          - use_queue: { option: { uses: Queue } }
         to: [computing]
       computing:
         attributes:
-          use_thread: { option: { uses: Thread } }
-          use_memory: { option: { uses: MemoryPool } }
+          - use_thread: { option: { uses: Thread } }
+          - use_memory: { option: { uses: MemoryPool } }
         # A self-transition makes `computing` a repeatable event.
         to: [computing, exit]
       exit: {}

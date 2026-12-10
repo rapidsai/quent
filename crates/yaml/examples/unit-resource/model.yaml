@@ -1,4 +1,4 @@
-quent: '0.1.0'
+quent: '0.2.0'
 model: unit_resource
 
 entities:
@@ -11,7 +11,7 @@ entities:
     events:
       registered:
         attributes:
-          pool: { scope-ref: ThreadPool }
+          - pool: { scope-ref: ThreadPool }
 
 fsms:
   Task:
@@ -20,6 +20,6 @@ fsms:
         initial: true
         attributes:
           # ThreadUsage is generated from the Thread resource declaration.
-          thread: { scope-ref: Thread, data: ThreadUsage }
+          - thread: { scope-ref: Thread, data: ThreadUsage }
         to: [completed]
       completed: {}

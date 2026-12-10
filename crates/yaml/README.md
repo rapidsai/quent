@@ -5,20 +5,18 @@
 Describe a worker with 16 threads and a job that requests four of them:
 
 ```yaml
-quent: "0.1.0"
+quent: "0.2.0"
 model: job_workload
 
 entities:
   Worker:
     resource:
-      threads:
-        kind: occupancy
-        known-bounds: true
+      - threads: { kind: occupancy, known-bounds: true }
     events:
       ready:
         attributes:
-          name: string
-          limits: { sets-resource-bounds: true }
+          - name: string
+          - limits: { sets-resource-bounds: true }
 
 fsms:
   Job:
@@ -26,12 +24,12 @@ fsms:
       queued:
         initial: true
         attributes:
-          name: string
-          requested_threads: u64
+          - name: string
+          - requested_threads: u64
         to: [running]
       running:
         attributes:
-          worker: { uses: Worker }
+          - worker: { uses: Worker }
         to: [completed]
       completed: {}
 ```
@@ -229,6 +227,10 @@ cargo run --manifest-path crates/yaml/examples/Cargo.toml --bin unit-resource
 A resource can expose a measured capacity instead of being indivisible. An
 `occupancy` usage records a quantity held for the duration of an FSM state.
 
+Put the capacity sequence directly under `resource`. To override a generated
+record name, put the sequence under `resource.capacities` and set
+`usage-record` or `bounds-record` alongside it.
+
 - [YAML model](examples/resource-capacity/model.yaml)
 - [Instrumentation API usage](examples/resource-capacity/src/main.rs)
 
@@ -292,17 +294,17 @@ logs:
   AppLog:
     doc: Application logging sink.
     attributes:
-      target: string
-      file: string
-      line: u32
-      module: string
-      thread_name: string
+      - target: string
+      - file: string
+      - line: u32
+      - module: string
+      - thread_name: string
     levels:
       - name: info
         doc: Informational messages.
       - name: error
         attributes:
-          error_code: u32
+          - error_code: u32
 ```
 
 Only `message` has built-in meaning. Names such as `target`, `file`, `line`, and
@@ -325,7 +327,7 @@ logs:
     events:
       initialized:
         attributes:
-          application: { scope-ref: Application }
+          - application: { scope-ref: Application }
     levels:
       - name: info
       - name: error
@@ -339,6 +341,55 @@ Run the example from the repository root:
 ```console
 cargo run --manifest-path crates/yaml/examples/Cargo.toml --bin log-sink
 ```
+
+## Metrics
+
+An entry under `metrics:` declares a metric entity. A metric entity represents
+a time series of values.
+
+The application records samples of the value by calling the generated event
+methods. Each entry under `samples` generates a repeatable event with a required
+`value` attribute of the metric's declared `type`.
+
+```yaml
+entities:
+  Worker:
+    events:
+      started: {}
+
+metrics:
+  QueueDepth:
+    type: u64
+    unit: "{item}"
+    attributes:
+      - average_batch_size: f64
+    events:
+      initialized:
+        attributes:
+          - worker: { scope-ref: Worker }
+    samples:
+      enqueued:
+        attributes:
+          - priority: u8
+      dequeued:
+        attributes:
+          - context: dynamic
+```
+
+The `type` must be a signed integer, unsigned integer, or floating-point type.
+An optional `unit` describes the sample values. A metric must declare at
+least one sample event.
+
+Declare shared fields under the metric's `attributes` key to add them to every
+sample event. Here, `average_batch_size` records the average number of items
+per operation over an interval chosen by the application.
+Each sample can also declare its own typed or dynamic attributes. Shared and
+sample-specific attribute names must be distinct, and `value` is reserved for
+the generated sample field.
+
+Entries under `events` use the ordinary event syntax. For example,
+`initialized` establishes the parent relationship once per queue. Event
+names are shared across `events` and `samples` within each metric.
 
 ## Type reference
 
@@ -404,12 +455,12 @@ cargo run --manifest-path crates/yaml/examples/Cargo.toml --bin dag
 
 An entity's `dag` declaration assigns its graph role:
 
-| YAML | Meaning |
-| --- | --- |
-| `dag: true` | DAG entity |
-| `dag: false` | No DAG role; equivalent to omitting `dag` |
-| `dag: vertex` | Vertex entity |
-| `dag: edge` | Directed-edge entity |
+| YAML          | Meaning                                   |
+| ------------- | ----------------------------------------- |
+| `dag: true`   | DAG entity                                |
+| `dag: false`  | No DAG role; equivalent to omitting `dag` |
+| `dag: vertex` | Vertex entity                             |
+| `dag: edge`   | Directed-edge entity                      |
 
 These declarations are accepted on ordinary entities and FSM entities. On an
 FSM, topology fields are state attributes.
@@ -417,9 +468,9 @@ FSM, topology fields are state attributes.
 Vertex and edge events declare topology through fields whose `dag` mappings
 also create targeted entity references:
 
-| YAML | Meaning |
-| --- | --- |
-| `dag: { in: Plan }` | Reference to the containing `Plan` DAG |
+| YAML                        | Meaning                                          |
+| --------------------------- | ------------------------------------------------ |
+| `dag: { in: Plan }`         | Reference to the containing `Plan` DAG           |
 | `dag: { source: Operator }` | Reference to the edge's source `Operator` vertex |
 | `dag: { target: Operator }` | Reference to the edge's target `Operator` vertex |
 
@@ -436,16 +487,11 @@ Write the version of Quent used when writing the YAML source in the `quent`
 field:
 
 ```yaml
-quent: "0.1.0"
+quent: "0.2.0"
 model: minimal
 
 # ...
 ```
 
-After upgrading Quent, the parser checks whether it still accepts sources based
-on that version. For example, Quent 0.2.0 may still accept the source above
-despite breaking changes elsewhere. If it no longer supports sources based on
-0.1.0, it reports an unsupported version. The source then needs migration.
-
-The current parser accepts versions in the range `>=0.1, <0.3`. See the
+The parser accepts versions in the range `>=0.2, <0.3`. See the
 [versioning policy](../../CONTRIBUTING.md#versioning).

@@ -27,6 +27,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "operating-system/model.yaml",
         "job-workload/model.yaml",
         "log-sink/model.yaml",
+        "metric-stream/model.yaml",
     ] {
         let model = root.join(relative_path);
         println!("cargo:rerun-if-changed={}", model.display());

@@ -6,7 +6,7 @@ import { useAtomValueRawSync, useSetAtom, useStore } from 'jotai';
 import {
   defaultExpandedIdsAtom,
   expandedIdsAtom,
-  initializedDisclosureIdsAtom,
+  initializedAttachedRowIdsAtom,
   sharedCollapsedIdsAtom,
 } from '@/atoms/resourceTree';
 
@@ -81,108 +81,58 @@ export function useExpandedIds(initialId?: string) {
   return { expandedIds, handleExpandChange } as const;
 }
 
-interface DisclosureExpansion {
-  id: string;
-  ownerId?: string;
-}
-
-function withOwnersExpanded(
-  expandedIds: ReadonlySet<string>,
-  disclosures: readonly DisclosureExpansion[]
-) {
+function withAttachedRowsShown(expandedIds: ReadonlySet<string>, rowIds: readonly string[]) {
   const next = new Set(expandedIds);
-  for (const { ownerId } of disclosures) {
-    if (ownerId) {
-      next.add(ownerId);
-    }
-  }
-  return next;
-}
-
-function withDisclosuresShown(
-  expandedIds: ReadonlySet<string>,
-  disclosures: readonly DisclosureExpansion[]
-) {
-  const next = new Set(withOwnersExpanded(expandedIds, disclosures));
-  for (const { id } of disclosures) {
+  for (const id of rowIds) {
     next.add(id);
   }
   return next;
 }
 
-function withDisclosuresHidden(
-  expandedIds: ReadonlySet<string>,
-  disclosures: readonly DisclosureExpansion[]
-) {
+function withAttachedRowsHidden(expandedIds: ReadonlySet<string>, rowIds: readonly string[]) {
   const next = new Set(expandedIds);
-  for (const { id } of disclosures) {
+  for (const id of rowIds) {
     next.delete(id);
   }
   return next;
 }
 
-/**
- * Expands the owner of each newly discovered disclosure once, so the disclosure row is always
- * visible, and opens the disclosure itself only when `showDisclosures` is on. Flipping `showDisclosures` later applies to every disclosure; the user can
- * still open or close individual rows afterwards.
- */
-export function useInitializeDisclosureExpansion(
-  disclosures: readonly DisclosureExpansion[],
-  showDisclosures: boolean
-) {
-  const initializedIds = useAtomValueRawSync(initializedDisclosureIdsAtom);
-  const setInitializedIds = useSetAtom(initializedDisclosureIdsAtom);
+/** Initializes attached rows from defaults while preserving user and shared-link choices. */
+export function useInitializeAttachedRows(rowIds: readonly string[], showRows: boolean) {
+  const initializedIds = useAtomValueRawSync(initializedAttachedRowIdsAtom);
+  const setInitializedIds = useSetAtom(initializedAttachedRowIdsAtom);
   const setExpandedIds = useSetAtom(expandedIdsAtom);
   const setDefaultExpandedIds = useSetAtom(defaultExpandedIdsAtom);
   const store = useStore();
-  const previousShowRef = useRef(showDisclosures);
+  const previousShowRef = useRef(showRows);
 
   // Remember which ids are open only because of the defaults, so shared links can leave them out.
   useEffect(() => {
-    const defaults = new Set<string>();
-    for (const { id, ownerId } of disclosures) {
-      if (ownerId) {
-        defaults.add(ownerId);
-      }
-      if (showDisclosures) {
-        defaults.add(id);
-      }
-    }
-    setDefaultExpandedIds(defaults);
-  }, [disclosures, setDefaultExpandedIds, showDisclosures]);
+    setDefaultExpandedIds(new Set(showRows ? rowIds : []));
+  }, [rowIds, setDefaultExpandedIds, showRows]);
 
   useEffect(() => {
-    const allNew = disclosures.filter(disclosure => !initializedIds.has(disclosure.id));
+    const allNew = rowIds.filter(id => !initializedIds.has(id));
     if (allNew.length === 0) {
       return;
     }
     // Rows a shared link closed stay closed.
     const sharedCollapsed = store.get(sharedCollapsedIdsAtom);
-    const owners = allNew.filter(({ ownerId }) => ownerId && !sharedCollapsed.has(ownerId));
-    const shown = allNew.filter(({ id }) => !sharedCollapsed.has(id));
-    // The owner opens either way so the disclosure row is visible; `showDisclosures` decides
-    // whether its chart is open too.
-    setExpandedIds(previous => {
-      const withOwners = withOwnersExpanded(previous, owners);
-      return showDisclosures
-        ? withDisclosuresShown(
-            withOwners,
-            shown.map(({ id }) => ({ id }))
-          )
-        : withOwners;
-    });
-    setInitializedIds(previous => new Set([...previous, ...allNew.map(({ id }) => id)]));
-  }, [disclosures, initializedIds, setExpandedIds, setInitializedIds, showDisclosures, store]);
+    const shown = allNew.filter(id => !sharedCollapsed.has(id));
+    if (showRows && shown.length > 0) {
+      setExpandedIds(previous => withAttachedRowsShown(previous, shown));
+    }
+    setInitializedIds(previous => new Set([...previous, ...allNew]));
+  }, [initializedIds, rowIds, setExpandedIds, setInitializedIds, showRows, store]);
 
   useEffect(() => {
-    if (previousShowRef.current === showDisclosures) {
+    if (previousShowRef.current === showRows) {
       return;
     }
-    previousShowRef.current = showDisclosures;
+    previousShowRef.current = showRows;
+    // The global setting is an explicit expand/collapse-all action.
     setExpandedIds(previous =>
-      showDisclosures
-        ? withDisclosuresShown(previous, disclosures)
-        : withDisclosuresHidden(previous, disclosures)
+      showRows ? withAttachedRowsShown(previous, rowIds) : withAttachedRowsHidden(previous, rowIds)
     );
-  }, [disclosures, setExpandedIds, showDisclosures]);
+  }, [rowIds, setExpandedIds, showRows]);
 }

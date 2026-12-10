@@ -1,4 +1,4 @@
-quent: '0.1.0'
+quent: '0.2.0'
 model: untyped_references
 
 entities:
@@ -11,5 +11,5 @@ entities:
     events:
       started:
         attributes:
-          source: ref
+          - source: ref
       ended: {}

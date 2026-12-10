@@ -1,4 +1,4 @@
-quent: '0.1.0'
+quent: '0.2.0'
 model: fsm_self_loop
 
 fsms:
@@ -7,7 +7,7 @@ fsms:
       running:
         initial: true
         attributes:
-          items_processed: u64
+          - items_processed: u64
         to: [running, paused, completed]
       paused:
         to: [running]

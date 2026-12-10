@@ -5,4 +5,7 @@
 
 mod compiles;
 mod entity_store;
+mod fsm;
 mod model_store;
+mod resource;
+mod tree;

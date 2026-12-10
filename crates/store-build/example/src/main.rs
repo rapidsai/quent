@@ -7,10 +7,13 @@ use quent_store::{
     context::ContextSet,
     entity::EntityHandle,
     event::{EventLoader, filesystem},
+    fsm::{FsmHandle, Sequence, TransitionHandle},
+    resource::{ResourceClaim, ResourceClaims, ResourceHandle},
 };
 
 use crate::demo::{
-    Connection, Demo, DemoStore, Query, connection::ConnectionEvents, server::ServerEvents,
+    Connection, Demo, DemoEntityId, DemoStore, MemoryPool, Query, Server, Thread,
+    connection::ConnectionEvents, query::QueryTransitionHandle, server::ServerEvents, walk_tree,
 };
 
 #[allow(unused_imports, dead_code)]
@@ -24,7 +27,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let context_id = quent_instrumentation_build_example::run_with_ndjson(output.path())?;
 
     // Prepare the filesystem event loader.
-    let loader = filesystem::Loader::<Demo>::new(output.path(), ContextSet::one(context_id));
+    let loader = filesystem::Loader::<Demo>::try_new(output.path(), ContextSet::one(context_id))?;
 
     // A loader loads raw events through the [`EventLoader`] trait. This is a
     // trait such that loading can be backed by various implementations without
@@ -63,7 +66,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
         // Access some properties common to all entities.
         println!(
-            "Observed entity {} between {} and {}",
+            "\nObserved entity {} between {} and {}",
             entity.id().uuid(),
             entity.earliest_timestamp(),
             entity.latest_timestamp()
@@ -98,5 +101,82 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
+    // Iterate over instances of an FSM entity type:
+    for id in store.entities::<Query>()? {
+        let query = store.entity(id)?.unwrap();
+        println!(
+            "\nQuery {}: {} states",
+            query.id().uuid(),
+            query.num_states()
+        );
+
+        // Each FSM state spans two consecutive transitions.
+        for state in query.states() {
+            let span = state.span();
+            let opening = state.opening_transition();
+            let closing = state.closing_transition();
+            println!(
+                "\t{:>10}: seq={:>2} next={:>8} final={:<5} [{}..{})",
+                state.name(),
+                opening.sequence(),
+                closing.name(),
+                closing.is_final(), // The final transition closes the last state.
+                span.start(),
+                span.end(),
+            );
+
+            // We can inspect type-safe state attributes
+            if let QueryTransitionHandle::Running(running) = opening {
+                println!("\t\trows processed: {}", running.rows());
+            }
+
+            // A claim on the opening transition applies for the whole state.
+            // A unit resource such as a thread contributes one implicit unit.
+            for claim in ResourceClaims::<Thread>::claims(opening) {
+                let id = claim.resource_id();
+                for value in claim.values() {
+                    println!(
+                        "\t\tclaimed {} {} from thread {}",
+                        value.value,
+                        value.capacity,
+                        id.uuid()
+                    );
+                }
+                if let Some(thread) = store.entity(id)? {
+                    let _capacities = thread.capacities();
+                }
+            }
+
+            // The claim names a pool and carries the number of bytes the query uses.
+            // The pool records its available capacity on a separate event.
+            for claim in ResourceClaims::<MemoryPool>::claims(opening) {
+                let id = claim.resource_id();
+                for value in claim.values() {
+                    println!(
+                        "\t\tclaimed {} {} from memory pool {}",
+                        value.value,
+                        value.capacity,
+                        id.uuid()
+                    );
+                }
+                if let Some(pool) = store.entity(id)? {
+                    let _recorded_bound = pool.bound_updates().next();
+                }
+            }
+        }
+    }
+
+    // Build the entity relationship index, then select the (first) root
+    // instance.
+    let index = store.build_ref_tree_index()?;
+    if let Some(root) = store.entities::<Server>()?.next() {
+        println!("\nEntity tree:");
+        walk_tree(&index, DemoEntityId::Server(root), |id, depth| {
+            let indent = "  ".repeat(depth);
+            let marker = if depth == 0 { '◆' } else { '↳' };
+            println!("{indent}{marker} {} [{}]", id.type_name(), id.uuid());
+            true
+        })?;
+    }
     Ok(())
 }

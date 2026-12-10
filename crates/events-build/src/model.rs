@@ -10,8 +10,12 @@ use quote::quote;
 use syn::Ident;
 
 use crate::{
-    Error, Options, Runtime,
-    common::{derive_attr, module_ident, path_name_pascal, raw_ident, relative_type_path, to_case},
+    Declaration, DeclarationKind, Error, NameScope, Options, Runtime,
+    common::{
+        check_unique_idents, derive_attr, module_ident, path_name_pascal, raw_ident,
+        relative_type_path, to_case, type_ident,
+    },
+    events::entity_event_ident,
     namespace::Namespace,
 };
 
@@ -26,7 +30,7 @@ pub(crate) fn generate(
     opts: &Options,
     event_runtime: &Runtime,
 ) -> Result<TokenStream, Error> {
-    let model = generate_model(schema, namespace, event_runtime);
+    let model = generate_model(schema, namespace, event_runtime)?;
     let combined =
         if opts.combined_event && (namespace.path().is_empty() || namespace.has_entities()) {
             generate_combined(schema, namespace, opts, event_runtime)?
@@ -48,7 +52,50 @@ fn generate_combined(
     opts: &Options,
     event_runtime: &Runtime,
 ) -> Result<TokenStream, Error> {
+    check_unique_idents(
+        namespace
+            .entities()
+            .iter()
+            .map(|entity| (DeclarationKind::Entity, entity.path().name()))
+            .chain(
+                namespace
+                    .children_with_entities()
+                    .filter_map(|child| child.path().last())
+                    .map(|segment| (DeclarationKind::Namespace, segment)),
+            ),
+        type_ident,
+        || NameScope::CombinedEventVariants {
+            namespace: namespace.path().to_vec(),
+        },
+    )?;
     let event = event_ident(schema, namespace);
+    if let Some(entity) = namespace
+        .entities()
+        .iter()
+        .find(|entity| entity_event_ident(entity) == event)
+    {
+        let second = match namespace.path().last() {
+            Some(name) => Declaration {
+                kind: DeclarationKind::Namespace,
+                name: name.clone(),
+            },
+            None => Declaration {
+                kind: DeclarationKind::Model,
+                name: schema.name().clone(),
+            },
+        };
+        return Err(Error::NameCollision {
+            scope: Box::new(NameScope::Types {
+                namespace: namespace.path().to_vec(),
+            }),
+            first: Declaration {
+                kind: DeclarationKind::Entity,
+                name: entity.path().name().clone(),
+            },
+            second,
+            generated: event.to_string(),
+        });
+    }
     let docs = if namespace.path().is_empty() {
         format!("Events emitted by the `{}` model.", schema.name())
     } else {
@@ -70,7 +117,7 @@ fn generate_combined(
 
     let entity_variants = namespace.entities().iter().map(|entity| {
         let variant = raw_ident(path_name_pascal(entity.path()));
-        let event = raw_ident(format!("{}Event", path_name_pascal(entity.path())));
+        let event = entity_event_ident(entity);
         quote! { #variant(#event) }
     });
     let child_variants = namespace.children_with_entities().map(|child| {
@@ -86,7 +133,7 @@ fn generate_combined(
 
     let entity_conversions = namespace.entities().iter().map(|entity| {
         let variant = raw_ident(path_name_pascal(entity.path()));
-        let source = raw_ident(format!("{}Event", path_name_pascal(entity.path())));
+        let source = entity_event_ident(entity);
         quote! {
             impl ::core::convert::From<#source> for #event {
                 fn from(event: #source) -> Self {
@@ -168,26 +215,43 @@ fn generate_model(
     schema: &Schema,
     namespace: &Namespace<'_>,
     event_runtime: &Runtime,
-) -> TokenStream {
+) -> Result<TokenStream, Error> {
     if !namespace.path().is_empty() {
-        return quote! {};
+        return Ok(quote! {});
     }
 
     let model = raw_ident(to_case(schema.name(), Case::Pascal));
     let model_name = schema.name().to_string();
     let model_docs = format!("The `{model_name}` model.");
     let runtime = &event_runtime.events;
-    quote! {
+    let build_info = &event_runtime.build_info;
+    let mut bytes = Vec::new();
+    schema
+        .write_binary(&mut bytes)
+        .map_err(Error::SchemaSerialization)?;
+    let schema_bytes = proc_macro2::Literal::byte_string(&bytes);
+    Ok(quote! {
         #[doc = #model_docs]
         pub struct #model;
 
-        impl #runtime::build_info::ModelSource for #model {
+        impl #runtime::EventModel for #model {
+            fn schema() -> &'static #runtime::Schema {
+                static SCHEMA: ::std::sync::LazyLock<#runtime::Schema> =
+                    ::std::sync::LazyLock::new(|| {
+                        #runtime::Schema::read_binary(#schema_bytes.as_slice())
+                            .expect("runtime failed to deserialize schema serialized at build time")
+                    });
+                &SCHEMA
+            }
+        }
+
+        impl #build_info::ModelSource for #model {
             fn package() -> &'static str {
                 env!("CARGO_PKG_NAME")
             }
 
-            fn source() -> #runtime::build_info::BuildInfo {
-                #runtime::build_info::source_or_quent(
+            fn source() -> #build_info::BuildInfo {
+                #build_info::source_or_quent(
                     env!("CARGO_PKG_VERSION"),
                     option_env!("QUENT_SOURCE_REMOTE"),
                     option_env!("QUENT_SOURCE_COMMIT"),
@@ -197,11 +261,7 @@ fn generate_model(
                 )
             }
         }
-
-        impl #runtime::EventModel for #model {
-            const NAME: &'static str = #model_name;
-        }
-    }
+    })
 }
 
 /// Returns the Rust name of a schema namespace's combined event payload enum.

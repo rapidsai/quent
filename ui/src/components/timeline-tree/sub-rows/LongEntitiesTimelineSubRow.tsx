@@ -13,12 +13,7 @@ import {
   type QueryBundle,
 } from '@quent/utils';
 import { LongEntitiesRow } from '@/components/LongEntitiesRow';
-import {
-  createSyntheticSubRow,
-  createTimelineSubRow,
-  createTimelineSubRowDisclosure,
-  mapTreeItems,
-} from './subRow';
+import { createSyntheticSubRow, createTimelineSubRow, mapTreeItems } from './subRow';
 
 interface LongEntitiesTimelineSubRowOptions {
   engineId: string;
@@ -26,6 +21,7 @@ interface LongEntitiesTimelineSubRowOptions {
   isDark: boolean;
   onEntitySelect?: (fsm: FiniteStateMachine) => void;
   selectedEntityId?: string;
+  onSelectedEntityResolve?: (fsm: FiniteStateMachine) => void;
   onBackgroundClick?: () => void;
   zeroUtilizationResourceIds?: ReadonlySet<string>;
 }
@@ -36,6 +32,7 @@ export function createLongEntitiesTimelineSubRow({
   isDark,
   onEntitySelect,
   selectedEntityId,
+  onSelectedEntityResolve,
   onBackgroundClick,
   zeroUtilizationResourceIds,
 }: LongEntitiesTimelineSubRowOptions) {
@@ -43,7 +40,6 @@ export function createLongEntitiesTimelineSubRow({
     id: 'long-entities',
     rowType: LONG_ENTITIES_ROW_TYPE,
     label: 'Entities',
-    expandOwnerByDefault: true,
     pinsWithOwner: true,
     injectRows: rootItem =>
       mapTreeItems(rootItem, (item, children) => {
@@ -51,10 +47,7 @@ export function createLongEntitiesTimelineSubRow({
           return children;
         }
         const chartRow = createSyntheticSubRow(longEntitiesRowId(item.id), LONG_ENTITIES_ROW_TYPE);
-        return [
-          ...children,
-          createTimelineSubRowDisclosure(item.id, LONG_ENTITIES_ROW_TYPE, chartRow),
-        ];
+        return [...children, chartRow];
       }),
     renderTimeline: item => {
       const resourceId = resourceIdFromLongEntitiesRowId(item.id);
@@ -70,6 +63,7 @@ export function createLongEntitiesTimelineSubRow({
           isDark={isDark}
           onEntitySelect={onEntitySelect}
           selectedEntityId={selectedEntityId}
+          onSelectedEntityResolve={onSelectedEntityResolve}
           onBackgroundClick={onBackgroundClick}
         />
       );

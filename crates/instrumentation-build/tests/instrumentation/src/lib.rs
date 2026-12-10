@@ -13,8 +13,8 @@ mod compiles;
 use std::sync::{Arc, Mutex};
 
 use demo::{
-    Connection, Context, Demo, DemoEvent, Noop, Query, Server, Thread, ThreadUsage, Uuid,
-    query_state,
+    Connection, Context, Demo, DemoEvent, MemoryPool, MemoryPoolUsage, Noop, Query, Server, Thread,
+    ThreadUsage, Uuid, query_state,
 };
 use quent_instrumentation::EventCallback;
 
@@ -72,28 +72,30 @@ fn timestamped_transitions_emit_the_supplied_timestamp() {
     let recorded = recorded_timestamps(|context| {
         let connection = context.observer::<Connection>().handle();
         let thread = context.observer::<Thread>().handle();
+        let memory = context.observer::<MemoryPool>().handle();
+        let memory_ref = || memory.as_entity_ref_with(MemoryPoolUsage { bytes: 64 });
         let typestate = context
             .observer::<Query>()
             .handle()
             .submitted_at(5, "select 1".to_owned(), connection.as_entity_ref())
-            .running_at(6, 10, thread.as_entity_ref_with(ThreadUsage))
+            .running_at(6, 10, thread.as_entity_ref_with(ThreadUsage), memory_ref())
             .ready_at(7, true);
 
         let mut dynamic = context.observer::<Query>().handle().into_dynamic();
         let dynamic_id = dynamic.id();
         assert!(
             dynamic
-                .running_at(8, 10, thread.as_entity_ref_with(ThreadUsage))
+                .running_at(8, 10, thread.as_entity_ref_with(ThreadUsage), memory_ref())
                 .is_err()
         );
         dynamic
             .submitted_at(9, "select 2".to_owned(), connection.as_entity_ref())
             .unwrap();
         dynamic
-            .running(10, thread.as_entity_ref_with(ThreadUsage))
+            .running(10, thread.as_entity_ref_with(ThreadUsage), memory_ref())
             .unwrap();
         dynamic
-            .running_at(11, 20, thread.as_entity_ref_with(ThreadUsage))
+            .running_at(11, 20, thread.as_entity_ref_with(ThreadUsage), memory_ref())
             .unwrap();
         assert!(
             dynamic

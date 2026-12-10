@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use crate::builder::{AnnotationsBuilder, BuilderError, collect_unique};
+use crate::builder::{AnnotationsBuilder, BuilderError, validate_unique};
 use crate::{Annotations, Entity, Event, Path, PathError};
 
 /// Builder for an [`Entity`].
@@ -64,7 +64,7 @@ impl EntityBuilder {
         if events.is_empty() {
             return Err(BuilderError::NoEvents);
         }
-        let events = collect_unique(events, |event| event.name().clone())?;
+        validate_unique(events.iter().map(Event::name))?;
         let annotations = annotations.build()?;
         Ok(Entity::from_parts(path, events, annotations))
     }

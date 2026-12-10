@@ -4,10 +4,11 @@
 //! Tests model-wide storage using events exported by the instrumentation example.
 
 use quent_store::{
-    Error, Id,
+    Error,
     context::ContextSet,
-    entity::{BorrowedEventSequenceStore, EntityHandle, EntityStore, native::NativeStore},
+    entity::{BorrowedEventSequenceStore, EntityHandle, EntityStore, Id, native::NativeStore},
     event::filesystem,
+    fsm::{FsmHandle, TransitionHandle},
 };
 
 use demo::{Connection, Demo, DemoStore, Query, connection::ConnectionEvents};
@@ -21,7 +22,8 @@ mod demo {
 fn loads_example_events_into_the_model_store() {
     let output = tempfile::tempdir().unwrap();
     let context_id = quent_instrumentation_build_example::run_with_ndjson(output.path()).unwrap();
-    let loader = filesystem::Loader::<Demo>::new(output.path(), ContextSet::one(context_id));
+    let loader =
+        filesystem::Loader::<Demo>::try_new(output.path(), ContextSet::one(context_id)).unwrap();
     let store = DemoStore::try_from_loader(&loader).unwrap();
     assert_eq!(
         [
@@ -29,9 +31,10 @@ fn loads_example_events_into_the_model_store() {
             store.entities::<demo::Server>().unwrap().count(),
             store.entities::<demo::ThreadPool>().unwrap().count(),
             store.entities::<demo::Thread>().unwrap().count(),
+            store.entities::<demo::MemoryPool>().unwrap().count(),
             store.entities::<Query>().unwrap().count(),
         ],
-        [1; 5]
+        [1; 6]
     );
 
     let id = store.entities::<Connection>().unwrap().next().unwrap();
@@ -52,6 +55,12 @@ fn loads_example_events_into_the_model_store() {
     ));
     assert_eq!(store.event_sequence(id).unwrap().events().len(), 5);
 
+    let query_id = store.entities::<Query>().unwrap().next().unwrap();
+    let query = store.entity(query_id).unwrap().unwrap();
+    assert_eq!(query.first().unwrap().name(), "submitted");
+    assert!(query.last().unwrap().closing_transition().is_final());
+    assert_eq!(query.num_states(), query.num_events().get() - 1);
+
     let missing = Id::<Connection>::new(demo::Uuid::nil());
     assert!(store.entity(missing).unwrap().is_none());
     assert!(
@@ -70,9 +79,15 @@ fn loads_example_events_into_the_model_store() {
 #[test]
 fn propagates_loader_errors() {
     let output = tempfile::tempdir().unwrap();
-    let context_id = demo::Uuid::nil();
-    let loader = filesystem::Loader::<Demo>::new(output.path(), ContextSet::one(context_id));
+    let context_id = quent_instrumentation_build_example::run_with_ndjson(output.path()).unwrap();
+    let path = output
+        .path()
+        .join(context_id.to_string())
+        .join("Connection/broken.ndjson");
+    std::fs::write(&path, "invalid JSON\n").unwrap();
+    let loader =
+        filesystem::Loader::<Demo>::try_new(output.path(), ContextSet::one(context_id)).unwrap();
     assert!(
-        matches!(DemoStore::try_from_loader(&loader), Err(Error::ContextNotFound(id)) if id == context_id)
+        matches!(DemoStore::try_from_loader(&loader), Err(Error::Importer { path: failed, .. }) if failed == path)
     );
 }

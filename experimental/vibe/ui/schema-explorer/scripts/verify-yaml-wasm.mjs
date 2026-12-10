@@ -29,38 +29,39 @@ for (const [name, entityCount] of examples) {
   );
   const schema = JSON.parse(parse_schema_json(source));
   assert.equal(schema.entities.length, entityCount, name);
-  assert.equal(typeof schema.entities[0][0].name, 'string', name);
-  assert.ok(Array.isArray(schema.entities[0][0].namespace), name);
+  assert.equal(typeof schema.entities[0].path.name, 'string', name);
+  assert.ok(Array.isArray(schema.entities[0].path.namespace), name);
   if (name === 'simulator') {
-    assert.ok(!schema.entities.some(([path]) => path.name === 'QueryGroup'));
-    const query = schema.entities.find(([path]) => path.name === 'Query')?.[1];
+    assert.ok(!schema.entities.some(({ path }) => path.name === 'QueryGroup'));
+    const query = schema.entities.find(({ path }) => path.name === 'Query');
+    const registered = query.events.find((event) => event.name === 'registered');
     assert.equal(
-      query.events.registered.payload.custom_attributes.ty,
+      registered.payload.find((field) => field.name === 'custom_attributes').ty,
       'DynamicRecord',
     );
     assert.equal(
-      query.events.registered.payload.parent.ty.EntityRef.annotations
-        .constraints['quent.ref-target.v0.1.0'].data,
+      registered.payload.find((field) => field.name === 'parent').ty.EntityRef.annotations
+        .constraints.find((entry) => entry.name === 'quent.ref-target.v0.1.0').data,
       'Engine',
     );
   }
 }
 
 const osSchema = JSON.parse(parse_schema_json(`
-quent: "0.1.0"
+quent: "0.2.0"
 model: OsRecords
 entities:
   Process:
     events:
       started:
         attributes:
-          process: quent::os::Process
+          - process: quent::os::Process
 `));
-assert.ok(osSchema.records.some(([path]) => (
+assert.ok(osSchema.records.some(({ path }) => (
   path.name === 'Process' && path.namespace.join('::') === 'quent::os'
 )));
 
 assert.throws(
-  () => parse_schema_json('quent: "0.1.0"\nmodel: broken\nentities: ['),
+  () => parse_schema_json('quent: "0.2.0"\nmodel: broken\nentities: ['),
   /editor\.yaml/,
 );

@@ -1,4 +1,4 @@
-quent: '0.1.0'
+quent: '0.2.0'
 model: operating_system
 
 entities:
@@ -6,11 +6,11 @@ entities:
     events:
       started:
         attributes:
-          process: { os: process }
+          - process: { os: process }
 
   Thread:
     events:
       started:
         attributes:
-          thread: { os: thread }
-          process: { scope-ref: Process }
+          - thread: { os: thread }
+          - process: { scope-ref: Process }

@@ -38,13 +38,25 @@ fn regular_entity_file(
     instrumentation: &syn::Path,
     runtime: &syn::Path,
 ) -> Result<GeneratedFile, GenerateError> {
+    let entity_name = path_pascal(entity.path());
+    let observer_name = format!("{entity_name}Observer");
+    let handle_name = format!("{entity_name}Handle");
     let mut registry = TypeRegistry::new(schema, instrumentation, runtime);
+    for (name, identity) in [
+        ("UUID", "ffi:UUID"),
+        ("Context", "ffi:Context"),
+        ("DynamicAttributes", "ffi:DynamicAttributes"),
+        (observer_name.as_str(), "ffi:observer"),
+        (handle_name.as_str(), "ffi:handle"),
+    ] {
+        registry.reserve(name, identity)?;
+    }
     let mut payloads = Vec::new();
     for event in entity.events() {
         if event.fields().next().is_none() {
             continue;
         }
-        let name = to_case(event.name(), Case::Pascal);
+        let name = format!("BridgeEvent{}Payload", to_case(event.name(), Case::Pascal));
         let mut fields = Vec::new();
         for field in event.fields() {
             let ty =
@@ -55,9 +67,6 @@ fn regular_entity_file(
         payloads.push(render_struct(&name, &fields));
     }
 
-    let entity_name = path_pascal(entity.path());
-    let observer_name = format!("{entity_name}Observer");
-    let handle_name = format!("{entity_name}Handle");
     let detail_namespace = format!("{}::detail", options.namespace);
     let namespace = cxx_namespace(&detail_namespace, entity.path());
     let uuid_include = format!("{}/{}/uuid.rs.h", options.crate_name, options.bridge_path);
@@ -84,7 +93,8 @@ fn regular_entity_file(
     let mut methods = Vec::new();
     for event in entity.events() {
         let rust_method = raw_ident(to_case(event.name(), Case::Snake));
-        let payload_name = format_ident!("{}", to_case(event.name(), Case::Pascal));
+        let payload_name =
+            format_ident!("BridgeEvent{}Payload", to_case(event.name(), Case::Pascal));
         let exported = cxx_safe(&to_case(event.name(), Case::Snake));
         let cxx_name = if rust_method != exported {
             format!("        #[cxx_name = \"{exported}\"]\n")
@@ -222,7 +232,19 @@ fn fsm_entity_file(
     instrumentation: &syn::Path,
     runtime: &syn::Path,
 ) -> Result<GeneratedFile, GenerateError> {
+    let entity_name = path_pascal(entity.path());
+    let observer_name = format!("{entity_name}Observer");
+    let handle_name = format!("{entity_name}Handle");
     let mut registry = TypeRegistry::new(schema, instrumentation, runtime);
+    for (name, identity) in [
+        ("UUID", "ffi:UUID"),
+        ("Context", "ffi:Context"),
+        ("DynamicAttributes", "ffi:DynamicAttributes"),
+        (observer_name.as_str(), "ffi:observer"),
+        (handle_name.as_str(), "ffi:handle"),
+    ] {
+        registry.reserve(name, identity)?;
+    }
     let mut payloads = Vec::new();
     for event in entity.events() {
         let fields = event
@@ -232,7 +254,7 @@ fn fsm_entity_file(
         if fields.is_empty() {
             continue;
         }
-        let name = to_case(event.name(), Case::Pascal);
+        let name = format!("BridgeEvent{}Payload", to_case(event.name(), Case::Pascal));
         let mut rendered_fields = Vec::new();
         for field in fields {
             let ty =
@@ -243,9 +265,6 @@ fn fsm_entity_file(
         payloads.push(render_struct(&name, &rendered_fields));
     }
 
-    let entity_name = path_pascal(entity.path());
-    let observer_name = format!("{entity_name}Observer");
-    let handle_name = format!("{entity_name}Handle");
     let detail_namespace = format!("{}::detail", options.namespace);
     let namespace = cxx_namespace(&detail_namespace, entity.path());
     let uuid_include = format!("{}/{}/uuid.rs.h", options.crate_name, options.bridge_path);
@@ -319,7 +338,8 @@ fn fsm_entity_file(
                 }
             }
         } else {
-            let payload_name = format_ident!("{}", to_case(event.name(), Case::Pascal));
+            let payload_name =
+                format_ident!("BridgeEvent{}Payload", to_case(event.name(), Case::Pascal));
             extern_body.push_str(&format!(
                 "{cxx_name}        fn {rust_method}(self: &mut {handle_name}, data: {payload_name}) -> Result<()>;\n"
             ));

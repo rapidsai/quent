@@ -39,7 +39,7 @@ fn generates_browser_bundle_writer_when_enabled() {
 fn browser_bundle_writer_name_is_reserved_when_enabled() {
     let schema = parse_from_str(
         r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: collision
 entities:
   write_browser_bundle: { events: { emitted: {} } }
@@ -323,14 +323,14 @@ fn defaults_to_noop_exporter_only() {
 fn rejects_nested_options() {
     let schema = parse_from_str(
         r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: nested
 entities:
   Server:
     events:
       emitted:
         attributes:
-          value: { option: { option: u32 } }
+          - value: { option: { option: u32 } }
 "#,
         None,
     )
@@ -350,21 +350,21 @@ entities:
 fn rejects_generated_name_collisions() {
     for schema in [
         r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: collision
 records:
-  Typed: { fields: { value: u32 } }
+  Typed: { fields: [{ value: u32 }] }
 entities:
   Server: { events: { emitted: {} } }
 "#,
         r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: collision
 entities:
   Server: { events: { id: {} } }
 "#,
         r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: collision
 entities:
   fooBar: { events: { emitted: {} } }
@@ -384,7 +384,7 @@ fn rejects_timestamped_method_name_collisions() {
     for (schema, expected) in [
         (
             r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: collision
 entities:
   Server: { events: { started: {}, started_at: {} } }
@@ -393,16 +393,16 @@ entities:
         ),
         (
             r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: collision
 entities:
-  Server: { events: { started: { attributes: { timestamp_ns: u64 } } } }
+  Server: { events: { started: { attributes: [{ timestamp_ns: u64 }] } } }
 "#,
             "timestamp_ns",
         ),
         (
             r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: collision
 fsms:
   Job:
@@ -449,10 +449,10 @@ fn timestamped_methods_are_opt_in() {
 fn timestamped_methods_of_keyword_events_need_no_escaping() {
     let schema = parse_from_str(
         r#"
-quent: '0.1.0'
+quent: '0.2.0'
 model: keywords
 entities:
-  Server: { events: { from: { attributes: { value: u32 } } } }
+  Server: { events: { from: { attributes: [{ value: u32 }] } } }
 fsms:
   Job:
     states:
@@ -558,5 +558,296 @@ fn preserves_schema_namespaces_in_exported_names() {
         bridge
             .content
             .contains("instrumentation::namespaced::api::Request")
+    );
+}
+
+#[test]
+fn stub_event_arguments_match_bridge_identifiers() {
+    let schema = parse_from_str(
+        r#"
+quent: '0.2.0'
+model: keywords
+entities:
+  Worker:
+    events:
+      reported:
+        attributes:
+          - self: { type: u64, doc: The reporting worker. }
+          - crate: u64
+          - super: u64
+          - type: u64
+          - from: u64
+"#,
+        None,
+    )
+    .unwrap()
+    .schema;
+    let options = timestamped();
+    let bridge = emit(&schema, &options).unwrap().remove(0);
+    let content = bridge.content.split_whitespace().collect::<String>();
+    assert!(content.contains("signature=(*,self_,crate_,super_,r#type,from_)"));
+
+    let stubs = emit_stubs(&schema, &options).unwrap();
+    let worker = class_body(&stubs[0].content, "WorkerHandle");
+    let fields = "self_: int, crate_: int, super_: int, type: int, from_: int";
+    assert!(
+        worker.contains(&format!("def reported(self, *, {fields}) -> None")),
+        "{worker}"
+    );
+    assert!(
+        worker.contains(&format!(
+            "def reported_at(self, timestamp_ns: int, *, {fields}) -> None"
+        )),
+        "{worker}"
+    );
+    assert!(
+        worker.contains("Args:\n            self_: The reporting worker."),
+        "{worker}"
+    );
+}
+
+#[test]
+fn rejects_event_arguments_with_same_bridge_identifier() {
+    let schema = parse_from_str(
+        r#"
+quent: '0.2.0'
+model: collision
+entities:
+  Worker:
+    events:
+      reported:
+        attributes:
+          - crate: u64
+          - crate_: u64
+"#,
+        None,
+    )
+    .unwrap()
+    .schema;
+    assert!(matches!(
+        emit(&schema, &Options::default()),
+        Err(GenerateError::NameCollision { name }) if name == "crate_"
+    ));
+}
+
+fn python_stubs(model: &str, options: &Options) -> String {
+    let schema = parse_from_str(model, None).unwrap().schema;
+    emit_stubs(&schema, options)
+        .unwrap()
+        .into_iter()
+        .find(|file| file.name.ends_with(".pyi"))
+        .unwrap()
+        .content
+}
+
+#[test]
+fn documents_schema_docs_in_python_stubs() {
+    let model = r#"quent: '0.2.0'
+model: Test
+doc: The test model.
+records:
+  Task:
+    doc: A task.
+    fields:
+      - id: { type: string, doc: The task identifier. }
+  Empty:
+    doc: A marker with no fields.
+entities:
+  Worker:
+    doc: A worker.
+    events:
+      finished:
+        doc: |-
+          Reports a completed task.
+          Includes the task identifier.
+        attributes:
+          - task: { type: Task, doc: Identifies the task. }
+      started: { doc: "  " }
+"#;
+    let content = python_stubs(model, &Options::default());
+    assert!(
+        content.starts_with(
+            "# Generated by quent-schema-codegen-python. Do not edit.\n\"\"\"The test model.\"\"\"\n"
+        ),
+        "{content}"
+    );
+    assert!(content.contains(
+        "class TaskDict(TypedDict):\n    \"\"\"A task.\"\"\"\n    id: str\n    \"\"\"The task identifier.\"\"\"\n"
+    ));
+    assert!(
+        content.contains("class EmptyDict(TypedDict):\n    \"\"\"A marker with no fields.\"\"\"\n")
+    );
+    assert!(!content.contains("class EmptyDict(TypedDict):\n    pass\n"));
+    assert!(content.contains(
+        "class WorkerObserver:\n    \"\"\"A worker.\n\n    Creates handles for `Worker` entities.\n    \"\"\"\n"
+    ));
+    assert!(content.contains(
+        "class WorkerHandle:\n    \"\"\"A worker.\n\n    Emits events for one `Worker` entity.\n    \"\"\"\n"
+    ));
+    assert!(content.contains(
+        "    def finished(self, *, task: TaskDict) -> None:\n        \"\"\"Reports a completed task.\n        Includes the task identifier.\n\n        Args:\n            task: Identifies the task.\n        \"\"\"\n        ...\n"
+    ));
+    assert!(content.contains("def started(self) -> None: ...\n"));
+    assert!(!content.contains("\"\"\"\"\"\""));
+
+    let timestamped_stubs = python_stubs(model, &timestamped());
+    assert!(timestamped_stubs.contains(
+        "    def finished_at(self, timestamp_ns: int, *, task: TaskDict) -> None:\n        \"\"\"Reports a completed task.\n        Includes the task identifier.\n\n        Args:\n            task: Identifies the task.\n        \"\"\"\n        ...\n"
+    ));
+}
+
+#[test]
+fn omits_docstrings_when_schema_has_no_docs() {
+    let content = python_stubs(
+        r#"quent: '0.2.0'
+model: Test
+records:
+  Task:
+    fields:
+      - id: string
+  Empty: {}
+entities:
+  Worker:
+    events:
+      started: {}
+"#,
+        &Options::default(),
+    );
+    assert!(content.starts_with(
+        "# Generated by quent-schema-codegen-python. Do not edit.\nfrom __future__ import annotations\n"
+    ));
+    assert!(content.contains("class TaskDict(TypedDict):\n    id: str\n"));
+    assert!(content.contains("class EmptyDict(TypedDict):\n    pass\n"));
+    assert!(content.contains(
+        "class WorkerObserver:\n    \"\"\"Creates handles for `Worker` entities.\"\"\"\n    def handle(self, id: _uuid.UUID | None = None) -> WorkerHandle: ...\n"
+    ));
+    assert!(content.contains("def started(self) -> None: ...\n"));
+}
+
+#[test]
+fn sanitizes_python_stub_docs() {
+    let content = python_stubs(
+        r#"quent: '0.2.0'
+model: Test
+records:
+  Hi:
+    doc: 'Say "hi"'
+  Path:
+    doc: 'bad \x1 and \u12 and \n end'
+entities:
+  Worker:
+    doc: "Reads logs \"\"\" here.\r\nSplit line \u202e\u0007end.  \n \nLast."
+    events:
+      started: { doc: "  " }
+"#,
+        &Options::default(),
+    );
+    assert!(
+        content.contains(
+            "class WorkerObserver:\n    \"\"\"Reads logs \\\"\\\"\\\" here.\n    Split line end.\n\n    Last.\n\n    Creates handles for `Worker` entities.\n    \"\"\"\n"
+        ),
+        "{content}"
+    );
+    assert!(!content.contains('\u{202e}'));
+    assert!(!content.contains('\u{0007}'));
+    assert!(content.contains("def started(self) -> None: ...\n"));
+    assert!(!content.contains("\"\"\"\"\"\""));
+    assert!(
+        content.contains("class HiDict(TypedDict):\n    \"\"\"Say \\\"hi\\\"\"\"\"\n"),
+        "{content}"
+    );
+    assert!(
+        content.contains(
+            "class PathDict(TypedDict):\n    \"\"\"bad \\\\x1 and \\\\u12 and \\\\n end\"\"\"\n"
+        ),
+        "{content}"
+    );
+}
+
+#[test]
+fn escapes_every_quote_in_python_stub_docs() {
+    let content = python_stubs(
+        r#"quent: '0.2.0'
+model: Test
+records:
+  Example:
+    doc: 'Example: x = """hi"""'
+"#,
+        &Options::default(),
+    );
+    assert!(
+        content.contains(r#"    """Example: x = \"\"\"hi\"\"\""""#),
+        "{content}"
+    );
+}
+
+#[test]
+fn indents_multi_line_attribute_docs_under_args() {
+    let content = python_stubs(
+        r#"quent: '0.2.0'
+model: Test
+entities:
+  Worker:
+    events:
+      finished:
+        attributes:
+          - first: { type: string, doc: "A multi\nline doc." }
+          - second: { type: string, doc: Another. }
+"#,
+        &Options::default(),
+    );
+    assert!(
+        content.contains(
+            "        \"\"\"Args:\n            first: A multi\n                line doc.\n            second: Another.\n        \"\"\"\n"
+        ),
+        "{content}"
+    );
+}
+
+#[test]
+fn fsm_stub_omits_sequence_from_parameters_and_docs() {
+    let content = python_stubs(
+        r#"quent: '0.2.0'
+model: Test
+fsms:
+  Task:
+    states:
+      queued:
+        initial: true
+        attributes:
+          - priority: { type: u8, doc: The task priority. }
+        to: [done]
+      done: {}
+"#,
+        &Options::default(),
+    );
+    assert!(
+        content.contains(
+            "    def queued(self, *, priority: int) -> TaskQueuedHandle:\n        \"\"\"Args:\n            priority: The task priority.\n        \"\"\"\n"
+        ),
+        "{content}"
+    );
+    assert!(!content.contains("seq:"), "{content}");
+}
+
+#[test]
+fn metric_stub_documents_unit_without_yaml_docs() {
+    let content = python_stubs(
+        r#"quent: '0.2.0'
+model: Test
+metrics:
+  QueueDepth:
+    type: u64
+    unit: '{item}'
+    samples:
+      observed: {}
+"#,
+        &Options::default(),
+    );
+    assert!(
+        content.contains(
+            "    def observed(self, *, value: int) -> None:\n        \"\"\"Args:\n            value: Sample value measured in `{item}`.\n        \"\"\"\n"
+        ),
+        "{content}"
     );
 }

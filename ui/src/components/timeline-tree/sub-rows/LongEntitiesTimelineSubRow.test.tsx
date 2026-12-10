@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 import type { TreeTableItem } from '@quent/components';
 import { EntityTypeKey, type EntityRef, type QueryBundle } from '@quent/utils';
 import { createLongEntitiesTimelineSubRow } from './LongEntitiesTimelineSubRow';
@@ -13,7 +13,7 @@ function item(id: string, type: string, children?: TreeTableItem[]): TreeTableIt
 const queryBundle = {} as unknown as QueryBundle<EntityRef>;
 
 describe('createLongEntitiesTimelineSubRow', () => {
-  it('injects an Entities disclosure beneath every resource by default', () => {
+  it('injects an Entities chart beneath every resource by default', () => {
     const subRow = createLongEntitiesTimelineSubRow({
       engineId: 'engine-1',
       queryBundle,
@@ -27,9 +27,11 @@ describe('createLongEntitiesTimelineSubRow', () => {
     const tree = subRow.injectRows(root);
 
     expect(tree.children?.map(child => child.id)).toEqual(['res-1', 'res-2']);
-    expect(tree.children?.[0]?.children?.[0]?.type).toBe('long-entities-disclosure');
-    expect(tree.children?.[0]?.children?.[0]?.children?.[0]?.id).toBe('__long_entities__res-1');
-    expect(tree.children?.[1]?.children?.[0]?.children?.[0]?.id).toBe('__long_entities__res-2');
+    expect(tree.children?.[0]?.children?.[0]).toMatchObject({
+      id: '__long_entities__res-1',
+      type: 'long-entities',
+    });
+    expect(tree.children?.[1]?.children?.[0]?.id).toBe('__long_entities__res-2');
   });
 
   it('is labeled Entities', () => {

@@ -13,7 +13,6 @@
 //! Constraint and metadata payloads are opaque: attached as written, never
 //! interpreted.
 
-use indexmap::IndexMap;
 use quent_schema::builder::{
     AnnotationsBuilder, BuilderError, EntityBuilder, EventBuilder, RecordBuilder, SchemaBuilder,
 };
@@ -22,18 +21,17 @@ use quent_schema::{
 };
 use serde::Deserialize;
 
-use crate::ast::{self, AnnotationMap, Model, TypeExpr};
+use crate::ast::{self, AnnotationMap, Model, NamedField, TypeExpr};
 use crate::diag::Diagnostics;
 use crate::extensions::{
     Elaborator as ExtensionElaborator, EventContext, FieldContext, FieldElaboration,
 };
-use crate::version;
 
 /// Lower `model` to a schema, reporting problems into `sink`.
 ///
 /// Lowering proceeds in the following phases:
 ///
-/// - Validate the Quent version and model name, then prepare extension elaboration.
+/// - Validate the model name and prepare extension elaboration.
 /// - Lower declared records.
 /// - Lower entities and collect extension-generated records.
 /// - Elaborate extension-owned model declarations.
@@ -44,9 +42,6 @@ use crate::version;
 /// multiple problems. A returned schema is meaningful only when `sink`
 /// contains no errors. Returns `None` when no schema can be built.
 pub(crate) fn lower(model: &Model, sink: &mut Diagnostics) -> Option<Schema> {
-    // Validate model-level inputs.
-    version::validate(&model.quent, sink);
-
     let name = ident(&model.model, "model", sink);
     // Enter built-in extension elaboration. All extension-owned schema
     // modifications are dispatched through this boundary.
@@ -228,14 +223,14 @@ pub(crate) fn event_of(
 
 /// Lower event attributes, including extension-owned fields.
 pub(crate) fn event_fields(
-    fields: &IndexMap<String, ast::Field>,
+    fields: &[NamedField],
     path: &str,
     event_context: &EventContext,
     extensions: &ExtensionElaborator,
     sink: &mut Diagnostics,
 ) -> Vec<Field> {
     let mut lowered = Vec::new();
-    for (name, field) in fields {
+    for NamedField { name, value: field } in fields {
         let field_path = format!("{path}.{name}");
         let id = ident(name, &field_path, sink);
         match extensions.elaborate_field(
@@ -256,14 +251,14 @@ pub(crate) fn event_fields(
 }
 
 fn fields_of(
-    fields: &IndexMap<String, ast::Field>,
+    fields: &[NamedField],
     path: &str,
     extensions: &ExtensionElaborator,
     sink: &mut Diagnostics,
 ) -> Vec<Field> {
     fields
         .iter()
-        .filter_map(|(name, field)| {
+        .filter_map(|NamedField { name, value: field }| {
             let field_path = format!("{path}.{name}");
             let id = ident(name, &field_path, sink);
             field_of(id, field, &field_path, extensions, sink)

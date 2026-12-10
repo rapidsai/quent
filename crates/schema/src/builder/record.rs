@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use crate::builder::{AnnotationsBuilder, BuilderError, collect_unique};
+use crate::builder::{AnnotationsBuilder, BuilderError, validate_unique};
 use crate::{Annotations, Field, Path, PathError, Record};
 
 /// Builder for a [`Record`].
@@ -60,7 +60,7 @@ impl RecordBuilder {
             fields,
             annotations,
         } = self;
-        let fields = collect_unique(fields, |field| field.name().clone())?;
+        validate_unique(fields.iter().map(Field::name))?;
         let annotations = annotations.build()?;
         Ok(Record::from_parts(path, fields, annotations))
     }

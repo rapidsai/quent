@@ -1,13 +1,16 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-//! Constraint marking an entity reference as tree-forming.
+//! Reference-tree schema validation and analysis.
+
+#[cfg(feature = "analysis")]
+pub mod analysis;
 
 use petgraph::{
     Graph,
     graph::NodeIndex,
     graphmap::DiGraphMap,
-    visit::{Bfs, Walker},
+    visit::{Bfs, DfsPostOrder, NodeFiltered, Walker},
 };
 use rustc_hash::{FxHashMap, FxHashSet};
 use thiserror::Error;
@@ -330,32 +333,23 @@ fn check_events(graph: &Graph<Node, ()>, errors: &mut Vec<RefTreeError>) {
     }
 }
 
-// Check the graph to discover the number of tree-forming refs an event carries,
-// including in its nested records.
+// Count tree-forming refs up to two, including each use of a nested record.
 fn event_ref_count(graph: &Graph<Node, ()>, event: NodeIndex) -> usize {
-    let mut count = 0;
-    let mut seen_records: FxHashSet<NodeIndex> = FxHashSet::default();
-    let mut records: Vec<NodeIndex> = Vec::new();
-    for neighbor in graph.neighbors(event) {
-        match &graph[neighbor] {
-            Node::Entity(_) => count += 1,
-            Node::Record(_) => records.push(neighbor),
-            Node::Event(..) => {}
-        }
+    let fields = NodeFiltered::from_fn(graph, |node| !matches!(graph[node], Node::Entity(_)));
+    let mut counts = FxHashMap::default();
+    for node in DfsPostOrder::new(&fields, event).iter(&fields) {
+        // A back edge has no count yet. Base validation reports recursive records.
+        let count = graph
+            .neighbors(node)
+            .map(|neighbor| match &graph[neighbor] {
+                Node::Entity(_) => 1,
+                Node::Record(_) => counts.get(&neighbor).copied().unwrap_or_default(),
+                Node::Event(..) => 0,
+            })
+            .sum::<usize>();
+        counts.insert(node, count.min(2));
     }
-    while let Some(record) = records.pop() {
-        if !seen_records.insert(record) {
-            continue;
-        }
-        for neighbor in graph.neighbors(record) {
-            match &graph[neighbor] {
-                Node::Entity(_) => count += 1,
-                Node::Record(_) => records.push(neighbor),
-                Node::Event(..) => {}
-            }
-        }
-    }
-    count
+    counts[&event]
 }
 
 // List all unique parent entities reachable from the supplied entity

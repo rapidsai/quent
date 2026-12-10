@@ -32,7 +32,7 @@ import { PinnableRowLabel } from './PinnableRowLabel';
 import { PinnedRowsSplit } from './PinnedRowsSplit';
 import { useSyncedHorizontalScroll } from './useSyncedHorizontalScroll';
 
-const DEFAULT_COLUMN_WIDTHS: ColumnWidth[] = [275, 'auto'];
+const DEFAULT_COLUMN_WIDTHS: ColumnWidth[] = [300, 'auto'];
 
 // Keeps the space for a scrollbar on every table, so their columns line up whether or not
 // any of them is currently scrolling.
@@ -167,8 +167,8 @@ export function TimelineTreeTable({
           widthIndex: 0,
           isFirst: true,
           headerContent: (
-            <div className="flex h-full select-none items-center px-3 text-xs font-semibold text-muted-foreground">
-              Resource
+            <div className="flex h-full min-w-0 select-none items-center px-3 text-xs font-semibold text-muted-foreground">
+              <span className="min-w-0 truncate">Resource</span>
             </div>
           ),
           render: ({ item, isPinned }: { item: TimelineTreeItem; isPinned?: boolean }) => {

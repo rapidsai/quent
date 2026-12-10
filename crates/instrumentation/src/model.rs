@@ -4,7 +4,21 @@
 //! Instrumentation models and their contexts.
 
 use crate::{ContextExporter, ContextInner, InstrumentedEntity, Observer, Uuid};
+use quent_build_info::{ModelInfo, ModelSource};
+use quent_events::EventModel;
 use std::num::NonZeroUsize;
+
+/// Returns the model’s compiled schema and source provenance for recording.
+pub fn model_info<M: EventModel + ModelSource + ?Sized>() -> ModelInfo {
+    let schema = M::schema();
+    ModelInfo {
+        name: schema.name().to_string(),
+        package: M::package().to_string(),
+        source: M::source(),
+        analyzer_package: M::analyzer_package().map(str::to_string),
+        schema: Some(schema.clone()),
+    }
+}
 
 /// Provides typed access to an entity observer in a generated model.
 ///
@@ -83,11 +97,11 @@ pub struct Context<M: InstrumentedModel> {
     inner: ContextInner,
 }
 
-impl<M: quent_events::EventModel + InstrumentedModel> Context<M> {
+impl<M: EventModel + InstrumentedModel> Context<M> {
     /// Creates a context and builds every entity's exporter pipeline.
     pub fn try_new<P>(provider: P) -> Result<Self, Box<dyn std::error::Error>>
     where
-        M: crate::build_info::ModelSource + ObserverBuilder<P>,
+        M: ModelSource + ObserverBuilder<P>,
         P: ContextExporter,
     {
         Self::try_with_id(Uuid::now_v7(), provider)
@@ -96,7 +110,7 @@ impl<M: quent_events::EventModel + InstrumentedModel> Context<M> {
     /// Creates a context with the supplied ID.
     pub fn try_with_id<P>(id: Uuid, provider: P) -> Result<Self, Box<dyn std::error::Error>>
     where
-        M: crate::build_info::ModelSource + ObserverBuilder<P>,
+        M: ModelSource + ObserverBuilder<P>,
         P: ContextExporter,
     {
         Self::try_with_id_and_options(id, provider, RuntimeOptions::default())
@@ -110,7 +124,7 @@ impl<M: quent_events::EventModel + InstrumentedModel> Context<M> {
         options: RuntimeOptions,
     ) -> Result<Self, Box<dyn std::error::Error>>
     where
-        M: crate::build_info::ModelSource + ObserverBuilder<P>,
+        M: ModelSource + ObserverBuilder<P>,
         P: ContextExporter,
     {
         Self::try_with_id_and_options(Uuid::now_v7(), provider, options)
@@ -125,15 +139,16 @@ impl<M: quent_events::EventModel + InstrumentedModel> Context<M> {
         options: RuntimeOptions,
     ) -> Result<Self, Box<dyn std::error::Error>>
     where
-        M: crate::build_info::ModelSource + ObserverBuilder<P>,
+        M: ModelSource + ObserverBuilder<P>,
         P: ContextExporter,
     {
         let inner = if provider.is_noop() {
             ContextInner::noop(id)
         } else {
-            ContextInner::try_new_with_options(id, options)?
+            let inner = ContextInner::try_new_with_options(id, options)?;
+            provider.prepare_context(id, model_info::<M>());
+            inner
         };
-        provider.prepare_context(id, M::model_info());
         let observers = M::build_observers(&inner, &provider)?;
         Ok(Self { observers, inner })
     }

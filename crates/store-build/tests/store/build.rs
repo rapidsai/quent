@@ -27,6 +27,7 @@ fn main() {
     println!("cargo:rerun-if-changed={}", demo_path.display());
     let demo = quent_yaml::parse_from_file(&demo_path).unwrap();
     generate(&demo.schema, &Options::default()).unwrap();
+    generate(&schema::resource_schema(), &Options::default()).unwrap();
 
     // Compile each event/store combination; filesystem loading also needs serde and combined events.
     let mut modules = String::new();
@@ -68,6 +69,24 @@ fn main() {
     std::fs::write(
         Options::default().out_dir.join("compile_options.rs"),
         modules,
+    )
+    .unwrap();
+
+    // Generate the types required by the ref tree traversal fixture
+    generate(
+        &schema::tree_schema(),
+        &Options {
+            events: EventOptions {
+                serde: false,
+                combined_event: false,
+                event_derives: &["Clone"],
+                record_derives: &["Clone"],
+                ..Options::default().events
+            },
+            filesystem: false,
+            file_name: Some("tree_model.rs".to_owned()),
+            ..Options::default()
+        },
     )
     .unwrap();
 }

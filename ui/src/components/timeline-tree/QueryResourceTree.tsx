@@ -2,16 +2,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useCallback, useMemo, useState } from 'react';
+import { useAtom } from 'jotai';
 import type { EntityRef, FiniteStateMachine, QueryBundle, ZoomRange } from '@quent/utils';
+import { selectedTimelineEntityIdAtom } from '@/atoms/resourceTree';
 import { EntityDetailDrawer } from '@/components/EntityDetailDrawer';
 import { useNvtxTreeModel } from './NvtxTree';
 import { createLongEntitiesTimelineSubRow, createOperatorGanttTimelineSubRow } from './sub-rows';
 import {
   useResourceTimelinesTreeModel,
   type ResourceTimelineSubRow,
-  type SiblingPinning,
 } from './ResourceTimelinesTree';
+import { TimelineTreeFilterControls } from './TimelineTreeFilterControls';
 import { TimelineTreeTable, useTimelineTreeSetup } from './TimelineTreeTable';
+import {
+  combineTimelineTreeFilters,
+  useCombinedTimelineTreePinning,
+} from './timelineTreeComposition';
 import { useFullDurationZeroUtilizationResourceIds } from './useFullDurationZeroUtilizationResourceIds';
 
 export interface QueryResourceTreeProps {
@@ -33,12 +39,27 @@ export function QueryResourceTree({
   const { entities } = queryBundle;
 
   const [drawerFsm, setDrawerFsm] = useState<FiniteStateMachine | null>(null);
+  const [selectedEntityId, setSelectedEntityId] = useAtom(selectedTimelineEntityIdAtom);
   const toggleDrawerFsm = useCallback(
-    (fsm: FiniteStateMachine) =>
-      setDrawerFsm(selectedFsm => (selectedFsm?.id === fsm.id ? null : fsm)),
-    []
+    (fsm: FiniteStateMachine) => {
+      const next = selectedEntityId === fsm.id ? null : fsm;
+      setDrawerFsm(next);
+      setSelectedEntityId(next?.id ?? null);
+    },
+    [selectedEntityId, setSelectedEntityId]
   );
-  const closeDrawer = useCallback(() => setDrawerFsm(null), []);
+  const resolveDrawerFsm = useCallback(
+    (fsm: FiniteStateMachine) => {
+      if (fsm.id === selectedEntityId) {
+        setDrawerFsm(fsm);
+      }
+    },
+    [selectedEntityId]
+  );
+  const closeDrawer = useCallback(() => {
+    setDrawerFsm(null);
+    setSelectedEntityId(null);
+  }, [setSelectedEntityId]);
 
   const resourceLabel = useCallback(
     (id: string) => {
@@ -73,16 +94,18 @@ export function QueryResourceTree({
         queryBundle,
         isDark,
         onEntitySelect: toggleDrawerFsm,
-        selectedEntityId: drawerFsm?.id,
+        selectedEntityId: selectedEntityId ?? undefined,
+        onSelectedEntityResolve: resolveDrawerFsm,
         onBackgroundClick: closeDrawer,
         zeroUtilizationResourceIds,
       }),
     [
       closeDrawer,
-      drawerFsm?.id,
       engineId,
       isDark,
       queryBundle,
+      resolveDrawerFsm,
+      selectedEntityId,
       toggleDrawerFsm,
       zeroUtilizationResourceIds,
     ]
@@ -92,23 +115,28 @@ export function QueryResourceTree({
     [longEntitiesSubRow, operatorGanttSubRow]
   );
   const nvtxTree = useNvtxTreeModel({ engineId, queryBundle, isDark });
-  // NVTX rows share the resource tree's pinned section and "pin all" button.
-  const nvtxPinning = useMemo<SiblingPinning>(
-    () => ({
-      fullRoots: nvtxTree.fullTree ? [nvtxTree.fullTree] : [],
-      displayedRoots: nvtxTree.trees,
-      matchIds: nvtxTree.pinnableMatchIds,
-    }),
-    [nvtxTree.fullTree, nvtxTree.pinnableMatchIds, nvtxTree.trees]
-  );
   const resourceTree = useResourceTimelinesTreeModel({
     engineId,
     queryBundle,
     isDark,
     subRows: resourceSubRows ?? defaultResourceSubRows,
     seedRootExpanded,
-    siblingPinning: nvtxPinning,
   });
+  const combinedFilter = combineTimelineTreeFilters([resourceTree.filter, nvtxTree.filter]);
+  const pinningSources = useMemo(
+    () => [resourceTree.pinningSource, nvtxTree.pinningSource],
+    [nvtxTree.pinningSource, resourceTree.pinningSource]
+  );
+  const { pinning, pinMany } = useCombinedTimelineTreePinning(pinningSources);
+  const filters = (
+    <TimelineTreeFilterControls
+      {...resourceTree.filterOptions}
+      matchCount={combinedFilter.matchCount}
+      matchIds={combinedFilter.pinnableMatchIds}
+      onPinMany={pinMany}
+      pinnedIds={pinning.ids}
+    />
+  );
   const highlightedItemIds = new Set([
     ...(resourceTree.highlightedItemIds ?? []),
     ...(nvtxTree.highlightedItemIds ?? []),
@@ -117,9 +145,8 @@ export function QueryResourceTree({
     ...(resourceTree.indicatorItemIds ?? []),
     ...(nvtxTree.indicatorItemIds ?? []),
   ]);
-  const hasFilterMatches = resourceTree.filterMatchCount + nvtxTree.filterMatchCount > 0;
   const trees =
-    resourceTree.isFilterActive && resourceTree.showOthers && !hasFilterMatches
+    combinedFilter.isActive && resourceTree.showOthers && combinedFilter.matchCount === 0
       ? []
       : [resourceTree, nvtxTree];
 
@@ -128,7 +155,7 @@ export function QueryResourceTree({
       durationSeconds={durationSeconds}
       isDark={isDark}
       trees={trees}
-      controls={{ ...resourceTree, highlightedItemIds, indicatorItemIds }}
+      controls={{ ...resourceTree, filters, pinning, highlightedItemIds, indicatorItemIds }}
     >
       <EntityDetailDrawer
         fsm={drawerFsm}
