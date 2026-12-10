@@ -51,7 +51,6 @@ describe('matchOperatorRule', () => {
   it('matches nothing for an empty rule', () => {
     const result = matchOperatorRule(EMPTY_OPERATOR_RULE, operators);
     expect(result.nodeIds.size).toBe(0);
-    expect(result.operatorIds.size).toBe(0);
   });
 
   it('filters by operator type case-insensitively, ORing values', () => {
@@ -127,10 +126,9 @@ describe('matchOperatorRule', () => {
     expect(matchOperatorRule(gt, withMissing).nodeIds.has('n5')).toBe(false);
   });
 
-  it('selects a rolled-up node when any operator matches and returns all its operators', () => {
+  it('selects a rolled-up node when any operator matches', () => {
     const gt = rule({ statConditions: [{ field: 'rows', mode: 'gt', value: 1000 }] });
     const result = matchOperatorRule(gt, operators);
     expect(result.nodeIds).toEqual(new Set(['n4']));
-    expect(result.operatorIds).toEqual(new Set(['join-2a', 'join-2b']));
   });
 });

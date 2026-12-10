@@ -43,8 +43,6 @@ export interface RuleOperator {
 
 export interface OperatorRuleMatch {
   nodeIds: Set<string>;
-  /** Every operator of each matched node, so rolled-up nodes select fully. */
-  operatorIds: Set<string>;
 }
 
 export const EMPTY_OPERATOR_RULE: OperatorRule = {
@@ -172,23 +170,18 @@ export function matchOperatorRule(
   operators: readonly RuleOperator[]
 ): OperatorRuleMatch {
   if (isOperatorRuleEmpty(rule)) {
-    return { nodeIds: new Set(), operatorIds: new Set() };
+    return { nodeIds: new Set() };
   }
 
   const candidates = operators.filter(operator => matchesFacets(rule, operator));
   const conditionPasses = rule.statConditions.map(condition =>
     operatorsPassingCondition(condition, candidates, operators)
   );
-  const matchedNodeIds = new Set(
+  const nodeIds = new Set(
     candidates
       .filter(operator => conditionPasses.every(passing => passing.has(operator.id)))
       .map(operator => operator.nodeId)
   );
 
-  return {
-    nodeIds: matchedNodeIds,
-    operatorIds: new Set(
-      operators.filter(operator => matchedNodeIds.has(operator.nodeId)).map(operator => operator.id)
-    ),
-  };
+  return { nodeIds };
 }
