@@ -179,48 +179,56 @@ export function buildResources(schema: SchemaInspector | null): ResourceDefiniti
     return [];
   }
 
-  const recordRoles = new Map<
+  const records = new Map<string, SchemaRecord>();
+  const roleRecordKeys = new Set<string>();
+  const recordsByResource = new Map<
     string,
-    { kind: 'usage' | 'bounds'; resource: Path; fields: string[]; record: Path }
+    { kind: 'usage' | 'bounds'; key: string; fields: string[]; record: Path }[]
   >();
   for (const record of schema.records) {
+    const path = pathValue(record.path);
+    const key = pathKey(path);
+    records.set(key, record);
     const role = record.resource;
     if (role) {
-      recordRoles.set(pathKey(record.path), {
+      roleRecordKeys.add(key);
+      const resourceKey = pathKey(role.resource);
+      const related = recordsByResource.get(resourceKey) ?? [];
+      related.push({
         kind: role.kind,
-        resource: pathValue(role.resource),
-        record: pathValue(record.path),
+        key,
+        record: path,
         fields: record.fields.map(field => field.name),
       });
+      recordsByResource.set(resourceKey, related);
     }
   }
 
-  const consumers = collectResourceConsumers(schema, recordRoles);
-  return schema.entities.flatMap(entity => {
+  const entities = schema.entities.map(entity => ({ entity, path: pathValue(entity.path) }));
+  const consumers = collectResourceConsumers(entities, records, roleRecordKeys);
+  return entities.flatMap(({ entity, path }) => {
     const role = entity.resource;
     if (!role) {
       return [];
     }
-    const related = Array.from(recordRoles.values()).filter(record =>
-      samePath(record.resource, entity.path)
-    );
+    const related = recordsByResource.get(pathKey(path)) ?? [];
     return [
       {
-        resource: pathValue(entity.path),
+        resource: path,
         capacities: role.capacities.map(({ name, kind, bounded }) => ({ name, kind, bounded })),
         usages: related
           .filter(record => record.kind === 'usage')
           .map(record => ({
             record: record.record,
             fields: record.fields,
-            consumers: consumers.get(pathKey(record.record)) ?? [],
+            consumers: consumers.get(record.key) ?? [],
           })),
         bounds: related
           .filter(record => record.kind === 'bounds')
           .map(record => ({
             record: record.record,
             fields: record.fields,
-            consumers: consumers.get(pathKey(record.record)) ?? [],
+            consumers: consumers.get(record.key) ?? [],
           })),
       },
     ];
@@ -228,21 +236,21 @@ export function buildResources(schema: SchemaInspector | null): ResourceDefiniti
 }
 
 function collectResourceConsumers(
-  schema: SchemaInspector,
-  roles: Map<string, unknown>
+  entities: { entity: EntityView; path: Path }[],
+  records: Map<string, SchemaRecord>,
+  roleRecordKeys: Set<string>
 ): Map<string, ResourceConsumer[]> {
   const output = new Map<string, ResourceConsumer[]>();
-  const records = new Map(schema.records.map(record => [pathKey(record.path), record]));
-  for (const entity of schema.entities) {
+  for (const { entity, path } of entities) {
     for (const event of entity.events) {
       for (const field of event.fields) {
         collectResourceConsumerFromType({
           type: field.dataType,
-          entity: pathValue(entity.path),
+          entity: path,
           event: event.name,
           fieldPath: [field.name],
           records,
-          roles,
+          roleRecordKeys,
           inEntityReference: false,
           visited: new Set(),
           output,
@@ -259,7 +267,7 @@ interface CollectResourceConsumerInput {
   event: string;
   fieldPath: string[];
   records: Map<string, SchemaRecord>;
-  roles: Map<string, unknown>;
+  roleRecordKeys: Set<string>;
   inEntityReference: boolean;
   visited: Set<string>;
   output: Map<string, ResourceConsumer[]>;
@@ -280,7 +288,7 @@ function collectResourceConsumerFromType(input: CollectResourceConsumerInput): v
   const recordPath = type.recordPath;
   if (!recordPath) return;
   const recordKey = pathKey(recordPath);
-  if (input.inEntityReference && input.roles.has(recordKey)) {
+  if (input.inEntityReference && input.roleRecordKeys.has(recordKey)) {
     const values = input.output.get(recordKey) ?? [];
     values.push({
       entity: input.entity,
