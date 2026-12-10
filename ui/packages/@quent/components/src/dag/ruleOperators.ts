@@ -12,6 +12,7 @@ function numericStats(set: DAGStatisticSet | undefined): Record<string, number> 
   const stats: Record<string, number> = {};
   for (const field of set?.fields ?? ([] as StatisticField[])) {
     if (typeof field.value === 'number' || typeof field.value === 'bigint') {
+      // Rule thresholds are typed as plain numbers, so values are compared as numbers too.
       stats[field.key] = Number(field.value);
     }
   }

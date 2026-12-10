@@ -29,6 +29,7 @@ export {
   EMPTY_OPERATOR_RULE,
   STAT_CONDITION_MODE,
   isOperatorRuleEmpty,
+  isStatConditionMode,
   matchOperatorRule,
 } from './dag/operatorRule';
 export type {

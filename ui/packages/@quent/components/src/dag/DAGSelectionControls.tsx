@@ -6,16 +6,21 @@ import {
   EMPTY_OPERATOR_RULE,
   STAT_CONDITION_MODE,
   isOperatorRuleEmpty,
+  isStatConditionMode,
   useOperatorRule,
   type OperatorRule,
   type RuleOperator,
   type StatCondition,
-  type StatConditionMode,
 } from '@quent/hooks';
 import { buildStatisticFieldPresentations, type StatisticField } from '@quent/utils';
 import { Cpu, Gauge, Layers, Plus, Search, Server, X } from 'lucide-react';
 import { Button } from '../ui/button';
-import { ControlField, ControlGrid, ControlSection } from '../ui/control-grid';
+import {
+  ControlField,
+  ControlGrid,
+  ControlSection,
+  type ControlFieldProps,
+} from '../ui/control-grid';
 import { Input } from '../ui/input';
 import { OptionMultiSelect } from '../ui/option-multi-select';
 import { SelectField, type SelectFieldOption } from '../ui/select-field';
@@ -72,7 +77,7 @@ function toggled(values: readonly string[], value: string): string[] {
 
 interface FacetFieldProps {
   label: string;
-  icon: typeof Cpu;
+  icon: ControlFieldProps['icon'];
   options: string[];
   selected: readonly string[];
   onChange: (next: string[]) => void;
@@ -121,7 +126,9 @@ function ConditionRow({ condition, statOptions, onChange, onRemove }: ConditionR
         ariaLabel="Condition type"
         options={MODE_OPTIONS}
         value={condition.mode}
-        onValueChange={mode => mode && onChange({ ...condition, mode: mode as StatConditionMode })}
+        onValueChange={mode =>
+          mode && isStatConditionMode(mode) && onChange({ ...condition, mode })
+        }
         clearable={false}
         triggerClassName="h-6 text-xs"
       />
@@ -152,6 +159,40 @@ function ConditionRow({ condition, statOptions, onChange, onRemove }: ConditionR
   );
 }
 
+interface StatisticConditionsProps {
+  conditions: readonly StatCondition[];
+  statOptions: SelectFieldOption[];
+  onChange: (next: StatCondition[]) => void;
+}
+
+function StatisticConditions({ conditions, statOptions, onChange }: StatisticConditionsProps) {
+  const addCondition = () =>
+    onChange([
+      ...conditions,
+      { field: statOptions[0].value, mode: STAT_CONDITION_MODE.TOP_N, value: DEFAULT_TOP_N },
+    ]);
+
+  return (
+    <ControlField label="Statistic" icon={Gauge} align="start" className="col-span-full">
+      <div className="space-y-1.5">
+        {conditions.map((condition, index) => (
+          <ConditionRow
+            key={index}
+            condition={condition}
+            statOptions={statOptions}
+            onChange={next => onChange(conditions.map((c, i) => (i === index ? next : c)))}
+            onRemove={() => onChange(conditions.filter((_, i) => i !== index))}
+          />
+        ))}
+        <Button type="button" variant="outline" size="xs" onClick={addCondition}>
+          <Plus />
+          Add condition
+        </Button>
+      </div>
+    </ControlField>
+  );
+}
+
 /** Rule-based operator selection: dropdown filters that add matching DAG nodes to the selection. */
 export function DAGSelectionControls({
   operators,
@@ -173,15 +214,6 @@ export function DAGSelectionControls({
   }, [operatorStatFields]);
 
   const update = (patch: Partial<OperatorRule>) => setRule({ ...rule, ...patch });
-  const setCondition = (index: number, next: StatCondition) =>
-    update({ statConditions: rule.statConditions.map((c, i) => (i === index ? next : c)) });
-  const addCondition = () =>
-    update({
-      statConditions: [
-        ...rule.statConditions,
-        { field: statOptions[0].value, mode: STAT_CONDITION_MODE.TOP_N, value: DEFAULT_TOP_N },
-      ],
-    });
   const isEmpty = isOperatorRuleEmpty(rule);
 
   return (
@@ -243,25 +275,11 @@ export function DAGSelectionControls({
           />
         </ControlField>
         {statOptions.length > 0 && (
-          <ControlField label="Statistic" icon={Gauge} align="start" className="col-span-full">
-            <div className="space-y-1.5">
-              {rule.statConditions.map((condition, index) => (
-                <ConditionRow
-                  key={index}
-                  condition={condition}
-                  statOptions={statOptions}
-                  onChange={next => setCondition(index, next)}
-                  onRemove={() =>
-                    update({ statConditions: rule.statConditions.filter((_, i) => i !== index) })
-                  }
-                />
-              ))}
-              <Button type="button" variant="outline" size="xs" onClick={addCondition}>
-                <Plus />
-                Add condition
-              </Button>
-            </div>
-          </ControlField>
+          <StatisticConditions
+            conditions={rule.statConditions}
+            statOptions={statOptions}
+            onChange={statConditions => update({ statConditions })}
+          />
         )}
       </ControlGrid>
     </ControlSection>

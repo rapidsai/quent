@@ -10,6 +10,9 @@ export const STAT_CONDITION_MODE = {
 
 export type StatConditionMode = (typeof STAT_CONDITION_MODE)[keyof typeof STAT_CONDITION_MODE];
 
+export const isStatConditionMode = (value: string): value is StatConditionMode =>
+  (Object.values(STAT_CONDITION_MODE) as string[]).includes(value);
+
 /**
  * One statistic condition. `value` means a threshold for gt/lt, a count for
  * topN, and a multiple of the operator type's median for aboveMedian.
