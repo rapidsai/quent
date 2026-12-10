@@ -80,12 +80,6 @@ enum FieldParent {
 
 #[wasm_bindgen]
 impl SchemaPath {
-    /// Constructs a path, rejecting invalid identifiers.
-    #[wasm_bindgen(constructor)]
-    pub fn new(namespace: Vec<String>, name: String) -> Result<SchemaPath, JsError> {
-        Ok(Self(Path::try_new(namespace.into_iter().chain([name]))?))
-    }
-
     /// Namespace segments from outermost to innermost. A top-level declaration
     /// has an empty namespace.
     #[wasm_bindgen(getter)]
@@ -140,10 +134,14 @@ impl SchemaInspector {
     }
 
     /// Returns the entity at the given absolute path, if present.
-    pub fn entity(&self, path: &SchemaPath) -> Option<EntityView> {
+    ///
+    /// Pass the namespace segments followed by the entity name. An empty path
+    /// or an invalid segment yields no match.
+    pub fn entity(&self, path: Vec<String>) -> Option<EntityView> {
+        let path = Path::try_new(path).ok()?;
         self.0
             .entities()
-            .position(|entity| entity.path() == &path.0)
+            .position(|entity| entity.path() == &path)
             .map(|index| self.entity_view(index))
     }
 
@@ -156,10 +154,14 @@ impl SchemaInspector {
     }
 
     /// Returns the record at the given absolute path, if present.
-    pub fn record(&self, path: &SchemaPath) -> Option<RecordView> {
+    ///
+    /// Pass the namespace segments followed by the record name. An empty path
+    /// or an invalid segment yields no match.
+    pub fn record(&self, path: Vec<String>) -> Option<RecordView> {
+        let path = Path::try_new(path).ok()?;
         self.0
             .records()
-            .position(|record| record.path() == &path.0)
+            .position(|record| record.path() == &path)
             .map(|index| self.record_view(index))
     }
 }
