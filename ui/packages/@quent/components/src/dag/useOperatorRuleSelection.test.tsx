@@ -13,26 +13,20 @@ import {
   type OperatorRule,
 } from '@quent/hooks';
 import type { DAGNode } from '@quent/utils';
+import { makeDagNode } from '../test-utils/makeDagNode';
 import { useOperatorRuleSelection } from './useOperatorRuleSelection';
 
-const node = (id: string, type: string): DAGNode =>
-  ({
-    id,
-    label: id,
+const node = (id: string, type: string, extra: Record<string, unknown> = {}): DAGNode =>
+  makeDagNode(id, {
     type,
     metadata: {
       rawNode: { id, operator_type_name: type, instance_name: id, plan_id: 'p1' },
       operatorStatistics: { statistics: [], fields: [] },
+      ...extra,
     },
-  }) as unknown as DAGNode;
+  });
 
-const parent = {
-  ...node('parent', 'Join'),
-  metadata: {
-    ...node('parent', 'Join').metadata,
-    relatedOperatorIds: ['child'],
-  },
-} as unknown as DAGNode;
+const parent = node('parent', 'Join', { relatedOperatorIds: ['child'] });
 
 const nodes = [node('scan-1', 'Scan'), node('scan-2', 'Scan'), node('join-1', 'Join'), parent];
 

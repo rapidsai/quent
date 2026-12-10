@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from 'vitest';
-import type { DAGNode, StatisticField } from '@quent/utils';
+import type { StatisticField } from '@quent/utils';
+import { makeDagNode } from '../test-utils/makeDagNode';
 import { nodesToRuleOperators } from './ruleOperators';
 
 const field = (key: string, value: StatisticField['value']): StatisticField => ({
@@ -11,9 +12,7 @@ const field = (key: string, value: StatisticField['value']): StatisticField => (
   path: [[key, 0]],
 });
 
-const rolledUpNode = {
-  id: 'node-1',
-  label: 'Join',
+const rolledUpNode = makeDagNode('node-1', {
   type: 'join',
   metadata: {
     rawNode: { id: 'op-a', operator_type_name: 'Join', instance_name: 'join A', plan_id: 'p1' },
@@ -28,17 +27,15 @@ const rolledUpNode = {
     operatorPlanLabels: { 'op-a': 'Plan 1', 'op-b': 'Plan 1' },
     operatorWorkerLabels: { 'op-a': 'Worker 1' },
   },
-} as unknown as DAGNode;
+});
 
-const plainNode = {
-  id: 'node-2',
-  label: 'Scan',
+const plainNode = makeDagNode('node-2', {
   type: 'scan',
   metadata: {
     rawNode: { id: 'node-2', operator_type_name: 'Scan', instance_name: 'scan', plan_id: 'p1' },
     operatorStatistics: { statistics: [], fields: [field('rows', 7)] },
   },
-} as unknown as DAGNode;
+});
 
 describe('nodesToRuleOperators', () => {
   it('flattens a rolled-up node into one record per related operator', () => {
@@ -71,6 +68,6 @@ describe('nodesToRuleOperators', () => {
   });
 
   it('skips nodes without operator metadata', () => {
-    expect(nodesToRuleOperators([{ id: 'x', label: 'x', type: 'x' }])).toEqual([]);
+    expect(nodesToRuleOperators([makeDagNode('x')])).toEqual([]);
   });
 });

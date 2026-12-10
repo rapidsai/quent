@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { render, screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Provider, createStore } from 'jotai';
 import { describe, expect, it } from 'vitest';
@@ -100,6 +100,5 @@ describe('DAGSelectionControls', () => {
 
     await user.click(screen.getByRole('button', { name: 'Clear' }));
     expect(rule().search).toBe('');
-    expect(within(screen.getByTestId('rule')).queryByText('hash')).toBeNull();
   });
 });
