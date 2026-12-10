@@ -50,7 +50,7 @@ pixi run quent engines \
 ```
 
 Read engine IDs and database `sourceId` values from `.data`. A multi-viewer run
-returns `RUN_ID#<fingerprint>`, not the bare run ID. Then list queries:
+returns IDs such as `RUN_ID#viewer-slug`, not the bare run ID. Then list queries:
 
 ```sh
 pixi run quent queries \

@@ -148,8 +148,8 @@ pixi run quent engines \
 temporary `quent-open` viewers. When several sources are available,
 single-source commands prompt for one; pass `--source SOURCE_ID` to choose it
 explicitly. Use the `sourceId` from `engines` JSON output: the ID is the run ID
-for a single-viewer run and `RUN_ID#<fingerprint>` for a multi-viewer run.
-`engines` lists every source unless `--source` limits it.
+for a single-viewer run and looks like `RUN_ID#viewer-slug` for a multi-viewer
+run. `engines` lists every source unless `--source` limits it.
 
 Database mode excludes the implicit localhost API. Pass `--api-base` or set
 `QUENT_API_BASE_URL` to include a local API alongside database runs.

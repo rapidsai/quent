@@ -106,10 +106,9 @@ pixi run quent query-diff \
 ```
 
 The combined query tree labels sources as `local`, `db RUN`, or
-`db RUN · VIEWER` when a run has multiple viewers. Multi-viewer source IDs use
-`RUN#<fingerprint>`, where the fingerprint is stable for the viewer label. For
-automation, use the `sourceId` values returned by `engines` when more than one
-source is registered:
+`db RUN · VIEWER` when a run has multiple viewers. Multi-viewer source IDs look
+like `RUN#viewer-slug`. For automation, use the `sourceId` values returned by
+`engines` when more than one source is registered:
 
 ```sh
 pixi run quent query-diff \
