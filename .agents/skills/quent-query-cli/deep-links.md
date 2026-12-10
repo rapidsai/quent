@@ -28,7 +28,8 @@ For each decisive slow query, create:
 1. An Entities link with the longest relevant task selected.
 2. An Operators link with the implicated physical operators selected.
 3. A broad Timeline link showing synchronization across relevant resources.
-4. An exact-task Timeline link with the task selected and detail drawer restored.
+4. An exact-task Timeline link with the task selected and detail drawer
+   restored.
 5. A matched normal same-run Timeline link using equivalent presentation state.
 6. Matched baseline Operators and Timeline links when available.
 
