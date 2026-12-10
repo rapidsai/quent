@@ -13,7 +13,8 @@
     "dist"
   ],
   "scripts": {
-    "build": "cargo build --locked --release --target wasm32-unknown-unknown -p quent-schema-wasm && wasm-bindgen ../../../target/wasm32-unknown-unknown/release/quent_schema_wasm.wasm --target web --out-dir dist && tsc -p tsconfig.json",
+    "build": "pnpm run build:wasm && tsc -p tsconfig.json",
+    "build:wasm": "cargo build --locked --release --target wasm32-unknown-unknown -p quent-schema-wasm && wasm-bindgen ../../../target/wasm32-unknown-unknown/release/quent_schema_wasm.wasm --target web --out-dir dist",
     "build:ci": "pnpm run build",
     "prepack": "pnpm run build",
     "example:browser": "pnpm run build && vp dev --open /examples/browser/",

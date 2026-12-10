@@ -18,7 +18,7 @@
     "**/*.css"
   ],
   "scripts": {
-    "schema:build": "pnpm --dir ../../../../crates/schema/ts build",
+    "schema:build": "pnpm --dir ../../../../crates/schema/ts run build:wasm && tsc -p ../../../../crates/schema/ts/tsconfig.json",
     "prebuild": "pnpm schema:build",
     "build": "vite build && tsc -p tsconfig.build.json",
     "precheck": "pnpm schema:build",

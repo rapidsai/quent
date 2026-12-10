@@ -10,7 +10,7 @@
     "check": "pnpm wasm:build && svelte-check --workspace ./src --tsconfig ../tsconfig.json --config ../vite.config.ts && tsc --noEmit",
     "lint": "eslint --config ../eslint.config.js \"src/**/*.ts\" \"e2e/**/*.ts\" vite.config.ts playwright.config.ts",
     "test:e2e": "playwright test",
-    "wasm:build": "pnpm --dir ../../../../crates/schema/ts build",
+    "wasm:build": "pnpm --dir ../../../../crates/schema/ts run build:wasm && tsc -p ../../../../crates/schema/ts/tsconfig.json",
     "wasm:test": "pnpm wasm:build && node scripts/verify-yaml-wasm.mjs"
   },
   "dependencies": {
