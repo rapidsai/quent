@@ -198,8 +198,20 @@ Each request receives `--json` automatically. Request errors are returned as
 machine-error objects without ending the session. Closing stdin or sending the
 `exit` command stops every `quent-open` viewer.
 
+See the
+[Quent query CLI skill](../../../.agents/skills/quent-query-cli/SKILL.md) for
+regression investigation workflows and deep-link templates.
+
 ## Validation
 
 ```sh
 pixi run pnpm --dir experimental/vibe/quent-cli check
+```
+
+`artifacts:check` is the part of `check` that compares the generated command
+catalogs in `README.md` and `AGENTS.md` with the live command registry and exit
+codes. To refresh the catalogs after changing the CLI contract, run:
+
+```sh
+pixi run pnpm --dir experimental/vibe/quent-cli artifacts:generate
 ```

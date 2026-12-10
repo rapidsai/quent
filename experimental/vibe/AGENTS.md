@@ -15,5 +15,8 @@ machine contract with:
 pixi run quent capabilities --non-interactive --json
 ```
 
+For investigation workflows and evidence-link templates, use the
+[Quent query CLI skill](../../.agents/skills/quent-query-cli/SKILL.md).
+
 Do not duplicate analytical CLI commands as MCP tools. Keep MCP aligned with
 the REST surface and the CLI aligned with its typed command catalog.
