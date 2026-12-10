@@ -1,5 +1,6 @@
 [package]
 name = "quent-mcp"
+default-run = "quent-mcp"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

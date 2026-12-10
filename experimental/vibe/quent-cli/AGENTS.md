@@ -78,7 +78,8 @@ registered sources by default. For `query-diff`, use `--baseline-source` and
 repeatable `--candidate-source` instead.
 
 For deterministic agent calls, pass explicit source, engine, query, and metric
-IDs with `--json`. Prefer `QUENT_OPEN_API_BASE_URL` and `QUENT_OPEN_TOKEN` over
+IDs with `--non-interactive --json`. Use the `sourceId` from `engines` for
+database sources. Prefer `QUENT_OPEN_API_BASE_URL` and `QUENT_OPEN_TOKEN` over
 putting credentials in command arguments or logs.
 
 Keep database startup, historical viewer API compatibility, and source cleanup

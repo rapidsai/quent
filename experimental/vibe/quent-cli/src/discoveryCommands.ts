@@ -182,26 +182,36 @@ export const queriesCommand: AskCommand = {
     if (values.json && values.db && ids(values['db-run']).length === 0) {
       throw new Error('JSON mode requires explicit --db-run values instead of --db.');
     }
-    await withQuerySources(values, inputDatabaseRunIds, async ({ sources, databaseMode }) => {
-      const select = selector(values.json);
-      const source = await selectQuerySource(sources, optionalId(values.source), select);
-      const engineId =
-        values.engine ?? (await selectEngine(source.api, select, 'Select an engine'));
-      const queries = sorted((await source.api.fetchListQueries(engineId)).items);
-      const data = {
-        ...(databaseMode ? { sourceId: source.id, sourceLabel: source.label } : {}),
-        engineId,
-        queries,
-      };
-      process.stdout.write(
-        values.json
-          ? serializeMachineOutput(machineResult('queries', data))
-          : `${formatList(
-              `Queries for ${databaseMode ? `${formatQuerySourceHeading(source)} · ` : ''}${engineId}`,
-              queries
-            )}\n`
-      );
-    });
+    await withQuerySources(
+      values,
+      inputDatabaseRunIds,
+      async ({ sources, databaseMode, signal }) => {
+        const select = selector(values.json);
+        const source = await selectQuerySource(
+          sources,
+          optionalId(values.source),
+          select,
+          undefined,
+          signal
+        );
+        const engineId =
+          values.engine ?? (await selectEngine(source.api, select, 'Select an engine', signal));
+        const queries = sorted((await source.api.fetchListQueries(engineId)).items);
+        const data = {
+          ...(databaseMode ? { sourceId: source.id, sourceLabel: source.label } : {}),
+          engineId,
+          queries,
+        };
+        process.stdout.write(
+          values.json
+            ? serializeMachineOutput(machineResult('queries', data))
+            : `${formatList(
+                `Queries for ${databaseMode ? `${formatQuerySourceHeading(source)} · ` : ''}${engineId}`,
+                queries
+              )}\n`
+        );
+      }
+    );
   },
 };
 

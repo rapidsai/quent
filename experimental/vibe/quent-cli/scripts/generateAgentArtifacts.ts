@@ -10,13 +10,8 @@ import { cliExitCodes } from '../src/cliErrors';
 const START = '<!-- BEGIN GENERATED: QUENT-CLI-CATALOG -->';
 const END = '<!-- END GENERATED: QUENT-CLI-CATALOG -->';
 const packageRoot = fileURLToPath(new URL('..', import.meta.url));
-const repositoryRoot = fileURLToPath(new URL('../../../..', import.meta.url));
 
-const targets = [
-  `${packageRoot}/README.md`,
-  `${packageRoot}/AGENTS.md`,
-  `${repositoryRoot}/.cursor/skills/quent-query-cli/SKILL.md`,
-];
+const targets = [`${packageRoot}/README.md`, `${packageRoot}/AGENTS.md`];
 
 function generatedCatalog(): string {
   const commands = [...askCommandRegistry.values()]

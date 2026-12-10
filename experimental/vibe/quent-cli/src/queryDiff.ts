@@ -10,6 +10,7 @@ import {
   createNonInteractiveTreeSelector,
   createTerminalSelector,
   discoverQueryTreeChoices,
+  missingQueryTreeSelection,
   selectEngine,
   selectQuery,
   type DiscoveryApi,
@@ -32,6 +33,7 @@ import {
   optionalId,
   querySourceOptions,
   querySourceOptionDescriptors,
+  querySourceOptions,
   resolveDatabaseRunIds,
   withQuerySources,
   type InputText,
@@ -474,6 +476,18 @@ export async function runQueryDiffCommand(
     },
   });
 
+  if (isNonInteractive()) {
+    if (!optionalId(values['baseline-query'])) {
+      throw missingQueryTreeSelection('Select the baseline query');
+    }
+    if (!optionalId(values['baseline-engine']) && !optionalId(values.engine)) {
+      throw missingQueryTreeSelection('Select the baseline engine');
+    }
+    if (ids(values.candidate).length === 0 && ids(values['candidate-query']).length === 0) {
+      throw missingQueryTreeSelection('Select candidate queries');
+    }
+  }
+
   await withQuerySources(
     values,
     interaction.inputText,
@@ -567,7 +581,8 @@ const queryDiffOptions = [
     type: 'string',
     valueName: 'ENGINE:QUERY',
     multiple: true,
-    description: 'Qualified candidate.',
+    description:
+      'Qualified candidate. In non-interactive mode, pass --candidate or --candidate-query.',
   },
   {
     name: 'candidate-engine',
@@ -581,8 +596,7 @@ const queryDiffOptions = [
     type: 'string',
     valueName: 'ID',
     multiple: true,
-    description: 'Candidate query.',
-    requiredInNonInteractive: true,
+    description: 'Candidate query. In non-interactive mode, pass --candidate-query or --candidate.',
   },
   {
     name: 'candidate-source',

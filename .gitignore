@@ -12,10 +12,7 @@ target/
 tarpaulin-report.html
 *.tsbuildinfo
 docs/agents/
-.cursor/*
-!.cursor/skills/
-.cursor/skills/*
-!.cursor/skills/quent-query-cli/
+.cursor
 __pycache__/
 .env
 /book/

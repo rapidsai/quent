@@ -101,8 +101,8 @@ pixi run quent operator-facts
 pixi run quent operator-statistics-summary
 ```
 
-`--json` changes only the output format. `--non-interactive` disables every
-prompt and returns a typed error when a selection is missing.
+`--json` alone does not disable all prompts. `--non-interactive` disables
+prompts and returns a typed error when a selection is missing.
 
 Compare one baseline query with one or more candidates:
 
@@ -146,8 +146,10 @@ pixi run quent engines \
 
 `--db-token`, `--db-trust`, and `--db-trust-all` are also passed to the
 temporary `quent-open` viewers. When several sources are available,
-single-source commands prompt for one; pass `--source RUN_ID` to choose it
-explicitly. `engines` lists every source unless `--source` limits it.
+single-source commands prompt for one; pass `--source SOURCE_ID` to choose it
+explicitly. Use the `sourceId` from `engines` JSON output: the ID is the run ID
+for a single-viewer run and `RUN_ID#<fingerprint>` for a multi-viewer run.
+`engines` lists every source unless `--source` limits it.
 
 Database mode excludes the implicit localhost API. Pass `--api-base` or set
 `QUENT_API_BASE_URL` to include a local API alongside database runs.
@@ -167,9 +169,10 @@ export QUENT_OPEN_API_BASE_URL=https://benchmark.example.test
 export QUENT_OPEN_TOKEN=...
 
 pixi run quent engines \
-  --db-run RUN_ID --json
+  --db-run RUN_ID --non-interactive --json
 pixi run quent query-lifecycle \
-  --db-run RUN_ID --source RUN_ID --engine ENGINE_ID --query QUERY_ID --json
+  --db-run RUN_ID --source SOURCE_ID --engine ENGINE_ID --query QUERY_ID \
+  --non-interactive --json
 ```
 
 Database-mode JSON output includes source IDs and labels. `query-diff` uses
@@ -177,15 +180,18 @@ Database-mode JSON output includes source IDs and labels. `query-diff` uses
 come from a different local or database source.
 
 Agents can keep the same viewers running with JSON session mode. Send one
-request per line; each response is one compact JSON line in the same order:
+request per line; each response is one compact JSON line in the same order. Use
+the `sourceId` from `engines` for subsequent requests. The example below assumes
+`SOURCE_ID` and `ENGINE_ID` have already been discovered.
 
 ```sh
 printf '%s\n' \
   '{"command":"engines"}' \
-  '{"command":"queries","args":["--source","RUN_ID","--engine","ENGINE_ID"]}' \
+  '{"command":"queries","args":["--source","SOURCE_ID","--engine","ENGINE_ID"]}' \
+  '{"command":"query-structure","args":["--source","SOURCE_ID","--engine","ENGINE_ID","--query","QUERY_ID"]}' \
   '{"command":"exit"}' |
   pixi run quent session \
-    --db-run RUN_ID --json
+    --db-run RUN_ID --non-interactive --json
 ```
 
 Each request receives `--json` automatically. Request errors are returned as

@@ -1,8 +1,11 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { askCommandRegistry, askUsage, getAskCommand } from './askCommands';
+import { setNonInteractive } from './cliContext';
+import { createQuestionCommand } from './questionCommand';
+import { operatorFactsMetadata } from './questions/operatorFacts';
 
 describe('ask command dispatcher', () => {
   it('registers analysis questions and specialized commands', () => {
@@ -84,6 +87,54 @@ describe('ask command dispatcher', () => {
     expect(usage).toContain('--operator');
     for (const option of ['--resource', '--entity-type', '--start', '--end', '--limit']) {
       expect(usage).not.toContain(option);
+    }
+  });
+
+  it('passes metadata-defined flags to questions without prompting', async () => {
+    const fetch = vi.fn().mockResolvedValue(Response.json({ query_id: 'q1' }));
+    const run = vi.fn().mockResolvedValue({});
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    const command = createQuestionCommand({
+      metadata: {
+        ...operatorFactsMetadata,
+        parameters: [
+          ...operatorFactsMetadata.parameters,
+          { name: 'resource', required: true, description: 'Resource ID.' },
+        ],
+      },
+      run,
+      formatHuman: vi.fn(),
+    });
+    vi.stubGlobal('fetch', fetch);
+    setNonInteractive(true);
+
+    try {
+      await command.run([
+        '--api-base',
+        'http://local.test/api',
+        '--engine',
+        'e1',
+        '--query',
+        'q1',
+        '--resource',
+        'r1',
+        '--operator',
+        'o1',
+        '--json',
+      ]);
+
+      expect(fetch).toHaveBeenCalledExactlyOnceWith(
+        'http://local.test/api/engines/e1/query/q1',
+        expect.objectContaining({ signal: expect.any(AbortSignal) })
+      );
+      expect(run).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ engineId: 'e1', queryId: 'q1' }),
+        expect.objectContaining({ operator: 'o1', resource: 'r1' })
+      );
+    } finally {
+      setNonInteractive(false);
+      vi.unstubAllGlobals();
+      write.mockRestore();
     }
   });
 
