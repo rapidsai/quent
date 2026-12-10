@@ -13,11 +13,11 @@ mod ref_tree;
 mod resource;
 
 pub use dag::DagRoleKind;
-pub use fsm::{FsmView, StateView, TransitionView};
-pub use log::LogView;
-pub use metric::MetricView;
+pub use fsm::{FsmStateView, FsmTransition, FsmView};
+pub use log::LogDefinition;
+pub use metric::MetricDefinition;
 pub use os::{OsRole, OsRoleField};
 pub use resource::{
-    CapacityView, ResourceCapacityKind, ResourceRecordKind, ResourceRecordView, ResourceUsageView,
-    ResourceView,
+    ResourceCapacity, ResourceCapacityKind, ResourceDefinition, ResourceRecord, ResourceRecordKind,
+    ResourceUsage,
 };

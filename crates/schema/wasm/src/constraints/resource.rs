@@ -5,7 +5,7 @@ use quent_resource::{CapacityKind, Resource};
 use quent_schema::{Annotations, DataType, Path};
 use wasm_bindgen::prelude::*;
 
-use crate::{EntityView, RecordView, SchemaPath, StateView};
+use crate::{EntityView, FsmStateView, RecordView, SchemaPath};
 
 /// Whether a capacity measures occupancy or rate.
 #[wasm_bindgen]
@@ -18,7 +18,7 @@ pub enum ResourceCapacityKind {
 /// A named resource capacity and whether it has a bound.
 #[derive(Clone)]
 #[wasm_bindgen(getter_with_clone)]
-pub struct CapacityView {
+pub struct ResourceCapacity {
     /// The name identifying this capacity within the resource.
     #[wasm_bindgen(readonly)]
     pub name: String,
@@ -33,8 +33,8 @@ pub struct CapacityView {
 /// The capacities of a resource entity. A unit resource has no named
 /// capacities.
 #[wasm_bindgen]
-pub struct ResourceView {
-    capacities: Vec<CapacityView>,
+pub struct ResourceDefinition {
+    capacities: Vec<ResourceCapacity>,
 }
 
 /// Whether a record describes resource usage or capacity bounds.
@@ -47,7 +47,7 @@ pub enum ResourceRecordKind {
 
 /// The role of a resource record and the path of the resource it describes.
 #[wasm_bindgen]
-pub struct ResourceRecordView {
+pub struct ResourceRecord {
     kind: ResourceRecordKind,
     resource: Path,
 }
@@ -55,7 +55,7 @@ pub struct ResourceRecordView {
 /// A state event field that refers to a resource, with the paths of the
 /// resource and its usage record.
 #[wasm_bindgen]
-pub struct ResourceUsageView {
+pub struct ResourceUsage {
     field: String,
     resource: Path,
     record: Path,
@@ -66,13 +66,13 @@ impl EntityView {
     /// The entity's resource definition, if present. Returns an error if the
     /// definition is invalid.
     #[wasm_bindgen(getter)]
-    pub fn resource(&self) -> Result<Option<ResourceView>, JsError> {
+    pub fn resource(&self) -> Result<Option<ResourceDefinition>, JsError> {
         match resource_annotation(self.inner().annotations(), self.inner().path())? {
             None => Ok(None),
-            Some(Resource::Definition(capacities)) => Ok(Some(ResourceView {
+            Some(Resource::Definition(capacities)) => Ok(Some(ResourceDefinition {
                 capacities: capacities
                     .into_iter()
-                    .map(|(name, capacity)| CapacityView {
+                    .map(|(name, capacity)| ResourceCapacity {
                         name: name.to_string(),
                         bounded: capacity.is_bounded(),
                         kind: match capacity.kind() {
@@ -91,7 +91,7 @@ impl EntityView {
 }
 
 #[wasm_bindgen]
-impl ResourceView {
+impl ResourceDefinition {
     /// Whether the resource has no named capacities.
     #[wasm_bindgen(getter, js_name = isUnit)]
     pub fn is_unit(&self) -> bool {
@@ -101,13 +101,13 @@ impl ResourceView {
     /// The named capacities of this resource. A unit resource has an empty
     /// list.
     #[wasm_bindgen(getter)]
-    pub fn capacities(&self) -> Vec<CapacityView> {
+    pub fn capacities(&self) -> Vec<ResourceCapacity> {
         self.capacities.clone()
     }
 }
 
 #[wasm_bindgen]
-impl ResourceRecordView {
+impl ResourceRecord {
     /// Whether the record describes usage or bounds.
     #[wasm_bindgen(getter)]
     pub fn kind(&self) -> ResourceRecordKind {
@@ -126,7 +126,7 @@ impl RecordView {
     /// The resource and role declared by this record, if present. Returns an
     /// error if the annotation is invalid.
     #[wasm_bindgen(getter)]
-    pub fn resource(&self) -> Result<Option<ResourceRecordView>, JsError> {
+    pub fn resource(&self) -> Result<Option<ResourceRecord>, JsError> {
         let (kind, resource) =
             match resource_annotation(self.inner().annotations(), self.inner().path())? {
                 None => return Ok(None),
@@ -139,17 +139,17 @@ impl RecordView {
                     )));
                 }
             };
-        Ok(Some(ResourceRecordView { kind, resource }))
+        Ok(Some(ResourceRecord { kind, resource }))
     }
 }
 
 #[wasm_bindgen]
-impl StateView {
+impl FsmStateView {
     /// Resource usages referenced by this state's event fields. Returns an
     /// error if a referenced record cannot be resolved or its resource
     /// annotation is invalid.
     #[wasm_bindgen(getter)]
-    pub fn usages(&self) -> Result<Vec<ResourceUsageView>, JsError> {
+    pub fn usages(&self) -> Result<Vec<ResourceUsage>, JsError> {
         let mut usages = Vec::new();
         for field in self.event.inner().fields() {
             let Some(path) = reference_record(field.ty()) else {
@@ -165,7 +165,7 @@ impl StateView {
             if let Some(Resource::Usage { resource }) =
                 resource_annotation(record.annotations(), path)?
             {
-                usages.push(ResourceUsageView {
+                usages.push(ResourceUsage {
                     field: field.name().to_string(),
                     resource,
                     record: path.clone(),
@@ -177,7 +177,7 @@ impl StateView {
 }
 
 #[wasm_bindgen]
-impl ResourceUsageView {
+impl ResourceUsage {
     /// The state event field that refers to the usage record.
     #[wasm_bindgen(getter)]
     pub fn field(&self) -> String {

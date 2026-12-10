@@ -16,7 +16,7 @@ pub struct FsmView {
 
 /// A permitted transition between two named states.
 #[wasm_bindgen(getter_with_clone)]
-pub struct TransitionView {
+pub struct FsmTransition {
     /// The name of the state the transition leaves.
     #[wasm_bindgen(readonly)]
     pub source: String,
@@ -27,7 +27,7 @@ pub struct TransitionView {
 
 /// A state of an entity’s finite state machine, identified by its event name.
 #[wasm_bindgen]
-pub struct StateView {
+pub struct FsmStateView {
     pub(super) event: EventView,
     /// Whether the state has no outgoing transitions.
     #[wasm_bindgen(readonly, js_name = isFinal)]
@@ -57,11 +57,11 @@ impl FsmView {
 
     /// The source and target states of each permitted transition.
     #[wasm_bindgen(getter)]
-    pub fn transitions(&self) -> Vec<TransitionView> {
+    pub fn transitions(&self) -> Vec<FsmTransition> {
         self.fsm
             .transitions()
             .iter()
-            .map(|t| TransitionView {
+            .map(|t| FsmTransition {
                 source: t.source().to_string(),
                 target: t.target().to_string(),
             })
@@ -70,13 +70,13 @@ impl FsmView {
 
     /// States in the order of the entity's events.
     #[wasm_bindgen(getter)]
-    pub fn states(&self) -> Vec<StateView> {
+    pub fn states(&self) -> Vec<FsmStateView> {
         let final_states = self.fsm.final_states();
         self.owner
             .inner()
             .events()
             .enumerate()
-            .map(|(index, event)| StateView {
+            .map(|(index, event)| FsmStateView {
                 event: self.owner.event_view(index),
                 final_state: final_states.contains(event.name()),
             })
@@ -85,7 +85,7 @@ impl FsmView {
 }
 
 #[wasm_bindgen]
-impl StateView {
+impl FsmStateView {
     /// The event name identifying this state.
     #[wasm_bindgen(getter)]
     pub fn name(&self) -> String {

@@ -1,36 +1,35 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use quent_metric::MetricDefinition;
 use wasm_bindgen::prelude::*;
 
 use crate::EntityView;
 
 /// The sample events of a metric and their optional measurement unit.
 #[wasm_bindgen]
-pub struct MetricView(MetricDefinition);
+pub struct MetricDefinition(quent_metric::MetricDefinition);
 
 #[wasm_bindgen]
 impl EntityView {
     /// The entity's metric definition, if present. Returns an error if the
     /// definition is invalid.
     #[wasm_bindgen(getter)]
-    pub fn metric(&self) -> Result<Option<MetricView>, JsError> {
-        MetricDefinition::from_entity(self.inner())
+    pub fn metric(&self) -> Result<Option<MetricDefinition>, JsError> {
+        quent_metric::MetricDefinition::from_entity(self.inner())
             .transpose()
-            .map(|metric| metric.map(MetricView))
+            .map(|metric| metric.map(MetricDefinition))
             .map_err(|error| {
                 JsError::new(&format!(
                     "{}: {}: {error}",
                     self.inner().path(),
-                    MetricDefinition::NAME
+                    quent_metric::MetricDefinition::NAME
                 ))
             })
     }
 }
 
 #[wasm_bindgen]
-impl MetricView {
+impl MetricDefinition {
     /// Sample event names. Each sample event's value field declares its numeric
     /// type.
     #[wasm_bindgen(getter)]
