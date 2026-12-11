@@ -52,9 +52,20 @@ entities:
         attributes:
           - process: quent::os::Process
 `);
-assert.ok(osSchema.records.some(({ path }) => (
-  path.name === 'Process' && path.namespace.join('::') === 'quent::os'
-)));
+const processRecord = osSchema.record('quent::os::Process');
+assert.ok(processRecord);
+const processPath = processRecord.path;
+assert.equal(osSchema.record(['quent', 'os', 'Process']).path.name, 'Process');
+assert.equal(osSchema.record(processPath).path.name, 'Process');
+assert.equal(processPath.toString(), 'quent::os::Process');
+assert.equal(osSchema.record('quent::::Process'), undefined);
+
+const processEntity = osSchema.entity(['Process']);
+assert.ok(processEntity);
+const entityPath = processEntity.path;
+assert.equal(osSchema.entity('Process').path.name, 'Process');
+assert.equal(osSchema.entity(entityPath).path.name, 'Process');
+assert.equal(entityPath.toString(), 'Process');
 
 await assert.rejects(
   () => openSchemaFromYaml('quent: "0.2.0"\nmodel: broken\nentities: ['),

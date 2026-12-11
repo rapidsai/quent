@@ -1,7 +1,17 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import init, { SchemaInspector } from './quent_schema_wasm.js';
+/// <reference lib="esnext.disposable" preserve="true" />
+
+import init, {
+  type AnnotationsView,
+  type EntityView,
+  type RecordView,
+  SchemaInspector as WasmSchemaInspector,
+  SchemaPath,
+} from './quent_schema_wasm.js';
+
+export type { SchemaInspector };
 
 // Only re-export the types used to inspect schemas.
 export type {
@@ -28,7 +38,6 @@ export type {
   ResourceRecord,
   ResourceRecordKind,
   ResourceUsage,
-  SchemaInspector,
   SchemaPath,
 } from './quent_schema_wasm.js';
 
@@ -52,7 +61,7 @@ export async function openSchema(schema: unknown): Promise<SchemaInspector> {
     throw new TypeError('Expected a schema object.');
   }
   await init();
-  return SchemaInspector.open(JSON.stringify(schema));
+  return new SchemaInspector(WasmSchemaInspector.open(JSON.stringify(schema)));
 }
 
 /**
@@ -65,5 +74,78 @@ export async function openSchema(schema: unknown): Promise<SchemaInspector> {
  */
 export async function openSchemaFromYaml(source: string): Promise<SchemaInspector> {
   await init();
-  return SchemaInspector.openFromYaml(source);
+  return new SchemaInspector(WasmSchemaInspector.openFromYaml(source));
+}
+
+/** Read-only access to a validated schema. */
+class SchemaInspector {
+  readonly #schema: WasmSchemaInspector;
+
+  constructor(schema: WasmSchemaInspector) {
+    this.#schema = schema;
+  }
+
+  /** The name of the application event model. */
+  get name(): string {
+    return this.#schema.name;
+  }
+
+  /** Annotations attached to the schema as a whole. */
+  get annotations(): AnnotationsView {
+    return this.#schema.annotations;
+  }
+
+  /** All entity declarations in schema order. */
+  get entities(): EntityView[] {
+    return this.#schema.entities;
+  }
+
+  /** All record declarations in schema order. */
+  get records(): RecordView[] {
+    return this.#schema.records;
+  }
+
+  /** Finds an entity by qualified name, path segments, or a previously returned path. */
+  entity(path: string | readonly string[] | SchemaPath): EntityView | undefined {
+    return this.#lookup(path, validated => this.#schema.entity(validated));
+  }
+
+  /** Finds a record by qualified name, path segments, or a previously returned path. */
+  record(path: string | readonly string[] | SchemaPath): RecordView | undefined {
+    return this.#lookup(path, validated => this.#schema.record(validated));
+  }
+
+  /** Releases this inspector. Previously obtained views remain usable. */
+  free(): void {
+    this.#schema.free();
+  }
+
+  declare [Symbol.dispose]: () => void;
+
+  #lookup<T>(
+    path: string | readonly string[] | SchemaPath,
+    find: (validated: SchemaPath) => T | undefined
+  ): T | undefined {
+    if (path instanceof SchemaPath) {
+      return find(path);
+    }
+    const parsed =
+      typeof path === 'string'
+        ? SchemaPath.tryFromString(path)
+        : SchemaPath.tryFromSegments([...path]);
+    if (!parsed) {
+      return undefined;
+    }
+    try {
+      return find(parsed);
+    } finally {
+      parsed.free();
+    }
+  }
+}
+
+if (Symbol.dispose) {
+  SchemaInspector.prototype[Symbol.dispose] = function (this: SchemaInspector) {
+    this.free();
+  };
 }

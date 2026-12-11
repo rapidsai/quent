@@ -11,13 +11,8 @@ fn open_yaml(yaml: &str) -> SchemaInspector {
 }
 
 fn entity(schema: &SchemaInspector, name: &str) -> EntityView {
-    schema.entity(vec![name.to_owned()]).unwrap()
-}
-
-fn segments(path: &SchemaPath) -> Vec<String> {
-    let mut segments = path.namespace();
-    segments.push(path.name());
-    segments
+    let path = SchemaPath::try_from_string(name).unwrap();
+    schema.entity(&path).unwrap()
 }
 
 #[test]
@@ -26,6 +21,7 @@ fn state_usages_resolve_to_the_declared_resources_and_records() {
         "../../../yaml/examples/bounded-resource/model.yaml"
     ));
     let memory = entity(&schema, "Memory");
+    assert_eq!(memory.path().to_qualified_string(), "Memory");
     let resource = memory.resource().unwrap();
     assert!(!resource.is_unit());
     let capacities = resource.capacities();
@@ -43,11 +39,7 @@ fn state_usages_resolve_to_the_declared_resources_and_records() {
         .data_type()
         .record_path()
         .unwrap();
-    let bounds = schema
-        .record(segments(&bounds))
-        .unwrap()
-        .resource()
-        .unwrap();
+    let bounds = schema.record(&bounds).unwrap().resource().unwrap();
     assert!(matches!(bounds.kind(), ResourceRecordKind::Bounds));
     assert_eq!(bounds.resource().name(), "Memory");
     let fsm = entity(&schema, "Task").fsm().unwrap();
@@ -63,7 +55,7 @@ fn state_usages_resolve_to_the_declared_resources_and_records() {
     assert_eq!(usage.field(), "memory");
     assert!(matches!(
         schema
-            .record(segments(&usage.record()))
+            .record(&usage.record())
             .unwrap()
             .resource()
             .unwrap()
@@ -108,7 +100,7 @@ fn os_roles_and_tree_parents_resolve_through_event_fields() {
         .unwrap();
     assert_eq!(path.namespace(), ["quent", "os"]);
     assert!(matches!(
-        schema.record(segments(&path)).unwrap().os_role(),
+        schema.record(&path).unwrap().os_role(),
         Some(OsRole::Thread)
     ));
     let parent = event.field("process").unwrap().data_type();
@@ -144,18 +136,31 @@ fn nested_types_and_opaque_entries_survive_inspection() {
         Some("")
     );
 
-    let entity = schema.entity(vec!["io".into(), "Stream".into()]).unwrap();
-    assert!(schema.entity(vec![]).is_none());
-    assert!(schema.entity(vec!["io::Stream".into()]).is_none());
+    let entity_path = SchemaPath::try_from_segments(vec!["io".into(), "Stream".into()]).unwrap();
+    let entity = schema.entity(&entity_path).unwrap();
+    assert_eq!(entity.path().to_qualified_string(), "io::Stream");
+    assert_eq!(entity_path.name(), "Stream");
+    assert!(SchemaPath::try_from_segments(vec![]).is_none());
+    assert!(SchemaPath::try_from_segments(vec!["io::Stream".into()]).is_none());
+    assert!(SchemaPath::try_from_string("io::::Stream").is_none());
+    assert!(
+        schema
+            .entity(&SchemaPath::try_from_string("Stream").unwrap())
+            .is_none()
+    );
     let event = entity.event("append").unwrap();
     let items = event.field("items").unwrap().data_type();
     assert!(matches!(items.kind(), DataTypeKind::List));
     let optional = items.element_type().unwrap();
     assert!(matches!(optional.kind(), DataTypeKind::Option));
     let path = optional.element_type().unwrap().record_path().unwrap();
-    assert_eq!(
-        schema.record(segments(&path)).unwrap().path().name(),
-        "Sample"
+    assert_eq!(path.to_qualified_string(), "io::Sample");
+    assert_eq!(schema.record(&path).unwrap().path().name(), "Sample");
+    assert!(SchemaPath::try_from_string("io::").is_none());
+    assert!(
+        schema
+            .record(&SchemaPath::try_from_string("Sample").unwrap())
+            .is_none()
     );
     let owner = event.field("owner").unwrap();
     assert!(owner.annotations().constraint("target").is_none());

@@ -80,6 +80,20 @@ enum FieldParent {
 
 #[wasm_bindgen]
 impl SchemaPath {
+    /// Constructs an absolute path from namespace segments followed by a name.
+    /// Returns no path if the list is empty or a segment is invalid.
+    #[wasm_bindgen(js_name = tryFromSegments)]
+    pub fn try_from_segments(segments: Vec<String>) -> Option<SchemaPath> {
+        Path::try_new(segments).ok().map(Self)
+    }
+
+    /// Parses an absolute path with segments separated by `::`.
+    /// Returns no path if the string is invalid.
+    #[wasm_bindgen(js_name = tryFromString)]
+    pub fn try_from_string(path: &str) -> Option<SchemaPath> {
+        path.parse().ok().map(Self)
+    }
+
     /// Namespace segments from outermost to innermost. A top-level declaration
     /// has an empty namespace.
     #[wasm_bindgen(getter)]
@@ -91,6 +105,12 @@ impl SchemaPath {
     #[wasm_bindgen(getter)]
     pub fn name(&self) -> String {
         self.0.name().to_string()
+    }
+
+    /// Returns the absolute path with segments separated by `::`.
+    #[wasm_bindgen(js_name = toString)]
+    pub fn to_qualified_string(&self) -> String {
+        self.0.to_string()
     }
 }
 
@@ -139,14 +159,10 @@ impl SchemaInspector {
     }
 
     /// Returns the entity at the given absolute path, if present.
-    ///
-    /// Pass the namespace segments followed by the entity name. An empty path
-    /// or an invalid segment yields no match.
-    pub fn entity(&self, path: Vec<String>) -> Option<EntityView> {
-        let path = Path::try_new(path).ok()?;
+    pub fn entity(&self, path: &SchemaPath) -> Option<EntityView> {
         self.0
             .entities()
-            .position(|entity| entity.path() == &path)
+            .position(|entity| entity.path() == &path.0)
             .map(|index| self.entity_view(index))
     }
 
@@ -159,14 +175,10 @@ impl SchemaInspector {
     }
 
     /// Returns the record at the given absolute path, if present.
-    ///
-    /// Pass the namespace segments followed by the record name. An empty path
-    /// or an invalid segment yields no match.
-    pub fn record(&self, path: Vec<String>) -> Option<RecordView> {
-        let path = Path::try_new(path).ok()?;
+    pub fn record(&self, path: &SchemaPath) -> Option<RecordView> {
         self.0
             .records()
-            .position(|record| record.path() == &path)
+            .position(|record| record.path() == &path.0)
             .map(|index| self.record_view(index))
     }
 }
