@@ -63,8 +63,7 @@ pub struct ResourceUsage {
 
 #[wasm_bindgen]
 impl EntityView {
-    /// The entity's resource definition, if present. Returns an error if the
-    /// definition is invalid.
+    /// The entity's resource definition, if present.
     #[wasm_bindgen(getter)]
     pub fn resource(&self) -> Result<Option<ResourceDefinition>, JsError> {
         match resource_annotation(self.inner().annotations(), self.inner().path())? {
@@ -123,8 +122,7 @@ impl ResourceRecord {
 
 #[wasm_bindgen]
 impl RecordView {
-    /// The resource and role declared by this record, if present. Returns an
-    /// error if the annotation is invalid.
+    /// The resource and role declared by this record, if present.
     #[wasm_bindgen(getter)]
     pub fn resource(&self) -> Result<Option<ResourceRecord>, JsError> {
         let (kind, resource) =
@@ -145,9 +143,7 @@ impl RecordView {
 
 #[wasm_bindgen]
 impl FsmStateView {
-    /// Resource usages referenced by this state's event fields. Returns an
-    /// error if a referenced record cannot be resolved or its resource
-    /// annotation is invalid.
+    /// Resource usages referenced by this state's event fields.
     #[wasm_bindgen(getter)]
     pub fn usages(&self) -> Result<Vec<ResourceUsage>, JsError> {
         let mut usages = Vec::new();

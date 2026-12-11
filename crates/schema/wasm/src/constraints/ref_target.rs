@@ -11,7 +11,6 @@ use crate::{DataTypeView, SchemaPath};
 #[wasm_bindgen]
 impl DataTypeView {
     /// The declared target entity path, if a target constraint is present.
-    /// Returns an error if the target path is invalid.
     #[wasm_bindgen(getter, js_name = referenceTarget)]
     pub fn reference_target(&self) -> Result<Option<SchemaPath>, JsError> {
         let DataType::EntityRef { annotations, .. } = self.inner() else {

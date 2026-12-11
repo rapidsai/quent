@@ -36,8 +36,7 @@ pub struct FsmStateView {
 
 #[wasm_bindgen]
 impl EntityView {
-    /// The entity's finite state machine, if present. Returns an error if the
-    /// definition is invalid.
+    /// The entity's finite state machine, if present.
     #[wasm_bindgen(getter)]
     pub fn fsm(&self) -> Result<Option<FsmView>, JsError> {
         Ok(Fsm::try_from_entity(self.inner())?.map(|fsm| FsmView {

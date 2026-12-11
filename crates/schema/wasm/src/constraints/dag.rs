@@ -21,8 +21,7 @@ pub enum DagRoleKind {
 
 #[wasm_bindgen]
 impl EntityView {
-    /// The entity's role in a directed acyclic graph, if present. Returns an
-    /// error if the role is invalid.
+    /// The entity's role in a directed acyclic graph, if present.
     #[wasm_bindgen(getter, js_name = dagRole)]
     pub fn dag_role(&self) -> Result<Option<DagRoleKind>, JsError> {
         dag_role(self.inner().annotations(), self.inner().path())
@@ -31,8 +30,7 @@ impl EntityView {
 
 #[wasm_bindgen]
 impl FieldView {
-    /// The field's role in a directed acyclic graph, if present. Returns an
-    /// error if the role is invalid.
+    /// The field's role in a directed acyclic graph, if present.
     #[wasm_bindgen(getter, js_name = dagRole)]
     pub fn dag_role(&self) -> Result<Option<DagRoleKind>, JsError> {
         dag_role(self.inner().annotations(), self.location())

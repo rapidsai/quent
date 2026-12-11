@@ -11,8 +11,7 @@ pub struct MetricDefinition(quent_metric::MetricDefinition);
 
 #[wasm_bindgen]
 impl EntityView {
-    /// The entity's metric definition, if present. Returns an error if the
-    /// definition is invalid.
+    /// The entity's metric definition, if present.
     #[wasm_bindgen(getter)]
     pub fn metric(&self) -> Result<Option<MetricDefinition>, JsError> {
         quent_metric::MetricDefinition::from_entity(self.inner())

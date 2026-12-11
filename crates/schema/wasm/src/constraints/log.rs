@@ -11,8 +11,7 @@ pub struct LogDefinition(quent_log::LogDefinition);
 
 #[wasm_bindgen]
 impl EntityView {
-    /// The entity's log definition, if present. Returns an error if the
-    /// definition is invalid.
+    /// The entity's log definition, if present.
     #[wasm_bindgen(getter)]
     pub fn log(&self) -> Result<Option<LogDefinition>, JsError> {
         quent_log::LogDefinition::from_entity(self.inner())

@@ -96,17 +96,22 @@ impl SchemaPath {
 
 #[wasm_bindgen]
 impl SchemaInspector {
-    /// Opens and validates a schema from JSON text, preserving unknown
-    /// annotations. Returns an error if the text cannot be decoded as a schema
-    /// or the schema fails validation.
+    /// Opens a schema from JSON text, preserving unknown annotations.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if decoding fails or the schema violates constraints.
     pub fn open(document: &str) -> Result<SchemaInspector, JsError> {
         let schema: Schema = serde_json::from_str(document)?;
         quent_yaml::validate_schema(&schema, None)?;
         Ok(Self(Rc::new(schema)))
     }
 
-    /// Opens a Quent YAML model. Returns an error if parsing or schema
-    /// validation fails.
+    /// Opens a Quent YAML model.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if decoding fails or the schema violates constraints.
     #[wasm_bindgen(js_name = openFromYaml)]
     pub fn open_from_yaml(source: &str) -> Result<SchemaInspector, JsError> {
         let parsed = quent_yaml::parse_from_str(source, None)?;
