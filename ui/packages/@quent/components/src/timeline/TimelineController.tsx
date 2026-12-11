@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { EChartsReactCore } from '../lib/echartsReactCore';
 import { echarts } from '../lib/echarts';
 import type { EChartsOption } from '../lib/echarts';
@@ -132,19 +132,29 @@ export function TimelineController({
 
   const endTimeMillis = durationSeconds * 1000;
 
-  // Measured container width drives the label-count budget so narrow viewports don't crowd the axis.
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [containerWidth, setContainerWidth] = useState(0);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = containerRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') {
+    if (!el) {
       return;
     }
-    setContainerWidth(el.clientWidth);
+
+    const measure = (width: number) => {
+      // Wait for layout on mount, but keep the chart alive if the pane is later collapsed.
+      if (width > 0) {
+        setContainerWidth(width);
+      }
+    };
+    measure(el.clientWidth);
+
+    if (typeof ResizeObserver === 'undefined') {
+      return;
+    }
     const observer = new ResizeObserver(entries => {
       const entry = entries[0];
       if (entry) {
-        setContainerWidth(entry.contentRect.width);
+        measure(entry.contentRect.width);
       }
     });
     observer.observe(el);
@@ -423,18 +433,20 @@ export function TimelineController({
       data-zoom-start={zoomRange.start}
       data-zoom-end={zoomRange.end}
     >
-      <EChartsReactCore
-        echarts={echarts}
-        theme={themeName}
-        option={eChartOptions}
-        style={containerDims}
-        onChartReady={handleChartReady}
-        onEvents={handleDataZoom}
-        notMerge={false}
-        lazyUpdate
-        opts={opts}
-        autoResize={false}
-      />
+      {containerWidth > 0 && (
+        <EChartsReactCore
+          echarts={echarts}
+          theme={themeName}
+          option={eChartOptions}
+          style={containerDims}
+          onChartReady={handleChartReady}
+          onEvents={handleDataZoom}
+          notMerge={false}
+          lazyUpdate
+          opts={opts}
+          autoResize={false}
+        />
+      )}
       <PlayheadLine instance={chartInstance} draggable showIndicator />
     </TimelinePointerArea>
   );
