@@ -3075,7 +3075,6 @@ dependencies = [
  "serde_json",
  "smallvec",
  "thiserror",
- "ts-rs",
 ]
 
 [[package]]
@@ -3086,6 +3085,25 @@ dependencies = [
  "fastrand",
  "quent-schema",
  "quent-yaml",
+]
+
+[[package]]
+name = "quent-schema-wasm"
+version = "0.2.0"
+dependencies = [
+ "quent-constraints",
+ "quent-dag",
+ "quent-fsm",
+ "quent-log",
+ "quent-metric",
+ "quent-os",
+ "quent-ref-target",
+ "quent-ref-tree",
+ "quent-resource",
+ "quent-schema",
+ "quent-yaml",
+ "serde_json",
+ "wasm-bindgen",
 ]
 
 [[package]]

@@ -6,7 +6,6 @@ use crate::{Identifier, Path};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Record {
     /// The path of the record.
     path: Path,

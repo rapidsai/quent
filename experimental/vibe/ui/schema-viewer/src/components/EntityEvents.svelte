@@ -4,7 +4,8 @@
 <svelte:options customElement={{ tag: 'quent-entity-events', shadow: 'none' }} />
 
 <script lang="ts">
-  import type { Path, Schema } from '@quent/schema';
+  import type { SchemaInspector } from '@quent/schema';
+  import type { SchemaPath as Path } from '../lib/types';
 
   import { samePath } from '../lib/schema';
   import type {
@@ -14,7 +15,7 @@
   import EntityEventsSection from './details/EntityEventsSection.svelte';
 
   interface Props {
-    schema?: Schema | null;
+    schema?: SchemaInspector | null;
     path?: Path | null;
     selection?: SchemaSelection | null;
     classes?: SchemaDetailsClasses;

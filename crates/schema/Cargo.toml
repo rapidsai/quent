@@ -10,14 +10,12 @@ binary = ["serde", "dep:postcard"]
 serde = ["dep:serde"]
 visitor = ["dep:smallvec"]
 test-utils = []
-ts = ["dep:ts-rs", "serde"]
 
 [dependencies]
 postcard = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
 smallvec = { workspace = true, optional = true }
 thiserror = { workspace = true }
-ts-rs = { workspace = true, optional = true }
 
 [dev-dependencies]
 serde_json = { workspace = true }

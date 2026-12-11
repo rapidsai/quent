@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 <script lang="ts">
-  import type { Entity } from '@quent/schema';
+  import type { EntityView } from '@quent/schema';
   import {
     SvelteFlow,
     type NodeEventWithPointer,
@@ -12,7 +12,7 @@
     layoutFsmTopology,
     type FsmGraphLayout,
   } from '../../lib/layout';
-  import { pathKey } from '../../lib/schema';
+  import { pathKey, pathValue } from '../../lib/schema';
   import type {
     FsmFlowEdge,
     FsmFlowNode,
@@ -28,7 +28,7 @@
   import FsmFlowNodeComponent from '../FsmFlowNode.svelte';
 
   interface Props {
-    entity: Entity;
+    entity: EntityView;
     topology: FsmTopology;
     selection: SchemaSelection | null;
     classes: SchemaDetailsClasses;
@@ -62,7 +62,7 @@
         }
         layout = result;
         ({ nodes, edges } = toFsmFlowElements({
-          path: entity.path,
+          path: pathValue(entity.path),
           topology,
           layout: result,
           selection,
@@ -82,7 +82,7 @@
   $effect(() => {
     if (layout) {
       ({ nodes, edges } = toFsmFlowElements({
-        path: entity.path,
+        path: pathValue(entity.path),
         topology,
         layout,
         selection,
@@ -97,7 +97,7 @@
     if (!node.data.entry && !node.data.exit) {
       onSelect({
         kind: 'fsm-state',
-        entity: entity.path,
+        entity: pathValue(entity.path),
         state: node.data.state,
       });
     }
@@ -128,7 +128,6 @@
       {...READ_ONLY_FLOW_CONFIG}
       onnodeclick={selectState}
       aria-label={`FSM topology for ${pathKey(entity.path)}`}
-      colorMode="light"
       proOptions={{ hideAttribution: true }}
     />
   {/if}

@@ -30,8 +30,8 @@ the page.
 
 ## YAML WebAssembly
 
-The editor parses YAML through a browser build of `quent-yaml`. Regenerate the
-local bindings after changing that crate:
+The editor parses YAML through `openSchemaFromYaml` from `@quent/schema`.
+Regenerate the local bindings after changing that crate:
 
 ```sh
 pixi run --frozen pnpm --dir experimental/vibe/ui wasm:build
@@ -41,9 +41,6 @@ pixi run --frozen pnpm --dir experimental/vibe/ui --filter @quent-experimental/s
 The generated bindings are ignored by Git. The explorer's dev, check, test,
 and build commands regenerate them from the current checkout using Pixi's
 Rust and `wasm-bindgen` tools.
-
-The browser export is implemented by the sibling `yaml-wasm` crate, which
-depends on `quent-yaml` without changing that crate.
 
 ## Browser tests
 

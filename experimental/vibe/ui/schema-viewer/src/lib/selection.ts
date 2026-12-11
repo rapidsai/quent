@@ -1,14 +1,12 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { Path } from '@quent/schema';
-
 import { samePath } from './schema';
-import type { SchemaSelection } from './types';
+import type { SchemaPath, SchemaSelection } from './types';
 
 export function selectionEntity(
   selection: SchemaSelection | null,
-): Path | null {
+): SchemaPath | null {
   if (!selection) {
     return null;
   }

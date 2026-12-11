@@ -7,7 +7,6 @@
 /// annotations. The metadata value is opaque.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct Metadata {
     /// The name of the metadata entry.
     name: String,

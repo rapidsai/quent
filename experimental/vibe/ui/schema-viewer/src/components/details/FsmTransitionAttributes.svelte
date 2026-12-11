@@ -2,20 +2,19 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 <script lang="ts">
-  import type { Event } from '@quent/schema';
+  import type { EventView } from '@quent/schema';
 
-  import { fieldsOf } from '../../lib/schema';
   import type { SchemaDetailsClasses } from '../../lib/types';
   import DataTypeDisplay from './DataTypeDisplay.svelte';
 
   interface Props {
-    event: Event;
+    event: EventView;
     classes: SchemaDetailsClasses;
     selected?: boolean;
   }
 
   let { event, classes, selected = false }: Props = $props();
-  let fields = $derived(fieldsOf(event.payload));
+  let fields = $derived(event.fields);
   let section = $state<HTMLElement>();
 
   $effect(() => {
@@ -101,7 +100,7 @@
           >
             :
           </span>
-          <DataTypeDisplay type={field.ty} {classes} />
+          <DataTypeDisplay type={field.dataType} {classes} />
         </div>
       {/each}
     </div>

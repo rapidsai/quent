@@ -28,7 +28,7 @@ import type {
   SchemaPath,
   SchemaSelection,
 } from './types';
-import type { Schema } from '@quent/schema';
+import type { SchemaInspector } from '@quent/schema';
 
 const FLOW_ARROW_MARKER = {
   type: MarkerType.ArrowClosed,
@@ -57,7 +57,7 @@ export interface EntityFlowElements {
 }
 
 export interface EntityFlowAdapterInput {
-  schema: Schema;
+  schema: SchemaInspector;
   layout: EntityGraphLayout;
   config: ResolvedEntityGraphConfig;
   classes: EntityGraphClasses;

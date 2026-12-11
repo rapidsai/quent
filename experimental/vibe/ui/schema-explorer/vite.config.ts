@@ -70,7 +70,7 @@ export default defineConfig(({ command }) => ({
   optimizeDeps:
     command === 'serve'
       ? {
-          exclude: ['@quent/schema-viewer'],
+          exclude: ['@quent/schema-viewer', '@quent/schema'],
         }
       : undefined,
 }));

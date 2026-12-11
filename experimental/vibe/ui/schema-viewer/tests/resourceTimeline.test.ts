@@ -132,6 +132,8 @@ describe('resource timeline layout', () => {
       resourceRows.flatMap((row) => row.capacities).length,
     ).toBeGreaterThan(0);
     expect(sequences.length).toBeGreaterThan(1);
+    const { entity } = sequences[0];
+    expect(structuredClone(entity)).toEqual({ namespace: entity.namespace, name: entity.name });
     expect(
       sequences.every((sequence) =>
         sequence.states.some((state) => state.usesResource),

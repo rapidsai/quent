@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-export type { Schema } from '@quent/schema';
+export type { SchemaInspector } from '@quent/schema';
 export {
   FSM_CONSTRAINT,
   REF_TARGET_CONSTRAINT,
@@ -22,14 +22,9 @@ export {
 export {
   buildEntityGraph,
   buildResources,
-  constraintData,
   dataTypeParts,
-  fieldsOf,
   formatDataType,
-  hasConstraint,
-  parseConstraintPath,
   parseFsm,
-  parseResource,
   pathKey,
   referenceLabel,
   samePath,

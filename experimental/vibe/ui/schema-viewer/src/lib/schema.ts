@@ -2,30 +2,25 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type {
-  Annotations,
-  DataType,
-  Entity,
-  Field,
-  Path,
-  Record as SchemaRecord,
-  Schema,
+  DataTypeView,
+  EntityView,
+  RecordView as SchemaRecord,
+  SchemaInspector,
 } from '@quent/schema';
+import type { SchemaPath as Path } from './types';
 
-import {
-  FSM_CONSTRAINT,
-  REF_TARGET_CONSTRAINT,
-  REF_TREE_CONSTRAINT,
-  RESOURCE_CONSTRAINT,
-} from './constants';
 import type {
   EntityGraphModel,
   EntityGraphConfig,
   EntityReference,
   FsmTopology,
-  ResourceCapacity,
   ResourceConsumer,
   ResourceDefinition,
 } from './types';
+
+export function pathValue({ namespace, name }: Path): Path {
+  return { namespace, name };
+}
 
 export function pathKey(path: Path): string {
   return [...path.namespace, path.name].join('::');
@@ -35,60 +30,31 @@ export function samePath(left: Path, right: Path): boolean {
   return pathKey(left) === pathKey(right);
 }
 
-export function constraintData(
-  annotations: Annotations,
-  name: string,
-): string | null | undefined {
-  return annotations.constraints.find(
-    (constraint) => constraint.name === name,
-  )?.data;
-}
-
-export function hasConstraint(
-  annotations: Annotations,
-  name: string,
-): boolean {
-  return annotations.constraints.some((constraint) => constraint.name === name);
-}
-
-export function parseConstraintPath(value: string | null | undefined): Path | null {
-  if (!value) {
-    return null;
-  }
-  const segments = value.split('::');
-  const name = segments.pop();
-  return name && segments.every((segment) => segment.length > 0)
-    ? { namespace: segments, name }
-    : null;
-}
-
-export function buildEntityGraph(schema: Schema | null): EntityGraphModel {
+export function buildEntityGraph(schema: SchemaInspector | null): EntityGraphModel {
   if (!schema) {
     return { nodes: [], references: [] };
   }
 
-  const records = new Map(
-    schema.records.map((record) => [pathKey(record.path), record]),
-  );
+  const records = new Map(schema.records.map(record => [pathKey(record.path), record]));
   const references: EntityReference[] = [];
 
-  for (const entity of schema.entities) {
+  const entities = schema.entities;
+  for (const entity of entities) {
     collectEntityReferences(entity, records, references);
   }
 
   return {
-    nodes: schema.entities.map((entity) => {
-      const { path } = entity;
-      const resource = parseResource(entity.annotations);
+    nodes: entities.map(entity => {
+      const path = pathValue(entity.path);
+      const resource = entity.resource;
       return {
         id: pathKey(path),
         path,
         eventCount: entity.events.length,
-        referenceCount: references.filter(
-          (reference) => pathKey(reference.source) === pathKey(path),
-        ).length,
+        referenceCount: references.filter(reference => pathKey(reference.source) === pathKey(path))
+          .length,
         fsm: parseFsm(entity) !== null,
-        resource: resource?.kind === 'definition',
+        resource: resource !== undefined,
       };
     }),
     references,
@@ -96,15 +62,15 @@ export function buildEntityGraph(schema: Schema | null): EntityGraphModel {
 }
 
 function collectEntityReferences(
-  entity: Entity,
+  entity: EntityView,
   records: Map<string, SchemaRecord>,
-  output: EntityReference[],
+  output: EntityReference[]
 ): void {
   for (const event of entity.events) {
-    for (const field of event.payload) {
+    for (const field of event.fields) {
       collectTypeReferences({
-        type: field.ty,
-        source: entity.path,
+        type: field.dataType,
+        source: pathValue(entity.path),
         event: event.name,
         fieldPath: [field.name],
         records,
@@ -116,7 +82,7 @@ function collectEntityReferences(
 }
 
 interface CollectTypeReferencesInput {
-  type: DataType;
+  type: DataTypeView;
   source: Path;
   event: string;
   fieldPath: string[];
@@ -127,54 +93,41 @@ interface CollectTypeReferencesInput {
 
 function collectTypeReferences(input: CollectTypeReferencesInput): void {
   const { type } = input;
-  if (typeof type === 'string') {
+  const element = type.elementType;
+  if (element) {
+    collectTypeReferences({ ...input, type: element });
     return;
   }
-  if ('Option' in type) {
-    collectTypeReferences({ ...input, type: type.Option });
+  const record = type.recordPath;
+  if (record) {
+    collectRecordReferences(record, input);
     return;
   }
-  if ('List' in type) {
-    collectTypeReferences({ ...input, type: type.List });
-    return;
-  }
-  if ('Record' in type) {
-    collectRecordReferences(type.Record, input);
-    return;
-  }
-
-  const reference = type.EntityRef;
-  const target = parseConstraintPath(
-    constraintData(reference.annotations, REF_TARGET_CONSTRAINT),
-  );
-  const tree = hasConstraint(reference.annotations, REF_TREE_CONSTRAINT);
+  if (type.kind !== 'entityRef') return;
+  const target = type.referenceTarget;
+  const tree = type.isTreeReference;
   input.output.push({
-    id: [
-      pathKey(input.source),
-      input.event,
-      input.fieldPath.join('.'),
-      input.output.length,
-    ].join(':'),
+    id: [pathKey(input.source), input.event, input.fieldPath.join('.'), input.output.length].join(
+      ':'
+    ),
     source: input.source,
-    target,
+    target: target ? pathValue(target) : null,
     event: input.event,
     fieldPath: input.fieldPath,
     tree,
   });
 
-  if (reference.data) {
+  const data = type.referenceData;
+  if (data) {
     collectTypeReferences({
       ...input,
-      type: reference.data,
+      type: data,
       fieldPath: [...input.fieldPath, '$data'],
     });
   }
 }
 
-function collectRecordReferences(
-  path: Path,
-  input: CollectTypeReferencesInput,
-): void {
+function collectRecordReferences(path: Path, input: CollectTypeReferencesInput): void {
   const key = pathKey(path);
   if (input.visitedRecords.has(key)) {
     return;
@@ -189,165 +142,93 @@ function collectRecordReferences(
   for (const field of record.fields) {
     collectTypeReferences({
       ...input,
-      type: field.ty,
+      type: field.dataType,
       fieldPath: [...input.fieldPath, field.name],
       visitedRecords,
     });
   }
 }
 
-export function parseFsm(entity: Entity): FsmTopology | null {
-  const data = constraintData(entity.annotations, FSM_CONSTRAINT);
-  if (!data) {
-    return null;
-  }
-
-  try {
-    const value: unknown = JSON.parse(data);
-    if (!isFsmPayload(value)) {
-      return null;
-    }
-    const explicitExit = entity.events.some((event) => event.name === 'exit') &&
-      value.transitions.some((transition) => transition.target === 'exit');
-    const transitions = explicitExit
-      ? value.transitions.filter((transition) => transition.target !== 'exit')
-      : value.transitions;
-    const states = entity.events.map((event) => event.name).filter(
-      (state) => !explicitExit || state !== 'exit',
-    );
-    const transitionSources = new Set(
-      transitions.map((transition) => transition.source),
-    );
-    const exitStates = Array.from(new Set([
-      ...(explicitExit
-        ? value.transitions
-            .filter((transition) => transition.target === 'exit')
-            .map((transition) => transition.source)
-        : []),
-      ...states.filter((state) => !transitionSources.has(state)),
-    ]));
-    return {
-      initialState: value.initial_state,
-      transitions,
-      exitStates,
-      states,
-    };
-  } catch {
-    return null;
-  }
+export function parseFsm(entity: EntityView): FsmTopology | null {
+  const fsm = entity.fsm;
+  if (!fsm) return null;
+  const transitions = fsm.transitions.map(({ source, target }) => ({ source, target }));
+  const states = fsm.states;
+  const explicitExit =
+    states.some(state => state.name === 'exit') &&
+    transitions.some(transition => transition.target === 'exit');
+  return {
+    initialState: fsm.initialState,
+    states: states.filter(state => !explicitExit || state.name !== 'exit').map(state => state.name),
+    transitions: transitions.filter(transition => !explicitExit || transition.target !== 'exit'),
+    exitStates: [
+      ...new Set([
+        ...transitions
+          .filter(transition => explicitExit && transition.target === 'exit')
+          .map(transition => transition.source),
+        ...states
+          .filter(state => state.isFinal && (!explicitExit || state.name !== 'exit'))
+          .map(state => state.name),
+      ]),
+    ],
+  };
 }
 
-type ResourceRole =
-  | { kind: 'definition'; capacities: ResourceCapacity[] }
-  | { kind: 'usage'; resource: Path }
-  | { kind: 'bounds'; resource: Path };
-
-export function parseResource(annotations: Annotations): ResourceRole | null {
-  const data = constraintData(annotations, RESOURCE_CONSTRAINT);
-  if (!data) {
-    return null;
-  }
-
-  try {
-    const value: unknown = JSON.parse(data);
-    if (!isObject(value)) {
-      return null;
-    }
-    if (isObject(value.definition)) {
-      const capacities: ResourceCapacity[] = Object.entries(
-        value.definition,
-      ).flatMap<ResourceCapacity>(
-        ([name, capacity]) => {
-          if (
-            !isObject(capacity) ||
-            (capacity.kind !== 'occupancy' && capacity.kind !== 'rate') ||
-            typeof capacity.bounded !== 'boolean'
-          ) {
-            return [];
-          }
-          return [
-            {
-              name,
-              kind: capacity.kind,
-              bounded: capacity.bounded,
-            },
-          ];
-        },
-      );
-      return { kind: 'definition', capacities };
-    }
-    for (const kind of ['usage', 'bounds'] as const) {
-      const role = value[kind];
-      if (
-        isObject(role) &&
-        isObject(role.resource) &&
-        Array.isArray(role.resource.namespace) &&
-        role.resource.namespace.every(
-          (segment) => typeof segment === 'string',
-        ) &&
-        typeof role.resource.name === 'string'
-      ) {
-        return {
-          kind,
-          resource: {
-            namespace: role.resource.namespace,
-            name: role.resource.name,
-          },
-        };
-      }
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-export function buildResources(schema: Schema | null): ResourceDefinition[] {
+export function buildResources(schema: SchemaInspector | null): ResourceDefinition[] {
   if (!schema) {
     return [];
   }
 
-  const recordRoles = new Map<
+  const records = new Map<string, SchemaRecord>();
+  const roleRecordKeys = new Set<string>();
+  const recordsByResource = new Map<
     string,
-    { kind: 'usage' | 'bounds'; resource: Path; fields: string[]; record: Path }
+    { kind: 'usage' | 'bounds'; key: string; fields: string[]; record: Path }[]
   >();
   for (const record of schema.records) {
-    const role = parseResource(record.annotations);
-    if (role?.kind === 'usage' || role?.kind === 'bounds') {
-      recordRoles.set(pathKey(record.path), {
-        ...role,
-        record: record.path,
-        fields: record.fields.map((field) => field.name),
+    const path = pathValue(record.path);
+    const key = pathKey(path);
+    records.set(key, record);
+    const role = record.resource;
+    if (role) {
+      roleRecordKeys.add(key);
+      const resourceKey = pathKey(role.resource);
+      const related = recordsByResource.get(resourceKey) ?? [];
+      related.push({
+        kind: role.kind,
+        key,
+        record: path,
+        fields: record.fields.map(field => field.name),
       });
+      recordsByResource.set(resourceKey, related);
     }
   }
 
-  const consumers = collectResourceConsumers(schema, recordRoles);
-  return schema.entities.flatMap((entity) => {
-    const role = parseResource(entity.annotations);
-    if (role?.kind !== 'definition') {
+  const entities = schema.entities.map(entity => ({ entity, path: pathValue(entity.path) }));
+  const consumers = collectResourceConsumers(entities, records, roleRecordKeys);
+  return entities.flatMap(({ entity, path }) => {
+    const role = entity.resource;
+    if (!role) {
       return [];
     }
-    const related = Array.from(recordRoles.values()).filter((record) =>
-      samePath(record.resource, entity.path),
-    );
+    const related = recordsByResource.get(pathKey(path)) ?? [];
     return [
       {
-        resource: entity.path,
-        capacities: role.capacities,
+        resource: path,
+        capacities: role.capacities.map(({ name, kind, bounded }) => ({ name, kind, bounded })),
         usages: related
-          .filter((record) => record.kind === 'usage')
-          .map((record) => ({
+          .filter(record => record.kind === 'usage')
+          .map(record => ({
             record: record.record,
             fields: record.fields,
-            consumers: consumers.get(pathKey(record.record)) ?? [],
+            consumers: consumers.get(record.key) ?? [],
           })),
         bounds: related
-          .filter((record) => record.kind === 'bounds')
-          .map((record) => ({
+          .filter(record => record.kind === 'bounds')
+          .map(record => ({
             record: record.record,
             fields: record.fields,
-            consumers: consumers.get(pathKey(record.record)) ?? [],
+            consumers: consumers.get(record.key) ?? [],
           })),
       },
     ];
@@ -355,23 +236,21 @@ export function buildResources(schema: Schema | null): ResourceDefinition[] {
 }
 
 function collectResourceConsumers(
-  schema: Schema,
-  roles: Map<string, unknown>,
+  entities: { entity: EntityView; path: Path }[],
+  records: Map<string, SchemaRecord>,
+  roleRecordKeys: Set<string>
 ): Map<string, ResourceConsumer[]> {
   const output = new Map<string, ResourceConsumer[]>();
-  const records = new Map(
-    schema.records.map((record) => [pathKey(record.path), record]),
-  );
-  for (const entity of schema.entities) {
+  for (const { entity, path } of entities) {
     for (const event of entity.events) {
-      for (const field of event.payload) {
+      for (const field of event.fields) {
         collectResourceConsumerFromType({
-          type: field.ty,
-          entity: entity.path,
+          type: field.dataType,
+          entity: path,
           event: event.name,
           fieldPath: [field.name],
           records,
-          roles,
+          roleRecordKeys,
           inEntityReference: false,
           visited: new Set(),
           output,
@@ -383,45 +262,33 @@ function collectResourceConsumers(
 }
 
 interface CollectResourceConsumerInput {
-  type: DataType;
+  type: DataTypeView;
   entity: Path;
   event: string;
   fieldPath: string[];
   records: Map<string, SchemaRecord>;
-  roles: Map<string, unknown>;
+  roleRecordKeys: Set<string>;
   inEntityReference: boolean;
   visited: Set<string>;
   output: Map<string, ResourceConsumer[]>;
 }
 
-function collectResourceConsumerFromType(
-  input: CollectResourceConsumerInput,
-): void {
+function collectResourceConsumerFromType(input: CollectResourceConsumerInput): void {
   const { type } = input;
-  if (typeof type === 'string') {
+  const element = type.elementType;
+  if (element) {
+    collectResourceConsumerFromType({ ...input, type: element });
     return;
   }
-  if ('Option' in type) {
-    collectResourceConsumerFromType({ ...input, type: type.Option });
+  const data = type.referenceData;
+  if (data) {
+    collectResourceConsumerFromType({ ...input, type: data, inEntityReference: true });
     return;
   }
-  if ('List' in type) {
-    collectResourceConsumerFromType({ ...input, type: type.List });
-    return;
-  }
-  if ('EntityRef' in type) {
-    if (type.EntityRef.data) {
-      collectResourceConsumerFromType({
-        ...input,
-        type: type.EntityRef.data,
-        inEntityReference: true,
-      });
-    }
-    return;
-  }
-
-  const recordKey = pathKey(type.Record);
-  if (input.inEntityReference && input.roles.has(recordKey)) {
+  const recordPath = type.recordPath;
+  if (!recordPath) return;
+  const recordKey = pathKey(recordPath);
+  if (input.inEntityReference && input.roleRecordKeys.has(recordKey)) {
     const values = input.output.get(recordKey) ?? [];
     values.push({
       entity: input.entity,
@@ -442,103 +309,49 @@ function collectResourceConsumerFromType(
   for (const field of record.fields) {
     collectResourceConsumerFromType({
       ...input,
-      type: field.ty,
+      type: field.dataType,
       fieldPath: [...input.fieldPath, field.name],
       visited,
     });
   }
 }
 
-interface FsmPayload {
-  initial_state: string;
-  transitions: Array<{ source: string; target: string }>;
-}
-
-function isFsmPayload(value: unknown): value is FsmPayload {
-  if (!isObject(value) || typeof value.initial_state !== 'string') {
-    return false;
-  }
-  if (
-    !Array.isArray(value.transitions) ||
-    !value.transitions.every(
-      (transition) =>
-        isObject(transition) &&
-        typeof transition.source === 'string' &&
-        typeof transition.target === 'string',
-    )
-  ) {
-    return false;
-  }
-  return true;
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
-
-export function formatDataType(type: DataType): string {
-  if (typeof type === 'string') {
-    return type;
-  }
-  if ('Option' in type) {
-    return `Option<${formatDataType(type.Option)}>`;
-  }
-  if ('List' in type) {
-    return `List<${formatDataType(type.List)}>`;
-  }
-  if ('Record' in type) {
-    return pathKey(type.Record);
-  }
-  const target = parseConstraintPath(
-    constraintData(type.EntityRef.annotations, REF_TARGET_CONSTRAINT),
-  );
-  const data = type.EntityRef.data
-    ? `, ${formatDataType(type.EntityRef.data)}`
-    : '';
-  return `EntityRef<${target ? pathKey(target) : 'any'}${data}>`;
+export function formatDataType(type: DataTypeView): string {
+  const element = type.elementType;
+  if (element) return `${type.kind === 'list' ? 'List' : 'Option'}<${formatDataType(element)}>`;
+  const record = type.recordPath;
+  if (record) return pathKey(record);
+  if (type.kind !== 'entityRef') return type.kind;
+  const target = type.referenceTarget;
+  const data = type.referenceData;
+  return `EntityRef<${target ? pathKey(target) : 'any'}${data ? ', ' + formatDataType(data) : ''}>`;
 }
 
 export interface DataTypePart {
-  kind:
-    | 'syntax'
-    | 'type'
-    | 'reference'
-    | 'reference-label'
-    | 'reference-target'
-    | 'none';
+  kind: 'syntax' | 'type' | 'reference' | 'reference-label' | 'reference-target' | 'none';
   value: string;
 }
 
-export function dataTypeParts(type: DataType): DataTypePart[] {
+export function dataTypeParts(type: DataTypeView): DataTypePart[] {
   const parts: DataTypePart[] = [];
   collectDataTypeParts(type, parts);
   return parts;
 }
 
-function collectDataTypeParts(type: DataType, parts: DataTypePart[]): void {
-  if (typeof type === 'string') {
-    parts.push({ kind: 'type', value: type });
-    return;
-  }
-  if ('Option' in type) {
-    parts.push({ kind: 'syntax', value: 'Option<' });
-    collectDataTypeParts(type.Option, parts);
+function collectDataTypeParts(type: DataTypeView, parts: DataTypePart[]): void {
+  const element = type.elementType;
+  if (element) {
+    parts.push({ kind: 'syntax', value: type.kind === 'list' ? 'List<' : 'Option<' });
+    collectDataTypeParts(element, parts);
     parts.push({ kind: 'syntax', value: '>' });
     return;
   }
-  if ('List' in type) {
-    parts.push({ kind: 'syntax', value: 'List<' });
-    collectDataTypeParts(type.List, parts);
-    parts.push({ kind: 'syntax', value: '>' });
+  if (type.kind !== 'entityRef') {
+    const record = type.recordPath;
+    parts.push({ kind: 'type', value: record ? pathKey(record) : type.kind });
     return;
   }
-  if ('Record' in type) {
-    parts.push({ kind: 'type', value: pathKey(type.Record) });
-    return;
-  }
-  const target = parseConstraintPath(
-    constraintData(type.EntityRef.annotations, REF_TARGET_CONSTRAINT),
-  );
+  const target = type.referenceTarget;
   parts.push(
     { kind: 'reference', value: 'Ref' },
     { kind: 'reference-label', value: 'target:' },
@@ -546,23 +359,14 @@ function collectDataTypeParts(type: DataType, parts: DataTypePart[]): void {
       kind: 'reference-target',
       value: target ? pathKey(target) : 'any',
     },
-    { kind: 'reference-label', value: 'data:' },
+    { kind: 'reference-label', value: 'data:' }
   );
-  if (type.EntityRef.data) {
-    collectDataTypeParts(type.EntityRef.data, parts);
+  const data = type.referenceData;
+  if (data) {
+    collectDataTypeParts(data, parts);
   } else {
     parts.push({ kind: 'none', value: 'none' });
   }
-}
-
-export function fieldsOf(
-  fields: Field[],
-): Array<{ name: string; type: string; ty: DataType }> {
-  return fields.map((field) => ({
-    name: field.name,
-    type: formatDataType(field.ty),
-    ty: field.ty,
-  }));
 }
 
 export function referenceLabel(reference: EntityReference): string {
@@ -571,7 +375,7 @@ export function referenceLabel(reference: EntityReference): string {
 
 export function referenceMatchesFilter(
   reference: EntityReference,
-  filter: NonNullable<EntityGraphConfig['references']>,
+  filter: NonNullable<EntityGraphConfig['references']>
 ): boolean {
   if (filter === 'all') return true;
   if (filter === 'tree') return reference.tree;

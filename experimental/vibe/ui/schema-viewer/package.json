@@ -18,18 +18,19 @@
     "**/*.css"
   ],
   "scripts": {
-    "schema:build": "pnpm --dir .. bindings",
+    "schema:build": "pnpm --dir ../../../../crates/schema/ts run build:wasm && tsc -p ../../../../crates/schema/ts/tsconfig.json",
     "prebuild": "pnpm schema:build",
     "build": "vite build && tsc -p tsconfig.build.json",
     "precheck": "pnpm schema:build",
     "check": "svelte-check --workspace ./src --tsconfig ../tsconfig.json --config ../vite.config.ts && tsc --noEmit",
     "lint": "eslint --config ../eslint.config.js \"src/**/*.{ts,tsx}\" \"tests/**/*.ts\"",
-    "test": "vitest run"
+    "test": "vitest run",
+    "pretest": "pnpm schema:build"
   },
   "dependencies": {
-    "@quent/schema": "link:../../../../crates/schema/ts",
     "@xyflow/svelte": "catalog:",
-    "elkjs": "catalog:"
+    "elkjs": "catalog:",
+    "@quent/schema": "link:../../../../crates/schema/ts"
   },
   "peerDependencies": {
     "svelte": ">=5.0.0"
