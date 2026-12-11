@@ -20,6 +20,7 @@ import {
 } from '@quent/hooks';
 import {
   DAGNodeInfoPanel,
+  DAGSelectionPopover,
   DAGSettingsPopover,
   DagPlayhead,
   useOperatorRuleSelection,
@@ -54,6 +55,9 @@ const DAGChart = lazy(() => import('@quent/components').then(mod => ({ default: 
 const OPERATOR_DETAILS_COLLAPSED_HEIGHT = 32;
 const OPERATOR_DETAILS_DEFAULT_HEIGHT = 224;
 
+const DAG_PANEL = { SELECTION: 'selection', SETTINGS: 'settings' } as const;
+type DagPanel = (typeof DAG_PANEL)[keyof typeof DAG_PANEL];
+
 export function QueryPlan({ queryId, engineId }: { queryId: string; engineId: string }) {
   const { theme } = useTheme();
   const isDark = theme === THEME_DARK;
@@ -61,7 +65,7 @@ export function QueryPlan({ queryId, engineId }: { queryId: string; engineId: st
   const setPlanId = useSetSelectedPlanId();
   const setHoveredWorkerId = useSetHoveredWorkerId();
   const selectedOperatorIds = useSelectedOperatorIds();
-  const [dagSettingsOpen, setDagSettingsOpen] = useState(false);
+  const [openDagPanel, setOpenDagPanel] = useState<DagPanel | null>(null);
   const [operatorDetailsExpanded, setOperatorDetailsExpanded] = useState(false);
   const operatorDetailsPanelRef = useRef<PanelImperativeHandle | null>(null);
   const operatorDetailsExpandedHeightRef = useRef(OPERATOR_DETAILS_DEFAULT_HEIGHT);
@@ -118,7 +122,9 @@ export function QueryPlan({ queryId, engineId }: { queryId: string; engineId: st
   const { operators: ruleOperators, selectedNodeCount } = useOperatorRuleSelection(dagData.nodes);
 
   const handlePlanSelect = (item: QueryPlanDataItem) => setPlanId(item.id);
-  const closeDagSettings = useCallback(() => setDagSettingsOpen(false), []);
+  const closeDagPanel = useCallback(() => setOpenDagPanel(null), []);
+  const handleDagPanelOpenChange = (panel: DagPanel) => (open: boolean) =>
+    setOpenDagPanel(open ? panel : null);
 
   useEffect(() => {
     const panel = operatorDetailsPanelRef.current;
@@ -254,14 +260,19 @@ export function QueryPlan({ queryId, engineId }: { queryId: string; engineId: st
           triggerClassName="overflow-hidden"
           contentClassName={`min-w-64 ${thinScrollbarClass}`}
         />
+        <DAGSelectionPopover
+          operators={ruleOperators}
+          operatorStatFields={operatorStatFields}
+          selectedNodeCount={selectedNodeCount}
+          open={openDagPanel === DAG_PANEL.SELECTION}
+          onOpenChange={handleDagPanelOpenChange(DAG_PANEL.SELECTION)}
+        />
         <DAGSettingsPopover
           operatorStatFields={operatorStatFields}
           portStatFields={portStatFields}
-          selectionOperators={ruleOperators}
-          selectionSelectedCount={selectedNodeCount}
           isDark={isDark}
-          open={dagSettingsOpen}
-          onOpenChange={setDagSettingsOpen}
+          open={openDagPanel === DAG_PANEL.SETTINGS}
+          onOpenChange={handleDagPanelOpenChange(DAG_PANEL.SETTINGS)}
         />
       </section>
 
@@ -281,7 +292,7 @@ export function QueryPlan({ queryId, engineId }: { queryId: string; engineId: st
                   height="100%"
                   isDark={isDark}
                   operators={operators}
-                  onBackgroundClick={closeDagSettings}
+                  onBackgroundClick={closeDagPanel}
                 />
               </Suspense>
             </div>

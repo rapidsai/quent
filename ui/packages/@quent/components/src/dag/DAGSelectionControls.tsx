@@ -223,7 +223,7 @@ export function DAGSelectionControls({
       action={
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           {!isEmpty && (
-            <span>
+            <span className="whitespace-nowrap">
               {selectedNodeCount} {selectedNodeCount === 1 ? 'node' : 'nodes'} selected
             </span>
           )}
@@ -265,10 +265,10 @@ export function DAGSelectionControls({
             onChange={workers => update({ workers })}
           />
         )}
-        <ControlField label="Name contains" icon={Search}>
+        <ControlField label="Name contains" icon={Search} className="col-span-full">
           <Input
             aria-label="Name contains"
-            className="h-6 text-xs"
+            className="h-6 max-w-[18rem] text-xs"
             placeholder="e.g. hash join"
             value={rule.search}
             onChange={event => update({ search: event.target.value })}
