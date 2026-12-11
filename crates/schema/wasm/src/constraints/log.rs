@@ -13,17 +13,11 @@ pub struct LogDefinition(quent_log::LogDefinition);
 impl EntityView {
     /// The entity's log definition, if present.
     #[wasm_bindgen(getter)]
-    pub fn log(&self) -> Result<Option<LogDefinition>, JsError> {
+    pub fn log(&self) -> Option<LogDefinition> {
         quent_log::LogDefinition::from_entity(self.inner())
             .transpose()
-            .map(|log| log.map(LogDefinition))
-            .map_err(|error| {
-                JsError::new(&format!(
-                    "{}: {}: {error}",
-                    self.inner().path(),
-                    quent_log::LogDefinition::NAME
-                ))
-            })
+            .expect("log definition was validated when opening the schema")
+            .map(LogDefinition)
     }
 }
 

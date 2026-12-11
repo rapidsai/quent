@@ -23,8 +23,8 @@ pub enum DagRoleKind {
 impl EntityView {
     /// The entity's role in a directed acyclic graph, if present.
     #[wasm_bindgen(getter, js_name = dagRole)]
-    pub fn dag_role(&self) -> Result<Option<DagRoleKind>, JsError> {
-        dag_role(self.inner().annotations(), self.inner().path())
+    pub fn dag_role(&self) -> Option<DagRoleKind> {
+        dag_role(self.inner().annotations())
     }
 }
 
@@ -32,17 +32,14 @@ impl EntityView {
 impl FieldView {
     /// The field's role in a directed acyclic graph, if present.
     #[wasm_bindgen(getter, js_name = dagRole)]
-    pub fn dag_role(&self) -> Result<Option<DagRoleKind>, JsError> {
-        dag_role(self.inner().annotations(), self.location())
+    pub fn dag_role(&self) -> Option<DagRoleKind> {
+        dag_role(self.inner().annotations())
     }
 }
 
-fn dag_role(
-    annotations: &Annotations,
-    location: impl std::fmt::Display,
-) -> Result<Option<DagRoleKind>, JsError> {
-    Ok(DagRole::from_annotations(annotations)
-        .map_err(|error| JsError::new(&format!("{location}: {}: {error}", DagRole::NAME)))?
+fn dag_role(annotations: &Annotations) -> Option<DagRoleKind> {
+    DagRole::from_annotations(annotations)
+        .expect("DAG role was validated when opening the schema")
         .map(|role| match role {
             DagRole::Dag => DagRoleKind::Dag,
             DagRole::Vertex => DagRoleKind::Vertex,
@@ -50,5 +47,5 @@ fn dag_role(
             DagRole::MemberOf => DagRoleKind::MemberOf,
             DagRole::Source => DagRoleKind::Source,
             DagRole::Target => DagRoleKind::Target,
-        }))
+        })
 }

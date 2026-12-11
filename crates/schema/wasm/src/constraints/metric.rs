@@ -13,17 +13,11 @@ pub struct MetricDefinition(quent_metric::MetricDefinition);
 impl EntityView {
     /// The entity's metric definition, if present.
     #[wasm_bindgen(getter)]
-    pub fn metric(&self) -> Result<Option<MetricDefinition>, JsError> {
+    pub fn metric(&self) -> Option<MetricDefinition> {
         quent_metric::MetricDefinition::from_entity(self.inner())
             .transpose()
-            .map(|metric| metric.map(MetricDefinition))
-            .map_err(|error| {
-                JsError::new(&format!(
-                    "{}: {}: {error}",
-                    self.inner().path(),
-                    quent_metric::MetricDefinition::NAME
-                ))
-            })
+            .expect("metric definition was validated when opening the schema")
+            .map(MetricDefinition)
     }
 }
 

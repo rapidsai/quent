@@ -12,21 +12,15 @@ use crate::{DataTypeView, SchemaPath};
 impl DataTypeView {
     /// The declared target entity path, if a target constraint is present.
     #[wasm_bindgen(getter, js_name = referenceTarget)]
-    pub fn reference_target(&self) -> Result<Option<SchemaPath>, JsError> {
+    pub fn reference_target(&self) -> Option<SchemaPath> {
         let DataType::EntityRef { annotations, .. } = self.inner() else {
-            return Ok(None);
+            return None;
         };
         if !annotations.has_constraint(RefTargetConstraint::NAME) {
-            return Ok(None);
+            return None;
         }
-        RefTarget::from_annotations(annotations)
-            .map(|target| Some(SchemaPath(target.into())))
-            .ok_or_else(|| {
-                JsError::new(&format!(
-                    "{}: invalid {} target path",
-                    self.field.location(),
-                    RefTargetConstraint::NAME
-                ))
-            })
+        let target = RefTarget::from_annotations(annotations)
+            .expect("reference target was validated when opening the schema");
+        Some(SchemaPath(target.into()))
     }
 }

@@ -26,7 +26,7 @@ fn state_usages_resolve_to_the_declared_resources_and_records() {
         "../../../yaml/examples/bounded-resource/model.yaml"
     ));
     let memory = entity(&schema, "Memory");
-    let resource = memory.resource().unwrap().unwrap();
+    let resource = memory.resource().unwrap();
     assert!(!resource.is_unit());
     let capacities = resource.capacities();
     assert_eq!(capacities.len(), 1);
@@ -47,11 +47,10 @@ fn state_usages_resolve_to_the_declared_resources_and_records() {
         .record(segments(&bounds))
         .unwrap()
         .resource()
-        .unwrap()
         .unwrap();
     assert!(matches!(bounds.kind(), ResourceRecordKind::Bounds));
     assert_eq!(bounds.resource().name(), "Memory");
-    let fsm = entity(&schema, "Task").fsm().unwrap().unwrap();
+    let fsm = entity(&schema, "Task").fsm().unwrap();
     assert_eq!(fsm.initial_state(), "running");
     assert_eq!(fsm.transitions()[0].target, "completed");
     let states = fsm.states();
@@ -60,14 +59,13 @@ fn state_usages_resolve_to_the_declared_resources_and_records() {
         .find(|state| state.name() == "running")
         .unwrap();
     assert!(!running.final_state);
-    let usage = &running.usages().unwrap()[0];
+    let usage = &running.usages()[0];
     assert_eq!(usage.field(), "memory");
     assert!(matches!(
         schema
             .record(segments(&usage.record()))
             .unwrap()
             .resource()
-            .unwrap()
             .unwrap()
             .kind(),
         ResourceRecordKind::Usage
@@ -84,19 +82,11 @@ fn state_usages_resolve_to_the_declared_resources_and_records() {
 fn dag_fields_and_reference_annotations_have_separate_roles() {
     let schema = open_yaml(include_str!("../../../yaml/examples/dag/model.yaml"));
     let edge = entity(&schema, "PlanEdge");
-    assert!(matches!(edge.dag_role().unwrap(), Some(DagRoleKind::Edge)));
+    assert!(matches!(edge.dag_role(), Some(DagRoleKind::Edge)));
     let field = edge.event("connected").unwrap().field("source").unwrap();
-    assert!(matches!(
-        field.dag_role().unwrap(),
-        Some(DagRoleKind::Source)
-    ));
+    assert!(matches!(field.dag_role(), Some(DagRoleKind::Source)));
     assert_eq!(
-        field
-            .data_type()
-            .reference_target()
-            .unwrap()
-            .unwrap()
-            .name(),
+        field.data_type().reference_target().unwrap().name(),
         "Operator"
     );
 }
@@ -123,22 +113,19 @@ fn os_roles_and_tree_parents_resolve_through_event_fields() {
     ));
     let parent = event.field("process").unwrap().data_type();
     assert!(parent.is_tree_reference());
-    assert_eq!(
-        parent.reference_target().unwrap().unwrap().name(),
-        "Process"
-    );
+    assert_eq!(parent.reference_target().unwrap().name(), "Process");
 }
 
 #[test]
 fn logs_and_metrics_identify_their_event_definitions() {
     let schema = open_yaml(include_str!("../../../yaml/examples/log-sink/model.yaml"));
-    let log = entity(&schema, "AppLog").log().unwrap().unwrap();
+    let log = entity(&schema, "AppLog").log().unwrap();
     assert_eq!(log.levels(), ["trace", "debug", "info", "warning", "error"]);
     let schema = open_yaml(include_str!(
         "../../../yaml/examples/metric-stream/model.yaml"
     ));
     let entity = entity(&schema, "QueueDepth");
-    let metric = entity.metric().unwrap().unwrap();
+    let metric = entity.metric().unwrap();
     assert_eq!(metric.unit().as_deref(), Some("{item}"));
     for sample in metric.samples() {
         let value = entity.event(&sample).unwrap().field("value").unwrap();

@@ -38,11 +38,13 @@ pub struct FsmStateView {
 impl EntityView {
     /// The entity's finite state machine, if present.
     #[wasm_bindgen(getter)]
-    pub fn fsm(&self) -> Result<Option<FsmView>, JsError> {
-        Ok(Fsm::try_from_entity(self.inner())?.map(|fsm| FsmView {
-            fsm,
-            owner: self.clone(),
-        }))
+    pub fn fsm(&self) -> Option<FsmView> {
+        Fsm::try_from_entity(self.inner())
+            .expect("FSM was validated when opening the schema")
+            .map(|fsm| FsmView {
+                fsm,
+                owner: self.clone(),
+            })
     }
 }
 

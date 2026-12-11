@@ -65,10 +65,9 @@ pub struct ResourceUsage {
 impl EntityView {
     /// The entity's resource definition, if present.
     #[wasm_bindgen(getter)]
-    pub fn resource(&self) -> Result<Option<ResourceDefinition>, JsError> {
-        match resource_annotation(self.inner().annotations(), self.inner().path())? {
-            None => Ok(None),
-            Some(Resource::Definition(capacities)) => Ok(Some(ResourceDefinition {
+    pub fn resource(&self) -> Option<ResourceDefinition> {
+        match resource_annotation(self.inner().annotations())? {
+            Resource::Definition(capacities) => Some(ResourceDefinition {
                 capacities: capacities
                     .into_iter()
                     .map(|(name, capacity)| ResourceCapacity {
@@ -80,11 +79,8 @@ impl EntityView {
                         },
                     })
                     .collect(),
-            })),
-            Some(_) => Err(JsError::new(&format!(
-                "{}: expected a resource definition",
-                self.inner().path()
-            ))),
+            }),
+            _ => unreachable!("resource definition was validated on the entity"),
         }
     }
 }
@@ -124,20 +120,13 @@ impl ResourceRecord {
 impl RecordView {
     /// The resource and role declared by this record, if present.
     #[wasm_bindgen(getter)]
-    pub fn resource(&self) -> Result<Option<ResourceRecord>, JsError> {
-        let (kind, resource) =
-            match resource_annotation(self.inner().annotations(), self.inner().path())? {
-                None => return Ok(None),
-                Some(Resource::Usage { resource }) => (ResourceRecordKind::Usage, resource),
-                Some(Resource::Bounds { resource }) => (ResourceRecordKind::Bounds, resource),
-                Some(Resource::Definition(_)) => {
-                    return Err(JsError::new(&format!(
-                        "{}: resource definition on a record",
-                        self.inner().path()
-                    )));
-                }
-            };
-        Ok(Some(ResourceRecord { kind, resource }))
+    pub fn resource(&self) -> Option<ResourceRecord> {
+        let (kind, resource) = match resource_annotation(self.inner().annotations())? {
+            Resource::Usage { resource } => (ResourceRecordKind::Usage, resource),
+            Resource::Bounds { resource } => (ResourceRecordKind::Bounds, resource),
+            Resource::Definition(_) => unreachable!("resource role was validated on the record"),
+        };
+        Some(ResourceRecord { kind, resource })
     }
 }
 
@@ -145,22 +134,19 @@ impl RecordView {
 impl FsmStateView {
     /// Resource usages referenced by this state's event fields.
     #[wasm_bindgen(getter)]
-    pub fn usages(&self) -> Result<Vec<ResourceUsage>, JsError> {
+    pub fn usages(&self) -> Vec<ResourceUsage> {
         let mut usages = Vec::new();
         for field in self.event.inner().fields() {
             let Some(path) = reference_record(field.ty()) else {
                 continue;
             };
-            let record = self.event.entity.schema.record(path).ok_or_else(|| {
-                JsError::new(&format!(
-                    "{}.{}: unknown record {path}",
-                    self.event.location(),
-                    field.name()
-                ))
-            })?;
-            if let Some(Resource::Usage { resource }) =
-                resource_annotation(record.annotations(), path)?
-            {
+            let record = self
+                .event
+                .entity
+                .schema
+                .record(path)
+                .expect("record reference was validated when opening the schema");
+            if let Some(Resource::Usage { resource }) = resource_annotation(record.annotations()) {
                 usages.push(ResourceUsage {
                     field: field.name().to_string(),
                     resource,
@@ -168,7 +154,7 @@ impl FsmStateView {
                 });
             }
         }
-        Ok(usages)
+        usages
     }
 }
 
@@ -191,12 +177,9 @@ impl ResourceUsage {
     }
 }
 
-fn resource_annotation(
-    annotations: &Annotations,
-    path: &Path,
-) -> Result<Option<Resource>, JsError> {
+fn resource_annotation(annotations: &Annotations) -> Option<Resource> {
     Resource::try_from_annotations(annotations)
-        .map_err(|message| JsError::new(&format!("{path}: {}: {message}", Resource::NAME)))
+        .expect("resource annotation was validated when opening the schema")
 }
 
 /// Returns the record carried by an entity reference, including wrapped types.

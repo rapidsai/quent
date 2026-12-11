@@ -219,10 +219,6 @@ impl EventView {
             .nth(self.index)
             .expect("event belongs to the immutable entity")
     }
-
-    fn location(&self) -> String {
-        format!("{}::{}", self.entity.inner().path(), self.inner().name())
-    }
 }
 
 #[wasm_bindgen]
@@ -352,14 +348,6 @@ impl FieldView {
             FieldParent::Record(record) => record.inner().fields().nth(self.index),
         }
         .expect("field belongs to its immutable parent")
-    }
-
-    fn location(&self) -> String {
-        let parent = match &self.parent {
-            FieldParent::Event(event) => event.location(),
-            FieldParent::Record(record) => record.inner().path().to_string(),
-        };
-        format!("{parent}.{}", self.inner().name())
     }
 }
 
