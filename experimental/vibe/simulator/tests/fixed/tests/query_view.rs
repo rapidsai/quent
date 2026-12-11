@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use quent_dynamic_attributes::DynamicValue;
-use quent_events::Event;
+use quent_events::{Event, EventModel, Schema};
 use quent_instrumentation::{ExporterOptions, FileSystemExporterOptions, FileSystemFormat};
 use quent_query_engine_analyzer::{
     EngineEntity, QueryEngineModel, QueryEntity,
     ui::{QuentViewer, UiAnalyzer},
 };
+use quent_schema_wasm::SchemaInspector;
 use quent_simulator::{SimulationConfig, simulate};
 use quent_simulator_analyzer::{SimulatorUiAnalyzer, Viewer};
 use quent_simulator_instrumentation as instrumentation;
@@ -102,6 +103,18 @@ fn builds_each_query_view_when_queries_share_resources() {
     assert_eq!(query_indexes, vec![0, 1]);
 
     for query_id in queries.into_iter().map(|query| query.id) {
-        assert_eq!(analyzer.query_bundle(query_id).unwrap().query_id, query_id);
+        let bundle = analyzer.query_bundle(query_id).unwrap();
+        assert_eq!(bundle.query_id, query_id);
+
+        let json = serde_json::to_vec(&bundle).unwrap();
+        let mut response: serde_json::Value = serde_json::from_slice(&json).unwrap();
+        let schema = response["schema"].take();
+        assert!(schema.is_object());
+
+        // TypeScript's openSchema passes the schema object to the inspector as JSON text.
+        let inspector = SchemaInspector::open(&schema.to_string()).unwrap();
+        let schema: Schema = serde_json::from_value(schema).unwrap();
+        assert_eq!(&schema, Simulator::schema());
+        assert_eq!(inspector.name(), schema.name().to_string());
     }
 }

@@ -96,6 +96,7 @@ const queryBundle = {
   unique_operator_names: [],
   quantity_specs: {},
   start_time_unix_ns: 0n,
+  schema: {},
 } satisfies QueryBundle<EntityRef>;
 
 function withOperators(

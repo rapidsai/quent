@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use quent_events::Event;
+use quent_events::{Event, EventModel};
 pub use quent_query_engine_analyzer::QueryEngineModel;
 #[cfg(not(target_arch = "wasm32"))]
 use quent_query_engine_analyzer::ui::{QuentViewer, ViewerEventStream};
@@ -55,9 +55,7 @@ use quent_analyzer::{
     },
 };
 use quent_dynamic_attributes::DynamicValue;
-#[cfg(not(target_arch = "wasm32"))]
-use quent_simulator_store::Simulator;
-use quent_simulator_store::{self as schema, SimulatorEvent};
+use quent_simulator_store::{self as schema, Simulator, SimulatorEvent};
 #[cfg(not(target_arch = "wasm32"))]
 use quent_store::event::{CombinedEventLoader, EventLoader, filesystem::Loader};
 use quent_time::{SpanNanoSec, TimeNanoSec, TimeUnixNanoSec, Timestamp, to_nanosecs, to_secs};
@@ -496,6 +494,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
             quantity_specs: quantity_specs(),
             start_time_unix_ns,
             duration_s,
+            schema: Simulator::schema(),
         })
     }
 
