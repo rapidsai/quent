@@ -4,28 +4,34 @@
 import { createInterface } from 'node:readline';
 import type { Readable } from 'node:stream';
 import { parseArgs } from 'node:util';
+import { renderCommandUsage, type AskCommand, type CliOptionDescriptor } from './askCommand.types';
 import { getAskCommand } from './askCommands';
+import { CliError } from './cliErrors';
 import { machineError, serializeMachineOutput, withCompactMachineOutput } from './machineOutput';
 import {
   ids,
   inputDatabaseRunIds,
   querySourceOptions,
-  querySourceUsage,
+  querySourceOptionDescriptors,
   withQuerySources,
   withReusableQuerySources,
 } from './querySources';
 
-export const jsonSessionUsage = `Usage:
-  pnpm ask session [options] --json
+const sessionOptions = [
+  ...querySourceOptionDescriptors,
+  { name: 'json', type: 'boolean', description: 'Read JSON Lines requests from stdin.' },
+] satisfies readonly CliOptionDescriptor[];
 
-Options:
-${querySourceUsage}
-  --json                  Read JSON Lines requests from stdin
+export const jsonSessionUsage = renderCommandUsage(
+  'session',
+  sessionOptions,
+  '[options] --json',
+  `Request:
+  {"command":"queries","args":["--source","SOURCE_ID","--engine","ENGINE_ID"]}
 
-Request:
-  {"command":"queries","args":["--source","RUN_ID","--engine","ENGINE_ID"]}
-
-Send {"command":"exit"} or close stdin to stop the session.`;
+Use the sourceId returned by the engines command.
+Send {"command":"exit"} or close stdin to stop the session.`
+);
 
 interface JsonSessionRequest {
   command: string;
@@ -33,7 +39,12 @@ interface JsonSessionRequest {
 }
 
 function parseRequest(line: string): JsonSessionRequest {
-  const value: unknown = JSON.parse(line);
+  let value: unknown;
+  try {
+    value = JSON.parse(line);
+  } catch {
+    throw new CliError('Session request contains malformed JSON.', 'usage');
+  }
   if (!value || typeof value !== 'object') {
     throw new Error('Session request must be a JSON object.');
   }
@@ -100,3 +111,14 @@ export async function runJsonSession(
     });
   });
 }
+
+export const jsonSessionCommand: AskCommand = {
+  id: 'session',
+  explanation: 'Runs multiple JSON commands with shared query sources.',
+  usage: jsonSessionUsage,
+  options: sessionOptions,
+  outputSchema: 'schemas/machine-output.schema.json',
+  promptsWhenOmitted: ['db-run when database mode is requested'],
+  availableInLoop: false,
+  run: runJsonSession,
+};

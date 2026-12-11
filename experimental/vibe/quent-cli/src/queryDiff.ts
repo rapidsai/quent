@@ -5,8 +5,12 @@ import { parseArgs } from 'node:util';
 import { commonQueryMetrics, diffQueryBundles } from '@quent/query-analysis';
 import { type EntityRef, type QueryBundle } from '@quent/utils';
 import {
+  createNonInteractiveMultiSelector,
+  createNonInteractiveSelector,
+  createNonInteractiveTreeSelector,
   createTerminalSelector,
   discoverQueryTreeChoices,
+  missingQueryTreeSelection,
   selectEngine,
   selectQuery,
   type DiscoveryApi,
@@ -15,7 +19,8 @@ import {
   type SelectFromList,
   type SelectFromQueryTree,
 } from './askSelection';
-import type { AskCommand } from './askCommand.types';
+import { renderCommandUsage, type AskCommand, type CliOptionDescriptor } from './askCommand.types';
+import { isNonInteractive } from './cliContext';
 import { selectFromQueryTreeWithInk, selectManyWithInk } from './inkSelectorRunner';
 import { machineResult, serializeMachineOutput } from './machineOutput';
 import { launchQuentOpenDbRuns, stopQuentOpenDbRuns } from './quentOpenDb';
@@ -26,8 +31,8 @@ import {
   ids,
   inputDatabaseRunIds,
   optionalId,
+  querySourceOptionDescriptors,
   querySourceOptions,
-  querySourceUsage,
   resolveDatabaseRunIds,
   withQuerySources,
   type InputText,
@@ -35,25 +40,6 @@ import {
   type QuerySourceCliValues,
   type QuerySourceRuntime,
 } from './querySources';
-
-const usage = `Usage:
-  pnpm ask query-diff [options]
-
-Options:
-  --engine ID             Default engine for the baseline and candidates
-  --baseline-engine ID    Baseline engine (overrides --engine)
-  --baseline-query ID     Baseline query (select from API results when omitted)
-  --candidate-query ID    Candidate query; repeat for multiple on one engine
-  --candidate-engine ID   Candidate engine; one for all queries or one per query
-  --candidate ENGINE:QUERY
-                          Qualified candidate; repeat for cross-engine comparison
-  --metric NAME           Metric to compare; repeat or pass "all"
-  --[no-]combined-table   Combine operator rows into one table (default: true)
-${querySourceUsage}
-  --baseline-source ID    "local" or a registered database run
-  --candidate-source ID   Candidate source; one for all or one per candidate
-                          Maps --candidate entries before --candidate-query entries
-  --json                  Emit versioned JSON output (selection may still be interactive)`;
 
 export type QueryDiffSource = Omit<QuerySource, 'api'> & {
   api: DiscoveryApi;
@@ -446,14 +432,26 @@ const defaultQueryDiffRuntime: QueryDiffRuntime = {
   stopDatabaseRuns: stopQuentOpenDbRuns,
 };
 
-export async function runQueryDiffCommand(
-  args: string[],
-  interaction: QueryDiffInteraction = {
+function defaultQueryDiffInteraction(): QueryDiffInteraction {
+  if (isNonInteractive()) {
+    return {
+      select: createNonInteractiveSelector(),
+      selectTree: createNonInteractiveTreeSelector(),
+      selectMetrics: createNonInteractiveMultiSelector(),
+      inputText: inputDatabaseRunIds,
+    };
+  }
+  return {
     select: createTerminalSelector(),
     selectTree: selectFromQueryTreeWithInk,
     selectMetrics: selectManyWithInk,
     inputText: inputDatabaseRunIds,
-  },
+  };
+}
+
+export async function runQueryDiffCommand(
+  args: string[],
+  interaction: QueryDiffInteraction = defaultQueryDiffInteraction(),
   runtimeOverrides: Partial<QueryDiffRuntime> = {}
 ): Promise<void> {
   const runtime = { ...defaultQueryDiffRuntime, ...runtimeOverrides };
@@ -476,6 +474,18 @@ export async function runQueryDiffCommand(
       metric: { type: 'string', multiple: true },
     },
   });
+
+  if (isNonInteractive()) {
+    if (!optionalId(values['baseline-query'])) {
+      throw missingQueryTreeSelection('Select the baseline query');
+    }
+    if (!optionalId(values['baseline-engine']) && !optionalId(values.engine)) {
+      throw missingQueryTreeSelection('Select the baseline engine');
+    }
+    if (ids(values.candidate).length === 0 && ids(values['candidate-query']).length === 0) {
+      throw missingQueryTreeSelection('Select candidate queries');
+    }
+  }
 
   await withQuerySources(
     values,
@@ -543,9 +553,79 @@ export async function runQueryDiffCommand(
   );
 }
 
+const queryDiffOptions = [
+  ...querySourceOptionDescriptors,
+  { name: 'engine', type: 'string', valueName: 'ID', description: 'Default engine.' },
+  {
+    name: 'baseline-engine',
+    type: 'string',
+    valueName: 'ID',
+    description: 'Baseline engine.',
+  },
+  {
+    name: 'baseline-query',
+    type: 'string',
+    valueName: 'ID',
+    description: 'Baseline query.',
+    requiredInNonInteractive: true,
+  },
+  {
+    name: 'baseline-source',
+    type: 'string',
+    valueName: 'ID',
+    description: 'Baseline source.',
+  },
+  {
+    name: 'candidate',
+    type: 'string',
+    valueName: 'ENGINE:QUERY',
+    multiple: true,
+    description:
+      'Qualified candidate. In non-interactive mode, pass --candidate or --candidate-query.',
+  },
+  {
+    name: 'candidate-engine',
+    type: 'string',
+    valueName: 'ID',
+    multiple: true,
+    description: 'Candidate engine.',
+  },
+  {
+    name: 'candidate-query',
+    type: 'string',
+    valueName: 'ID',
+    multiple: true,
+    description: 'Candidate query. In non-interactive mode, pass --candidate-query or --candidate.',
+  },
+  {
+    name: 'candidate-source',
+    type: 'string',
+    valueName: 'ID',
+    multiple: true,
+    description: 'Candidate source.',
+  },
+  {
+    name: 'metric',
+    type: 'string',
+    valueName: 'NAME',
+    multiple: true,
+    description: 'Metric to compare or all.',
+    requiredInNonInteractive: true,
+  },
+  {
+    name: 'combined-table',
+    type: 'boolean',
+    description: 'Combine operator rows into one table.',
+  },
+  { name: 'json', type: 'boolean', description: 'Emit versioned JSON.' },
+] satisfies readonly CliOptionDescriptor[];
+
 export const queryDiffCommand: AskCommand = {
   id: 'query-diff',
   explanation: 'Compares numeric operator statistics and active spans from two query bundles.',
-  usage,
+  usage: renderCommandUsage('query-diff', queryDiffOptions),
+  options: queryDiffOptions,
+  outputSchema: 'schemas/query-diff-output.schema.json',
+  promptsWhenOmitted: ['baseline query', 'candidate queries', 'metric', 'ambiguous sources'],
   run: runQueryDiffCommand,
 };

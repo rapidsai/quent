@@ -22,33 +22,92 @@ pixi run pnpm --dir experimental/vibe/quent-cli install
 List available commands:
 
 ```sh
-pixi run pnpm --dir experimental/vibe/quent-cli ask --help
+pixi run quent --help
 ```
 
-Pass explicit IDs with `--json` for non-interactive automation:
+The repository-level `quent` Pixi task runs this package's `ask` command.
+Arguments after `quent` are forwarded to the CLI.
+
+<!-- BEGIN GENERATED: QUENT-CLI-CATALOG -->
+
+## Generated CLI catalog
+
+Global automation flag: `--non-interactive`. Machine output schema:
+`schemas/machine-output.schema.json`.
+
+- `engines`: Lists engines available from local or database-backed Quent APIs.
+  Options: `--api-base`, `--db`, `--db-run`, `--db-api-base-url`, `--db-trust`,
+  `--db-trust-all`, `--source`, `--json`. Output:
+  `schemas/discovery-output.schema.json`.
+- `queries`: Lists queries for an engine from a local or database-backed Quent
+  API. Options: `--api-base`, `--db`, `--db-run`, `--db-api-base-url`,
+  `--db-trust`, `--db-trust-all`, `--engine`, `--source`, `--json`. Output:
+  `schemas/discovery-output.schema.json`.
+- `query-lifecycle`: Reports declared query-relative lifecycle offsets and
+  deterministic intervals from one query bundle. Options: `--api-base`, `--db`,
+  `--db-run`, `--db-api-base-url`, `--db-trust`, `--db-trust-all`, `--engine`,
+  `--query`, `--source`, `--base`, `--json`. Output:
+  `schemas/analysis-output.schema.json`.
+- `query-structure`: Projects plans, workers, operators, ports, and edges into a
+  stable query topology with a structural fingerprint. Options: `--api-base`,
+  `--db`, `--db-run`, `--db-api-base-url`, `--db-trust`, `--db-trust-all`,
+  `--engine`, `--query`, `--source`, `--base`, `--json`. Output:
+  `schemas/analysis-output.schema.json`.
+- `operator-facts`: Returns declared identity, plan, lineage, activity,
+  attributes, statistics, and ports for operator instances. Options:
+  `--api-base`, `--db`, `--db-run`, `--db-api-base-url`, `--db-trust`,
+  `--db-trust-all`, `--engine`, `--query`, `--source`, `--operator`, `--base`,
+  `--json`. Output: `schemas/analysis-output.schema.json`.
+- `operator-statistics-summary`: Aggregates numeric operator-statistic leaves by
+  logical or physical operator type, structured path, and quantity. Options:
+  `--api-base`, `--db`, `--db-run`, `--db-api-base-url`, `--db-trust`,
+  `--db-trust-all`, `--engine`, `--query`, `--source`, `--base`, `--json`.
+  Output: `schemas/analysis-output.schema.json`.
+- `query-diff`: Compares numeric operator statistics and active spans from two
+  query bundles. Options: `--api-base`, `--db`, `--db-run`, `--db-api-base-url`,
+  `--db-trust`, `--db-trust-all`, `--engine`, `--baseline-engine`,
+  `--baseline-query`, `--baseline-source`, `--candidate`, `--candidate-engine`,
+  `--candidate-query`, `--candidate-source`, `--metric`, `--combined-table`,
+  `--json`. Output: `schemas/query-diff-output.schema.json`.
+- `capabilities`: Describes commands, options, schemas, prompting, and exit
+  codes. Options: `--json`. Output: `schemas/capabilities-output.schema.json`.
+- `doctor`: Checks CLI runtime, workspace, credentials, and API connectivity.
+  Options: `--api-base`, `--db-run`, `--db-api-base-url`, `--json`. Output:
+  `schemas/doctor-output.schema.json`.
+- `session`: Runs multiple JSON commands with shared query sources. Options:
+  `--api-base`, `--db`, `--db-run`, `--db-api-base-url`, `--db-trust`,
+  `--db-trust-all`, `--json`. Output: `schemas/machine-output.schema.json`.
+
+Exit codes: `0` success, `1` internal, `2` usage, `3` missing_selection, `4`
+trust_auth, `5` connectivity; signals retain `130` and `143`.
+<!-- END GENERATED: QUENT-CLI-CATALOG -->
+
+Pass explicit IDs with `--non-interactive --json` for automation:
 
 ```sh
-pixi run pnpm --silent --dir experimental/vibe/quent-cli ask engines --json
-pixi run pnpm --silent --dir experimental/vibe/quent-cli ask queries \
-  --engine ENGINE_ID --json
+pixi run quent engines \
+  --non-interactive --json
+pixi run quent queries \
+  --engine ENGINE_ID --non-interactive --json
 ```
 
 Question commands use the same interactive query selector when engine or query
 IDs are omitted:
 
 ```sh
-pixi run pnpm --dir experimental/vibe/quent-cli ask query-lifecycle
-pixi run pnpm --dir experimental/vibe/quent-cli ask query-structure
-pixi run pnpm --dir experimental/vibe/quent-cli ask operator-facts
-pixi run pnpm --dir experimental/vibe/quent-cli ask operator-statistics-summary
+pixi run quent query-lifecycle
+pixi run quent query-structure
+pixi run quent operator-facts
+pixi run quent operator-statistics-summary
 ```
 
-`--json` changes the output format without disabling interactive selection.
+`--json` alone does not disable all prompts. `--non-interactive` disables
+prompts and returns a typed error when a selection is missing.
 
 Compare one baseline query with one or more candidates:
 
 ```sh
-pixi run pnpm --dir experimental/vibe/quent-cli ask query-diff
+pixi run quent query-diff
 ```
 
 See [Query diff CLI](./query-diff-cli.md) for the detailed comparison contract.
@@ -67,10 +126,10 @@ The two API options serve different systems:
   database-run lookup.
 
 ```sh
-pixi run pnpm --dir experimental/vibe/quent-cli ask engines \
+pixi run quent engines \
   --db-run RUN_ID \
   --db-api-base-url https://benchmark.example.test
-pixi run pnpm --dir experimental/vibe/quent-cli ask query-lifecycle \
+pixi run quent query-lifecycle \
   --db-run RUN_ID \
   --db-api-base-url https://benchmark.example.test
 ```
@@ -78,7 +137,7 @@ pixi run pnpm --dir experimental/vibe/quent-cli ask query-lifecycle \
 Runs can be mixed freely with each other and with a local API:
 
 ```sh
-pixi run pnpm --dir experimental/vibe/quent-cli ask engines \
+pixi run quent engines \
   --api-base http://localhost:8080/api \
   --db-api-base-url https://benchmark.example.test \
   --db-run BASELINE_RUN \
@@ -87,8 +146,10 @@ pixi run pnpm --dir experimental/vibe/quent-cli ask engines \
 
 `--db-token`, `--db-trust`, and `--db-trust-all` are also passed to the
 temporary `quent-open` viewers. When several sources are available,
-single-source commands prompt for one; pass `--source RUN_ID` to choose it
-explicitly. `engines` lists every source unless `--source` limits it.
+single-source commands prompt for one; pass `--source SOURCE_ID` to choose it
+explicitly. Use the `sourceId` from `engines` JSON output: the ID is the run ID
+for a single-viewer run and looks like `RUN_ID#viewer-slug` for a multi-viewer
+run. `engines` lists every source unless `--source` limits it.
 
 Database mode excludes the implicit localhost API. Pass `--api-base` or set
 `QUENT_API_BASE_URL` to include a local API alongside database runs.
@@ -107,10 +168,11 @@ engine IDs, then pass all selections explicitly:
 export QUENT_OPEN_API_BASE_URL=https://benchmark.example.test
 export QUENT_OPEN_TOKEN=...
 
-pixi run pnpm --silent --dir experimental/vibe/quent-cli ask engines \
-  --db-run RUN_ID --json
-pixi run pnpm --silent --dir experimental/vibe/quent-cli ask query-lifecycle \
-  --db-run RUN_ID --source RUN_ID --engine ENGINE_ID --query QUERY_ID --json
+pixi run quent engines \
+  --db-run RUN_ID --non-interactive --json
+pixi run quent query-lifecycle \
+  --db-run RUN_ID --source SOURCE_ID --engine ENGINE_ID --query QUERY_ID \
+  --non-interactive --json
 ```
 
 Database-mode JSON output includes source IDs and labels. `query-diff` uses
@@ -118,23 +180,38 @@ Database-mode JSON output includes source IDs and labels. `query-diff` uses
 come from a different local or database source.
 
 Agents can keep the same viewers running with JSON session mode. Send one
-request per line; each response is one compact JSON line in the same order:
+request per line; each response is one compact JSON line in the same order. Use
+the `sourceId` from `engines` for subsequent requests. The example below assumes
+`SOURCE_ID` and `ENGINE_ID` have already been discovered.
 
 ```sh
 printf '%s\n' \
   '{"command":"engines"}' \
-  '{"command":"queries","args":["--source","RUN_ID","--engine","ENGINE_ID"]}' \
+  '{"command":"queries","args":["--source","SOURCE_ID","--engine","ENGINE_ID"]}' \
+  '{"command":"query-structure","args":["--source","SOURCE_ID","--engine","ENGINE_ID","--query","QUERY_ID"]}' \
   '{"command":"exit"}' |
-  pixi run pnpm --silent --dir experimental/vibe/quent-cli ask session \
-    --db-run RUN_ID --json
+  pixi run quent session \
+    --db-run RUN_ID --non-interactive --json
 ```
 
 Each request receives `--json` automatically. Request errors are returned as
 machine-error objects without ending the session. Closing stdin or sending the
 `exit` command stops every `quent-open` viewer.
 
+See the
+[Quent query CLI skill](../../../.agents/skills/quent-query-cli/SKILL.md) for
+regression investigation workflows and deep-link templates.
+
 ## Validation
 
 ```sh
 pixi run pnpm --dir experimental/vibe/quent-cli check
+```
+
+`artifacts:check` is the part of `check` that compares the generated command
+catalogs in `README.md` and `AGENTS.md` with the live command registry and exit
+codes. To refresh the catalogs after changing the CLI contract, run:
+
+```sh
+pixi run pnpm --dir experimental/vibe/quent-cli artifacts:generate
 ```

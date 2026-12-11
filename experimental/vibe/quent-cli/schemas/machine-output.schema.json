@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://quent.dev/schemas/cli/machine-output.schema.json",
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "title": "Quent CLI machine output",
+  "oneOf": [
+    {
+      "type": "object",
+      "required": ["schemaVersion", "command", "data"],
+      "properties": {
+        "schemaVersion": { "const": 3 },
+        "command": { "type": "string", "minLength": 1 },
+        "data": true
+      },
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "required": ["schemaVersion", "command", "error"],
+      "properties": {
+        "schemaVersion": { "const": 3 },
+        "command": { "type": ["string", "null"] },
+        "error": {
+          "type": "object",
+          "required": ["code", "message"],
+          "properties": {
+            "code": {
+              "enum": ["internal", "usage", "missing_selection", "trust_auth", "connectivity"]
+            },
+            "message": { "type": "string" }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  ]
+}

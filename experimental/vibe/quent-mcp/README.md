@@ -7,17 +7,8 @@ Experimental Model Context Protocol bridge for a running Quent REST API. It is
 mounted at `/mcp` on the analyzer's existing Axum server. The standalone
 `quent-mcp` executable provides stdio transport for clients that require it.
 
-The tools mirror REST operations and return raw JSON facts:
-
-- `list_engines`
-- `get_engine`
-- `list_engine_contexts`
-- `list_queries`
-- `get_query`
-- `single_timeline`
-- `bulk_timelines`
-- `data_flow_timeline`
-- `list_entities`
+The tools mirror REST operations and return raw JSON facts. See the generated
+[tool reference](TOOLS.md) or [machine-readable manifest](tool-manifest.json).
 
 `list_queries` returns every query in an engine. Its
 `initial_group_by_attribute` field identifies the preferred query custom
@@ -69,6 +60,7 @@ generated wrapper always uses the artifact's pinned Quent revision.
 ## Validation
 
 ```sh
-cargo test -p quent-mcp
-cargo clippy -p quent-mcp --all-targets -- -D warnings
+pixi run cargo test -p quent-mcp
+pixi run cargo clippy -p quent-mcp --all-targets -- -D warnings
+pixi run cargo run -p quent-mcp --bin quent-mcp-manifest -- --check
 ```
