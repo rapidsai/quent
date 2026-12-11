@@ -4,7 +4,9 @@ on:
   push:
     branches: [main]
     paths:
+      - "experimental/vibe/AGENTS.md"
       - "experimental/vibe/quent-cli/**"
+      - "experimental/vibe/quent-mcp/**"
       - "ui/**"
       - "**/*.rs"
       - "**/Cargo.toml"
@@ -15,7 +17,9 @@ on:
       - ".github/workflows/quent-cli.yml"
   pull_request:
     paths:
+      - "experimental/vibe/AGENTS.md"
       - "experimental/vibe/quent-cli/**"
+      - "experimental/vibe/quent-mcp/**"
       - "ui/**"
       - "**/*.rs"
       - "**/Cargo.toml"
@@ -42,3 +46,5 @@ jobs:
       - run: pixi run --frozen pnpm --dir ui install --frozen-lockfile
       - run: pixi run --frozen pnpm --dir experimental/vibe/quent-cli install --frozen-lockfile
       - run: pixi run --frozen pnpm --dir experimental/vibe/quent-cli check
+      - run: pixi run --frozen cargo test -p quent-mcp
+      - run: pixi run --frozen cargo run -p quent-mcp --bin quent-mcp-manifest -- --check
