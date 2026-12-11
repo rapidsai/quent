@@ -1,9 +1,6 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-// From the repository root:
-// pixi run --frozen pnpm --dir ui --filter @quent/schema example:browser
-
 import { openSchema, openSchemaFromYaml, type SchemaInspector } from '@quent/schema';
 import demoYaml from '../../../../instrumentation-build/example/model.yaml?raw';
 
