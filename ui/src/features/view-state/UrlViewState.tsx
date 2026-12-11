@@ -3,7 +3,7 @@
 
 import { useEffect, useLayoutEffect } from 'react';
 import { toast } from '@quent/components';
-import { VIEW_STATE_SEARCH_KEY } from './viewState.codec';
+import { editRouteSearchParams, VIEW_STATE_SEARCH_KEY } from './viewState.codec';
 import { useViewState } from './viewState.context';
 import { showViewStateErrorToasts } from './viewState.toasts';
 
@@ -15,7 +15,7 @@ export function UrlViewState({ active }: { active: boolean }) {
       return;
     }
     const url = new URL(window.location.href);
-    url.searchParams.delete(VIEW_STATE_SEARCH_KEY);
+    editRouteSearchParams(url, params => params.delete(VIEW_STATE_SEARCH_KEY));
     window.history.replaceState(
       window.history.state,
       '',
