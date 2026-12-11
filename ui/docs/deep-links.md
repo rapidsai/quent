@@ -28,7 +28,7 @@ shared view. Expanded row IDs may include stable synthetic IDs such as
     "resourceFilter": {
       "search": "worker",
       "resourceTypes": ["channel", "memory"],
-      "fsmTypes": ["task", "transfer"],
+      "fsmTypes": ["Task", "Io::Transfer"],
       "showOthers": true
     }
   },
@@ -46,7 +46,7 @@ shared view. Expanded row IDs may include stable synthetic IDs such as
     "sort": [{ "id": "spill_bytes", "desc": true }]
   },
   "entities": {
-    "entityType": "task",
+    "entityType": "Task",
     "resourceId": "resource-a",
     "minUsageS": 0.25,
     "window": {
@@ -105,7 +105,7 @@ that can resolve the entity. For example:
     "pinnedRowIds": ["resource-a"],
     "showNestedChartRows": true,
     "resourceTypeSelections": [{ "rowId": "resource-a", "resourceType": "executor_thread" }],
-    "fsmSelections": [{ "rowId": "resource-a", "fsmType": "task" }]
+    "fsmSelections": [{ "rowId": "resource-a", "fsmType": "Task" }]
   }
 }
 ```
@@ -123,7 +123,7 @@ pixi run pnpm --dir ui deep-link create \
   --end 48.75 \
   --resource-search worker \
   --resource-types channel,memory \
-  --fsm-types task,transfer \
+  --fsm-types Task,Io::Transfer \
   --show-others
 ```
 

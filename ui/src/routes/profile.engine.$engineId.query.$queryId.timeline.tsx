@@ -12,7 +12,7 @@ export const Route = createFileRoute('/profile/engine/$engineId/query/$queryId/t
 
 function TimelineTab() {
   const { engineId } = Route.useParams();
-  const queryBundle = QueryRoute.useLoaderData();
+  const { bundle: queryBundle } = QueryRoute.useLoaderData();
   const viewState = useViewState();
   return (
     <div className="flex min-w-0 w-full h-full min-h-[200px] pt-2">

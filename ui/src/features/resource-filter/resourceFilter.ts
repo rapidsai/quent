@@ -72,12 +72,7 @@ function itemMatches(
   }
   if (
     filter.fsmTypes.length > 0 &&
-    (!isResource ||
-      !fsmTypes.some(fsmType =>
-        filter.fsmTypes.some(
-          selectedFsmType => fsmType?.toLocaleLowerCase() === selectedFsmType.toLocaleLowerCase()
-        )
-      ))
+    (!isResource || !fsmTypes.some(fsmType => filter.fsmTypes.includes(fsmType)))
   ) {
     return false;
   }

@@ -7,6 +7,7 @@ import { DataText, FsmCapacityChart, SegmentedBar, thinScrollbarClass } from '@q
 import { cn, formatDuration, formatDurationForWindow, isBytesStat } from '@quent/utils';
 import type { EntityRef, FiniteStateMachine, QueryBundle } from '@quent/utils';
 import { COLOR_REGISTRY_KEYS, useColorResolver } from '@quent/hooks';
+import { useQuerySchema } from '@/contexts/QuerySchemaContext';
 import { useTheme, THEME_DARK } from '@/contexts/ThemeContext';
 import { ResourceUsageList } from './ResourceUsageList';
 import { TransitionAttributes } from './TransitionAttributes';
@@ -25,6 +26,7 @@ export function EntityDetailPanel({
   queryBundle,
 }: EntityDetailPanelProps) {
   const { theme } = useTheme();
+  const { capacitiesForResource } = useQuerySchema();
   const resolveStateColor = useColorResolver(COLOR_REGISTRY_KEYS.FSM_STATES);
   const [copied, setCopied] = useState(false);
   const copiedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -164,11 +166,9 @@ export function EntityDetailPanel({
         resourceLabel={resourceLabel}
         quantitySpecs={queryBundle.quantity_specs}
         defaultCapacityPredicate={isBytesStat}
-        getCapacityDecl={(resourceId, capacityName) => {
-          const typeName = queryBundle.entities.resources[resourceId]?.type_name;
-          const resourceType = typeName ? queryBundle.entities.resource_types[typeName] : undefined;
-          return resourceType?.capacities.find(c => c.name === capacityName);
-        }}
+        getCapacityDecl={(resourceId, capacityName) =>
+          capacitiesForResource(resourceId)?.find(capacity => capacity.name === capacityName)
+        }
       />
 
       <ol className={cn('min-h-0 flex-1 space-y-2 overflow-auto p-3', thinScrollbarClass)}>

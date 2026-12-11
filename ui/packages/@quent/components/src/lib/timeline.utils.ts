@@ -21,7 +21,7 @@ import type {
   TimelineRequest,
   OperatorFilter,
   TimelineConfig,
-  ResourceTypeDecl,
+  CapacityDecl,
 } from '@quent/utils';
 import { QueryEntities, ResourceTree } from '@quent/utils';
 import { entityRefToEntitiesKey } from './queryBundle.utils';
@@ -80,7 +80,7 @@ export function buildBinnedTimelineSeries(
   config: BinnedSpanSec,
   colorFsmState: ColorResolver,
   allFsmsColor: string,
-  resourceTypeDecl?: ResourceTypeDecl,
+  capacities?: readonly CapacityDecl[],
   quantitySpecs?: { [key in string]?: QuantitySpec }
 ): {
   timestamps: number[];
@@ -100,11 +100,9 @@ export function buildBinnedTimelineSeries(
     timestamps[i] = firstBinMs + i * binDurationMs;
   }
 
-  const capacities = resourceTypeDecl?.capacities;
-
   const getFormatter = (capacityName: string): ((value: number) => string) => {
     const capDecl = capacities?.find(c => c.name === capacityName);
-    const spec = capDecl ? quantitySpecs?.[capDecl.quantity] : undefined;
+    const spec = capDecl?.quantity ? quantitySpecs?.[capDecl.quantity] : undefined;
     if (spec && capDecl) {
       return (value: number, decimals: number = 2) =>
         formatQuantity(value, spec, capDecl.kind, decimals);
@@ -156,7 +154,7 @@ export function buildBinnedTimelineSeries(
     };
   }
 
-  return { timestamps, series, yAxisLabel: deriveCapacityLabel(resourceTypeDecl, quantitySpecs) };
+  return { timestamps, series, yAxisLabel: deriveCapacityLabel(capacities, quantitySpecs) };
 }
 
 /**
@@ -165,20 +163,22 @@ export function buildBinnedTimelineSeries(
  * no meaningful capacity exists (missing decl or unit-only).
  */
 export function deriveCapacityLabel(
-  resourceTypeDecl: ResourceTypeDecl | undefined,
+  capacities: readonly CapacityDecl[] | undefined,
   quantitySpecs: { [key in string]?: QuantitySpec } | undefined
 ): string | undefined {
-  const meaningful = resourceTypeDecl?.capacities.filter(c => c.name !== 'unit') ?? [];
+  const meaningful = capacities?.filter(c => c.name !== 'unit') ?? [];
   if (meaningful.length === 0) {
     return undefined;
   }
   if (meaningful.length === 1) {
     const cap = meaningful[0]!;
-    const spec = quantitySpecs?.[cap.quantity];
+    const spec = cap.quantity ? quantitySpecs?.[cap.quantity] : undefined;
     return spec?.symbol ? `${cap.name} (${spec.symbol})` : cap.name;
   }
   // Multiple capacities: use a shared unit symbol when all agree, otherwise names only.
-  const symbols = new Set(meaningful.map(c => quantitySpecs?.[c.quantity]?.symbol));
+  const symbols = new Set(
+    meaningful.map(c => (c.quantity ? quantitySpecs?.[c.quantity]?.symbol : undefined))
+  );
   const names = meaningful.map(c => c.name).join(' + ');
   const commonSymbol = symbols.size === 1 ? [...symbols][0] : undefined;
   return commonSymbol ? `${names} (${commonSymbol})` : names;

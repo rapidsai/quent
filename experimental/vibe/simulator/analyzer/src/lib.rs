@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use quent_events::{Event, EventModel};
+use quent_events::{Event, EventModel, EventPayload};
 pub use quent_query_engine_analyzer::QueryEngineModel;
 #[cfg(not(target_arch = "wasm32"))]
 use quent_query_engine_analyzer::ui::{QuentViewer, ViewerEventStream};
@@ -13,8 +13,8 @@ use quent_query_engine_ui::{
     DataFlowTimelineBinned, EntityRef, OperatorFilter, QueryBundle, QueryEntities, QueryFilter,
 };
 use quent_ui::{
-    FiniteStateMachine, Resource, ResourceGroup, ResourceGroupNode, ResourceTree,
-    convert_resource_tree,
+    FiniteStateMachine, FsmTypeSelection, Resource, ResourceGroup, ResourceGroupNode, ResourceTree,
+    ResourceTypePresentation, convert_resource_tree,
     quantity::{CapacityKind, QuantitySpec},
     timeline::{
         categorical::{
@@ -59,7 +59,6 @@ use quent_simulator_store::{self as schema, Simulator, SimulatorEvent};
 #[cfg(not(target_arch = "wasm32"))]
 use quent_store::event::{CombinedEventLoader, EventLoader, filesystem::Loader};
 use quent_time::{SpanNanoSec, TimeNanoSec, TimeUnixNanoSec, Timestamp, to_nanosecs, to_secs};
-use quent_ui::fsm::FsmTypeDeclaration;
 use uuid::Uuid;
 
 use crate::boilerplate::engine_custom_attributes;
@@ -412,12 +411,51 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                 ))
             })
             .collect::<AnalyzerResult<_>>()?;
-        let resource_types = self
-            .model
-            .resource_types
-            .iter()
-            .map(|(k, v)| (k.clone(), v.into()))
-            .collect();
+        let resource_types = [
+            ("host_memory", schema::HostMemoryEvent::NAME, QUANTITY_BYTES),
+            ("storage", schema::StorageEvent::NAME, QUANTITY_BYTES),
+            ("gpu_memory", schema::GpuMemoryEvent::NAME, QUANTITY_BYTES),
+            (
+                "task_executor_thread",
+                schema::TaskExecutorThreadEvent::NAME,
+                "unit",
+            ),
+            (
+                "storage_channel",
+                schema::StorageChannelEvent::NAME,
+                QUANTITY_BYTES,
+            ),
+            (
+                "pcie_channel",
+                schema::PcieChannelEvent::NAME,
+                QUANTITY_BYTES,
+            ),
+            (
+                "network_channel",
+                schema::NetworkChannelEvent::NAME,
+                QUANTITY_BYTES,
+            ),
+        ]
+        .into_iter()
+        .map(|(key, schema_path, quantity)| {
+            let resource_type = &self.model.resource_types[key];
+            (
+                key.to_owned(),
+                ResourceTypePresentation {
+                    schema_path: schema_path.to_owned(),
+                    capacity_quantities: [(quantity.to_owned(), quantity.to_owned())].into(),
+                    display_order: std::iter::once(FsmTypeSelection::All)
+                        .chain(
+                            resource_type
+                                .used_by
+                                .iter()
+                                .map(|name| FsmTypeSelection::Type(name.to_string())),
+                        )
+                        .collect(),
+                },
+            )
+        })
+        .collect();
         let resource_groups = self
             .model
             .task_executors
@@ -455,8 +493,11 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
 
-        let task_decl = Task::fsm_type_declaration();
-        let fsm_types = [(task_decl.name.clone(), task_decl)].into_iter().collect();
+        let recorded_fsm_paths = view
+            .has_tasks()
+            .then(|| schema::TaskEvent::NAME.to_owned())
+            .into_iter()
+            .collect();
 
         let entities = QueryEntities {
             engine,
@@ -469,7 +510,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
             resources,
             resource_groups,
             resource_group_types,
-            fsm_types,
+            recorded_fsm_paths,
         };
 
         debug!("deriving plan tree");
@@ -1192,7 +1233,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         Ok(DataFlowTimelineBinned {
             config: config.try_to_secs_relative(epoch)?,
             decl: CategoricalDecl {
-                entity_type_name: Task::fsm_type_declaration().name,
+                entity_type_name: schema::TaskEvent::NAME.to_owned(),
                 dimension_name: "Data location".to_owned(),
                 dimension_keys,
                 measures,
@@ -1213,10 +1254,12 @@ impl SimulatorUiAnalyzer {
     ) -> AnalyzerResult<Box<dyn Iterator<Item = &Task> + '_>> {
         if let Some(entity_type_name) = entity_filter.entity_type_name {
             match entity_type_name.as_str() {
-                "task" => Ok(Box::new(self.model.tasks.values().filter(move |task| {
-                    operator_matches(&operator_ids, task.operator_id())
-                        && task.span().is_ok_and(|s| s.intersects(&time_window))
-                }))),
+                schema::TaskEvent::NAME => {
+                    Ok(Box::new(self.model.tasks.values().filter(move |task| {
+                        operator_matches(&operator_ids, task.operator_id())
+                            && task.span().is_ok_and(|s| s.intersects(&time_window))
+                    })))
+                }
                 _ => Err(AnalyzerError::InvalidArgument(format!(
                     "{} is not a known entity type in this model",
                     entity_type_name

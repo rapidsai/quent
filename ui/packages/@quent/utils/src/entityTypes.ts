@@ -10,7 +10,6 @@ import type {
   Query,
   Resource,
   ResourceGroup,
-  ResourceTypeDecl,
   Worker,
 } from './types/index';
 
@@ -22,7 +21,6 @@ export type EntityTypeValue =
   | Query
   | Resource
   | ResourceGroup
-  | ResourceTypeDecl
   | Worker;
 
 export type SingleEntity = Engine | Query;

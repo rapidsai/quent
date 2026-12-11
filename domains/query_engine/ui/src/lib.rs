@@ -12,7 +12,7 @@ use quent_dynamic_attributes::DynamicAttribute;
 use quent_time::{SpanSec, TimeSec, TimeUnixNanoSec};
 use quent_ui::{
     FiniteStateMachine, Resource, ResourceGroup, ResourceGroupTypeDecl, ResourceTree,
-    ResourceTypeDecl, fsm::FsmTypeDecl, quantity::QuantitySpec,
+    ResourceTypePresentation, quantity::QuantitySpec,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -317,8 +317,8 @@ pub struct QueryEntities {
     /// Is a Resource Group.
     pub ports: HashMap<Uuid, Port>,
 
-    /// Application-specific resource types
-    pub resource_types: HashMap<String, ResourceTypeDecl>,
+    /// Resource schema paths and presentation settings keyed by analyzer type name.
+    pub resource_types: HashMap<String, ResourceTypePresentation>,
     /// Resource group types.
     ///
     /// This includes declarations for:
@@ -334,8 +334,8 @@ pub struct QueryEntities {
     /// Application-specific resource groups
     pub resource_groups: HashMap<Uuid, ResourceGroup>,
 
-    /// Application-specific FSMs
-    pub fsm_types: HashMap<String, FsmTypeDecl>,
+    /// Absolute schema paths in `namespace::Entity` form for FSM types recorded in this query.
+    pub recorded_fsm_paths: Vec<String>,
 }
 
 #[derive(TS, Serialize)]

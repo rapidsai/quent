@@ -4,28 +4,12 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vite-plus/test';
 import type { EntityRef, QueryBundle } from '@quent/utils';
+import { QuerySchemaContext } from '@/contexts/QuerySchemaContext';
 import { ResourceUsageList } from './ResourceUsageList';
 
 describe('ResourceUsageList', () => {
   it('renders each resource in a separate box with its capacities below', () => {
     const queryBundle = {
-      entities: {
-        resources: {
-          'gpu-0': {
-            id: 'gpu-0',
-            instance_name: 'GPU 0',
-            type_name: 'Gpu',
-            parent_group_id: 'worker-0',
-          },
-        },
-        resource_types: {
-          Gpu: {
-            name: 'Gpu',
-            capacities: [{ name: 'memory', kind: 'Occupancy', quantity: 'bytes' }],
-            display_order: [],
-          },
-        },
-      },
       quantity_specs: {
         bytes: {
           symbol: 'B',
@@ -38,21 +22,33 @@ describe('ResourceUsageList', () => {
     } as unknown as QueryBundle<EntityRef>;
 
     render(
-      <ResourceUsageList
-        usages={[
-          {
-            resource: 'gpu-0',
-            capacities: [
-              ['memory', 2048n],
-              ['slots', 4n],
-              ['unspecified', null],
-            ],
-          },
-          { resource: 'cpu-0', capacities: [] },
-        ]}
-        resourceLabel={id => (id === 'gpu-0' ? 'GPU 0' : 'CPU 0')}
-        queryBundle={queryBundle}
-      />
+      <QuerySchemaContext.Provider
+        value={{
+          inspector: null,
+          resourceCapacities: new Map(),
+          fsmStateNames: new Map(),
+          capacitiesForResource: resourceId =>
+            resourceId === 'gpu-0'
+              ? [{ name: 'memory', kind: 'Occupancy', quantity: 'bytes' }]
+              : undefined,
+        }}
+      >
+        <ResourceUsageList
+          usages={[
+            {
+              resource: 'gpu-0',
+              capacities: [
+                ['memory', 2048n],
+                ['slots', 4n],
+                ['unspecified', null],
+              ],
+            },
+            { resource: 'cpu-0', capacities: [] },
+          ]}
+          resourceLabel={id => (id === 'gpu-0' ? 'GPU 0' : 'CPU 0')}
+          queryBundle={queryBundle}
+        />
+      </QuerySchemaContext.Provider>
     );
 
     const usageBoxes = screen.getAllByRole('listitem');

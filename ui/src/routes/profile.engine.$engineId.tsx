@@ -5,6 +5,7 @@ import { createFileRoute, Outlet, useMatch } from '@tanstack/react-router';
 import { Provider } from 'jotai';
 import { useMemo, useState } from 'react';
 import { QueryPlan } from '@/components/QueryPlan';
+import { QuerySchemaContext } from '@/contexts/QuerySchemaContext';
 import { QueryColorRegistry } from '@/components/QueryColorRegistry';
 import {
   QueryToolbar,
@@ -58,7 +59,8 @@ function ProfileLayout() {
   });
   const queryId = queryMatch?.params?.queryId;
   const encodedState = queryMatch?.search?.s;
-  const queryBundle = queryMatch?.loaderData;
+  const queryData = queryMatch?.loaderData;
+  const queryBundle = queryData?.bundle;
   const operators = useMemo(
     () => (queryBundle ? Object.values(queryBundle.entities.operators) : []),
     [queryBundle]
@@ -196,10 +198,12 @@ function ProfileLayout() {
 
   return (
     <Provider key={`${engineId}:${queryId ?? ''}:${urlPayload ?? ''}`}>
-      {queryBundle ? (
-        <QueryColorRegistry queryBundle={queryBundle} paletteTheme={paletteTheme}>
-          {content}
-        </QueryColorRegistry>
+      {queryData ? (
+        <QuerySchemaContext.Provider value={queryData.schema}>
+          <QueryColorRegistry queryBundle={queryData.bundle} paletteTheme={paletteTheme}>
+            {content}
+          </QueryColorRegistry>
+        </QuerySchemaContext.Provider>
       ) : (
         content
       )}

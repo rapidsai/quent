@@ -89,14 +89,14 @@ const queryBundle = {
       },
     },
     resource_groups: {},
-    fsm_types: { Task: { name: 'Task', states: [], transitions: [] } },
+    recorded_fsm_paths: ['Task'],
   },
   plan_tree: { id: 'plan-1', worker: null, children: [] },
   resource_tree: { Resource: { Resource: 'resource-1' } },
   unique_operator_names: [],
   quantity_specs: {},
   start_time_unix_ns: 0n,
-  schema: {},
+  schema: { entities: [{ path: { namespace: [], name: 'IdleTask' } }] },
 } satisfies QueryBundle<EntityRef>;
 
 function withOperators(
@@ -284,6 +284,14 @@ describe('EntitiesTable', () => {
     fireEvent.keyDown(screen.getByRole('row', { name: /Entity 1/ }), { key: 'Enter' });
 
     expect(screen.getByText('Total span')).toBeInTheDocument();
+  });
+
+  it('offers recorded FSM types in the type filter', () => {
+    renderTable(<EntitiesTable engineId="engine-1" queryId="query-1" queryBundle={queryBundle} />);
+
+    fireEvent.click(screen.getByRole('combobox', { name: 'Type' }));
+    expect(screen.getByRole('option', { name: 'Task' })).toBeVisible();
+    expect(screen.queryByRole('option', { name: 'IdleTask' })).not.toBeInTheDocument();
   });
 
   it('searches operators and resets active filters', () => {

@@ -46,6 +46,7 @@ import {
 } from '@quent/components';
 import { DataText } from '@quent/components';
 import { readPanelSize, writePanelSize } from '@/hooks/usePanelLayout';
+import { useQuerySchema } from '@/contexts/QuerySchemaContext';
 import { useTheme, THEME_DARK } from '@/contexts/ThemeContext';
 
 // Keep the visualization dependencies out of the initial query-page chunk.
@@ -57,6 +58,7 @@ const OPERATOR_DETAILS_HEIGHT_KEY = 'query-plan-operator-details-height';
 
 export function QueryPlan({ queryId, engineId }: { queryId: string; engineId: string }) {
   const { theme } = useTheme();
+  const { fsmStateNames } = useQuerySchema();
   const isDark = theme === THEME_DARK;
   const planId = useSelectedPlanId();
   const setPlanId = useSetSelectedPlanId();
@@ -111,7 +113,11 @@ export function QueryPlan({ queryId, engineId }: { queryId: string; engineId: st
     [dataFlowResponse]
   );
   useColorResolver(COLOR_REGISTRY_KEYS.DATA_FLOW_DIMENSIONS, dataFlowDimensionKeys);
-  useDataFlowSync({ response: dataFlowResponse, queryBundle });
+  useDataFlowSync({
+    response: dataFlowResponse,
+    fsmStateNames,
+    quantitySpecs: queryBundle?.quantity_specs,
+  });
 
   useDagNodeColoring(dagData.nodes, computeNodeColoring);
   useDagEdgeWidthConfig(dagData.edges, computeEdgeWidthConfig);
