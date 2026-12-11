@@ -3,7 +3,7 @@
 
 /// <reference lib="esnext.disposable" preserve="true" />
 
-import init, {
+import initialize, {
   type AnnotationsView,
   type EntityView,
   type RecordView,
@@ -40,6 +40,19 @@ export type {
   ResourceUsage,
   SchemaPath,
 } from './quent_schema_wasm.js';
+
+/**
+ * Loads the schema bindings from an optional WebAssembly source.
+ *
+ * The schema-opening functions load the bundled module automatically. Call
+ * this first to use a URL, bytes, or a compiled module of your choice.
+ * Concurrent calls share the pending load and later calls reuse the instance.
+ *
+ * @throws The promise rejects if the module cannot be loaded or initialized.
+ */
+export async function init(source?: URL | BufferSource | WebAssembly.Module): Promise<void> {
+  await initialize(source === undefined ? undefined : { module_or_path: source });
+}
 
 /**
  * Opens a schema from a parsed JSON object.

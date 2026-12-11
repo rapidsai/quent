@@ -4,11 +4,9 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-import { openSchema, openSchemaFromYaml } from '@quent/schema';
+import { init, openSchema, openSchemaFromYaml } from '@quent/schema';
 
-import { serveLocalSchemaWasm } from '../../tests/local-wasm.mjs';
-
-serveLocalSchemaWasm(import.meta.resolve('@quent/schema/schema.wasm'));
+await init(await readFile(new URL(import.meta.resolve('@quent/schema/schema.wasm'))));
 
 const examples = [
   ['simple', 3],

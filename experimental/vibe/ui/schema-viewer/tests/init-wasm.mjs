@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { serveLocalSchemaWasm } from '../../tests/local-wasm.mjs';
+import { readFile } from 'node:fs/promises';
+import { init } from '@quent/schema';
 
-serveLocalSchemaWasm(import.meta.resolve('@quent/schema/schema.wasm'));
+await init(await readFile(new URL(import.meta.resolve('@quent/schema/schema.wasm'))));
