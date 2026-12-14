@@ -14,7 +14,9 @@ serde = ["dep:serde", "quent-events/serde"]
 [dependencies]
 quent-build-info = { path = "../build-info" }
 quent-events = { path = "../events", features = ["schema-binary"] }
+quent-fsm = { path = "../fsm", features = ["analysis"] }
 quent-ref-tree = { path = "../ref-tree", features = ["analysis"] }
+quent-resource = { path = "../resource", features = ["analysis"] }
 quent-io = { path = "../io", default-features = false }
 quent-time = { path = "../time" }
 rustc-hash.workspace = true

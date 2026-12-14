@@ -148,6 +148,17 @@ impl BinnedSpan {
         })
     }
 
+    /// Returns the fraction of each intersected bin covered by `span`.
+    ///
+    /// An empty span yields no bins.
+    pub fn iter_overlap_fractions(&self, span: &SpanNanoSec) -> impl Iterator<Item = (u64, f64)> {
+        (span.duration() != 0)
+            .then(|| self.iter_indices_intersect_durations(span))
+            .into_iter()
+            .flatten()
+            .map(|(index, duration)| (index, duration as f64 / self.bin_duration.get() as f64))
+    }
+
     /// Attempt to convert this BinnedSpan into [`BinnedSpanSec`] with
     /// timestamps relative to the provided epoch.
     pub fn try_to_secs_relative(&self, epoch: TimeNanoSec) -> Result<BinnedSpanSec> {
