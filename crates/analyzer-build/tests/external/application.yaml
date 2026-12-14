@@ -1,0 +1,46 @@
+quent: '0.2.0'
+model: Application
+
+# Keep the schema definitions so the store can generate typed accessors.
+
+records:
+  Message:
+    metadata:
+      quent.codegen.rust.type: "::quent_analyzer_build_external_test::predefined::Message"
+    fields:
+      - text: string
+
+entities:
+  Annotations:
+    metadata:
+      quent.codegen.rust.type: "::quent_analyzer_build_external_test::predefined::AnnotationsEvent"
+    events:
+      mark:
+        multi: true
+        attributes:
+          - message: Message
+      link:
+        multi: true
+        attributes:
+          - target: ref
+      closed: {}
+
+  Receiver:
+    events:
+      received:
+        multi: true
+        attributes:
+          - message: Message
+          - history: { list: { option: Message } }
+
+fsms:
+  Task:
+    metadata:
+      quent.codegen.rust.type: "::quent_analyzer_build_external_test::predefined::TaskEvent"
+    states:
+      started:
+        initial: true
+        attributes:
+          - message: Message
+        to: [finished]
+      finished: {}

@@ -4,9 +4,6 @@ version = "0.2.0"
 edition = "2024"
 publish = false
 
-# A separate crate lets build.rs use quent-analyzer-build without a dependency cycle.
-[workspace]
-
 [dependencies]
 quent-analyzer = {
     path = "../../../analyzer",
