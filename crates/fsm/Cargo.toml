@@ -10,8 +10,8 @@ analysis = ["dep:quent-events", "dep:quent-time"]
 [dependencies]
 quent-schema = { path = "../schema", features = ["serde", "visitor"] }
 quent-constraints = { path = "../constraints" }
-quent-events = { path = "../events", optional = true }
-quent-time = { path = "../time", optional = true }
+quent-events = { workspace = true, optional = true }
+quent-time = { workspace = true, optional = true }
 petgraph.workspace = true
 serde = { workspace = true }
 serde_json.workspace = true

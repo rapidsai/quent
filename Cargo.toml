@@ -160,6 +160,7 @@ quent-query-engine-browser = { path = "domains/query_engine/browser" }
 quent-resource = { path = "crates/resource" }
 quent-schema = { path = "crates/schema" }
 quent-store = { path = "crates/store", default-features = false }
+quent-time = { path = "crates/time" }
 quote = "1"
 rmp-serde = "1"
 rustc-hash = "2"

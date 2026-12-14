@@ -10,10 +10,10 @@ analysis = ["dep:quent-events", "dep:quent-time", "quent-fsm/analysis"]
 [dependencies]
 quent-schema = { path = "../schema", features = ["serde", "visitor"] }
 quent-constraints = { path = "../constraints" }
-quent-events = { path = "../events", optional = true }
+quent-events = { workspace = true, optional = true }
 quent-fsm = { path = "../fsm" }
 quent-ref-target = { path = "../ref-target" }
-quent-time = { path = "../time", optional = true }
+quent-time = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json.workspace = true
 indexmap = { workspace = true, features = ["serde"] }
