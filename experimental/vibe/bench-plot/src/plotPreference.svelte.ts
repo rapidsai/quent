@@ -7,14 +7,8 @@ const storageKey = 'quent-bench-plot-mode';
 const noopStorageKey = 'quent-bench-include-noop';
 const discardedStorageKey = 'quent-bench-include-discarded';
 
-export const plotPreference = $state<{
-  mode: PlotMode;
-  includeNoop: boolean;
-  includeDiscarded: boolean;
-}>({
-  mode: 'advanced',
-  includeNoop: true,
-  includeDiscarded: true,
+export const plotPreference = $state<{ mode: PlotMode; includeNoop: boolean; includeDiscarded: boolean }>({
+  mode: 'advanced', includeNoop: true, includeDiscarded: true,
 });
 
 export function loadPlotPreference(): void {
@@ -22,11 +16,9 @@ export function loadPlotPreference(): void {
     const stored = localStorage.getItem(storageKey);
     if (stored === 'simple' || stored === 'advanced') plotPreference.mode = stored;
     const includeNoop = localStorage.getItem(noopStorageKey);
-    if (includeNoop === 'true' || includeNoop === 'false')
-      plotPreference.includeNoop = includeNoop === 'true';
+    if (includeNoop === 'true' || includeNoop === 'false') plotPreference.includeNoop = includeNoop === 'true';
     const includeDiscarded = localStorage.getItem(discardedStorageKey);
-    if (includeDiscarded === 'true' || includeDiscarded === 'false')
-      plotPreference.includeDiscarded = includeDiscarded === 'true';
+    if (includeDiscarded === 'true' || includeDiscarded === 'false') plotPreference.includeDiscarded = includeDiscarded === 'true';
   } catch {
     // Browser storage can be unavailable; the page still works with its default.
   }

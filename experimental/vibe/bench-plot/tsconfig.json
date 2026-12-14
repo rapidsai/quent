@@ -9,7 +9,7 @@
     "checkJs": false,
     "skipLibCheck": true,
     "noEmit": true,
-    "types": ["svelte", "vite-plus/client"]
+    "types": ["svelte", "vite/client"]
   },
   "include": ["src/**/*.ts", "src/**/*.svelte", "vite.config.ts"]
 }

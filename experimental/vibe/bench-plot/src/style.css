@@ -3,14 +3,13 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-@import 'tailwindcss';
+@import "tailwindcss";
 @plugin "daisyui" {
   themes: light --default;
 }
 
 .plot-grid-scroll {
-  scrollbar-color: color-mix(in srgb, var(--color-base-content) 35%, var(--color-base-300))
-    var(--color-base-300);
+  scrollbar-color: color-mix(in srgb, var(--color-base-content) 35%, var(--color-base-300)) var(--color-base-300);
 }
 
 .plot-grid-scroll::-webkit-scrollbar {

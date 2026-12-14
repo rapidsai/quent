@@ -5,7 +5,7 @@ import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build, createServer } from 'vite-plus';
+import { build, createServer } from 'vite';
 import { assetReferences, inlineSinglePage } from './inline.mjs';
 import { readReports, selectLatestReport } from './reports.mjs';
 
@@ -30,48 +30,31 @@ if (command === 'serve') {
   const output = option('--output', path.resolve(repositoryRoot, 'benchmarks', 'results', 'site'));
   const current = selectLatestReport(await readReports(results, console.warn));
   if (!current) throw new Error(`No valid reports in ${results}`);
-  if (
-    output === results ||
-    output === root ||
-    results.startsWith(`${output}${path.sep}`) ||
-    root.startsWith(`${output}${path.sep}`)
-  ) {
+  if (output === results || output === root || results.startsWith(`${output}${path.sep}`) || root.startsWith(`${output}${path.sep}`)) {
     throw new Error('Output must not contain the results directory or app source');
   }
-  const existing = await readdir(output).catch(error => {
+  const existing = await readdir(output).catch((error) => {
     if (error.code === 'ENOENT') return [];
     throw error;
   });
-  if (
-    existing.length &&
-    (!existing.includes('.quent-bench-site') ||
-      (await readFile(path.join(output, '.quent-bench-site'), 'utf8')) !== 'quent-bench-plot\n')
-  ) {
-    throw new Error(
-      `Refusing to replace an output directory not built by quent-bench-plot: ${output}`
-    );
+  if (existing.length && (!existing.includes('.quent-bench-site') ||
+      (await readFile(path.join(output, '.quent-bench-site'), 'utf8')) !== 'quent-bench-plot\n')) {
+    throw new Error(`Refusing to replace an output directory not built by quent-bench-plot: ${output}`);
   }
-  await build({
-    root,
-    configFile: path.join(root, 'vite.config.ts'),
-    build: { outDir: output, emptyOutDir: true },
-  });
+  await build({ root, configFile: path.join(root, 'vite.config.ts'), build: { outDir: output, emptyOutDir: true } });
   await mkdir(output, { recursive: true });
   await writeFile(path.join(output, '.quent-bench-site'), 'quent-bench-plot\n');
   await copyFile(current.file, path.join(output, 'current.json'));
-  await writeFile(
-    path.join(output, 'selection.json'),
-    JSON.stringify({
-      current: { url: './current.json', version: current.version },
-    })
-  );
+  await writeFile(path.join(output, 'selection.json'), JSON.stringify({
+    current: { url: './current.json', version: current.version },
+  }));
   console.log(`Built ${output}`);
 } else if (command === 'build-single') {
   const output = option('--output', path.resolve(results, 'benchmark-plot.html'));
   const current = selectLatestReport(await readReports(results, console.warn));
   if (!current) throw new Error(`No valid reports in ${results}`);
   const marker = '<!-- quent-bench-single-page -->';
-  const existing = await readFile(output, 'utf8').catch(error => {
+  const existing = await readFile(output, 'utf8').catch((error) => {
     if (error.code === 'ENOENT') return null;
     throw error;
   });
@@ -80,11 +63,8 @@ if (command === 'serve') {
   }
   const temporary = await mkdtemp(path.join(os.tmpdir(), 'quent-bench-plot-'));
   try {
-    await build({
-      root,
-      configFile: path.join(root, 'vite.config.ts'),
-      build: { outDir: temporary, emptyOutDir: true, assetsInlineLimit: Number.MAX_SAFE_INTEGER },
-    });
+    await build({ root, configFile: path.join(root, 'vite.config.ts'),
+      build: { outDir: temporary, emptyOutDir: true, assetsInlineLimit: Number.MAX_SAFE_INTEGER } });
     let html = await readFile(path.join(temporary, 'index.html'), 'utf8');
     const assets = await readdir(path.join(temporary, 'assets'));
     if (assets.length !== 2) {
