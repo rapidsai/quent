@@ -26,10 +26,11 @@ catalog:
   tailwind-merge: ^3.7.1
   tsdown: ^0.23.7
   typescript: ^6.0.3
-  vite: npm:@voidzero-dev/vite-plus-core@8.3.8000
-  vitest: 5.1.2
+  # Match Vite+'s bundled Vite and Vitest so plugins and matcher types share a runner.
   vite-plus: 1.8.0
-  '@vitest/coverage-v8': 5.1.2
+  vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
+  vitest: 5.1.1
+  '@vitest/coverage-v8': 5.1.1
 
 allowBuilds:
   '@parcel/watcher': true
