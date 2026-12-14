@@ -6,7 +6,7 @@
 use std::{collections::hash_map::Entry, hash::Hash};
 
 use quent_events::Uuid;
-use quent_time::{SpanNanoSec, TimeNanoSec, bin::BinnedSpan};
+use quent_time::{SpanNanoSec, TimeError, TimeNanoSec, bin::BinnedSpan};
 use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 
 use super::{CapacityDecl, CapacityKind, CapacityValue};
@@ -17,6 +17,18 @@ use super::{CapacityDecl, CapacityKind, CapacityValue};
 pub struct UnknownCapacity(pub &'static str);
 
 const NANOSECONDS_PER_SECOND: f64 = 1e9;
+
+/// Defensive limit on the number of bins per resource timeline series.
+///
+/// Rejecting larger requests guards against:
+///
+/// - Oversized allocations for each series.
+/// - Excessive bin updates for a single capacity value.
+/// - Truncation when converting the bin count to `usize` on 32-bit targets.
+///
+/// The limit rounds the 7,680-pixel width of an 8K desktop display up to a
+/// power of two. Quent's Query Engine UI currently requests 200 bins.
+pub const MAX_TIMELINE_BINS: u64 = 8_192;
 
 struct ResourceBins {
     kind: CapacityKind,
@@ -63,12 +75,19 @@ struct ResourceAggregator<'a, K> {
 }
 
 impl<'a, K: Eq + Hash> ResourceAggregator<'a, K> {
-    fn new(config: BinnedSpan, capacities: &'a [CapacityDecl]) -> Self {
-        Self {
+    fn try_new(config: BinnedSpan, capacities: &'a [CapacityDecl]) -> quent_time::Result<Self> {
+        if config.num_bins().get() > MAX_TIMELINE_BINS {
+            return Err(TimeError::InvalidArgument(format!(
+                "resource timeline bin count {} exceeds the limit of {MAX_TIMELINE_BINS}",
+                config.num_bins()
+            )));
+        }
+
+        Ok(Self {
             config,
             capacities,
             bins: HashMap::default(),
-        }
+        })
     }
 
     fn try_push(
@@ -126,17 +145,21 @@ pub struct ResourceTimelineBuilder<'a> {
 }
 
 impl<'a> ResourceTimelineBuilder<'a> {
-    pub fn new(
+    /// Creates a resource timeline builder.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the bin count exceeds [`MAX_TIMELINE_BINS`].
+    pub fn try_new(
         capacities: &'a [CapacityDecl],
         config: BinnedSpan,
         long_entities_threshold: Option<TimeNanoSec>,
-    ) -> Self {
-        let aggregator = ResourceAggregator::new(config, capacities);
-        Self {
-            aggregator,
+    ) -> quent_time::Result<Self> {
+        Ok(Self {
+            aggregator: ResourceAggregator::try_new(config, capacities)?,
             long_entities: HashSet::default(),
             long_entities_threshold,
-        }
+        })
     }
 
     /// Adds the given entity's capacity values over the claim span.
@@ -184,18 +207,21 @@ impl<'a, K> ResourceTimelineByKeyBuilder<'a, K>
 where
     K: Eq + Hash + Clone,
 {
-    pub fn new(
+    /// Creates a keyed resource timeline builder.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the bin count exceeds [`MAX_TIMELINE_BINS`].
+    pub fn try_new(
         capacities: &'a [CapacityDecl],
         config: BinnedSpan,
         long_entities_threshold: Option<TimeNanoSec>,
-    ) -> Self {
-        let aggregator = ResourceAggregator::new(config, capacities);
-
-        Self {
-            aggregator,
+    ) -> quent_time::Result<Self> {
+        Ok(Self {
+            aggregator: ResourceAggregator::try_new(config, capacities)?,
             long_entities: HashSet::default(),
             long_entities_threshold,
-        }
+        })
     }
 
     /// Adds the given entity's capacity values over the claim span.
@@ -261,9 +287,21 @@ mod tests {
     }
 
     #[test]
+    fn limits_bin_count() {
+        let largest = config(0, 1, MAX_TIMELINE_BINS);
+        assert!(ResourceTimelineBuilder::try_new(&[], largest, None).is_ok());
+        assert!(ResourceTimelineByKeyBuilder::<&str>::try_new(&[], largest, None).is_ok());
+
+        let oversized = config(0, 1, MAX_TIMELINE_BINS + 1);
+        assert!(ResourceTimelineBuilder::try_new(&[], oversized, None).is_err());
+        assert!(ResourceTimelineByKeyBuilder::<&str>::try_new(&[], oversized, None).is_err());
+    }
+
+    #[test]
     fn empty_rate_bins_stay_zero() {
         let capacities = [capacity("rate", CapacityKind::Rate)];
-        let mut builder = ResourceTimelineBuilder::new(&capacities, config(0, 100, 2), None);
+        let mut builder =
+            ResourceTimelineBuilder::try_new(&capacities, config(0, 100, 2), None).unwrap();
 
         // Ignoring a zero-duration rate must not create NaNs.
         builder
@@ -287,8 +325,8 @@ mod tests {
             capacity(OCCUPANCY, CapacityKind::Occupancy),
         ];
         let config = config(SECOND, 5 * SECOND, 4);
-        let mut builder = ResourceTimelineBuilder::new(&capacities, config, None);
-        let mut keyed = ResourceTimelineByKeyBuilder::new(&capacities, config, None);
+        let mut builder = ResourceTimelineBuilder::try_new(&capacities, config, None).unwrap();
+        let mut keyed = ResourceTimelineByKeyBuilder::try_new(&capacities, config, None).unwrap();
 
         // Clip the first span; split the second across bins and overlap both.
         for (start, end, bytes) in [(0, 3 * SECOND, 300), (SECOND + SECOND / 2, 4 * SECOND, 500)] {
@@ -319,7 +357,7 @@ mod tests {
     fn test_resource_timeline_aggregated() {
         let capacities = [capacity("capacity_bytes", CapacityKind::Occupancy)];
         let config = config(0, 1000, 10);
-        let mut builder = ResourceTimelineBuilder::new(&capacities, config, None);
+        let mut builder = ResourceTimelineBuilder::try_new(&capacities, config, None).unwrap();
 
         for i in 0..4 {
             builder
@@ -359,7 +397,7 @@ mod tests {
             capacity("b", CapacityKind::Occupancy),
         ];
         let config = config(0, 1000, 10);
-        let mut builder = ResourceTimelineBuilder::new(&capacities, config, None);
+        let mut builder = ResourceTimelineBuilder::try_new(&capacities, config, None).unwrap();
 
         for i in 0..2 {
             builder
@@ -405,7 +443,7 @@ mod tests {
     fn test_resource_timeline_aggregated_multi_state() {
         let capacities = [capacity("capacity_bytes", CapacityKind::Occupancy)];
         let config = config(0, 1000, 10);
-        let mut builder = ResourceTimelineByKeyBuilder::new(&capacities, config, None);
+        let mut builder = ResourceTimelineByKeyBuilder::try_new(&capacities, config, None).unwrap();
 
         for i in 0..4 {
             let id = Uuid::now_v7();
@@ -477,7 +515,7 @@ mod tests {
     fn test_long_entities_outside_window_excluded() {
         let capacities = [capacity("capacity_bytes", CapacityKind::Occupancy)];
         let config = config(1000, 2000, 10);
-        let mut builder = ResourceTimelineBuilder::new(&capacities, config, Some(100));
+        let mut builder = ResourceTimelineBuilder::try_new(&capacities, config, Some(100)).unwrap();
         let outside = Uuid::now_v7();
         let inside = Uuid::now_v7();
         for (id, start, end) in [

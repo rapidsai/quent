@@ -11,8 +11,8 @@ mod binned;
 
 pub use crate::CapacityKind;
 pub use binned::{
-    ResourceTimeline, ResourceTimelineBuilder, ResourceTimelineByKey, ResourceTimelineByKeyBuilder,
-    UnknownCapacity,
+    MAX_TIMELINE_BINS, ResourceTimeline, ResourceTimelineBuilder, ResourceTimelineByKey,
+    ResourceTimelineByKeyBuilder, UnknownCapacity,
 };
 
 /// Provides capacity declarations for a resource entity marker type.
