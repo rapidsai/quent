@@ -1,0 +1,79 @@
+// SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+// SPDX-License-Identifier: Apache-2.0
+
+import type { Operator } from '@quent/utils';
+import { describe, expect, it } from 'vite-plus/test';
+import { rankOperatorStatistics } from './queryStatistics';
+
+function operator(id: string, fields: Partial<Operator> = {}): Operator {
+  return {
+    id,
+    plan_id: null,
+    parent_operator_ids: [],
+    instance_name: id,
+    operator_type_name: 'Scan',
+    custom_attributes: [],
+    active_span: null,
+    statistics: null,
+    ...fields,
+  };
+}
+
+describe('rankOperatorStatistics', () => {
+  it('sums recorded active spans by operator type, including overlapping spans', () => {
+    const ranking = rankOperatorStatistics([
+      operator('a', { active_span: { start: 0, end: 4 } }),
+      operator('b', { active_span: { start: 1, end: 3 } }),
+      operator('c', { operator_type_name: 'Join', active_span: { start: 0, end: 5 } }),
+      operator('d', { operator_type_name: 'Invalid', active_span: { start: 2, end: 1 } }),
+      operator('e', { operator_type_name: 'Missing' }),
+    ]);
+
+    expect(ranking.typeTimes).toEqual([
+      { type: 'Scan', seconds: 6, operators: 2 },
+      { type: 'Join', seconds: 5, operators: 1 },
+    ]);
+  });
+
+  it('ranks numeric scalar fields separately by path and quantity, with exact integer ties', () => {
+    const withStats = (id: string, stats: NonNullable<Operator['statistics']>) =>
+      operator(id, { statistics: stats });
+    const big = 9_007_199_254_740_993n;
+    const ranking = rankOperatorStatistics([
+      withStats('rounded', {
+        custom_statistics: [
+          {
+            value: { key: 'profile', value: [{ key: 'count', value: Number(big) }] },
+            quantity: null,
+          },
+          { value: { key: 'label', value: 'text' }, quantity: null },
+          { value: { key: 'sample', value: [20, 30] }, quantity: null },
+          { value: { key: 'bad', value: Infinity }, quantity: null },
+          { value: { key: 'size', value: 42 }, quantity: 'bytes' },
+        ],
+      }),
+      ...['z', 'a'].map(id =>
+        withStats(id, {
+          custom_statistics: [
+            { value: { key: 'profile', value: [{ key: 'count', value: big }] }, quantity: null },
+            { value: { key: 'size', value: 100 }, quantity: 'rows' },
+          ],
+        })
+      ),
+    ]);
+
+    expect(
+      ranking.leaders.map(({ label, quantity, operator, value, tied }) => ({
+        label,
+        quantity,
+        id: operator.id,
+        value,
+        tied,
+      }))
+    ).toEqual([
+      { label: 'profile › count', quantity: undefined, id: 'a', value: big, tied: 1 },
+      { label: 'size', quantity: 'bytes', id: 'rounded', value: 42, tied: 0 },
+      { label: 'size', quantity: 'rows', id: 'a', value: 100, tied: 1 },
+    ]);
+  });
+});

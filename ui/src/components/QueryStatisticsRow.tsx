@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { ChevronRight } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { formatDuration, type QueryBundle, type QueryEntities } from '@quent/utils';
 
 type StatisticsBundle = Pick<QueryBundle, 'duration_s'> & {
@@ -19,7 +19,14 @@ function elapsed(start: number | null, end: number | null): string | null {
   return Number.isFinite(durationMs) && durationMs >= 0 ? formatDuration(durationMs) : null;
 }
 
-export function QueryStatisticsRow({ bundle }: { bundle: StatisticsBundle }) {
+export function QueryStatisticsRow({
+  bundle,
+  children,
+}: {
+  bundle: StatisticsBundle;
+  children?: ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(false);
   const { duration_s, entities } = bundle;
   const { query, workers, operators, resources } = entities;
   const traceDuration = elapsed(0, duration_s);
@@ -39,7 +46,10 @@ export function QueryStatisticsRow({ bundle }: { bundle: StatisticsBundle }) {
   ];
 
   return (
-    <details className="group shrink-0 border-b bg-background">
+    <details
+      className="group shrink-0 border-b bg-background"
+      onToggle={event => setExpanded(event.currentTarget.open)}
+    >
       <summary className="focus-ring flex min-h-10 cursor-pointer list-none items-center gap-2 px-4 text-xs hover:bg-muted/40 sm:px-6 lg:px-8 [&::-webkit-details-marker]:hidden">
         <ChevronRight
           aria-hidden="true"
@@ -52,23 +62,31 @@ export function QueryStatisticsRow({ bundle }: { bundle: StatisticsBundle }) {
           </span>
         )}
       </summary>
-      <dl className="grid grid-cols-2 gap-2 px-4 pb-3 sm:grid-cols-3 sm:px-6 lg:grid-cols-6 lg:px-8">
-        {statistics.map(({ label, value }) => (
-          <div key={label} className="min-w-0 rounded-md border bg-card px-3 py-2">
-            <dt className="text-xs text-muted-foreground">{label}</dt>
-            <dd className="wrap-break-word text-base font-semibold tabular-nums">
-              {value ?? (
-                <>
-                  <span aria-hidden="true" className="text-muted-foreground">
-                    —
-                  </span>
-                  <span className="sr-only">Not recorded</span>
-                </>
-              )}
-            </dd>
-          </div>
-        ))}
-      </dl>
+      <div
+        role="region"
+        aria-label="Query statistics details"
+        tabIndex={expanded ? 0 : undefined}
+        className="focus-ring max-h-[50dvh] space-y-2 overflow-y-auto px-4 pb-3 sm:px-6 lg:px-8"
+      >
+        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+          {statistics.map(({ label, value }) => (
+            <div key={label} className="min-w-0 rounded-md border bg-card px-3 py-2">
+              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dd className="wrap-break-word text-base font-semibold tabular-nums">
+                {value ?? (
+                  <>
+                    <span aria-hidden="true" className="text-muted-foreground">
+                      —
+                    </span>
+                    <span className="sr-only">Not recorded</span>
+                  </>
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        {expanded && children}
+      </div>
     </details>
   );
 }

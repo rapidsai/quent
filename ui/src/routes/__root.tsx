@@ -12,6 +12,7 @@ import { TanStackRouterDevtools } from '@tanstack/react-router-devtools';
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { NavBarNavigator } from '@/components/NavBarNavigator';
+import { QueryStatisticsRankings } from '@/components/QueryStatisticsRankings';
 import { QueryStatisticsRow } from '@/components/QueryStatisticsRow';
 import { Button, Toaster } from '@quent/components';
 
@@ -88,7 +89,11 @@ function RootComponent() {
       <ThemeProvider>
         <div className="flex h-screen flex-col overflow-hidden bg-background">
           <AppNav />
-          {bundle && <QueryStatisticsRow bundle={bundle} />}
+          {queryMatch && bundle && (
+            <QueryStatisticsRow bundle={bundle}>
+              <QueryStatisticsRankings bundle={bundle} params={queryMatch.params} />
+            </QueryStatisticsRow>
+          )}
           <main className="min-h-0 w-full flex-1">
             <Outlet />
           </main>
