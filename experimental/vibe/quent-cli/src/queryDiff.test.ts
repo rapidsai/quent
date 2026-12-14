@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { EntityRef, QueryBundle } from '@quent/utils';
 import type { DiscoveryApi, SelectFromList, SelectFromQueryTree } from './askSelection';
 import { setNonInteractive } from './cliContext';
@@ -14,8 +14,13 @@ import {
   type QueryDiffSource,
 } from './queryDiff';
 
+beforeEach(() => {
+  vi.stubEnv('QUENT_API_BASE_URL', undefined);
+});
+
 afterEach(() => {
   setNonInteractive(false);
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
