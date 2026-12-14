@@ -41,16 +41,8 @@ export interface EntityGraphConfig {
   direction?: 'down' | 'right' | 'up' | 'left';
   edgeRouting?: 'polyline' | 'orthogonal';
   density?: 'compact' | 'comfortable' | 'spacious';
-  layeringStrategy?:
-    | 'network-simplex'
-    | 'longest-path'
-    | 'longest-path-source'
-    | 'coffman-graham';
-  nodePlacementStrategy?:
-    | 'brandes-koepf'
-    | 'network-simplex'
-    | 'linear-segments'
-    | 'simple';
+  layeringStrategy?: 'network-simplex' | 'longest-path' | 'longest-path-source' | 'coffman-graham';
+  nodePlacementStrategy?: 'brandes-koepf' | 'network-simplex' | 'linear-segments' | 'simple';
   hierarchicalGreedySwitch?: boolean;
   layoutThoroughness?: number;
   highDegreeNodeTreatment?: boolean;
@@ -71,9 +63,7 @@ export interface ResolvedEntityGraphConfig {
   edgeRouting: NonNullable<EntityGraphConfig['edgeRouting']>;
   density: NonNullable<EntityGraphConfig['density']>;
   layeringStrategy: NonNullable<EntityGraphConfig['layeringStrategy']>;
-  nodePlacementStrategy: NonNullable<
-    EntityGraphConfig['nodePlacementStrategy']
-  >;
+  nodePlacementStrategy: NonNullable<EntityGraphConfig['nodePlacementStrategy']>;
   hierarchicalGreedySwitch: boolean;
   layoutThoroughness: number;
   highDegreeNodeTreatment: boolean;

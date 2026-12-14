@@ -4,13 +4,19 @@
   "version": "0.2.0",
   "type": "module",
   "packageManager": "pnpm@11.19.0",
-  "engines": { "node": ">=24.11.0", "pnpm": ">=11.19.0" },
+  "engines": {
+    "node": ">=24.11.0",
+    "pnpm": ">=11.19.0"
+  },
   "scripts": {
-    "dev": "vite",
+    "dev": "vp dev",
     "serve": "node scripts/site.mjs serve",
     "build": "node scripts/site.mjs build",
     "build:single": "node scripts/site.mjs build-single",
-    "check": "svelte-check --tsconfig ./tsconfig.json && tsc --noEmit",
+    "format": "vp fmt .",
+    "format:check": "vp fmt . --check",
+    "lint": "vp lint .",
+    "check": "vp check && svelte-check --tsconfig ./tsconfig.json",
     "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
@@ -20,10 +26,11 @@
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.2",
     "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.11",
     "daisyui": "^5.8.3",
     "tailwindcss": "^4.3.5",
     "svelte-check": "^4.7.8",
     "typescript": "^6.0.3",
-    "vite": "^8.4.0"
+    "vite-plus": "catalog:"
   }
 }

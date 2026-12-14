@@ -12,7 +12,7 @@
   },
   "cases": [
     {
-      "implementation": {"quent": ["tokio", "std"]},
+      "implementation": { "quent": ["tokio", "std"] },
       "exporter": "noop",
       "event_shape": "empty",
       "threads": 1,

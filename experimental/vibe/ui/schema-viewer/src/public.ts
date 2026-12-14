@@ -8,10 +8,7 @@ export {
   REF_TREE_CONSTRAINT,
   RESOURCE_CONSTRAINT,
 } from './lib/constants';
-export {
-  DEFAULT_ENTITY_GRAPH_CONFIG,
-  resolveEntityGraphConfig,
-} from './lib/config';
+export { DEFAULT_ENTITY_GRAPH_CONFIG, resolveEntityGraphConfig } from './lib/config';
 export {
   entitySelectionFromFlowNode,
   READ_ONLY_FLOW_CONFIG,
@@ -65,9 +62,5 @@ export type {
   SchemaSelection,
 } from './lib/types';
 export { ENTITY_GRAPH_VIEWS } from './lib/types';
-export type {
-  EntityFlowAdapterInput,
-  EntityFlowElements,
-  FsmFlowAdapterInput,
-} from './lib/xyflow';
+export type { EntityFlowAdapterInput, EntityFlowElements, FsmFlowAdapterInput } from './lib/xyflow';
 export type { DataTypePart } from './lib/schema';

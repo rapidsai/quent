@@ -17,10 +17,7 @@ const examples = [
 ];
 
 for (const [name, entityCount] of examples) {
-  const source = await readFile(
-    new URL(`../src/models/${name}.yaml`, import.meta.url),
-    'utf8',
-  );
+  const source = await readFile(new URL(`../src/models/${name}.yaml`, import.meta.url), 'utf8');
   const schema = await openSchemaFromYaml(source);
   assert.equal(schema.entities.length, entityCount, name);
   assert.equal(typeof schema.entities[0].path.name, 'string', name);
@@ -28,15 +25,9 @@ for (const [name, entityCount] of examples) {
   if (name === 'simulator') {
     assert.ok(!schema.entities.some(({ path }) => path.name === 'QueryGroup'));
     const query = schema.entities.find(({ path }) => path.name === 'Query');
-    const registered = query.events.find((event) => event.name === 'registered');
-    assert.equal(
-      registered.field('custom_attributes').dataType.kind,
-      'dynamicRecord',
-    );
-    assert.equal(
-      registered.field('parent').dataType.referenceTarget.name,
-      'Engine',
-    );
+    const registered = query.events.find(event => event.name === 'registered');
+    assert.equal(registered.field('custom_attributes').dataType.kind, 'dynamicRecord');
+    assert.equal(registered.field('parent').dataType.referenceTarget.name, 'Engine');
   }
 }
 
@@ -65,10 +56,7 @@ assert.equal(osSchema.entity('Process').path.name, 'Process');
 assert.equal(osSchema.entity(entityPath).path.name, 'Process');
 assert.equal(entityPath.toString(), 'Process');
 
-await assert.rejects(
-  () => openSchemaFromYaml('quent: "0.2.0"\nmodel: broken\nentities: ['),
-  Error,
-);
+await assert.rejects(() => openSchemaFromYaml('quent: "0.2.0"\nmodel: broken\nentities: ['), Error);
 
 const annotations = { constraints: [], metadata: [] };
 const entity = { path: { namespace: [], name: 'Worker' }, events: [], annotations };
