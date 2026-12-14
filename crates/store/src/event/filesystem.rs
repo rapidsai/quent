@@ -561,8 +561,16 @@ mod tests {
             .collect::<Vec<_>>();
 
         assert_eq!(handles.len(), 2);
-        assert!(handles.iter().any(|handle| handle.uuid() == first_entity));
-        assert!(handles.iter().any(|handle| handle.uuid() == second_entity));
+        assert!(
+            handles
+                .iter()
+                .any(|handle| handle.id().uuid() == first_entity)
+        );
+        assert!(
+            handles
+                .iter()
+                .any(|handle| handle.id().uuid() == second_entity)
+        );
         assert_eq!(
             entities
                 .event_sequence(first_entity.into())

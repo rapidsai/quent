@@ -22,8 +22,9 @@ pub(super) fn generate(
     schema: &Schema,
     events: &syn::File,
     ids: &ModelEntityIds<'_>,
+    combined_event: bool,
 ) -> Result<TokenStream, GenerateError> {
-    let code = store::generate(schema, events)?;
+    let code = store::generate(schema, events, combined_event)?;
     let store = store::generate_model(&code);
     let tree = ref_tree::generate(schema, ids);
     Ok(quote::quote! { #store #tree })

@@ -70,29 +70,60 @@ where
     fn from_event_results<F: From<Error>>(
         events: impl IntoIterator<Item = Result<Event<E::Payload>, F>>,
     ) -> Result<Self, F> {
-        let mut entities: HashMap<Uuid, OrderedCollector<Timestamped<E::Payload>>> =
-            HashMap::default();
+        let mut builder = NativeStoreBuilder::<E>::default();
         for event in events {
-            let Event {
-                id,
-                timestamp,
-                data,
-            } = event?;
-            entities
-                .entry(id)
-                .or_default()
-                .push(Timestamped::new(timestamp, data));
+            builder.push(event?);
         }
-        let entities = entities
+        builder.try_build().map_err(F::from)
+    }
+}
+
+/// Collects events by entity ID for indexing into a [`NativeStore`].
+#[doc(hidden)]
+pub struct NativeStoreBuilder<E: NativeEntityMarker> {
+    entities: HashMap<Uuid, OrderedCollector<Timestamped<E::Payload>>>,
+}
+
+impl<E: NativeEntityMarker> Default for NativeStoreBuilder<E> {
+    fn default() -> Self {
+        Self {
+            entities: HashMap::default(),
+        }
+    }
+}
+
+impl<E: NativeEntityMarker> NativeStoreBuilder<E>
+where
+    E::Payload: OrderKey,
+{
+    /// Adds an event to its entity's timestamp- and payload-key-ordered sequence.
+    pub fn push(&mut self, event: Event<E::Payload>) {
+        let Event {
+            id,
+            timestamp,
+            data,
+        } = event;
+        self.entities
+            .entry(id)
+            .or_default()
+            .push(Timestamped::new(timestamp, data));
+    }
+
+    /// Indexes the collected sequences and returns their store.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::EntityIndex`] if event indexing fails.
+    pub fn try_build(self) -> Result<NativeStore<E>, Error> {
+        let entities = self
+            .entities
             .into_iter()
             .map(|(id, events)| {
-                let sequence = EventSequence::try_from_ordered(id, events).map_err(F::from)?;
-                NativeEntity::try_from(sequence)
-                    .map(|entity| (id, entity))
-                    .map_err(F::from)
+                let sequence = EventSequence::try_from_ordered(id, events)?;
+                NativeEntity::try_from(sequence).map(|entity| (id, entity))
             })
             .collect::<Result<_, _>>()?;
-        Ok(Self {
+        Ok(EntityMap {
             entities,
             marker: PhantomData,
         })
@@ -112,8 +143,12 @@ impl<E: EntityMarker, T: EntityHandle<Entity = E>> EntityStore<E> for EntityMap<
     where
         Self: 'a;
 
-    fn entities(&self) -> Result<impl Iterator<Item = Id<E>>, Self::Error> {
+    fn entity_ids(&self) -> Result<impl Iterator<Item = Id<E>>, Self::Error> {
         Ok(self.entities.keys().copied().map(Id::new))
+    }
+
+    fn entities(&self) -> Result<impl Iterator<Item = Self::Handle<'_>>, Self::Error> {
+        Ok(self.entities.values())
     }
 
     fn entity(&self, entity_id: impl Into<Id<E>>) -> Result<Option<Self::Handle<'_>>, Self::Error> {
@@ -429,7 +464,7 @@ mod tests {
         .unwrap();
 
         let mut ids = store
-            .entities()
+            .entity_ids()
             .unwrap()
             .map(|id| id.uuid())
             .collect::<Vec<_>>();
