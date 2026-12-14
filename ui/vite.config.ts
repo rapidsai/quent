@@ -528,6 +528,9 @@ export default defineConfig({
     ],
   },
   server: {
+    fs: {
+      allow: [__dirname, path.resolve(__dirname, '../crates/schema/ts/dist')],
+    },
     watch: {
       followSymlinks: true,
     },
