@@ -459,6 +459,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "quent-instrumentation-build-external-test"
+version = "0.2.0"
+dependencies = [
+ "quent-build-info",
+ "quent-events",
+ "quent-events-build",
+ "quent-instrumentation",
+ "quent-instrumentation-build",
+ "quent-yaml",
+ "syn 3.0.9",
+]
+
+[[package]]
 name = "quent-instrumentation-build-test"
 version = "0.2.0"
 dependencies = [

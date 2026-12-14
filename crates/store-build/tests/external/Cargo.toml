@@ -1,0 +1,12 @@
+[package]
+name = "quent-store-build-external-test"
+version = "0.2.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+quent-store = { path = "../../../store", default-features = false }
+
+[build-dependencies]
+quent-store-build = { path = "../.." }
+quent-yaml = { path = "../../../yaml" }
