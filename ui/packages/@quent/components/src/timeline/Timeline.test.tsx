@@ -3,7 +3,7 @@
 
 import { fireEvent, render } from '@testing-library/react';
 import type { EChartsInstance } from 'echarts-for-react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import type { EChartsOption } from '../lib/echarts';
 import { Timeline } from './Timeline';
 
