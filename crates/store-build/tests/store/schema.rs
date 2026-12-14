@@ -123,6 +123,7 @@ pub(super) fn schema() -> Schema {
                 [event("renamed", [field("string", DataType::String)])],
             ),
             entity("EntityEvents::Legacy", [event("created", [])]),
+            entity("IntoIterator", [event("created", [])]),
             entity("Stream", [event_with("tick", Cardinality::Multi, [])]),
             entity(
                 "Nested::type::Worker",

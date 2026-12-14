@@ -166,9 +166,22 @@ fn generate_from_events(
     let builders = (0..fields.len())
         .map(|index| quote::format_ident!("builder_{index}"))
         .collect::<Vec<_>>();
-    let patterns = schema
-        .entities()
-        .map(|entity| combined_event_pattern(entity.path(), &name));
+    let route_events = if fields.is_empty() {
+        quote! {
+            let _ = events.into_iter().next();
+        }
+    } else {
+        let patterns = schema
+            .entities()
+            .map(|entity| combined_event_pattern(entity.path(), &name));
+        quote! {
+            for event in events {
+                match event.data {
+                    #(#patterns => #builders.push(::quent_store::events::Event::new(event.id, event.timestamp, payload)),)*
+                }
+            }
+        }
+    };
     quote! {
         /// Builds entity stores from combined model events.
         ///
@@ -178,13 +191,9 @@ fn generate_from_events(
         /// # Errors
         ///
         /// Returns an error if event indexing fails, including duplicate once-events.
-        pub fn try_from_events(events: impl IntoIterator<Item = ::quent_store::events::Event<#name>>) -> ::quent_store::Result<Self> {
+        pub fn try_from_events(events: impl ::core::iter::IntoIterator<Item = ::quent_store::events::Event<#name>>) -> ::quent_store::Result<Self> {
             #(let mut #builders = ::quent_store::entity::native::NativeStoreBuilder::<#markers>::default();)*
-            for event in events {
-                match event.data {
-                    #(#patterns => #builders.push(::quent_store::events::Event::new(event.id, event.timestamp, payload)),)*
-                }
-            }
+            #route_events
             Ok(Self { #(#fields: #builders.try_build()?,)* })
         }
     }
