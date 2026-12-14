@@ -39,109 +39,12 @@
   width: 100%;
 }
 
-.architecture-overview path[fill="none"] {
-  fill: none;
+.light .architecture-overview .quent-architecture {
+  color-scheme: light;
 }
 
-.light .architecture-overview use:not([fill]):not([stroke-width]) {
-  fill: #000;
-}
-
-.light .architecture-overview [stroke="#000"]:not([fill]) {
-  fill: none;
-}
-
-.light .architecture-overview [fill="#fff"] {
-  fill: #fff;
-}
-
-.light .architecture-overview [stroke="#000"] {
-  stroke: #000;
-}
-
-.light .architecture-overview [fill="#3a414a"] {
-  fill: #3a414a;
-}
-
-.light .architecture-overview [fill="#4c535d"] {
-  fill: #4c535d;
-}
-
-.light .architecture-overview [stroke="#3a414a"] {
-  stroke: #3a414a;
-}
-
-.light .architecture-overview [fill="#6f7681"] {
-  fill: #6f7681;
-}
-
-.light .architecture-overview [stroke="#6f7681"] {
-  stroke: #6f7681;
-}
-
-.light .architecture-overview [fill="#979ea8"] {
-  fill: #979ea8;
-}
-
-.light .architecture-overview [stroke="#979ea8"] {
-  stroke: #979ea8;
-}
-
-.light .architecture-overview [fill="#7400ff"] {
-  fill: #7400ff;
-}
-
-.light .architecture-overview [stroke="#7400ff"] {
-  stroke: #7400ff;
-}
-
-:is(.navy, .ayu, .coal) .architecture-overview use:not([fill]):not([stroke-width]) {
-  fill: #f0f6fc;
-}
-
-:is(.navy, .ayu, .coal) .architecture-overview [stroke="#000"]:not([fill]) {
-  fill: none;
-}
-
-:is(.navy, .ayu, .coal) .architecture-overview [fill="#fff"] {
-  fill: #161b22;
-}
-
-:is(.navy, .ayu, .coal) .architecture-overview [stroke="#000"] {
-  stroke: #f0f6fc;
-}
-
-:is(.navy, .ayu, .coal) .architecture-overview [fill="#3a414a"],
-:is(.navy, .ayu, .coal) .architecture-overview [fill="#4c535d"] {
-  fill: #c9d1d9;
-}
-
-:is(.navy, .ayu, .coal) .architecture-overview [stroke="#3a414a"] {
-  stroke: #c9d1d9;
-}
-
-:is(.navy, .ayu, .coal) .architecture-overview [fill="#6f7681"] {
-  fill: #b1bac4;
-}
-
-:is(.navy, .ayu, .coal) .architecture-overview [stroke="#6f7681"] {
-  stroke: #b1bac4;
-}
-
-:is(.navy, .ayu, .coal) .architecture-overview [fill="#979ea8"] {
-  fill: #8c959f;
-}
-
-:is(.navy, .ayu, .coal) .architecture-overview [stroke="#979ea8"] {
-  stroke: #8c959f;
-}
-
-:is(.navy, .ayu, .coal) .architecture-overview [fill="#7400ff"] {
-  fill: #a371f7;
-}
-
-:is(.navy, .ayu, .coal) .architecture-overview [stroke="#7400ff"] {
-  stroke: #a371f7;
+:is(.navy, .ayu, .coal) .architecture-overview .quent-architecture {
+  color-scheme: dark;
 }
 
 .language-example {

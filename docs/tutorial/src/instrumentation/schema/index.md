@@ -11,10 +11,11 @@ a control-flow or data-flow object in your code, such as a task, request,
 buffer, or worker. It can also represent a function call, a metric source, or
 another event-producing concept.
 
-Each entity instance has a universally unique identity represented by a UUID,
-which keeps its events separate from events emitted by other instances.
-Processes can assign these identities independently without coordinating through
-a central allocator, shared counter, or global process state.
+Each entity instance has a universally unique identity represented by a
+UUID[^nil-uuid], which keeps its events separate from events emitted by other
+instances. Processes can assign these identities independently without
+coordinating through a central allocator, shared counter, or global process
+state.
 
 Entities exist to group related events around the thing they describe.
 
@@ -82,3 +83,8 @@ adapters.
 [CUPTI]: https://docs.nvidia.com/cupti/
 [OpenTelemetry]: https://opentelemetry.io/docs/
 [eBPF]: https://ebpf.io/what-is-ebpf/
+
+[^nil-uuid]:
+    An entity ID must be non-nil. The nil UUID is the all-zero UUID
+    and represents the absence of an identifier
+    ([RFC 9562 §5.9](https://www.rfc-editor.org/rfc/rfc9562.html#section-5.9)).

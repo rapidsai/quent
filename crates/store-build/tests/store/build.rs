@@ -29,6 +29,12 @@ fn main() {
     generate(&demo.schema, &Options::default()).unwrap();
     generate(&schema::resource_schema(), &Options::default()).unwrap();
 
+    let empty = quent_schema::builder::SchemaBuilder::try_new("Empty")
+        .unwrap()
+        .build()
+        .unwrap();
+    generate(&empty, &Options::default()).unwrap();
+
     // Compile each event/store combination; filesystem loading also needs serde and combined events.
     let mut modules = String::new();
     for serde in [false, true] {

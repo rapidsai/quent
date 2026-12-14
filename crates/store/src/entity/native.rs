@@ -39,8 +39,10 @@ where
     ///
     /// # Errors
     ///
-    /// Returns [`Error::EntityIndex`] with [`Error::DuplicateOnceEvent`] as its
-    /// source if an entity emits a once-event more than once.
+    /// Returns:
+    /// - [`Error::NilEntityId`] if an event has a nil entity ID, or
+    /// - [`Error::EntityIndex`] with [`Error::DuplicateOnceEvent`] as its source
+    ///   if an entity emits a once-event more than once.
     ///
     /// # Performance notes
     ///
@@ -57,8 +59,9 @@ where
     ///
     /// # Errors
     ///
-    /// Returns the first loader error and stops reading events. Indexing rejects
-    /// duplicate once-events after all events have been read successfully.
+    /// Stops reading at the first loader error or event with a nil entity ID.
+    /// If reading succeeds, indexing rejects duplicate once-events. Store
+    /// errors are converted to the loader's error type.
     pub fn try_from_loader<L>(loader: &L) -> Result<Self, L::Error>
     where
         L: EventLoader<E> + ?Sized,
@@ -70,29 +73,68 @@ where
     fn from_event_results<F: From<Error>>(
         events: impl IntoIterator<Item = Result<Event<E::Payload>, F>>,
     ) -> Result<Self, F> {
-        let mut entities: HashMap<Uuid, OrderedCollector<Timestamped<E::Payload>>> =
-            HashMap::default();
+        let mut builder = NativeStoreBuilder::<E>::default();
         for event in events {
-            let Event {
-                id,
-                timestamp,
-                data,
-            } = event?;
-            entities
-                .entry(id)
-                .or_default()
-                .push(Timestamped::new(timestamp, data));
+            builder.try_push(event?)?;
         }
-        let entities = entities
+        builder.try_build().map_err(F::from)
+    }
+}
+
+/// Collects events by entity ID for indexing into a [`NativeStore`].
+#[doc(hidden)]
+pub struct NativeStoreBuilder<E: NativeEntityMarker> {
+    entities: HashMap<Uuid, OrderedCollector<Timestamped<E::Payload>>>,
+}
+
+impl<E: NativeEntityMarker> Default for NativeStoreBuilder<E> {
+    fn default() -> Self {
+        Self {
+            entities: HashMap::default(),
+        }
+    }
+}
+
+impl<E: NativeEntityMarker> NativeStoreBuilder<E>
+where
+    E::Payload: OrderKey,
+{
+    /// Adds an event to its entity's timestamp- and payload-key-ordered sequence.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::NilEntityId`] if the event has a nil entity ID.
+    pub fn try_push(&mut self, event: Event<E::Payload>) -> Result<(), Error> {
+        let Event {
+            id,
+            timestamp,
+            data,
+        } = event;
+        if id.is_nil() {
+            return Err(Error::NilEntityId);
+        }
+        self.entities
+            .entry(id)
+            .or_default()
+            .push(Timestamped::new(timestamp, data));
+        Ok(())
+    }
+
+    /// Indexes the collected sequences and returns their store.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::EntityIndex`] if event indexing fails.
+    pub fn try_build(self) -> Result<NativeStore<E>, Error> {
+        let entities = self
+            .entities
             .into_iter()
             .map(|(id, events)| {
-                let sequence = EventSequence::try_from_ordered(id, events).map_err(F::from)?;
-                NativeEntity::try_from(sequence)
-                    .map(|entity| (id, entity))
-                    .map_err(F::from)
+                let sequence = EventSequence::try_from_ordered(id, events)?;
+                NativeEntity::try_from(sequence).map(|entity| (id, entity))
             })
             .collect::<Result<_, _>>()?;
-        Ok(Self {
+        Ok(EntityMap {
             entities,
             marker: PhantomData,
         })
@@ -112,8 +154,12 @@ impl<E: EntityMarker, T: EntityHandle<Entity = E>> EntityStore<E> for EntityMap<
     where
         Self: 'a;
 
-    fn entities(&self) -> Result<impl Iterator<Item = Id<E>>, Self::Error> {
+    fn entity_ids(&self) -> Result<impl Iterator<Item = Id<E>>, Self::Error> {
         Ok(self.entities.keys().copied().map(Id::new))
+    }
+
+    fn entities(&self) -> Result<impl Iterator<Item = Self::Handle<'_>>, Self::Error> {
+        Ok(self.entities.values())
     }
 
     fn entity(&self, entity_id: impl Into<Id<E>>) -> Result<Option<Self::Handle<'_>>, Self::Error> {
@@ -319,6 +365,7 @@ mod tests {
     }
 
     struct TestLoader {
+        id: Uuid,
         fail_open: bool,
         fail_read: bool,
         duplicate_once: bool,
@@ -334,7 +381,7 @@ mod tests {
             if self.fail_open {
                 return Err(TestError::Open);
             }
-            let id = Uuid::from_u128(1);
+            let id = self.id;
             let payload = if self.duplicate_once { "once" } else { "late" };
             let events = [
                 Ok(Event::new(id, 2, TaskEvent(payload))),
@@ -360,6 +407,7 @@ mod tests {
     #[test]
     fn loads_and_groups_events_without_losing_equal_timestamp_order() {
         let loader = TestLoader {
+            id: Uuid::from_u128(1),
             fail_open: false,
             fail_read: false,
             duplicate_once: false,
@@ -385,6 +433,7 @@ mod tests {
     fn propagates_loader_errors_and_stops_at_the_first_read_failure() {
         for (fail_open, expected, reads) in [(true, "open failed", 0), (false, "read failed", 2)] {
             let loader = TestLoader {
+                id: Uuid::from_u128(1),
                 fail_open,
                 fail_read: true,
                 duplicate_once: false,
@@ -398,8 +447,25 @@ mod tests {
     }
 
     #[test]
+    fn loader_stops_reading_at_nil_entity_id() {
+        let loader = TestLoader {
+            id: Uuid::nil(),
+            fail_open: false,
+            fail_read: true,
+            duplicate_once: false,
+            reads: Rc::default(),
+        };
+        assert!(matches!(
+            NativeStore::<Task>::try_from_loader(&loader),
+            Err(TestError::Index(Error::NilEntityId))
+        ));
+        assert_eq!(loader.reads.get(), 1);
+    }
+
+    #[test]
     fn loader_construction_propagates_duplicate_once_errors() {
         let loader = TestLoader {
+            id: Uuid::from_u128(1),
             fail_open: false,
             fail_read: false,
             duplicate_once: true,
@@ -417,6 +483,15 @@ mod tests {
     }
 
     #[test]
+    fn rejects_nil_entity_id() {
+        let event = Event::new(Uuid::nil(), 1, TaskEvent("early"));
+        assert!(matches!(
+            NativeStore::<Task>::try_from_events([event]),
+            Err(Error::NilEntityId)
+        ));
+    }
+
+    #[test]
     fn groups_entities_and_preserves_equal_timestamp_input_order() {
         let first = Uuid::from_u128(1);
         let second = Uuid::from_u128(2);
@@ -429,7 +504,7 @@ mod tests {
         .unwrap();
 
         let mut ids = store
-            .entities()
+            .entity_ids()
             .unwrap()
             .map(|id| id.uuid())
             .collect::<Vec<_>>();

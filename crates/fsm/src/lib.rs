@@ -18,6 +18,9 @@ use quent_schema::{
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+#[cfg(feature = "analysis")]
+pub mod analysis;
+
 mod builder;
 
 pub use builder::{FsmEntityBuilder, FsmEntityBuilderError, StateDecl};

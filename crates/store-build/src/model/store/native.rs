@@ -4,7 +4,7 @@
 //! Generation of model-wide native entity stores.
 
 use proc_macro2::TokenStream;
-use quent_events_build::common::{relative_type_path, type_ident};
+use quent_events_build::common::{module_ident, path_name_pascal, relative_type_path, type_ident};
 use quent_schema::Schema;
 use quote::quote;
 
@@ -21,6 +21,7 @@ pub(super) struct NativeModelStoreCode {
 pub(super) fn generate(
     schema: &Schema,
     events: &syn::File,
+    combined_event: bool,
 ) -> Result<NativeModelStoreCode, GenerateError> {
     let model = type_ident(schema.name());
     let name = quote::format_ident!("{}Store", model.to_string().trim_start_matches("r#"));
@@ -42,6 +43,7 @@ pub(super) fn generate(
         .collect::<Vec<_>>();
     let generate_ref_tree = crate::entities::ref_tree::uses_constraint(schema);
     let fields = crate::model::entity_names(schema);
+    let from_events = combined_event.then(|| generate_from_events(schema, &markers, &fields));
     let build_ref_tree_index = generate_ref_tree.then(|| {
         quote! {
             /// Builds a relationship index from the loaded entities.
@@ -67,7 +69,11 @@ pub(super) fn generate(
             type Error = ::quent_store::Error;
             type Handle<'a> = &'a ::quent_store::entity::native::NativeEntity<#marker>;
 
-            fn entities(&self) -> ::quent_store::Result<impl Iterator<Item = ::quent_store::entity::Id<#marker>>> {
+            fn entity_ids(&self) -> ::quent_store::Result<impl Iterator<Item = ::quent_store::entity::Id<#marker>>> {
+                ::quent_store::entity::EntityStore::entity_ids(&self.#field)
+            }
+
+            fn entities(&self) -> ::quent_store::Result<impl Iterator<Item = Self::Handle<'_>>> {
                 ::quent_store::entity::EntityStore::entities(&self.#field)
             }
 
@@ -92,6 +98,8 @@ pub(super) fn generate(
         },
         store_impl: quote! {
             impl #name {
+                #from_events
+
                 /// Loads every entity type from the loader.
                 ///
                 /// # Errors
@@ -109,7 +117,15 @@ pub(super) fn generate(
                 #build_ref_tree_index
 
                 /// Lists the IDs of one entity type.
-                pub fn entities<E: ::quent_store::events::EntityMarker>(&self) -> ::quent_store::Result<impl Iterator<Item = ::quent_store::entity::Id<E>>>
+                pub fn entity_ids<E: ::quent_store::events::EntityMarker>(&self) -> ::quent_store::Result<impl Iterator<Item = ::quent_store::entity::Id<E>>>
+                where
+                    Self: ::quent_store::entity::EntityStore<E, Error = ::quent_store::Error>,
+                {
+                    <Self as ::quent_store::entity::EntityStore<E>>::entity_ids(self)
+                }
+
+                /// Iterates over borrowed handles of one entity type in unspecified order.
+                pub fn entities<E: ::quent_store::events::EntityMarker>(&self) -> ::quent_store::Result<impl Iterator<Item = <Self as ::quent_store::entity::EntityStore<E>>::Handle<'_>>>
                 where
                     Self: ::quent_store::entity::EntityStore<E, Error = ::quent_store::Error>,
                 {
@@ -139,6 +155,67 @@ pub(super) fn generate(
             }
         },
     })
+}
+
+fn generate_from_events(
+    schema: &Schema,
+    markers: &[TokenStream],
+    fields: &[syn::Ident],
+) -> TokenStream {
+    let name = combined_event_ident(schema.name());
+    let builders = (0..fields.len())
+        .map(|index| quote::format_ident!("builder_{index}"))
+        .collect::<Vec<_>>();
+    let route_events = if fields.is_empty() {
+        quote! {
+            let _ = events.into_iter().next();
+        }
+    } else {
+        let patterns = schema
+            .entities()
+            .map(|entity| combined_event_pattern(entity.path(), &name));
+        quote! {
+            for event in events {
+                match event.data {
+                    #(#patterns => #builders.try_push(::quent_store::events::Event::new(event.id, event.timestamp, payload))?,)*
+                }
+            }
+        }
+    };
+    quote! {
+        /// Builds entity stores from combined model events.
+        ///
+        /// Events for each entity are ordered by timestamp and payload key.
+        /// Events with equal keys keep their input order.
+        ///
+        /// # Errors
+        ///
+        /// Stops at the first event with a nil entity ID. If all IDs are valid,
+        /// returns an error if indexing fails, including duplicate once-events.
+        pub fn try_from_events(events: impl ::core::iter::IntoIterator<Item = ::quent_store::events::Event<#name>>) -> ::quent_store::Result<Self> {
+            #(let mut #builders = ::quent_store::entity::native::NativeStoreBuilder::<#markers>::default();)*
+            #route_events
+            Ok(Self { #(#fields: #builders.try_build()?,)* })
+        }
+    }
+}
+
+fn combined_event_pattern(path: &quent_schema::Path, model_event: &syn::Ident) -> TokenStream {
+    let namespace = path.namespace();
+    let mut variant = type_ident(path.name());
+    let mut pattern = quote! { payload };
+    for (depth, segment) in namespace.iter().enumerate().rev() {
+        let modules = namespace[..=depth].iter().map(module_ident);
+        let namespace_variant = type_ident(segment);
+        let event = combined_event_ident(segment);
+        pattern = quote! { #(#modules::)* #event::#variant(#pattern) };
+        variant = namespace_variant;
+    }
+    quote! { #model_event::#variant(#pattern) }
+}
+
+fn combined_event_ident(name: &quent_schema::Identifier) -> syn::Ident {
+    quote::format_ident!("{}Event", path_name_pascal(&name.clone().into()))
 }
 
 /// Assembles a native model store from its declarations and implementations.

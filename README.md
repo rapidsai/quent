@@ -130,6 +130,11 @@ The repository includes these general-purpose semantic modules:
   specified duration.
 - [`quent-log`](crates/log/): defines entity-scoped logging sinks with ordered
   severity levels and arbitrary event attributes.
+- [`quent-metric`](crates/metric/): defines numeric time series from timestamped
+  sample events, with an optional unit shared by all samples.
+- [`quent-dag`](crates/dag/): defines directed acyclic graphs using entity types
+  for graphs, vertices, and edges, with typed references for graph membership
+  and edge endpoints.
 - [`quent-ref-target`](crates/ref-target/): restricts entity references to a
   specified entity type.
 - [`quent-ref-tree`](crates/ref-tree/): defines entity hierarchies that provide
@@ -141,6 +146,9 @@ Modules can also address domain-specific concerns. For example, a query-engine
 module can define how a schema represents a directed acyclic graph and data flow
 across its edges, enabling analysis to locate associated events and a UI to
 visualize data flow over time.
+
+The [NVTX integration](integrations/nvtx/) captures NVTX annotations as Quent
+events and provides analysis and visualization for recorded ranges.
 
 Quent does not currently support third-party semantic module plugins, but this
 may become a feature in the future.
@@ -225,10 +233,9 @@ interpreted during analysis and that the outcome can be properly visualized (or
 otherwise utilized).
 
 Quent's YAML-based source format provides syntactic sugar for applying semantic
-modules to a schema. It currently covers typed references, hierarchical scoped
-references, FSMs, and resources with capacities, bounds, and usages. For
-example, every FSM has exactly one initial state, every transition target must
-be declared, and a state with no `to` transitions is final:
+modules to a schema. For example, every FSM has exactly one initial state,
+every transition target must be declared, and a state with no `to` transitions
+is final:
 
 ```yaml
 quent: "0.2.0"
@@ -263,62 +270,3 @@ generators currently support C++ and Python:
 - [Complete schema-based instrumentation example](crates/instrumentation-build/example/)
 - [Development guide](DEVELOPMENT.md)
 - [Contributing guide](CONTRIBUTING.md)
-
-## Roadmap
-
-- Schema capture
-  - [x] YAML-based DSL
-- Code generation
-  - [x] Instrumentation library
-    - [x] FSM typestate pattern API
-    - [x] Python integration
-      - [ ] Packaging
-        - [ ] Wheels
-        - [ ] Conda
-    - [x] C++ integration
-      - [ ] Packaging
-        - [ ] CMake
-        - [ ] Conda
-        - ...
-  - [ ] Analysis library
-    - [ ] Dataframe-style query API
-    - [ ] Lazy evaluation
-    - [ ] Async
-    - [ ] Query engine backend
-  - [ ] Command-Line Interface
-  - [ ] Reusable GitHub Actions Workflow
-- Exporters
-  - [x] NDJSON
-  - [x] Postcard
-  - [x] MessagePack
-  - [x] gRPC Collector
-  - [ ] Parquet
-  - [ ] DuckDB
-  - [ ] DuckDB Quack
-  - ...
-- Semantic modules
-  - [x] Typed and scoped references
-  - [x] Finite-State-Machines
-    - UI
-      - [x] Transitions Viewer
-  - [x] Resource
-    - UI
-      - [x] Timeline
-  - [ ] Directed Acyclic Graph
-    - UI
-      - [x] Viewer
-      - [x] Node stati~~stics
-  - [ ] OS Process + Thread
-  - [x] NVTX
-    - [x] UI Range Viewer
-  - [ ] CUPTI
-- UI
-  - [x] Entity listing and filtering
-  - [ ] Blueprints
-- [ ] Model Context Protocol
-- Tutorials
-  - Instrumentation
-    - [x] Rust
-    - [x] C++
-    - [x] Python
-  - [ ] Analysis

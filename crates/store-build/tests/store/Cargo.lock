@@ -466,7 +466,9 @@ version = "0.2.0"
 dependencies = [
  "petgraph",
  "quent-constraints",
+ "quent-events",
  "quent-schema",
+ "quent-time",
  "serde",
  "serde_json",
  "thiserror",
@@ -656,9 +658,11 @@ version = "0.2.0"
 dependencies = [
  "indexmap",
  "quent-constraints",
+ "quent-events",
  "quent-fsm",
  "quent-ref-target",
  "quent-schema",
+ "quent-time",
  "rustc-hash",
  "serde",
  "serde_json",
@@ -681,8 +685,10 @@ version = "0.2.0"
 dependencies = [
  "quent-build-info",
  "quent-events",
+ "quent-fsm",
  "quent-io",
  "quent-ref-tree",
+ "quent-resource",
  "quent-time",
  "rustc-hash",
  "serde",
