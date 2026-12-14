@@ -6,7 +6,6 @@ import { createFileRoute, Link, Outlet } from '@tanstack/react-router';
 import { queryBundleQueryOptions } from '@quent/client';
 import { LoadingOverlay, tabTriggerClassName } from '@quent/components';
 import { queryClient } from '@/lib/queryClient';
-import { inspectQuerySchema } from '@/lib/querySchema';
 import { RouteError } from '@/components/RouteError';
 import { TabActionSlotsContext, type TabActionSlots } from '@/components/TabActionSlots';
 import { validateViewStateSearch } from '@/features/view-state';
@@ -22,12 +21,9 @@ export const Route = createFileRoute('/profile/engine/$engineId/query/$queryId')
   pendingMs: 200,
   pendingMinMs: 300,
   validateSearch: validateViewStateSearch,
-  loader: async ({ params }) => {
+  loader: ({ params }) => {
     const { engineId, queryId } = params;
-    const bundle = await queryClient.ensureQueryData(
-      queryBundleQueryOptions({ engineId, queryId })
-    );
-    return { bundle, schema: await inspectQuerySchema(bundle) };
+    return queryClient.ensureQueryData(queryBundleQueryOptions({ engineId, queryId }));
   },
 });
 

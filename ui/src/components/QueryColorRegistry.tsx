@@ -34,7 +34,7 @@ export function QueryColorRegistry({
         ),
         createColorRegistryEntry(
           COLOR_REGISTRY_KEYS.RESOURCE_TYPES,
-          Array.from(resourceCapacities.keys())
+          Object.keys(queryBundle.entities.resource_types)
         ),
         createColorRegistryEntry(COLOR_REGISTRY_KEYS.FSM_TYPES, Array.from(fsmStateNames.keys())),
         createColorRegistryEntry(

@@ -4,7 +4,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vite-plus/test';
 import type { EntityRef, QueryBundle } from '@quent/utils';
-import { QuerySchemaContext } from '@/contexts/QuerySchemaContext';
+import { EMPTY_QUERY_SCHEMA, QuerySchemaContext } from '@/contexts/QuerySchemaContext';
 import { ResourceUsageList } from './ResourceUsageList';
 
 describe('ResourceUsageList', () => {
@@ -24,9 +24,8 @@ describe('ResourceUsageList', () => {
     render(
       <QuerySchemaContext.Provider
         value={{
-          inspector: null,
-          resourceCapacities: new Map(),
-          fsmStateNames: new Map(),
+          ...EMPTY_QUERY_SCHEMA,
+          isReady: true,
           capacitiesForResource: resourceId =>
             resourceId === 'gpu-0'
               ? [{ name: 'memory', kind: 'Occupancy', quantity: 'bytes' }]

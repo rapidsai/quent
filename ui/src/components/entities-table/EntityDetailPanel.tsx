@@ -8,6 +8,7 @@ import { cn, formatDuration, formatDurationForWindow, isBytesStat } from '@quent
 import type { EntityRef, FiniteStateMachine, QueryBundle } from '@quent/utils';
 import { COLOR_REGISTRY_KEYS, useColorResolver } from '@quent/hooks';
 import { useQuerySchema } from '@/contexts/QuerySchemaContext';
+import { useQuerySchemaWarning } from '@/hooks/useQuerySchemaWarning';
 import { useTheme, THEME_DARK } from '@/contexts/ThemeContext';
 import { ResourceUsageList } from './ResourceUsageList';
 import { TransitionAttributes } from './TransitionAttributes';
@@ -26,7 +27,7 @@ export function EntityDetailPanel({
   queryBundle,
 }: EntityDetailPanelProps) {
   const { theme } = useTheme();
-  const { capacitiesForResource } = useQuerySchema();
+  const { capacitiesForResource, error, resourceErrors } = useQuerySchema();
   const resolveStateColor = useColorResolver(COLOR_REGISTRY_KEYS.FSM_STATES);
   const [copied, setCopied] = useState(false);
   const copiedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -38,6 +39,19 @@ export function EntityDetailPanel({
       }
     };
   }, []);
+
+  const capacitySchemaIssue =
+    (error !== null || resourceErrors.size > 0) &&
+    (fsm?.transitions.some(transition =>
+      transition.usages.some(
+        usage =>
+          usage.capacities.length > 0 &&
+          (error !== null ||
+            resourceErrors.has(queryBundle.entities.resources[usage.resource]?.type_name ?? ''))
+      )
+    ) ??
+      false);
+  useQuerySchemaWarning(queryBundle, 'resourceUnits', capacitySchemaIssue);
 
   if (!fsm) {
     return (

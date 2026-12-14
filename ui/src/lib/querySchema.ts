@@ -1,14 +1,41 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { openSchema, type SchemaInspector } from '@quent/schema';
-import { ALL_FSMS, type CapacityDecl, type QueryBundle, type QueryEntities } from '@quent/utils';
+import type { SchemaInspector } from '@quent/schema';
+import type { CapacityDecl, QueryBundle, QueryEntities } from '@quent/utils';
 
 export interface QuerySchema {
-  inspector: SchemaInspector;
   resourceCapacities: ReadonlyMap<string, readonly CapacityDecl[]>;
+  resourceErrors: ReadonlyMap<string, string>;
   fsmStateNames: ReadonlyMap<string, readonly string[]>;
   capacitiesForResource(resourceId: string): readonly CapacityDecl[] | undefined;
+}
+
+interface SchemaBundle {
+  schema: QueryBundle['schema'];
+  entities: Pick<QueryEntities, 'resources' | 'resource_types'>;
+}
+
+const inspectionCache = new WeakMap<SchemaBundle, Promise<QuerySchema>>();
+
+export function inspectQuerySchema(bundle: SchemaBundle): Promise<QuerySchema> {
+  const cached = inspectionCache.get(bundle);
+  if (cached) {
+    return cached;
+  }
+  const inspection = loadQuerySchema(bundle).catch((error: unknown) => {
+    inspectionCache.delete(bundle);
+    throw error;
+  });
+  inspectionCache.set(bundle, inspection);
+  return inspection;
+}
+
+async function loadQuerySchema(bundle: SchemaBundle): Promise<QuerySchema> {
+  const { openSchema } = await import('@quent/schema');
+  return readView(await openSchema(bundle.schema), inspector =>
+    deriveQuerySchema(bundle, inspector)
+  );
 }
 
 function readView<T extends { free(): void }, R>(view: T, read: (view: T) => R): R {
@@ -19,26 +46,28 @@ function readView<T extends { free(): void }, R>(view: T, read: (view: T) => R):
   }
 }
 
-export async function inspectQuerySchema(bundle: {
-  schema: QueryBundle['schema'];
-  entities: Pick<QueryEntities, 'resources' | 'resource_types' | 'recorded_fsm_paths'>;
-}): Promise<QuerySchema> {
-  const inspector = await openSchema(bundle.schema);
+function deriveQuerySchema(bundle: SchemaBundle, inspector: SchemaInspector): QuerySchema {
   const { resources } = bundle.entities;
-  const resourceTypes = Object.entries(bundle.entities.resource_types);
-  const resourceCapacities = new Map(
-    resourceTypes.map(([key, presentation]) => {
-      const path = presentation.schema_path;
-      const entity = inspector.entity(path);
-      const resource = entity && readView(entity, view => view.resource);
-      if (!resource) {
-        throw new Error(
-          `Query bundle resource type "${key}" has no resource declaration at "${path}".`
-        );
-      }
+  const recordedResourceTypes = new Set(
+    Object.values(resources).map(resource => resource?.type_name)
+  );
+  const resourceCapacities = new Map<string, readonly CapacityDecl[]>();
+  const resourceErrors = new Map<string, string>();
+  for (const [key, presentation] of Object.entries(bundle.entities.resource_types)) {
+    if (!presentation) {
+      continue;
+    }
+    const path = presentation.schema_path;
+    const entity = typeof path === 'string' ? inspector.entity(path) : undefined;
+    const resource = entity && readView(entity, view => view.resource);
+    if (!resource) {
+      continue;
+    }
 
-      const capacities = readView(resource, (definition): CapacityDecl[] => {
-        const quantities = presentation.capacity_quantities;
+    resourceCapacities.set(
+      key,
+      readView(resource, (definition): CapacityDecl[] => {
+        const quantities = presentation.capacity_quantities ?? {};
         // The analyzer reports unit-resource occupancy under the implicit "unit" capacity.
         if (definition.isUnit) {
           return [{ name: 'unit', kind: 'Occupancy', quantity: quantities.unit }];
@@ -52,10 +81,20 @@ export async function inspectQuerySchema(bundle: {
               : undefined,
           }))
         );
-      });
-      return [key, capacities];
-    })
-  );
+      })
+    );
+  }
+  for (const type of recordedResourceTypes) {
+    if (type && !resourceCapacities.has(type)) {
+      const path = bundle.entities.resource_types[type]?.schema_path;
+      resourceErrors.set(
+        type,
+        path
+          ? `Resource type "${type}" has no schema declaration at "${path}".`
+          : `Resource type "${type}" has no schema path.`
+      );
+    }
+  }
 
   // Seed the color registry from the schema so recordings of the same model use the same palette.
   const fsmStateNames = new Map<string, readonly string[]>();
@@ -72,23 +111,9 @@ export async function inspectQuerySchema(bundle: {
     });
   }
 
-  const referencedFsmPaths = new Set([
-    ...bundle.entities.recorded_fsm_paths,
-    ...resourceTypes.flatMap(([, presentation]) =>
-      presentation.display_order.flatMap(selection =>
-        selection === ALL_FSMS ? [] : [selection.Type]
-      )
-    ),
-  ]);
-  for (const path of referencedFsmPaths) {
-    if (!fsmStateNames.has(path)) {
-      throw new Error(`Query bundle references an unknown FSM path "${path}".`);
-    }
-  }
-
   return {
-    inspector,
     resourceCapacities,
+    resourceErrors,
     fsmStateNames,
     capacitiesForResource(resourceId) {
       const type = resources[resourceId]?.type_name;

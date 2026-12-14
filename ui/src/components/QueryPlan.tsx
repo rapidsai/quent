@@ -33,6 +33,8 @@ import {
   useOperatorStatFields,
   usePortStatFields,
   useDataFlowSync,
+  useDataFlowEnabled,
+  isDataFlowAvailable,
   useDebouncedZoomRange,
   resolveDataFlowWindow,
   COLOR_REGISTRY_KEYS,
@@ -47,6 +49,7 @@ import {
 import { DataText } from '@quent/components';
 import { readPanelSize, writePanelSize } from '@/hooks/usePanelLayout';
 import { useQuerySchema } from '@/contexts/QuerySchemaContext';
+import { useQuerySchemaWarning } from '@/hooks/useQuerySchemaWarning';
 import { useTheme, THEME_DARK } from '@/contexts/ThemeContext';
 
 // Keep the visualization dependencies out of the initial query-page chunk.
@@ -58,7 +61,8 @@ const OPERATOR_DETAILS_HEIGHT_KEY = 'query-plan-operator-details-height';
 
 export function QueryPlan({ queryId, engineId }: { queryId: string; engineId: string }) {
   const { theme } = useTheme();
-  const { fsmStateNames } = useQuerySchema();
+  const { fsmStateNames, error: schemaError, isReady: schemaReady } = useQuerySchema();
+  const dataFlowEnabled = useDataFlowEnabled();
   const isDark = theme === THEME_DARK;
   const planId = useSelectedPlanId();
   const setPlanId = useSetSelectedPlanId();
@@ -112,6 +116,13 @@ export function QueryPlan({ queryId, engineId }: { queryId: string; engineId: st
     () => dataFlowResponse?.decl.dimension_keys.map(({ key }) => key) ?? [],
     [dataFlowResponse]
   );
+  const flowType = dataFlowResponse?.decl.entity_type_name;
+  const showStateOrderFallback =
+    dataFlowEnabled &&
+    isDataFlowAvailable(dataFlowResponse) &&
+    (schemaError !== null ||
+      (schemaReady && flowType !== undefined && !fsmStateNames.has(flowType)));
+  useQuerySchemaWarning(queryBundle, 'stateOrder', showStateOrderFallback);
   useColorResolver(COLOR_REGISTRY_KEYS.DATA_FLOW_DIMENSIONS, dataFlowDimensionKeys);
   useDataFlowSync({
     response: dataFlowResponse,

@@ -3,7 +3,7 @@
 
 import { readFile } from 'node:fs/promises';
 import { init } from '@quent/schema';
-import { beforeAll, describe, expect, it } from 'vite-plus/test';
+import { beforeAll, describe, expect, it, vi } from 'vite-plus/test';
 import { inspectQuerySchema } from './querySchema';
 
 function annotations(name?: string, data?: unknown) {
@@ -97,9 +97,30 @@ beforeAll(async () => {
 });
 
 describe('inspectQuerySchema', () => {
-  it('keeps the validated inspector available after resolving recorded FSM paths', async () => {
+  it('caches in-flight and normalized data by bundle identity', async () => {
+    const pending = inspectQuerySchema(bundle);
+    expect(inspectQuerySchema(bundle)).toBe(pending);
+    const declarations = await pending;
+    expect(await inspectQuerySchema(bundle)).toBe(declarations);
+    expect(await inspectQuerySchema({ ...bundle })).not.toBe(declarations);
+  });
+
+  it('releases the inspector after deriving FSM data', async () => {
+    const schemaModule = await import('@quent/schema');
+    const inspector = await schemaModule.openSchema(schema);
+    const free = vi.spyOn(inspector, 'free');
+    const open = vi.spyOn(schemaModule, 'openSchema').mockResolvedValueOnce(inspector);
+    try {
+      const declarations = await inspectQuerySchema({ ...bundle });
+      expect(declarations.fsmStateNames.get('Workload::Task')).toEqual(['start', 'end']);
+      expect(free).toHaveBeenCalledOnce();
+    } finally {
+      open.mockRestore();
+    }
+  });
+
+  it('returns only normalized FSM data', async () => {
     const declarations = await inspectQuerySchema(bundle);
-    expect(declarations.inspector.name).toBe('Test');
     expect(declarations.fsmStateNames.get('Workload::Task')).toEqual(['start', 'end']);
   });
 
@@ -113,10 +134,11 @@ describe('inspectQuerySchema', () => {
 
   it('keeps the palette inputs stable when recorded FSM types change', async () => {
     const first = await inspectQuerySchema(bundle);
-    const second = await inspectQuerySchema({
+    const otherRecording = {
       ...bundle,
-      entities: { resources: {}, resource_types: {}, recorded_fsm_paths: ['Workload::Setup'] },
-    });
+      entities: { ...bundle.entities, resources: {}, recorded_fsm_paths: ['Workload::Setup'] },
+    };
+    const second = await inspectQuerySchema(otherRecording);
     expect(first.fsmStateNames).toEqual(
       new Map([
         ['Workload::Task', ['start', 'end']],
@@ -129,7 +151,7 @@ describe('inspectQuerySchema', () => {
   it('resolves resource declarations without query instances', async () => {
     const declarations = await inspectQuerySchema({
       ...bundle,
-      entities: { ...bundle.entities, resources: {}, recorded_fsm_paths: [] },
+      entities: { ...bundle.entities, resources: {} },
     });
     expect(declarations.resourceCapacities.get('link')).toEqual([
       { name: 'packets', kind: 'Rate', quantity: 'packet_count' },
@@ -139,13 +161,37 @@ describe('inspectQuerySchema', () => {
     ]);
   });
 
-  it('rejects invalid schemas and recorded paths without an FSM declaration', async () => {
-    await expect(inspectQuerySchema({ ...bundle, schema: {} })).rejects.toThrow();
-    await expect(
-      inspectQuerySchema({
-        ...bundle,
-        entities: { ...bundle.entities, recorded_fsm_paths: ['Task'] },
-      })
-    ).rejects.toThrow('references an unknown FSM path "Task"');
+  it('does not discard good declarations for broken resource or FSM mappings', async () => {
+    const mismatched = {
+      ...bundle,
+      entities: {
+        ...bundle.entities,
+        resource_types: {
+          ...bundle.entities.resource_types,
+          broken: { ...bundle.entities.resource_types.link, schema_path: 'Task' },
+          unused: { ...bundle.entities.resource_types.link, schema_path: 'Missing' },
+        },
+        resources: {
+          ...bundle.entities.resources,
+          bad: { ...bundle.entities.resources['link-0'], id: 'bad', type_name: 'broken' },
+        },
+        recorded_fsm_paths: ['Task'],
+      },
+    };
+    const declarations = await inspectQuerySchema(mismatched);
+    expect(declarations.capacitiesForResource('link-0')).toHaveLength(1);
+    expect(declarations.capacitiesForResource('bad')).toBeUndefined();
+    expect([...declarations.resourceErrors.keys()]).toEqual(['broken']);
+    expect(declarations.fsmStateNames.get('Workload::Task')).toEqual(['start', 'end']);
+    expect(declarations.fsmStateNames.has('Task')).toBe(false);
+  });
+
+  it('rejects invalid schemas without caching the failure', async () => {
+    const invalid = { ...bundle, schema: {} };
+    const failed = inspectQuerySchema(invalid);
+    await expect(failed).rejects.toThrow();
+    const retry = inspectQuerySchema(invalid);
+    expect(retry).not.toBe(failed);
+    await expect(retry).rejects.toThrow();
   });
 });
