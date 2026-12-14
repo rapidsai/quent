@@ -97,6 +97,18 @@ fn loader() -> Loader {
 }
 
 #[test]
+fn rejects_nil_entity_id_from_loader() {
+    let loader = Loader {
+        roots: vec![Event::new(Uuid::nil(), 0, RootEvent::Created)],
+        ..Loader::default()
+    };
+    assert!(matches!(
+        TreeStore::try_from_loader(&loader),
+        Err(Error::NilEntityId)
+    ));
+}
+
+#[test]
 fn typed_root_selects_one_tree_across_entity_types() {
     let store = TreeStore::try_from_loader(&loader()).unwrap();
     let index = store.build_ref_tree_index().unwrap();
