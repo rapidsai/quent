@@ -2,11 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { createStore } from 'jotai';
-import {
-  LONG_ENTITY_DENSITY_DEFAULT,
-  showNestedChartRowsAtom,
-  type HydratableViewState,
-} from '@quent/hooks';
+import { showNestedChartRowsAtom } from '@quent/hooks';
 import type { EntitiesTableState, EntityFilters } from '@/atoms/entitiesTable';
 import {
   pinnedCollapsedAtom,
@@ -101,26 +97,4 @@ export function hydrateResources(store: JotaiStore, resources: ViewStateFields['
       ]) ?? []
     )
   );
-}
-
-/** The part of the restored state that `useSerializableViewState` hydrates. */
-export function toHydratableViewState(fields: ViewStateFields): HydratableViewState {
-  const { dataFlow } = fields;
-  return {
-    selection: fields.selection,
-    dag: fields.dag,
-    dataFlow: dataFlow
-      ? {
-          enabled: dataFlow.enabled,
-          measure: dataFlow.measure,
-          labelMeasure: dataFlow.labelMeasure,
-          dimensions: dataFlow.dimensions,
-          playheadS: dataFlow.playheadS,
-        }
-      : undefined,
-    operatorTable: fields.operatorTable,
-    timeline: {
-      longEntityDensity: fields.timeline?.longEntityDensity ?? LONG_ENTITY_DENSITY_DEFAULT,
-    },
-  };
 }

@@ -14,6 +14,7 @@ import type { Operator } from '@quent/utils';
 import { entitiesTableStateAtom } from '@/atoms/entitiesTable';
 import { expandedIdsAtom, selectedTimelineEntityIdAtom } from '@/atoms/resourceTree';
 import {
+  DEFAULT_OPERATOR_TABLE_ENABLED,
   OPERATOR_TABLE_INDEX_ORDER,
   OPERATOR_TABLE_PERSIST_KEY,
 } from '@/components/operator-table/types';
@@ -25,18 +26,10 @@ import {
   type ViewStateIntakeStatus,
   type EncodedViewStateResult,
 } from './viewState.context';
-import {
-  captureDag,
-  captureDataFlow,
-  captureEntitiesState,
-  captureOperatorTable,
-  captureSelection,
-  captureTimeline,
-  nonEmpty,
-} from './viewState.capture';
+import { captureEntitiesState, nonEmpty } from './viewState.capture';
 import { captureResources } from './viewState.capture.resources';
 import { readViewStateFields, type ViewStateFields } from './viewState.fields';
-import { hydrateEntitiesState, hydrateResources, toHydratableViewState } from './viewState.hydrate';
+import { hydrateEntitiesState, hydrateResources } from './viewState.hydrate';
 import { normalizeZoomRange, resolveCapturedZoomRange } from './viewState.normalize';
 import type { ViewStateV3, ViewStateTab } from './viewState.schema';
 
@@ -104,6 +97,7 @@ export function ViewStateBoundary({
     useSerializableViewState({
       operatorTablePersistKey: OPERATOR_TABLE_PERSIST_KEY,
       operatorTableGroupKeys: OPERATOR_TABLE_INDEX_ORDER,
+      operatorTableDefaultGroups: DEFAULT_OPERATOR_TABLE_ENABLED,
       operators,
     });
   const intakeRoute = useRef({ engineId, queryId, activeTab }).current;
@@ -219,7 +213,7 @@ export function ViewStateBoundary({
     store.set(selectedTimelineEntityIdAtom, intake.fields?.timeline?.selectedEntityId ?? null);
     if (intake.fields) {
       hydrateResources(store, intake.fields.resources);
-      hydrateSerializableViewState(toHydratableViewState(intake.fields));
+      hydrateSerializableViewState(intake.fields);
       if (intake.fields.entities) {
         store.set(
           entitiesTableStateAtom,
@@ -259,27 +253,24 @@ export function ViewStateBoundary({
       return captureFailure('Fix the entity filters before capturing view state.');
     }
 
-    const sharedView = readSerializableViewState();
+    const { timeline: sharedTimeline, ...sharedView } = readSerializableViewState(capturedRange);
     const selectedEntityId =
       activeTab === 'timeline' ? store.get(selectedTimelineEntityIdAtom) : null;
-    const timeline = captureTimeline(capturedRange, sharedView.timeline, selectedEntityId);
-    const selection = captureSelection(sharedView.selection);
+    const timeline = nonEmpty({
+      ...sharedTimeline,
+      ...(capturedRange && { zoomRange: capturedRange }),
+      ...(selectedEntityId && { selectedEntityId }),
+    });
     const resources = captureResources(store, defaultRootResourceType);
-    const dag = captureDag(sharedView.dag);
-    const dataFlow = captureDataFlow(sharedView.dataFlow, capturedRange);
-    const operatorTable = captureOperatorTable(sharedView.operatorTable);
     const entities = entitiesState && nonEmpty(entitiesState);
 
     return {
       ok: true,
       value: {
         route: { engineId, queryId, tab: activeTab },
+        ...sharedView,
         ...(timeline && { timeline }),
-        ...(selection && { selection }),
         ...(resources && { resources }),
-        ...(dag && { dag }),
-        ...(dataFlow && { dataFlow }),
-        ...(operatorTable && { operatorTable }),
         ...(entities && { entities }),
       },
     };
