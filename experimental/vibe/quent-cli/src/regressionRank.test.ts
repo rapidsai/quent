@@ -95,4 +95,67 @@ describe('regression-rank command', () => {
     });
     expect(output.data.result.groups[0].executions).toHaveLength(2);
   });
+
+  it('validates required and typed options before contacting sources and stays out of loop', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      expect(regressionRankCommand.availableInLoop).toBe(false);
+      expect(regressionRankCommand.promptsWhenOmitted).toEqual([]);
+
+      await expect(
+        regressionRankCommand.run([
+          '--baseline-source',
+          'local',
+          '--candidate-source',
+          'local',
+          '--baseline-engine',
+          'b',
+          '--candidate-engine',
+          'c',
+          '--json',
+        ])
+      ).rejects.toMatchObject({ code: 'missing_selection' });
+
+      await expect(
+        regressionRankCommand.run([
+          '--baseline-source',
+          'local',
+          '--candidate-source',
+          'local',
+          '--baseline-engine',
+          'b',
+          '--candidate-engine',
+          'c',
+          '--alignment',
+          'bogus',
+          '--json',
+        ])
+      ).rejects.toMatchObject({ code: 'usage' });
+
+      await expect(
+        regressionRankCommand.run([
+          '--baseline-source',
+          'local',
+          '--candidate-source',
+          'local',
+          '--baseline-engine',
+          'b',
+          '--candidate-engine',
+          'c',
+          '--alignment',
+          'sequence',
+          '--executions-per-query',
+          '2',
+          '--class',
+          'bogus',
+          '--json',
+        ])
+      ).rejects.toMatchObject({ code: 'usage' });
+
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

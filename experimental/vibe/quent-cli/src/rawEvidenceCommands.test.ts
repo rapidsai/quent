@@ -1,6 +1,10 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { createHash } from 'node:crypto';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import type { EntityRef, QueryBundle } from '@quent/utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -266,5 +270,126 @@ describe('raw evidence commands', () => {
     });
     const state = decodeDeepLink(output(write).data.deepLink);
     expect(state.resources.expandedRowIds).toEqual(['engine-1', 'tasks', 'task-1', 'task-2']);
+  });
+
+  it('defaults to the single registered source, omits timeline limitations on resources, and stays out of loop', async () => {
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+
+    for (const command of [
+      resourcesCommand,
+      entitiesCommand,
+      singleTimelineCommand,
+      bulkTimelinesCommand,
+    ]) {
+      expect(command.availableInLoop).toBe(false);
+      expect(command.promptsWhenOmitted).toEqual([]);
+    }
+
+    await runWithApi(resourcesCommand, ['--engine', 'engine-1', '--query', 'query-1', '--json'], {
+      fetchQueryBundle: vi.fn().mockResolvedValue(bundle),
+    });
+
+    expect(output(write).data.limitations).toEqual([]);
+  });
+
+  it('fails fast with typed errors on missing or invalid flags before contacting sources', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      await expect(
+        entitiesCommand.run(['--engine', 'engine-1', '--query', 'query-1', '--json'])
+      ).rejects.toMatchObject({ code: 'missing_selection' });
+      await expect(
+        entitiesCommand.run([
+          '--engine',
+          'engine-1',
+          '--query',
+          'query-1',
+          '--start',
+          '5',
+          '--end',
+          '2',
+          '--json',
+        ])
+      ).rejects.toMatchObject({ code: 'usage' });
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('preserves request-file filters in timeline deep links', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'quent-cli-req-'));
+    const requestPath = join(dir, 'single.json');
+    await writeFile(
+      requestPath,
+      JSON.stringify({
+        entry: {
+          Resource: {
+            resource_id: 'task-1',
+            long_entities_threshold_s: null,
+            entity_filter: { entity_type_name: 'TaskState' },
+            config: { start: 1, end: 4, num_bins: 50 },
+            application: { operator_ids: ['operator-9'] },
+          },
+        },
+        app_params: { query_id: 'query-1' },
+      })
+    );
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+
+    try {
+      await runWithApi(
+        singleTimelineCommand,
+        ['--engine', 'engine-1', '--query', 'query-1', '--request-file', requestPath, '--json'],
+        {
+          fetchQueryBundle: vi.fn().mockResolvedValue(bundle),
+          fetchSingleTimeline: vi.fn().mockResolvedValue({ timeline: 'ok' }),
+        }
+      );
+
+      const state = decodeDeepLink(output(write).data.deepLink);
+      expect(state.selection).toEqual({ operatorNodeIds: ['operator-9'] });
+      expect(state.resources.resourceFilter).toEqual({
+        resourceTypes: ['Task'],
+        fsmTypes: ['TaskState'],
+        showOthers: true,
+      });
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('preserves raw bulk evidence when the encoded deep link exceeds 2,048 characters', async () => {
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    const manyResources = Array.from({ length: 80 }, (_, i) =>
+      createHash('sha256').update(`resource-${i}`).digest('hex')
+    );
+    const responsePayload = { timelines: { ok: true } };
+
+    await runWithApi(
+      bulkTimelinesCommand,
+      [
+        ...commonArgs(),
+        '--start',
+        '0',
+        '--end',
+        '10',
+        '--fsm-type',
+        'TaskState',
+        ...manyResources.flatMap(id => ['--resource', id]),
+      ],
+      {
+        fetchQueryBundle: vi.fn().mockResolvedValue(bundle),
+        fetchBulkTimelines: vi.fn().mockResolvedValue(responsePayload),
+      }
+    );
+
+    const data = output(write).data;
+    expect(data.response).toEqual(responsePayload);
+    expect(data.deepLink).toBeUndefined();
+    expect(data.limitations).toContain(
+      'Deep link omitted because the encoded state URL exceeded 2,048 characters.'
+    );
   });
 });

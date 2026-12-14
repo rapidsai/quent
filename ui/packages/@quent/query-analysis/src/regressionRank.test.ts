@@ -48,10 +48,7 @@ describe('rankQueryRegressions', () => {
       'hot'
     );
 
-    expect(result.groups.map(group => group.alignmentKey)).toEqual([
-      'sequence:1',
-      'sequence:2',
-    ]);
+    expect(result.groups.map(group => group.alignmentKey)).toEqual(['sequence:1', 'sequence:2']);
     expect(result.groups.map(group => group.deltaSeconds)).toEqual([4, 1]);
     expect(result.groups.map(group => group.shareOfPositiveRegression)).toEqual([0.8, 0.2]);
     expect(result.groups[0]!.executions.map(execution => execution.iterationClass)).toEqual([
@@ -101,9 +98,7 @@ describe('rankQueryRegressions', () => {
     expect(attributeResult.unmatchedBaseline.map(item => item.id)).toEqual([
       'baseline-missing-key',
     ]);
-    expect(attributeResult.unmatchedCandidate.map(item => item.id)).toEqual([
-      'candidate-only',
-    ]);
+    expect(attributeResult.unmatchedCandidate.map(item => item.id)).toEqual(['candidate-only']);
 
     const sequenceResult = rankQueryRegressions(
       [query('b-good', 1, 1), query('b-missing-duration', 2, null), query('b-tail', 3, 1)],
@@ -130,19 +125,51 @@ describe('rankQueryRegressions', () => {
     ).toThrow('requires at least one key');
   });
 
-  it('reports records without a unique recorded order as ambiguous', () => {
-    const result = rankQueryRegressions(
-      [query('b-duplicate-1', 1, 1), query('b-duplicate-2', 1, 1)],
-      [query('c-missing-start', null, 1), query('c-good', 2, 1)],
+  it('reports records without a unique recorded order as ambiguous without shifting pairs', () => {
+    const sequenceResult = rankQueryRegressions(
+      [query('b-duplicate-1', 1, 1), query('b-duplicate-2', 1, 1), query('b-later', 3, 1)],
+      [query('c-first', 1, 1), query('c-second', 2, 1), query('c-third', 3, 1)],
       { mode: 'sequence', executionsPerQuery: 1, warmupCount: 0 }
     );
 
-    expect(result.ambiguousBaseline.map(item => item.id)).toEqual([
+    expect(sequenceResult.ambiguousBaseline.map(item => item.id)).toEqual([
       'b-duplicate-1',
       'b-duplicate-2',
     ]);
-    expect(result.ambiguousCandidate.map(item => item.id)).toEqual(['c-missing-start']);
-    expect(result.unmatchedCandidate.map(item => item.id)).toEqual(['c-good']);
-    expect(result.groups).toEqual([]);
+    expect(sequenceResult.unmatchedBaseline.map(item => item.id)).toEqual(['b-later']);
+    expect(sequenceResult.unmatchedCandidate.map(item => item.id)).toEqual([
+      'c-first',
+      'c-second',
+      'c-third',
+    ]);
+    expect(sequenceResult.groups).toEqual([]);
+
+    const attributeResult = rankQueryRegressions(
+      [
+        query('b-ambig-1', 1, 1, { workload: 'q1' }),
+        query('b-ambig-2', 1, 1, { workload: 'q1' }),
+        query('b-ambig-3', 3, 2, { workload: 'q1' }),
+        query('b-clean', 1, 1, { workload: 'q2' }),
+      ],
+      [
+        query('c-ambig-1', 1, 1, { workload: 'q1' }),
+        query('c-ambig-2', 2, 5, { workload: 'q1' }),
+        query('c-clean', 1, 4, { workload: 'q2' }),
+      ],
+      { mode: 'attribute', keys: ['workload'], warmupCount: 0 }
+    );
+
+    expect(attributeResult.groups.map(group => [group.alignmentKey, group.deltaSeconds])).toEqual([
+      ['workload={String:"q2"}', 3],
+    ]);
+    expect(attributeResult.ambiguousBaseline.map(item => item.id)).toEqual([
+      'b-ambig-1',
+      'b-ambig-2',
+    ]);
+    expect(attributeResult.unmatchedBaseline.map(item => item.id)).toEqual(['b-ambig-3']);
+    expect(attributeResult.unmatchedCandidate.map(item => item.id)).toEqual([
+      'c-ambig-1',
+      'c-ambig-2',
+    ]);
   });
 });

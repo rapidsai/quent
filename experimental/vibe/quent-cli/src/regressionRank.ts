@@ -8,7 +8,7 @@ import {
   type RegressionRankClass,
 } from '@quent/query-analysis';
 import { renderCommandUsage, type AskCommand, type CliOptionDescriptor } from './askCommand.types';
-import { missingSelection } from './cliErrors';
+import { CliError, missingSelection } from './cliErrors';
 import { machineResult, serializeMachineOutput } from './machineOutput';
 import {
   findQuerySource,
@@ -88,17 +88,20 @@ const options = [
     name: 'top',
     type: 'string',
     valueName: 'N',
-    description: 'Limit ranked groups in the rendered output.',
+    description: 'Limit ranked groups in human-readable output (JSON includes all groups).',
   },
   { name: 'json', type: 'boolean', description: 'Emit versioned JSON.' },
 ] satisfies readonly CliOptionDescriptor[];
 
 function integer(value: RankValue, name: string, defaultValue?: number): number {
   const text = optionalId(value);
-  if (text === undefined && defaultValue !== undefined) return defaultValue;
+  if (text === undefined) {
+    if (defaultValue !== undefined) return defaultValue;
+    throw missingSelection(`Regression ranking requires --${name}.`);
+  }
   const parsed = Number(text);
   if (!Number.isInteger(parsed) || parsed < 0) {
-    throw new Error(`--${name} must be a non-negative integer.`);
+    throw new CliError(`--${name} must be a non-negative integer.`, 'usage');
   }
   return parsed;
 }
@@ -143,13 +146,8 @@ export const regressionRankCommand: AskCommand = {
   usage: renderCommandUsage('regression-rank', options),
   options,
   outputSchema: 'schemas/regression-rank-output.schema.json',
-  promptsWhenOmitted: [
-    'baseline-source',
-    'candidate-source',
-    'baseline-engine',
-    'candidate-engine',
-    'alignment',
-  ],
+  promptsWhenOmitted: [],
+  availableInLoop: false,
   async run(args) {
     const { values } = parseArgs({
       args,
@@ -169,28 +167,44 @@ export const regressionRankCommand: AskCommand = {
         json: { type: 'boolean' },
       },
     });
+    const baselineSourceId = required(values['baseline-source'], 'baseline-source');
+    const candidateSourceId = required(values['candidate-source'], 'candidate-source');
+    const baselineEngine = required(values['baseline-engine'], 'baseline-engine');
+    const candidateEngine = required(values['candidate-engine'], 'candidate-engine');
+    const mode = required(values.alignment, 'alignment');
+    if (mode !== 'attribute' && mode !== 'sequence') {
+      throw new CliError('--alignment must be "attribute" or "sequence".', 'usage');
+    }
+    const warmupCount = integer(values['warmup-count'], 'warmup-count', 0);
+    const executionsPerQuery =
+      mode === 'sequence' ? integer(values['executions-per-query'], 'executions-per-query') : null;
+    if (
+      executionsPerQuery !== null &&
+      (executionsPerQuery <= 0 || warmupCount >= executionsPerQuery)
+    ) {
+      throw new CliError(
+        '--executions-per-query must be a positive integer greater than --warmup-count.',
+        'usage'
+      );
+    }
+    const rankClass = optionalId(values.class) ?? 'all';
+    if (!['all', 'warmup', 'hot'].includes(rankClass)) {
+      throw new CliError('--class must be "all", "warmup", or "hot".', 'usage');
+    }
+    const topText = optionalId(values.top);
+    const top = topText === undefined ? null : integer(topText, 'top');
+
     await withQuerySources(values, inputDatabaseRunIds, async ({ sources, databaseMode }) => {
-      const baselineSource = findQuerySource(
-        sources,
-        required(values['baseline-source'], 'baseline-source')
-      );
-      const candidateSource = findQuerySource(
-        sources,
-        required(values['candidate-source'], 'candidate-source')
-      );
-      const baselineEngine = required(values['baseline-engine'], 'baseline-engine');
-      const candidateEngine = required(values['candidate-engine'], 'candidate-engine');
+      const baselineSource = findQuerySource(sources, baselineSourceId);
+      const candidateSource = findQuerySource(sources, candidateSourceId);
       const [baselineCatalog, candidateCatalog] = await Promise.all([
         baselineSource.api.fetchListQueries(baselineEngine),
         candidateSource.api.fetchListQueries(candidateEngine),
       ]);
-      const mode = required(values.alignment, 'alignment');
-      const warmupCount = integer(values['warmup-count'], 'warmup-count', 0);
       let alignment: RegressionAlignment;
       if (mode === 'sequence') {
-        const executionsPerQuery = integer(values['executions-per-query'], 'executions-per-query');
-        alignment = { mode, executionsPerQuery, warmupCount };
-      } else if (mode === 'attribute') {
+        alignment = { mode, executionsPerQuery: executionsPerQuery!, warmupCount };
+      } else {
         const explicitKeys = ids(values['align-key']);
         const commonHint =
           baselineCatalog.initial_group_by_attribute &&
@@ -204,15 +218,7 @@ export const regressionRankCommand: AskCommand = {
           );
         }
         alignment = { mode, keys, warmupCount };
-      } else {
-        throw new Error('--alignment must be "attribute" or "sequence".');
       }
-      const rankClass = optionalId(values.class) ?? 'all';
-      if (!['all', 'warmup', 'hot'].includes(rankClass)) {
-        throw new Error('--class must be "all", "warmup", or "hot".');
-      }
-      const topText = optionalId(values.top);
-      const top = topText === undefined ? null : integer(topText, 'top');
       const result = rankQueryRegressions(
         baselineCatalog.items,
         candidateCatalog.items,

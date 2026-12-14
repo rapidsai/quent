@@ -204,32 +204,37 @@ export function rankQueryRegressions(
       !Number.isInteger(alignment.executionsPerQuery) ||
       alignment.warmupCount >= alignment.executionsPerQuery
     ) {
-      throw new Error(
-        'executionsPerQuery must be a positive integer greater than warmupCount.'
-      );
+      throw new Error('executionsPerQuery must be a positive integer greater than warmupCount.');
     }
     const baseline = orderedWithoutAmbiguity(baselineQueries, true);
     const candidate = orderedWithoutAmbiguity(candidateQueries, true);
-    const baselineOrdered = baseline.ordered;
-    const candidateOrdered = candidate.ordered;
     ambiguousBaseline = baseline.ambiguous;
     ambiguousCandidate = candidate.ambiguous;
-    baselineGroups = chunks(baselineOrdered, alignment.executionsPerQuery).map((group, index) => [
-      `sequence:${index + 1}`,
-      group,
-    ]);
-    candidateGroups = new Map(
-      chunks(candidateOrdered, alignment.executionsPerQuery).map((group, index) => [
-        `sequence:${index + 1}`,
-        group,
-      ])
-    );
-    unmatchedBaseline = baselineOrdered.slice(
-      baselineGroups.length * alignment.executionsPerQuery
-    );
-    unmatchedCandidate = candidateOrdered.slice(
-      candidateGroups.size * alignment.executionsPerQuery
-    );
+    if (baseline.ambiguous.length > 0) {
+      baselineGroups = [];
+      unmatchedBaseline = baseline.ordered;
+    } else {
+      baselineGroups = chunks(baseline.ordered, alignment.executionsPerQuery).map(
+        (group, index) => [`sequence:${index + 1}`, group]
+      );
+      unmatchedBaseline = baseline.ordered.slice(
+        baselineGroups.length * alignment.executionsPerQuery
+      );
+    }
+    if (candidate.ambiguous.length > 0) {
+      candidateGroups = new Map();
+      unmatchedCandidate = candidate.ordered;
+    } else {
+      candidateGroups = new Map(
+        chunks(candidate.ordered, alignment.executionsPerQuery).map((group, index) => [
+          `sequence:${index + 1}`,
+          group,
+        ])
+      );
+      unmatchedCandidate = candidate.ordered.slice(
+        candidateGroups.size * alignment.executionsPerQuery
+      );
+    }
     limitations.push(
       'Sequence alignment relies on recorded start order and the explicitly supplied executions-per-query.'
     );
@@ -239,24 +244,30 @@ export function rankQueryRegressions(
     }
     const baseline = groupedByAttributes(baselineQueries, alignment.keys);
     const candidate = groupedByAttributes(candidateQueries, alignment.keys);
-    baselineGroups = [...baseline.groups.entries()].sort(([left], [right]) =>
-      left.localeCompare(right)
-    );
-    candidateGroups = candidate.groups;
     unmatchedBaseline = baseline.unmatched;
     unmatchedCandidate = candidate.unmatched;
-    baselineGroups = baselineGroups.map(([key, group]) => {
+    baselineGroups = [];
+    for (const [key, group] of [...baseline.groups.entries()].sort(([left], [right]) =>
+      left.localeCompare(right)
+    )) {
       const resolved = orderedWithoutAmbiguity(group, false);
-      ambiguousBaseline.push(...resolved.ambiguous);
-      return [key, resolved.ordered];
-    });
-    candidateGroups = new Map(
-      [...candidateGroups].map(([key, group]) => {
-        const resolved = orderedWithoutAmbiguity(group, false);
+      if (resolved.ambiguous.length > 0) {
+        ambiguousBaseline.push(...resolved.ambiguous);
+        unmatchedBaseline.push(...resolved.ordered);
+      } else {
+        baselineGroups.push([key, resolved.ordered]);
+      }
+    }
+    candidateGroups = new Map();
+    for (const [key, group] of candidate.groups) {
+      const resolved = orderedWithoutAmbiguity(group, false);
+      if (resolved.ambiguous.length > 0) {
         ambiguousCandidate.push(...resolved.ambiguous);
-        return [key, resolved.ordered];
-      })
-    );
+        unmatchedCandidate.push(...resolved.ordered);
+      } else {
+        candidateGroups.set(key, resolved.ordered);
+      }
+    }
   }
   if (ambiguousBaseline.length > 0 || ambiguousCandidate.length > 0) {
     limitations.push(

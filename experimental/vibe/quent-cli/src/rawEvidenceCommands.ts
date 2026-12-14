@@ -17,7 +17,7 @@ import {
 } from '@quent/utils';
 import { renderCommandUsage, type AskCommand, type CliOptionDescriptor } from './askCommand.types';
 import { buildEvidenceDeepLink, type QueryEvidenceDeepLinkState } from './deepLink';
-import { missingSelection } from './cliErrors';
+import { CliError, missingSelection } from './cliErrors';
 import { machineResult, serializeMachineOutput } from './machineOutput';
 import {
   findQuerySource,
@@ -40,7 +40,6 @@ const selectionOptions = [
     type: 'string',
     valueName: 'ID',
     description: 'Query source when multiple sources are available.',
-    requiredInNonInteractive: true,
   },
   {
     name: 'engine',
@@ -144,7 +143,10 @@ function numberValue(
   options: { defaultValue?: number; integer?: boolean; minimum?: number } = {}
 ): number {
   const text = optionalId(values[name]);
-  if (text === undefined && options.defaultValue !== undefined) return options.defaultValue;
+  if (text === undefined) {
+    if (options.defaultValue !== undefined) return options.defaultValue;
+    throw missingSelection(`Raw evidence commands require --${name}.`);
+  }
   const result = Number(text);
   const minimum = options.minimum ?? 0;
   if (
@@ -152,8 +154,9 @@ function numberValue(
     result < minimum ||
     (options.integer === true && !Number.isInteger(result))
   ) {
-    throw new Error(
-      `--${name} must be a finite ${options.integer ? 'integer ' : ''}>= ${minimum}.`
+    throw new CliError(
+      `--${name} must be a finite ${options.integer ? 'integer ' : ''}>= ${minimum}.`,
+      'usage'
     );
   }
   return result;
@@ -257,8 +260,9 @@ function resourceRows(bundle: QueryBundle<EntityRef>) {
 
 function validateRequestQuery(requestQueryId: string, queryId: string): void {
   if (requestQueryId !== queryId) {
-    throw new Error(
-      `The raw request query_id "${requestQueryId}" does not match --query "${queryId}".`
+    throw new CliError(
+      `The raw request query_id "${requestQueryId}" does not match --query "${queryId}".`,
+      'usage'
     );
   }
 }
@@ -267,7 +271,10 @@ function rejectRawRequestFlags(values: Values, names: readonly string[]): void {
   if (!optionalId(values['request-file'])) return;
   const conflicts = names.filter(name => values[name] !== undefined);
   if (conflicts.length > 0) {
-    throw new Error(`--request-file is mutually exclusive with --${conflicts.join(', --')}.`);
+    throw new CliError(
+      `--request-file is mutually exclusive with --${conflicts.join(', --')}.`,
+      'usage'
+    );
   }
 }
 
@@ -275,10 +282,35 @@ async function selected(
   values: Values,
   run: (source: QuerySource, engineId: string, queryId: string) => Promise<void>
 ): Promise<void> {
+  const engineId = required(values, 'engine');
+  const queryId = required(values, 'query');
+  const requestedSource = optionalId(values.source);
   await withQuerySources(values, inputDatabaseRunIds, async ({ sources }) => {
-    const source = findQuerySource(sources, required(values, 'source'));
-    await run(source, required(values, 'engine'), required(values, 'query'));
+    const source = requestedSource
+      ? findQuerySource(sources, requestedSource)
+      : sources.length === 1
+        ? sources[0]!
+        : (() => {
+            throw missingSelection(
+              'Raw evidence commands require --source when multiple sources are available.'
+            );
+          })();
+    await run(source, engineId, queryId);
   });
+}
+
+function tryBuildEvidenceDeepLink(build: () => string): { deepLink?: string; limitation?: string } {
+  try {
+    return { deepLink: build() };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.includes('exceeds 2,048 characters')) {
+      return {
+        limitation: 'Deep link omitted because the encoded state URL exceeded 2,048 characters.',
+      };
+    }
+    throw error;
+  }
 }
 
 function commonParseOptions() {
@@ -300,7 +332,8 @@ function evidenceOutput(
   queryId: string,
   request: unknown,
   response: unknown,
-  deepLink?: string
+  deepLink?: string,
+  limitations: string[] = []
 ): void {
   const data = {
     evidence: {
@@ -313,9 +346,7 @@ function evidenceOutput(
     request,
     response,
     ...(deepLink ? { deepLink } : {}),
-    limitations: [
-      'Timeline bins aggregate activity and do not identify a causal subsystem by themselves.',
-    ],
+    limitations,
   };
   process.stdout.write(
     values.json
@@ -328,13 +359,17 @@ function evidenceOutput(
   );
 }
 
+const TIMELINE_LIMITATION =
+  'Timeline bins aggregate activity and do not identify a causal subsystem by themselves.';
+
 export const resourcesCommand: AskCommand = {
   id: 'resources',
   explanation: 'Lists a query resource hierarchy, types, and stable parent paths.',
   usage: renderCommandUsage('resources', [...selectionOptions, jsonOption]),
   options: [...selectionOptions, jsonOption],
   outputSchema: 'schemas/raw-evidence-output.schema.json',
-  promptsWhenOmitted: ['source', 'engine', 'query'],
+  promptsWhenOmitted: [],
+  availableInLoop: false,
   async run(args) {
     const { values } = parseArgs({
       args,
@@ -402,7 +437,8 @@ export const entitiesCommand: AskCommand = {
   usage: renderCommandUsage('entities', entityOptions),
   options: entityOptions,
   outputSchema: 'schemas/raw-evidence-output.schema.json',
-  promptsWhenOmitted: ['source', 'engine', 'query', 'start/end or request-file'],
+  promptsWhenOmitted: [],
+  availableInLoop: false,
   async run(args) {
     const { values } = parseArgs({
       args,
@@ -424,68 +460,68 @@ export const entitiesCommand: AskCommand = {
         'selected-entity': { type: 'string' },
       },
     });
-    await selected(values, async (source, engineId, queryId) => {
-      rejectRawRequestFlags(values, [
-        'start',
-        'end',
-        'resource',
-        'resource-group',
-        'resource-type',
-        'fsm-type',
-        'operator',
-        'min-usage',
-        'page',
-        'page-size',
-      ]);
-      const fromFile = await rawRequest<EntityListRequest<QueryFilter, OperatorFilter>>(values);
-      const resources = ids(values.resource);
-      const groups = ids(values['resource-group']);
-      if (resources.length > 1 || groups.length > 1 || (resources.length && groups.length)) {
-        throw new Error('entities accepts one --resource or one --resource-group.');
-      }
-      const start = fromFile ? null : numberValue(values, 'start');
-      const end = fromFile ? null : numberValue(values, 'end');
-      if (start !== null && end !== null && end <= start) {
-        throw new Error('--end must be greater than --start.');
-      }
-      const resourceType = optionalId(values['resource-type']);
-      const scope =
-        resources.length === 1
-          ? { Resource: { resource_id: resources[0]! } }
-          : groups.length === 1
-            ? {
-                ResourceGroup: {
-                  resource_group_id: groups[0]!,
-                  resource_type_name: resourceType ?? required(values, 'resource-type'),
-                },
-              }
-            : null;
-      const request: EntityListRequest<QueryFilter, OperatorFilter> =
-        fromFile ??
-        ({
-          entry: {
-            window: { start: start!, end: end! },
-            filter: {
-              scope,
-              entity_type_name: optionalId(values['fsm-type']) ?? null,
-              min_usage_s: optionalId(values['min-usage'])
-                ? numberValue(values, 'min-usage')
-                : null,
-            },
-            sort: { key: 'UsageDuration', dir: 'Desc' },
-            page: {
-              page: numberValue(values, 'page', { defaultValue: 0, integer: true }),
-              max: numberValue(values, 'page-size', {
-                defaultValue: 100,
-                integer: true,
-                minimum: 1,
-              }),
-            },
-            application: { operator_ids: ids(values.operator) },
+    const queryId = required(values, 'query');
+    required(values, 'engine');
+    rejectRawRequestFlags(values, [
+      'start',
+      'end',
+      'resource',
+      'resource-group',
+      'resource-type',
+      'fsm-type',
+      'operator',
+      'min-usage',
+      'page',
+      'page-size',
+    ]);
+    const fromFile = await rawRequest<EntityListRequest<QueryFilter, OperatorFilter>>(values);
+    const resources = ids(values.resource);
+    const groups = ids(values['resource-group']);
+    if (resources.length > 1 || groups.length > 1 || (resources.length && groups.length)) {
+      throw new CliError('entities accepts one --resource or one --resource-group.', 'usage');
+    }
+    const start = fromFile ? null : numberValue(values, 'start');
+    const end = fromFile ? null : numberValue(values, 'end');
+    if (start !== null && end !== null && end <= start) {
+      throw new CliError('--end must be greater than --start.', 'usage');
+    }
+    const resourceType = optionalId(values['resource-type']);
+    const scope =
+      resources.length === 1
+        ? { Resource: { resource_id: resources[0]! } }
+        : groups.length === 1
+          ? {
+              ResourceGroup: {
+                resource_group_id: groups[0]!,
+                resource_type_name: resourceType ?? required(values, 'resource-type'),
+              },
+            }
+          : null;
+    const request: EntityListRequest<QueryFilter, OperatorFilter> =
+      fromFile ??
+      ({
+        entry: {
+          window: { start: start!, end: end! },
+          filter: {
+            scope,
+            entity_type_name: optionalId(values['fsm-type']) ?? null,
+            min_usage_s: optionalId(values['min-usage']) ? numberValue(values, 'min-usage') : null,
           },
-          app_params: { query_id: queryId },
-        } satisfies EntityListRequest<QueryFilter, OperatorFilter>);
-      validateRequestQuery(request.app_params.query_id, queryId);
+          sort: { key: 'UsageDuration', dir: 'Desc' },
+          page: {
+            page: numberValue(values, 'page', { defaultValue: 0, integer: true }),
+            max: numberValue(values, 'page-size', {
+              defaultValue: 100,
+              integer: true,
+              minimum: 1,
+            }),
+          },
+          application: { operator_ids: ids(values.operator) },
+        },
+        app_params: { query_id: queryId },
+      } satisfies EntityListRequest<QueryFilter, OperatorFilter>);
+    validateRequestQuery(request.app_params.query_id, queryId);
+    await selected(values, async (source, engineId, selectedQueryId) => {
       const response = await source.api.fetchEntityList(engineId, request);
       const explicitEntity = optionalId(values['selected-entity']);
       const selectedEntity =
@@ -497,30 +533,42 @@ export const entitiesCommand: AskCommand = {
           ? requestScope.Resource.resource_id
           : undefined;
       const base = optionalId(values.base) ?? source.appBaseUrl;
-      const deepLink =
+      const linkResult =
         selectedResource && request.entry.window
-          ? buildEvidenceDeepLink(queryPath(base, engineId, queryId, 'entities'), {
-              route: { engineId, queryId, tab: 'entities' },
-              ...(request.entry.application.operator_ids.length
-                ? { selection: { operatorNodeIds: request.entry.application.operator_ids } }
-                : {}),
-              entities: {
-                ...(request.entry.filter.entity_type_name
-                  ? { entityType: request.entry.filter.entity_type_name }
+          ? tryBuildEvidenceDeepLink(() =>
+              buildEvidenceDeepLink(queryPath(base, engineId, selectedQueryId, 'entities'), {
+                route: { engineId, queryId: selectedQueryId, tab: 'entities' },
+                ...(request.entry.application.operator_ids.length
+                  ? { selection: { operatorNodeIds: request.entry.application.operator_ids } }
                   : {}),
-                resourceId: selectedResource,
-                window: request.entry.window,
-                ...(request.entry.filter.min_usage_s !== null
-                  ? { minUsageS: request.entry.filter.min_usage_s }
-                  : {}),
-                sortDir: 'Desc',
-                pageSize: request.entry.page?.max ?? response.total,
-                page: request.entry.page?.page ?? 0,
-                ...(selectedEntity ? { selectedEntityId: selectedEntity } : {}),
-              },
-            })
-          : undefined;
-      evidenceOutput('entities', values, source, engineId, queryId, request, response, deepLink);
+                entities: {
+                  ...(request.entry.filter.entity_type_name
+                    ? { entityType: request.entry.filter.entity_type_name }
+                    : {}),
+                  resourceId: selectedResource,
+                  window: request.entry.window,
+                  ...(request.entry.filter.min_usage_s !== null
+                    ? { minUsageS: request.entry.filter.min_usage_s }
+                    : {}),
+                  sortDir: 'Desc',
+                  pageSize: request.entry.page?.max ?? response.total,
+                  page: request.entry.page?.page ?? 0,
+                  ...(selectedEntity ? { selectedEntityId: selectedEntity } : {}),
+                },
+              })
+            )
+          : {};
+      evidenceOutput(
+        'entities',
+        values,
+        source,
+        engineId,
+        selectedQueryId,
+        request,
+        response,
+        linkResult.deepLink,
+        linkResult.limitation ? [linkResult.limitation] : []
+      );
     });
   },
 };
@@ -584,20 +632,44 @@ function timelineDeepLink(
   bundle: QueryBundle<EntityRef>,
   engineId: string,
   queryId: string,
-  targetIds: string[],
+  entries: readonly TimelineRequest<OperatorFilter>[],
   start: number,
   end: number
-): string {
+): { deepLink?: string; limitation?: string } {
+  const targetIds = entries.map(entry =>
+    'Resource' in entry ? entry.Resource.resource_id : entry.ResourceGroup.resource_group_id
+  );
   const paths = resourcePaths(bundle.resource_tree);
   const expanded = [...new Set(targetIds.flatMap(id => paths.get(id) ?? [id]))];
-  const fsmType = optionalId(values['fsm-type']);
+  const fsmType =
+    optionalId(values['fsm-type']) ??
+    entries
+      .map(entry =>
+        'Resource' in entry
+          ? entry.Resource.entity_filter.entity_type_name
+          : entry.ResourceGroup.entity_filter.entity_type_name
+      )
+      .find((value): value is string => Boolean(value));
   const resourceType =
     optionalId(values['resource-type']) ??
+    entries
+      .map(entry => ('ResourceGroup' in entry ? entry.ResourceGroup.resource_type_name : undefined))
+      .find((value): value is string => Boolean(value)) ??
     targetIds.map(id => bundle.entities.resources[id]?.type_name).find(Boolean) ??
     '';
+  const operatorIds = [
+    ...new Set([
+      ...ids(values.operator),
+      ...entries.flatMap(entry =>
+        'Resource' in entry
+          ? entry.Resource.application.operator_ids
+          : entry.ResourceGroup.app_params.operator_ids
+      ),
+    ]),
+  ];
   const selectedEntity = optionalId(values['selected-entity']);
   if (selectedEntity && targetIds.length !== 1) {
-    throw new Error('--selected-entity requires exactly one target resource.');
+    throw new CliError('--selected-entity requires exactly one target resource.', 'usage');
   }
   if (selectedEntity) {
     expanded.push(`__long_entities_disclosure__${targetIds[0]}`);
@@ -608,9 +680,7 @@ function timelineDeepLink(
       zoomRange: { start, end },
       ...(selectedEntity ? { selectedEntityId: selectedEntity } : {}),
     },
-    ...(ids(values.operator).length
-      ? { selection: { operatorNodeIds: ids(values.operator) } }
-      : {}),
+    ...(operatorIds.length ? { selection: { operatorNodeIds: operatorIds } } : {}),
     resources: {
       expandedRowIds: expanded,
       ...(selectedEntity ? { pinnedRowIds: [targetIds[0]!] } : {}),
@@ -638,13 +708,15 @@ function timelineDeepLink(
     },
   };
   const base = optionalId(values.base) ?? source.appBaseUrl;
-  return buildEvidenceDeepLink(queryPath(base, engineId, queryId, 'timeline'), state);
+  return tryBuildEvidenceDeepLink(() =>
+    buildEvidenceDeepLink(queryPath(base, engineId, queryId, 'timeline'), state)
+  );
 }
 
 function timelineConfig(values: Values): { start: number; end: number; num_bins: number } {
   const start = numberValue(values, 'start');
   const end = numberValue(values, 'end');
-  if (end <= start) throw new Error('--end must be greater than --start.');
+  if (end <= start) throw new CliError('--end must be greater than --start.', 'usage');
   return {
     start,
     end,
@@ -691,46 +763,45 @@ export const singleTimelineCommand: AskCommand = {
   usage: renderCommandUsage('single-timeline', timelineOptions),
   options: timelineOptions,
   outputSchema: 'schemas/raw-evidence-output.schema.json',
-  promptsWhenOmitted: ['source', 'engine', 'query', 'resource/resource-group', 'start', 'end'],
+  promptsWhenOmitted: [],
+  availableInLoop: false,
   async run(args) {
     const { values } = parseArgs({
       args,
       allowPositionals: false,
       options: timelineParseOptions(),
     });
-    await selected(values, async (source, engineId, queryId) => {
-      rejectRawRequestFlags(values, timelineRequestFlagNames);
-      const fromFile = await rawRequest<SingleTimelineRequest<QueryFilter, OperatorFilter>>(values);
-      const resources = ids(values.resource);
-      const groups = ids(values['resource-group']);
-      if (!fromFile && resources.length + groups.length !== 1) {
-        throw missingSelection('single-timeline requires one --resource or --resource-group.');
-      }
-      const config = fromFile
-        ? 'Resource' in fromFile.entry
-          ? fromFile.entry.Resource.config
-          : fromFile.entry.ResourceGroup.config
-        : timelineConfig(values);
-      const entry =
-        fromFile?.entry ?? timelineEntry(values, resources[0] ?? null, groups[0] ?? null, config);
-      const request: SingleTimelineRequest<QueryFilter, OperatorFilter> = fromFile ?? {
-        entry,
-        app_params: { query_id: queryId },
-      };
-      validateRequestQuery(request.app_params.query_id, queryId);
-      const bundle = await source.api.fetchQueryBundle(engineId, queryId);
+    const queryId = required(values, 'query');
+    required(values, 'engine');
+    rejectRawRequestFlags(values, timelineRequestFlagNames);
+    const fromFile = await rawRequest<SingleTimelineRequest<QueryFilter, OperatorFilter>>(values);
+    const resources = ids(values.resource);
+    const groups = ids(values['resource-group']);
+    if (!fromFile && resources.length + groups.length !== 1) {
+      throw missingSelection('single-timeline requires one --resource or --resource-group.');
+    }
+    const config = fromFile
+      ? 'Resource' in fromFile.entry
+        ? fromFile.entry.Resource.config
+        : fromFile.entry.ResourceGroup.config
+      : timelineConfig(values);
+    const entry =
+      fromFile?.entry ?? timelineEntry(values, resources[0] ?? null, groups[0] ?? null, config);
+    const request: SingleTimelineRequest<QueryFilter, OperatorFilter> = fromFile ?? {
+      entry,
+      app_params: { query_id: queryId },
+    };
+    validateRequestQuery(request.app_params.query_id, queryId);
+    await selected(values, async (source, engineId, selectedQueryId) => {
+      const bundle = await source.api.fetchQueryBundle(engineId, selectedQueryId);
       const response = await source.api.fetchSingleTimeline(engineId, request, bundle.duration_s);
-      const targetId =
-        'Resource' in request.entry
-          ? request.entry.Resource.resource_id
-          : request.entry.ResourceGroup.resource_group_id;
-      const deepLink = timelineDeepLink(
+      const linkResult = timelineDeepLink(
         values,
         source,
         bundle,
         engineId,
-        queryId,
-        [targetId],
+        selectedQueryId,
+        [request.entry],
         config.start,
         config.end
       );
@@ -739,10 +810,11 @@ export const singleTimelineCommand: AskCommand = {
         values,
         source,
         engineId,
-        queryId,
+        selectedQueryId,
         request,
         response,
-        deepLink
+        linkResult.deepLink,
+        [TIMELINE_LIMITATION, ...(linkResult.limitation ? [linkResult.limitation] : [])]
       );
     });
   },
@@ -754,54 +826,57 @@ export const bulkTimelinesCommand: AskCommand = {
   usage: renderCommandUsage('bulk-timelines', timelineOptions),
   options: timelineOptions,
   outputSchema: 'schemas/raw-evidence-output.schema.json',
-  promptsWhenOmitted: ['source', 'engine', 'query', 'resource/resource-group', 'start', 'end'],
+  promptsWhenOmitted: [],
+  availableInLoop: false,
   async run(args) {
     const { values } = parseArgs({
       args,
       allowPositionals: false,
       options: timelineParseOptions(),
     });
-    await selected(values, async (source, engineId, queryId) => {
-      rejectRawRequestFlags(values, timelineRequestFlagNames);
-      const fromFile = await rawRequest<BulkTimelineRequest<QueryFilter, OperatorFilter>>(values);
-      const resources = ids(values.resource);
-      const groups = ids(values['resource-group']);
-      if (!fromFile && resources.length + groups.length === 0) {
-        throw missingSelection('bulk-timelines requires --resource or --resource-group.');
-      }
-      const config = fromFile ? null : timelineConfig(values);
-      const entries =
-        fromFile?.entries ??
-        Object.fromEntries([
-          ...resources.map(id => [id, timelineEntry(values, id, null, config!)]),
-          ...groups.map(id => [id, timelineEntry(values, null, id, config!)]),
-        ]);
-      const request: BulkTimelineRequest<QueryFilter, OperatorFilter> = fromFile ?? {
-        entries,
-        app_params: { query_id: queryId },
-      };
-      validateRequestQuery(request.app_params.query_id, queryId);
-      if (Object.keys(request.entries).length === 0) {
-        throw new Error('bulk-timelines requires at least one timeline entry.');
-      }
+    const queryId = required(values, 'query');
+    required(values, 'engine');
+    rejectRawRequestFlags(values, timelineRequestFlagNames);
+    const fromFile = await rawRequest<BulkTimelineRequest<QueryFilter, OperatorFilter>>(values);
+    const resources = ids(values.resource);
+    const groups = ids(values['resource-group']);
+    if (!fromFile && resources.length + groups.length === 0) {
+      throw missingSelection('bulk-timelines requires --resource or --resource-group.');
+    }
+    const config = fromFile ? null : timelineConfig(values);
+    const entries =
+      fromFile?.entries ??
+      Object.fromEntries([
+        ...resources.map(id => [id, timelineEntry(values, id, null, config!)]),
+        ...groups.map(id => [id, timelineEntry(values, null, id, config!)]),
+      ]);
+    const request: BulkTimelineRequest<QueryFilter, OperatorFilter> = fromFile ?? {
+      entries,
+      app_params: { query_id: queryId },
+    };
+    validateRequestQuery(request.app_params.query_id, queryId);
+    const requestEntries = Object.values(request.entries);
+    if (requestEntries.length === 0) {
+      throw new CliError('bulk-timelines requires at least one timeline entry.', 'usage');
+    }
+    if (optionalId(values['selected-entity']) && requestEntries.length !== 1) {
+      throw new CliError('--selected-entity requires exactly one target resource.', 'usage');
+    }
+    await selected(values, async (source, engineId, selectedQueryId) => {
       const [bundle, response] = await Promise.all([
-        source.api.fetchQueryBundle(engineId, queryId),
+        source.api.fetchQueryBundle(engineId, selectedQueryId),
         source.api.fetchBulkTimelines(engineId, request),
       ]);
-      const requestEntries = Object.values(request.entries);
-      const targetIds = requestEntries.map(entry =>
-        'Resource' in entry ? entry.Resource.resource_id : entry.ResourceGroup.resource_group_id
-      );
       const requestConfigs = requestEntries.map(entry =>
         'Resource' in entry ? entry.Resource.config : entry.ResourceGroup.config
       );
-      const deepLink = timelineDeepLink(
+      const linkResult = timelineDeepLink(
         values,
         source,
         bundle,
         engineId,
-        queryId,
-        targetIds,
+        selectedQueryId,
+        requestEntries,
         Math.min(...requestConfigs.map(entry => entry.start)),
         Math.max(...requestConfigs.map(entry => entry.end))
       );
@@ -810,10 +885,11 @@ export const bulkTimelinesCommand: AskCommand = {
         values,
         source,
         engineId,
-        queryId,
+        selectedQueryId,
         request,
         response,
-        deepLink
+        linkResult.deepLink,
+        [TIMELINE_LIMITATION, ...(linkResult.limitation ? [linkResult.limitation] : [])]
       );
     });
   },
