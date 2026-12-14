@@ -77,7 +77,7 @@ fn timestamped_transitions_emit_the_supplied_timestamp() {
         let typestate = context
             .observer::<Query>()
             .handle()
-            .submitted_at(5, "select 1".to_owned(), connection.as_entity_ref())
+            .submitted_at(5, "select 1", connection.as_entity_ref())
             .running_at(6, 10, thread.as_entity_ref_with(ThreadUsage), memory_ref())
             .ready_at(7, true);
 
@@ -122,7 +122,7 @@ fn dynamic_to_typestate_retains_handle_on_mismatch() {
     let dynamic = context
         .observer::<Query>()
         .handle()
-        .submitted("select 1".to_owned(), connection.as_entity_ref())
+        .submitted("select 1", connection.as_entity_ref())
         .into_dynamic();
     let query_id = dynamic.id();
 

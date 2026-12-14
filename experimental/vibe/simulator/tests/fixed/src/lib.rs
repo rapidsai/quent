@@ -148,86 +148,76 @@ pub fn emit(ctx: &SimulatorContext) {
             )
             .unwrap()
     );
-    ts!(
-        0,
-        worker_w0
-            .init(entity_ref(ENGINE), "worker-0".into())
-            .unwrap()
-    );
-    ts!(
-        0,
-        worker_w1
-            .init(entity_ref(ENGINE), "worker-1".into())
-            .unwrap()
-    );
+    ts!(0, worker_w0.init(entity_ref(ENGINE), "worker-0").unwrap());
+    ts!(0, worker_w1.init(entity_ref(ENGINE), "worker-1").unwrap());
     ts!(
         0,
         ctx.observer::<instr::HostMemory>()
             .handle_with_id(MEMORY_W0)
-            .declaration("memory".into(), entity_ref(WORKER_0))
+            .declaration("memory", entity_ref(WORKER_0))
             .unwrap()
     );
     ts!(
         0,
         ctx.observer::<instr::HostMemory>()
             .handle_with_id(MEMORY_W1)
-            .declaration("memory".into(), entity_ref(WORKER_1))
+            .declaration("memory", entity_ref(WORKER_1))
             .unwrap()
     );
     ts!(
         0,
         ctx.observer::<instr::TaskExecutor>()
             .handle_with_id(TASK_EXECUTOR_W0)
-            .declaration("task-executor".into(), entity_ref(WORKER_0))
+            .declaration("task-executor", entity_ref(WORKER_0))
             .unwrap()
     );
     ts!(
         0,
         ctx.observer::<instr::TaskExecutor>()
             .handle_with_id(TASK_EXECUTOR_W1)
-            .declaration("task-executor".into(), entity_ref(WORKER_1))
+            .declaration("task-executor", entity_ref(WORKER_1))
             .unwrap()
     );
     ts!(
         0,
         ctx.observer::<instr::TaskExecutorThread>()
             .handle_with_id(THREAD_W0_T0)
-            .declaration("thread-0".into(), entity_ref(TASK_EXECUTOR_W0))
+            .declaration("thread-0", entity_ref(TASK_EXECUTOR_W0))
             .unwrap()
     );
     ts!(
         0,
         ctx.observer::<instr::TaskExecutorThread>()
             .handle_with_id(THREAD_W0_T1)
-            .declaration("thread-1".into(), entity_ref(TASK_EXECUTOR_W0))
+            .declaration("thread-1", entity_ref(TASK_EXECUTOR_W0))
             .unwrap()
     );
     ts!(
         0,
         ctx.observer::<instr::TaskExecutorThread>()
             .handle_with_id(THREAD_W1_T0)
-            .declaration("thread-0".into(), entity_ref(TASK_EXECUTOR_W1))
+            .declaration("thread-0", entity_ref(TASK_EXECUTOR_W1))
             .unwrap()
     );
     ts!(
         0,
         ctx.observer::<instr::TaskExecutorThread>()
             .handle_with_id(THREAD_W1_T1)
-            .declaration("thread-1".into(), entity_ref(TASK_EXECUTOR_W1))
+            .declaration("thread-1", entity_ref(TASK_EXECUTOR_W1))
             .unwrap()
     );
     ts!(
         0,
         ctx.observer::<instr::Network>()
             .handle_with_id(NETWORK)
-            .declaration("network".into(), entity_ref(ENGINE))
+            .declaration("network", entity_ref(ENGINE))
             .unwrap()
     );
     ts!(
         0,
         ctx.observer::<instr::NetworkChannel>()
             .handle_with_id(CHANNEL_W1_W0)
-            .declaration("worker-1 → worker-0".into(), entity_ref(NETWORK))
+            .declaration("worker-1 → worker-0", entity_ref(NETWORK))
             .unwrap()
     );
 
@@ -235,12 +225,7 @@ pub fn emit(ctx: &SimulatorContext) {
     let query = ctx.observer::<instr::Query>().handle_with_id(QUERY);
     let query = ts!(
         1_000_000_000,
-        query.init(
-            "test-query".into(),
-            entity_ref(ENGINE),
-            "test-group".into(),
-            0,
-        )
+        query.init("test-query", entity_ref(ENGINE), "test-group", 0,)
     );
     let query = ts!(1_000_000_000, query.planning());
 
@@ -294,7 +279,7 @@ fn declare_logical_plan(ctx: &SimulatorContext) {
                     query_id: entity_ref(QUERY),
                     plan_id: None,
                 },
-                "logical".into(),
+                "logical",
                 edges,
                 None,
             )
@@ -316,8 +301,8 @@ fn declare_logical_plan(ctx: &SimulatorContext) {
                 .declaration(
                     entity_ref(LOGICAL_PLAN),
                     vec![],
-                    name.into(),
-                    name.into(),
+                    name,
+                    name,
                     Default::default(),
                 )
                 .unwrap()
@@ -339,7 +324,7 @@ fn declare_logical_plan(ctx: &SimulatorContext) {
             1_100_000_000,
             ctx.observer::<instr::Port>()
                 .handle_with_id(id)
-                .declaration(entity_ref(op_id), name.into())
+                .declaration(entity_ref(op_id), name)
                 .unwrap()
         );
     }
@@ -375,7 +360,7 @@ fn declare_physical_plan_w0(ctx: &SimulatorContext) {
                     query_id: entity_ref(QUERY),
                     plan_id: Some(entity_ref(LOGICAL_PLAN)),
                 },
-                "physical (worker-0)".into(),
+                "physical (worker-0)",
                 edges,
                 Some(entity_ref(WORKER_0)),
             )
@@ -397,8 +382,8 @@ fn declare_physical_plan_w0(ctx: &SimulatorContext) {
                 .declaration(
                     entity_ref(PHYSICAL_PLAN_W0),
                     parents.iter().map(|p| entity_ref(*p)).collect(),
-                    name.into(),
-                    name.into(),
+                    name,
+                    name,
                     Default::default(),
                 )
                 .unwrap()
@@ -420,7 +405,7 @@ fn declare_physical_plan_w0(ctx: &SimulatorContext) {
             1_200_000_000,
             ctx.observer::<instr::Port>()
                 .handle_with_id(id)
-                .declaration(entity_ref(op_id), name.into())
+                .declaration(entity_ref(op_id), name)
                 .unwrap()
         );
     }
@@ -443,7 +428,7 @@ fn declare_physical_plan_w1(ctx: &SimulatorContext) {
                     query_id: entity_ref(QUERY),
                     plan_id: Some(entity_ref(LOGICAL_PLAN)),
                 },
-                "physical (worker-1)".into(),
+                "physical (worker-1)",
                 edges,
                 Some(entity_ref(WORKER_1)),
             )
@@ -462,8 +447,8 @@ fn declare_physical_plan_w1(ctx: &SimulatorContext) {
                 .declaration(
                     entity_ref(PHYSICAL_PLAN_W1),
                     parents.iter().map(|p| entity_ref(*p)).collect(),
-                    name.into(),
-                    name.into(),
+                    name,
+                    name,
                     Default::default(),
                 )
                 .unwrap()
@@ -480,7 +465,7 @@ fn declare_physical_plan_w1(ctx: &SimulatorContext) {
             1_200_000_000,
             ctx.observer::<instr::Port>()
                 .handle_with_id(id)
-                .declaration(entity_ref(op_id), name.into())
+                .declaration(entity_ref(op_id), name)
                 .unwrap()
         );
     }

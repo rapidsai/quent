@@ -215,12 +215,7 @@ pub fn emit(context: &SimulatorContext) {
     let query = context.observer::<instr::Query>().handle_with_id(QUERY_ID);
     let query = ts!(
         1_000_000_000,
-        query.init(
-            "Q42".into(),
-            entity_ref(ENGINE_ID),
-            "Showcase workload".into(),
-            0,
-        )
+        query.init("Q42", entity_ref(ENGINE_ID), "Showcase workload", 0,)
     );
     let query = ts!(1_100_000_000, query.planning());
 
@@ -257,7 +252,7 @@ fn declare_resources(context: &SimulatorContext) -> [WorkerResources; WORKER_COU
         context
             .observer::<instr::Network>()
             .handle_with_id(NETWORK_ID)
-            .declaration("Network".into(), entity_ref(ENGINE_ID))
+            .declaration("Network", entity_ref(ENGINE_ID))
             .unwrap()
     );
 
@@ -289,7 +284,7 @@ fn declare_resources(context: &SimulatorContext) -> [WorkerResources; WORKER_COU
             context
                 .observer::<instr::HostMemory>()
                 .handle_with_id(resources.host_memory)
-                .declaration("Host memory".into(), entity_ref(resources.worker))
+                .declaration("Host memory", entity_ref(resources.worker))
                 .unwrap()
         );
         ts!(
@@ -297,7 +292,7 @@ fn declare_resources(context: &SimulatorContext) -> [WorkerResources; WORKER_COU
             context
                 .observer::<instr::Storage>()
                 .handle_with_id(resources.storage)
-                .declaration("Storage".into(), entity_ref(resources.worker))
+                .declaration("Storage", entity_ref(resources.worker))
                 .unwrap()
         );
         ts!(
@@ -305,7 +300,7 @@ fn declare_resources(context: &SimulatorContext) -> [WorkerResources; WORKER_COU
             context
                 .observer::<instr::StorageChannel>()
                 .handle_with_id(resources.storage_to_host)
-                .declaration("NVMe → host".into(), entity_ref(resources.worker))
+                .declaration("NVMe → host", entity_ref(resources.worker))
                 .unwrap()
         );
         ts!(
@@ -313,7 +308,7 @@ fn declare_resources(context: &SimulatorContext) -> [WorkerResources; WORKER_COU
             context
                 .observer::<instr::TaskExecutor>()
                 .handle_with_id(resources.executor)
-                .declaration("GPU task executor".into(), entity_ref(resources.worker))
+                .declaration("GPU task executor", entity_ref(resources.worker))
                 .unwrap()
         );
         for (thread_index, thread) in resources.threads.iter().enumerate() {
@@ -334,7 +329,7 @@ fn declare_resources(context: &SimulatorContext) -> [WorkerResources; WORKER_COU
             context
                 .observer::<instr::Gpu>()
                 .handle_with_id(resources.gpu)
-                .declaration("GPU 0".into(), entity_ref(resources.worker))
+                .declaration("GPU 0", entity_ref(resources.worker))
                 .unwrap()
         );
         ts!(
@@ -342,7 +337,7 @@ fn declare_resources(context: &SimulatorContext) -> [WorkerResources; WORKER_COU
             context
                 .observer::<instr::GpuMemory>()
                 .handle_with_id(resources.gpu_memory)
-                .declaration("GPU 0 memory".into(), entity_ref(resources.gpu))
+                .declaration("GPU 0 memory", entity_ref(resources.gpu))
                 .unwrap()
         );
         ts!(
@@ -350,7 +345,7 @@ fn declare_resources(context: &SimulatorContext) -> [WorkerResources; WORKER_COU
             context
                 .observer::<instr::PcieChannel>()
                 .handle_with_id(resources.host_to_gpu)
-                .declaration("Host → GPU 0".into(), entity_ref(resources.gpu))
+                .declaration("Host → GPU 0", entity_ref(resources.gpu))
                 .unwrap()
         );
         ts!(
@@ -523,7 +518,7 @@ fn declare_plan(
                     query_id: entity_ref(QUERY_ID),
                     plan_id: parent_plan.map(entity_ref),
                 },
-                name.into(),
+                name,
                 edges,
                 worker.map(entity_ref),
             )
@@ -539,7 +534,7 @@ fn declare_plan(
                     entity_ref(plan.id),
                     operator.parents.iter().copied().map(entity_ref).collect(),
                     operator.instance_name.clone(),
-                    operator.type_name.into(),
+                    operator.type_name,
                     Default::default(),
                 )
                 .unwrap()
@@ -555,7 +550,7 @@ fn declare_plan(
                 context
                     .observer::<instr::Port>()
                     .handle_with_id(port_id)
-                    .declaration(entity_ref(operator_id), port_name.into())
+                    .declaration(entity_ref(operator_id), port_name)
                     .unwrap()
             );
         }
@@ -652,7 +647,7 @@ fn emit_scan_task(
     bytes: u64,
 ) {
     let task = context.observer::<instr::Task>().handle_with_id(task_id);
-    let task = ts!(start, task.queueing(name.into(), entity_ref(operator_id)));
+    let task = ts!(start, task.queueing(name, entity_ref(operator_id)));
     let task = ts!(
         start + 40_000_000,
         task.allocating(instr::EntityRef::new(
@@ -679,7 +674,7 @@ fn emit_scan_task(
     let task = ts!(
         start + 280_000_000,
         task.computing(
-            "read parquet row groups".into(),
+            "read parquet row groups",
             bytes,
             instr::EntityRef::new(thread, instr::TaskExecutorThreadUsage),
             Some(instr::EntityRef::new(
@@ -705,7 +700,7 @@ fn emit_decode_task(
     bytes: u64,
 ) {
     let task = context.observer::<instr::Task>().handle_with_id(task_id);
-    let task = ts!(start, task.queueing(name.into(), entity_ref(operator_id)));
+    let task = ts!(start, task.queueing(name, entity_ref(operator_id)));
     let task = ts!(
         start + 40_000_000,
         task.allocating(instr::EntityRef::new(
@@ -732,7 +727,7 @@ fn emit_decode_task(
     let task = ts!(
         start + 230_000_000,
         task.computing(
-            "decode columns".into(),
+            "decode columns",
             bytes,
             instr::EntityRef::new(thread, instr::TaskExecutorThreadUsage),
             None,
@@ -758,7 +753,7 @@ fn emit_gpu_task(
     bytes: u64,
 ) {
     let task = context.observer::<instr::Task>().handle_with_id(task_id);
-    let task = ts!(start, task.queueing(name.into(), entity_ref(operator_id)));
+    let task = ts!(start, task.queueing(name, entity_ref(operator_id)));
     let task = ts!(
         start + 45_000_000,
         task.allocating(instr::EntityRef::new(
@@ -769,7 +764,7 @@ fn emit_gpu_task(
     let task = ts!(
         start + 150_000_000,
         task.computing(
-            name.into(),
+            name,
             bytes,
             instr::EntityRef::new(thread, instr::TaskExecutorThreadUsage),
             Some(instr::EntityRef::new(
@@ -798,7 +793,7 @@ fn emit_shuffle_task(
     bytes: u64,
 ) {
     let task = context.observer::<instr::Task>().handle_with_id(task_id);
-    let task = ts!(start, task.queueing(name.into(), entity_ref(operator_id)));
+    let task = ts!(start, task.queueing(name, entity_ref(operator_id)));
     let task = ts!(
         start + 45_000_000,
         task.allocating(instr::EntityRef::new(
@@ -809,7 +804,7 @@ fn emit_shuffle_task(
     let task = ts!(
         start + 150_000_000,
         task.computing(
-            "partition join keys".into(),
+            "partition join keys",
             bytes,
             instr::EntityRef::new(thread, instr::TaskExecutorThreadUsage),
             Some(instr::EntityRef::new(
@@ -848,7 +843,7 @@ fn emit_output_task(
     bytes: u64,
 ) {
     let task = context.observer::<instr::Task>().handle_with_id(task_id);
-    let task = ts!(start, task.queueing(name.into(), entity_ref(operator_id)));
+    let task = ts!(start, task.queueing(name, entity_ref(operator_id)));
     let task = ts!(
         start + 45_000_000,
         task.allocating(instr::EntityRef::new(
@@ -859,7 +854,7 @@ fn emit_output_task(
     let task = ts!(
         start + 150_000_000,
         task.computing(
-            "assemble result".into(),
+            "assemble result",
             bytes,
             instr::EntityRef::new(thread, instr::TaskExecutorThreadUsage),
             Some(instr::EntityRef::new(
@@ -889,7 +884,7 @@ fn emit_output_task(
     let task = ts!(
         start + 900_000_000,
         task.computing(
-            "finalize output".into(),
+            "finalize output",
             0,
             instr::EntityRef::new(thread, instr::TaskExecutorThreadUsage),
             Some(instr::EntityRef::new(
