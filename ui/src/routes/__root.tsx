@@ -1,11 +1,18 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { createRootRoute, Link, Outlet, type ErrorComponentProps } from '@tanstack/react-router';
+import {
+  createRootRoute,
+  Link,
+  Outlet,
+  useMatch,
+  type ErrorComponentProps,
+} from '@tanstack/react-router';
 import { TanStackRouterDevtools } from '@tanstack/react-router-devtools';
 import { ThemeProvider } from '@/contexts/ThemeContext';
 import { ThemeToggle } from '@/components/ThemeToggle';
 import { NavBarNavigator } from '@/components/NavBarNavigator';
+import { QueryStatisticsRow } from '@/components/QueryStatisticsRow';
 import { Button, Toaster } from '@quent/components';
 
 function AppNav() {
@@ -70,11 +77,18 @@ function RootNotFoundComponent() {
 }
 
 function RootComponent() {
+  const queryMatch = useMatch({
+    from: '/profile/engine/$engineId/query/$queryId',
+    shouldThrow: false,
+  });
+  const bundle = queryMatch?.status === 'success' ? queryMatch.loaderData?.bundle : undefined;
+
   return (
     <>
       <ThemeProvider>
         <div className="flex h-screen flex-col overflow-hidden bg-background">
           <AppNav />
+          {bundle && <QueryStatisticsRow bundle={bundle} />}
           <main className="min-h-0 w-full flex-1">
             <Outlet />
           </main>
