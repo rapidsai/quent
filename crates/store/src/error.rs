@@ -11,6 +11,8 @@ use uuid::Uuid;
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
+    #[error("entity ID must not be nil")]
+    NilEntityId,
     #[error("entity {0} has no events")]
     EmptyEventSequence(Uuid),
     #[error("multiple occurrences of once-event `{event_name}`")]
