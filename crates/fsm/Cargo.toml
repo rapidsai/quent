@@ -4,9 +4,14 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+[features]
+analysis = ["dep:quent-events", "dep:quent-time"]
+
 [dependencies]
 quent-schema = { path = "../schema", features = ["serde", "visitor"] }
 quent-constraints = { path = "../constraints" }
+quent-events = { workspace = true, optional = true }
+quent-time = { workspace = true, optional = true }
 petgraph.workspace = true
 serde = { workspace = true }
 serde_json.workspace = true
