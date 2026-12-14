@@ -167,7 +167,9 @@ impl<'a> ResourceTimelineBuilder<'a> {
     /// # Errors
     ///
     /// Returns [`UnknownCapacity`] if a value names an undeclared capacity.
-    /// Values processed before the unknown capacity remain applied.
+    /// Values processed before the unknown capacity remain applied, so retrying
+    /// the full claim can count those values twice. Only successful calls can
+    /// add an entry to `long_entities`.
     pub fn try_push(
         &mut self,
         entity_id: Uuid,
@@ -230,7 +232,9 @@ where
     /// # Errors
     ///
     /// Returns [`UnknownCapacity`] if a value names an undeclared capacity.
-    /// Values processed before the unknown capacity remain applied.
+    /// Values processed before the unknown capacity remain applied, so retrying
+    /// the full claim can count those values twice. Only successful calls can
+    /// add an entry to `long_entities`.
     pub fn try_push(
         &mut self,
         key: K,
@@ -297,6 +301,53 @@ mod tests {
         let oversized = config(0, 1, MAX_TIMELINE_BINS + 1);
         assert!(ResourceTimelineBuilder::try_new(&[], oversized, None).is_err());
         assert!(ResourceTimelineByKeyBuilder::<&str>::try_new(&[], oversized, None).is_err());
+    }
+
+    #[test]
+    fn unknown_capacity_preserves_earlier_values_only() {
+        let capacities = [
+            capacity("bytes", CapacityKind::Occupancy),
+            capacity("slots", CapacityKind::Occupancy),
+        ];
+        let config = config(0, 20, 2);
+        let failed_id = Uuid::from_u128(1);
+        let valid_id = Uuid::from_u128(2);
+        let invalid = [value("bytes", 5), value("unknown", 1), value("slots", 7)];
+        let mut plain = ResourceTimelineBuilder::try_new(&capacities, config, Some(5)).unwrap();
+        let mut keyed =
+            ResourceTimelineByKeyBuilder::try_new(&capacities, config, Some(5)).unwrap();
+
+        assert_eq!(
+            plain
+                .try_push(failed_id, span(0, 10), invalid)
+                .unwrap_err()
+                .0,
+            "unknown"
+        );
+        assert_eq!(
+            keyed
+                .try_push("running", failed_id, span(0, 10), invalid)
+                .unwrap_err()
+                .0,
+            "unknown"
+        );
+
+        plain
+            .try_push(valid_id, span(10, 20), [value("bytes", 2)])
+            .unwrap();
+        keyed
+            .try_push("running", valid_id, span(10, 20), [value("bytes", 2)])
+            .unwrap();
+
+        let plain = plain.build();
+        assert_eq!(plain.data["bytes"], [5.0, 2.0]);
+        assert!(!plain.data.contains_key("slots"));
+        assert_eq!(plain.long_entities, [valid_id]);
+
+        let keyed = keyed.build();
+        assert_eq!(keyed.data[&("running", "bytes")], [5.0, 2.0]);
+        assert!(!keyed.data.contains_key(&("running", "slots")));
+        assert_eq!(keyed.long_entities, [valid_id]);
     }
 
     #[test]
