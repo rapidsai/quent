@@ -200,6 +200,7 @@ export {
   computeEdgeWidthConfig,
 } from './query-engine/query-plan/dagFieldProcessing';
 export {
+  getAllPlanNodes,
   getPlanDAG,
   getTreeData,
   getSelectedOperatorCountsByPlan,

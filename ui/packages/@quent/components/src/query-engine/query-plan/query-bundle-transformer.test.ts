@@ -12,6 +12,7 @@ import type {
   Worker,
 } from '@quent/utils/query-engine';
 import {
+  getAllPlanNodes,
   getPlanDAG,
   getSelectedOperatorCountsByPlan,
   getTreeData,
@@ -243,6 +244,49 @@ describe('getSelectedOperatorCountsByPlan', () => {
 });
 
 // ---- getPlanDAG ------------------------------------------------------------
+
+describe('getAllPlanNodes', () => {
+  const twoPlanBundle = () => {
+    const operators = {
+      a1: makeOperator('a1', { typeName: 'Scan', planId: 'p1' }),
+      a2: makeOperator('a2', { typeName: 'Join', planId: 'p1' }),
+      b1: makeOperator('b1', { typeName: 'Scan', planId: 'p2' }),
+      b2: makeOperator('b2', { typeName: 'Join', planId: 'p2' }),
+    };
+    const ports = {
+      pa1: makePort('pa1', 'a1'),
+      pa2: makePort('pa2', 'a2'),
+      pb1: makePort('pb1', 'b1'),
+      pb2: makePort('pb2', 'b2'),
+    };
+    const plans = {
+      p1: makePlan('p1', { edges: [{ source: 'pa1', target: 'pa2' }] }),
+      p2: makePlan('p2', { edges: [{ source: 'pb1', target: 'pb2' }] }),
+    };
+    return makeBundle(plans, { operators, ports });
+  };
+
+  it('returns the nodes of every plan, not only one', () => {
+    const ids = getAllPlanNodes(twoPlanBundle()).map(node => node.id);
+    expect(ids.sort()).toEqual(['a1', 'a2', 'b1', 'b2']);
+  });
+
+  it('lists a node once when several plans reference the same operator', () => {
+    const bundle = twoPlanBundle();
+    bundle.entities.plans.p2 = makePlan('p2', {
+      edges: [
+        { source: 'pb1', target: 'pb2' },
+        { source: 'pa1', target: 'pb2' },
+      ],
+    });
+    const ids = getAllPlanNodes(bundle).map(node => node.id);
+    expect(ids.filter(id => id === 'a1')).toHaveLength(1);
+  });
+
+  it('throws for an invalid bundle', () => {
+    expect(() => getAllPlanNodes(makeBundle({}))).toThrow('Invalid QueryBundle format');
+  });
+});
 
 describe('getPlanDAG', () => {
   it('throws for an invalid bundle', () => {

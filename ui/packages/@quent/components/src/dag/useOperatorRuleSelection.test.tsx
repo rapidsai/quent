@@ -118,6 +118,22 @@ describe('useOperatorRuleSelection', () => {
     expect(hook.result.current.ruleSelection.selectedNodeCount).toBe(1);
   });
 
+  it('counts a matched node that was already clicked', () => {
+    const { hook, setRule } = setup();
+    act(() =>
+      hook.result.current.apply({
+        type: 'add',
+        selectionId: 'scan-1',
+        label: 'scan-1',
+        operatorIds: ['scan-1'],
+        selectedData: { nodeId: 'scan-1', label: 'scan-1', operationType: 'Scan' } as never,
+        detailAttention: 'none',
+      })
+    );
+    setRule({ typeNames: ['Scan'] });
+    expect(hook.result.current.ruleSelection.selectedNodeCount).toBe(2);
+  });
+
   it('resets the rule when the selection is cleared', () => {
     const { hook, selectedIds, setRule } = setup();
     setRule({ typeNames: ['Scan'] });

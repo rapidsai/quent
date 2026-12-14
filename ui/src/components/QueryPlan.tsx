@@ -46,7 +46,7 @@ import {
   computeEdgeWidthConfig,
   computeEdgeColoring,
 } from '@quent/components';
-import { DataText } from '@quent/components';
+import { DataText, getAllPlanNodes } from '@quent/components';
 import { useTheme, THEME_DARK } from '@/contexts/ThemeContext';
 
 // Keep the visualization dependencies out of the initial query-page chunk.
@@ -119,7 +119,19 @@ export function QueryPlan({ queryId, engineId }: { queryId: string; engineId: st
   useDagEdgeColoring(dagData.edges, computeEdgeColoring);
   const operatorStatFields = useOperatorStatFields(dagData.nodes);
   const portStatFields = usePortStatFields(dagData.edges);
-  const { operators: ruleOperators, selectedNodeCount } = useOperatorRuleSelection(dagData.nodes);
+  // Rules cover every plan in the query, so switching plans never changes what they match.
+  const allPlanNodes = useMemo(() => {
+    try {
+      return queryBundle ? getAllPlanNodes(queryBundle) : [];
+    } catch (error) {
+      console.error('Error collecting nodes from all plans:', error);
+      return [];
+    }
+  }, [queryBundle]);
+  const { operators: ruleOperators, selectedNodeCount } = useOperatorRuleSelection(
+    allPlanNodes,
+    dagData.nodes
+  );
 
   const handlePlanSelect = (item: QueryPlanDataItem) => setPlanId(item.id);
   const closeDagPanel = useCallback(() => setOpenDagPanel(null), []);

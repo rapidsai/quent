@@ -13,7 +13,7 @@ import {
   type RuleOperator,
 } from '@quent/hooks';
 import type { DAGNode } from '@quent/utils';
-import { operatorSelectionFromNode } from './dagSelection';
+import { getOperatorIds, operatorSelectionFromNode } from './dagSelection';
 import { nodesToRuleOperators } from './ruleOperators';
 
 function sameMembers(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
@@ -23,9 +23,13 @@ function sameMembers(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
 /**
  * Applies the active selection rule to the DAG: matched nodes join the
  * selection next to anything the user clicked. Mount it somewhere that stays
- * alive while the settings popover is closed.
+ * alive while the settings popover is closed. `nodes` is every node the rule
+ * applies to; `visibleNodes` is the subset the count is reported for.
  */
-export function useOperatorRuleSelection(nodes: readonly DAGNode[]): {
+export function useOperatorRuleSelection(
+  nodes: readonly DAGNode[],
+  visibleNodes: readonly DAGNode[] = nodes
+): {
   operators: RuleOperator[];
   selectedNodeCount: number;
 } {
@@ -74,10 +78,19 @@ export function useOperatorRuleSelection(nodes: readonly DAGNode[]): {
     }
   }, [match, nodesById, selection, tracked, applySelectionAction, setTracked]);
 
-  const selectedNodeCount = useMemo(
-    () => [...tracked].filter(id => selection.selections.has(id)).length,
-    [tracked, selection]
-  );
+  // The DAG highlights a node when any of its operators is selected, so a node of this plan can
+  // be lit by a rule match from another plan. Count the nodes on screen the same way.
+  const selectedNodeCount = useMemo(() => {
+    const matchedOperatorIds = new Set<string>();
+    for (const node of nodes) {
+      if (match.nodeIds.has(node.id) && selection.selections.has(node.id)) {
+        getOperatorIds(node).forEach(id => matchedOperatorIds.add(id));
+      }
+    }
+    return visibleNodes.filter(node =>
+      [...getOperatorIds(node)].some(id => matchedOperatorIds.has(id))
+    ).length;
+  }, [nodes, visibleNodes, match, selection]);
 
   return { operators, selectedNodeCount };
 }
