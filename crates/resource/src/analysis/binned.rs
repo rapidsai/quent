@@ -167,6 +167,7 @@ impl<'a> ResourceTimelineBuilder<'a> {
     /// # Errors
     ///
     /// Returns [`UnknownCapacity`] if a value names an undeclared capacity.
+    /// Values processed before the unknown capacity remain applied.
     pub fn try_push(
         &mut self,
         entity_id: Uuid,
@@ -229,6 +230,7 @@ where
     /// # Errors
     ///
     /// Returns [`UnknownCapacity`] if a value names an undeclared capacity.
+    /// Values processed before the unknown capacity remain applied.
     pub fn try_push(
         &mut self,
         key: K,
