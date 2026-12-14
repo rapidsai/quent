@@ -39,8 +39,10 @@ where
     ///
     /// # Errors
     ///
-    /// Returns [`Error::EntityIndex`] with [`Error::DuplicateOnceEvent`] as its
-    /// source if an entity emits a once-event more than once.
+    /// Returns:
+    /// - [`Error::NilEntityId`] if an event has a nil entity ID, or
+    /// - [`Error::EntityIndex`] with [`Error::DuplicateOnceEvent`] as its source
+    ///   if an entity emits a once-event more than once.
     ///
     /// # Performance notes
     ///
@@ -57,8 +59,9 @@ where
     ///
     /// # Errors
     ///
-    /// Returns the first loader error and stops reading events. Indexing rejects
-    /// duplicate once-events after all events have been read successfully.
+    /// Stops reading at the first loader error or event with a nil entity ID.
+    /// If reading succeeds, indexing rejects duplicate once-events. Store
+    /// errors are converted to the loader's error type.
     pub fn try_from_loader<L>(loader: &L) -> Result<Self, L::Error>
     where
         L: EventLoader<E> + ?Sized,
@@ -78,6 +81,9 @@ where
                 timestamp,
                 data,
             } = event?;
+            if id.is_nil() {
+                return Err(Error::NilEntityId.into());
+            }
             entities
                 .entry(id)
                 .or_default()
@@ -319,6 +325,7 @@ mod tests {
     }
 
     struct TestLoader {
+        id: Uuid,
         fail_open: bool,
         fail_read: bool,
         duplicate_once: bool,
@@ -334,7 +341,7 @@ mod tests {
             if self.fail_open {
                 return Err(TestError::Open);
             }
-            let id = Uuid::from_u128(1);
+            let id = self.id;
             let payload = if self.duplicate_once { "once" } else { "late" };
             let events = [
                 Ok(Event::new(id, 2, TaskEvent(payload))),
@@ -360,6 +367,7 @@ mod tests {
     #[test]
     fn loads_and_groups_events_without_losing_equal_timestamp_order() {
         let loader = TestLoader {
+            id: Uuid::from_u128(1),
             fail_open: false,
             fail_read: false,
             duplicate_once: false,
@@ -385,6 +393,7 @@ mod tests {
     fn propagates_loader_errors_and_stops_at_the_first_read_failure() {
         for (fail_open, expected, reads) in [(true, "open failed", 0), (false, "read failed", 2)] {
             let loader = TestLoader {
+                id: Uuid::from_u128(1),
                 fail_open,
                 fail_read: true,
                 duplicate_once: false,
@@ -398,8 +407,25 @@ mod tests {
     }
 
     #[test]
+    fn loader_stops_reading_at_nil_entity_id() {
+        let loader = TestLoader {
+            id: Uuid::nil(),
+            fail_open: false,
+            fail_read: true,
+            duplicate_once: false,
+            reads: Rc::default(),
+        };
+        assert!(matches!(
+            NativeStore::<Task>::try_from_loader(&loader),
+            Err(TestError::Index(Error::NilEntityId))
+        ));
+        assert_eq!(loader.reads.get(), 1);
+    }
+
+    #[test]
     fn loader_construction_propagates_duplicate_once_errors() {
         let loader = TestLoader {
+            id: Uuid::from_u128(1),
             fail_open: false,
             fail_read: false,
             duplicate_once: true,
@@ -414,6 +440,15 @@ mod tests {
                 && matches!(*source, Error::DuplicateOnceEvent { event_name: "once" })
         ));
         assert_eq!(loader.reads.get(), 4);
+    }
+
+    #[test]
+    fn rejects_nil_entity_id() {
+        let event = Event::new(Uuid::nil(), 1, TaskEvent("early"));
+        assert!(matches!(
+            NativeStore::<Task>::try_from_events([event]),
+            Err(Error::NilEntityId)
+        ));
     }
 
     #[test]
