@@ -17,6 +17,8 @@ const operator = (id: string, typeName: string, plan: string, worker?: string): 
   plan,
   worker,
   stats: {},
+  nodePlan: plan,
+  nodeStats: {},
 });
 
 const operators = [

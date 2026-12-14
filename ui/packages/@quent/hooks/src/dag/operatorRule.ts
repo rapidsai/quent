@@ -42,6 +42,10 @@ export interface RuleOperator {
   plan: string;
   worker?: string;
   stats: Readonly<Record<string, number>>;
+  /** The plan the node itself belongs to; Top N ranks nodes within it. */
+  nodePlan: string;
+  /** The node's own statistics, or the sum over its related operators for a rolled-up node. */
+  nodeStats: Readonly<Record<string, number>>;
 }
 
 export interface OperatorRuleMatch {
@@ -133,8 +137,39 @@ function mediansByType(valued: readonly ValuedOperator[]): Map<string, number> {
 }
 
 /**
+ * Ranks nodes, not operators: each node counts once with its own value (the sum
+ * of its operators for a rolled-up node), and the top N are taken within each plan.
+ */
+function topNodesPerPlan(
+  candidates: readonly RuleOperator[],
+  field: string,
+  limit: number
+): Set<string> {
+  const count = Math.max(0, Math.floor(limit));
+  const nodes = new Map<string, { plan: string; value: number }>();
+  for (const { nodeId, nodePlan, nodeStats } of candidates) {
+    const value = nodeStats[field];
+    if (!nodes.has(nodeId) && value !== undefined && Number.isFinite(value)) {
+      nodes.set(nodeId, { plan: nodePlan, value });
+    }
+  }
+  const byPlan = new Map<string, Array<{ nodeId: string; value: number }>>();
+  for (const [nodeId, { plan, value }] of nodes) {
+    byPlan.set(plan, [...(byPlan.get(plan) ?? []), { nodeId, value }]);
+  }
+  return new Set(
+    [...byPlan.values()].flatMap(entries =>
+      [...entries]
+        .sort((a, b) => b.value - a.value)
+        .slice(0, count)
+        .map(entry => entry.nodeId)
+    )
+  );
+}
+
+/**
  * The candidate ids that satisfy one statistic condition. Top N ranks among the
- * candidates of each plan separately, so every plan gets its own top N. The type median is measured across the whole query, so
+ * nodes of each plan separately, so every plan gets its own top N. The type median is measured across the whole query, so
  * other filters never move what counts as a typical operator.
  */
 function operatorsPassingCondition(
@@ -150,18 +185,13 @@ function operatorsPassingCondition(
     case STAT_CONDITION_MODE.LESS_THAN:
       return new Set(withValue.filter(e => e.value < condition.value).map(e => e.operator.id));
     case STAT_CONDITION_MODE.TOP_N: {
-      const count = Math.max(0, Math.floor(condition.value));
-      const byPlan = new Map<string, ValuedOperator[]>();
-      for (const entry of withValue) {
-        byPlan.set(entry.operator.plan, [...(byPlan.get(entry.operator.plan) ?? []), entry]);
-      }
-      const ranked = [...byPlan.values()].flatMap(entries =>
-        [...entries].sort((a, b) => b.value - a.value).slice(0, count)
-      );
-      return new Set(ranked.map(e => e.operator.id));
+      const topNodeIds = topNodesPerPlan(candidates, condition.field, condition.value);
+      return new Set(candidates.filter(e => topNodeIds.has(e.nodeId)).map(e => e.id));
     }
     case STAT_CONDITION_MODE.ABOVE_MEDIAN: {
-      const medians = mediansByType(withStatValue(allOperators, condition.field));
+      // A physical operator can also sit inside a logical node, so count each one once.
+      const uniqueOperators = [...new Map(allOperators.map(e => [e.id, e] as const)).values()];
+      const medians = mediansByType(withStatValue(uniqueOperators, condition.field));
       return new Set(
         withValue
           .filter(

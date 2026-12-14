@@ -57,6 +57,17 @@ describe('nodesToRuleOperators', () => {
     expect(nodesToRuleOperators([plainNode])[0].plan).toBe('p1');
   });
 
+  it('gives every operator of a rolled-up node the node plan and summed statistics', () => {
+    const result = nodesToRuleOperators([rolledUpNode]);
+    expect(result.map(operator => operator.nodePlan)).toEqual(['p1', 'p1']);
+    expect(result.map(operator => operator.nodeStats)).toEqual([{ rows: 30 }, { rows: 30 }]);
+  });
+
+  it('prefers the node own statistics over a sum', () => {
+    const [only] = nodesToRuleOperators([plainNode]);
+    expect(only.nodeStats).toEqual({ rows: 7 });
+  });
+
   it('treats a node without related operators as a single operator', () => {
     const [only] = nodesToRuleOperators([plainNode]);
     expect(only).toMatchObject({

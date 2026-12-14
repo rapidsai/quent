@@ -24,6 +24,8 @@ const op = (
   plan: 'plan-a',
   worker: 'worker-1',
   stats,
+  nodePlan: extra.plan ?? 'plan-a',
+  nodeStats: stats,
   ...extra,
 });
 
@@ -36,8 +38,8 @@ const operators: RuleOperator[] = [
   op('scan-1', 'n1', 'Scan', { rows: 100 }),
   op('scan-2', 'n2', 'Scan', { rows: 900 }, { plan: 'plan-b', worker: 'worker-2' }),
   op('join-1', 'n3', 'Join', { rows: 50 }),
-  op('join-2a', 'n4', 'Join', { rows: 10 }),
-  op('join-2b', 'n4', 'Join', { rows: 5000 }),
+  op('join-2a', 'n4', 'Join', { rows: 10 }, { nodeStats: { rows: 5010 } }),
+  op('join-2b', 'n4', 'Join', { rows: 5000 }, { nodeStats: { rows: 5010 } }),
 ];
 
 describe('isOperatorRuleEmpty', () => {
@@ -94,6 +96,60 @@ describe('matchOperatorRule', () => {
     // plan-a ranks join-2b (5000) and scan-1 (100); plan-b has only scan-2.
     const top = rule({ statConditions: [{ field: 'rows', mode: 'topN', value: 2 }] });
     expect(matchOperatorRule(top, operators).nodeIds).toEqual(new Set(['n4', 'n1', 'n2']));
+  });
+
+  it('ranks a rolled-up node by the sum of its operators, not by one operator', () => {
+    // Node L sums to 300 from three operators of 100; node M has one operator of 200.
+    const rolled = [
+      op('l1', 'L', 'Join', { rows: 100 }, { plan: 'logical', nodeStats: { rows: 300 } }),
+      op(
+        'l2',
+        'L',
+        'Join',
+        { rows: 100 },
+        { plan: 'physical-1', nodePlan: 'logical', nodeStats: { rows: 300 } }
+      ),
+      op(
+        'l3',
+        'L',
+        'Join',
+        { rows: 100 },
+        { plan: 'physical-2', nodePlan: 'logical', nodeStats: { rows: 300 } }
+      ),
+      op('m1', 'M', 'Scan', { rows: 200 }, { plan: 'logical', nodeStats: { rows: 200 } }),
+    ];
+    const top = rule({ statConditions: [{ field: 'rows', mode: 'topN', value: 1 }] });
+    expect(matchOperatorRule(top, rolled).nodeIds).toEqual(new Set(['L']));
+  });
+
+  it('ranks each plan separately and counts a shared operator once per node', () => {
+    // The same physical operator `p` sits in its physical node and in a logical node.
+    const shared = [
+      op('p', 'phys', 'Scan', { rows: 10 }, { plan: 'physical', nodeStats: { rows: 10 } }),
+      op('q', 'phys-2', 'Scan', { rows: 5 }, { plan: 'physical', nodeStats: { rows: 5 } }),
+      op(
+        'p',
+        'log',
+        'Scan',
+        { rows: 10 },
+        { plan: 'physical', nodePlan: 'logical', nodeStats: { rows: 10 } }
+      ),
+    ];
+    const top = rule({ statConditions: [{ field: 'rows', mode: 'topN', value: 1 }] });
+    expect(matchOperatorRule(top, shared).nodeIds).toEqual(new Set(['phys', 'log']));
+  });
+
+  it('does not count a shared operator twice when taking the type median', () => {
+    // Unique Scan values are [10, 20, 30] with median 20. Counting the shared 10 twice would
+    // give [10, 10, 20, 30], a median of 15, and wrongly let the 20 operator through.
+    const dup = [
+      op('a', 'n1', 'Scan', { rows: 10 }),
+      op('a', 'n1-logical', 'Scan', { rows: 10 }, { nodePlan: 'logical' }),
+      op('b', 'n2', 'Scan', { rows: 20 }),
+      op('c', 'n3', 'Scan', { rows: 30 }),
+    ];
+    const above = rule({ statConditions: [{ field: 'rows', mode: 'aboveMedian', value: 1 }] });
+    expect(matchOperatorRule(above, dup).nodeIds).toEqual(new Set(['n3']));
   });
 
   it('selects operators above a multiple of their type median', () => {

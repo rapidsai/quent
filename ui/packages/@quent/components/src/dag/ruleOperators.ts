@@ -19,6 +19,21 @@ function numericStats(set: DAGStatisticSet | undefined): Record<string, number> 
   return stats;
 }
 
+/** The node's own numbers, or the sum over its related operators when it has none of its own. */
+function nodeStatistics(metadata: NodeMetadata): Record<string, number> {
+  const own = numericStats(metadata.operatorStatistics);
+  if (Object.keys(own).length > 0 || !metadata.relatedOperatorStatistics?.length) {
+    return own;
+  }
+  const sums: Record<string, number> = {};
+  for (const set of metadata.relatedOperatorStatistics) {
+    for (const [key, value] of Object.entries(numericStats(set))) {
+      sums[key] = (sums[key] ?? 0) + value;
+    }
+  }
+  return sums;
+}
+
 function toRuleOperator(
   node: DAGNode,
   metadata: NodeMetadata,
@@ -33,6 +48,9 @@ function toRuleOperator(
     plan: metadata.operatorPlanLabels?.[operator.id] ?? operator.plan_id ?? '',
     worker: metadata.operatorWorkerLabels?.[operator.id],
     stats: numericStats(statistics),
+    nodePlan:
+      metadata.operatorPlanLabels?.[node.id] ?? metadata.rawNode?.plan_id ?? operator.plan_id ?? '',
+    nodeStats: nodeStatistics(metadata),
   };
 }
 
