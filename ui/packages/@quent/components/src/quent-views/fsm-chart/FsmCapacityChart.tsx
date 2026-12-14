@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useMemo, useState } from 'react';
-import { bigintToChartNumber, formatBytes, formatQuantity } from '@quent/utils';
+import { bigintToChartNumber, formatQuantity } from '@quent/utils';
 import { echarts } from '../../lib/echarts';
 import { EChartsReactCore } from '../../lib/echartsReactCore';
 import { useChartResize } from '../../lib/useChartResize';
@@ -132,7 +132,7 @@ export function FsmCapacityChart({
         const spec = capDecl?.quantity ? quantitySpecs[capDecl.quantity] : undefined;
         const statLabel = spec?.symbol ? `${name} (${spec.symbol})` : name;
         const formatter: (v: number | bigint) => string =
-          capDecl && spec ? v => formatQuantity(v, spec, capDecl.kind) : v => formatBytes(v);
+          capDecl && spec ? v => formatQuantity(v, spec, capDecl.kind) : String;
         capacities.push({ name, statLabel, data, rawData, formatter });
       });
       if (capacities.length > 0) {
@@ -224,8 +224,7 @@ export function FsmCapacityChart({
         axisLabel: {
           show: true,
           fontSize: 9,
-          formatter: (v: number) =>
-            activeCapacity ? activeCapacity.formatter(v) : formatBytes(v, 0),
+          formatter: activeCapacity?.formatter ?? String,
         },
         splitLine: { show: true, lineStyle: { opacity: 0.25 } },
         minInterval: 1,
