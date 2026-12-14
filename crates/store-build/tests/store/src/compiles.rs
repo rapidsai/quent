@@ -6,3 +6,12 @@
 #![allow(unused_imports, dead_code)]
 
 include!(concat!(env!("OUT_DIR"), "/compile_options.rs"));
+
+mod empty {
+    include!(concat!(env!("OUT_DIR"), "/empty.rs"));
+}
+
+#[test]
+fn builds_empty_model_store_from_no_events() {
+    empty::EmptyStore::try_from_events([]).unwrap();
+}
