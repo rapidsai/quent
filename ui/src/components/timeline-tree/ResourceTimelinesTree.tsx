@@ -160,9 +160,11 @@ export function useResourceTimelinesTreeModel({
         : new Set<string>(),
     [resourceFilter.showOthers, resourceFilterResult.directMatchIds, resourceFilterResult.isActive]
   );
+  const rootLeafType =
+    'Resource' in resourceTree ? entities.resources[rootItem.id]?.type_name : undefined;
   const resourceTypeOptions = useMemo(
-    () => [...(rootItem.availableResourceTypes ?? [])].sort(),
-    [rootItem.availableResourceTypes]
+    () => [...(rootItem.availableResourceTypes ?? (rootLeafType ? [rootLeafType] : []))].sort(),
+    [rootItem.availableResourceTypes, rootLeafType]
   );
   const fsmTypeOptions = useMemo(
     () => [...entities.recorded_fsm_paths].sort(),

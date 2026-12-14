@@ -901,6 +901,25 @@ describe('QueryResourceTree — resource filtering', () => {
     vi.mocked(clientApi.fetchBulkTimelines).mockResolvedValue({ entries: {} } as never);
   });
 
+  it('offers the root resource type when the tree has a single resource', async () => {
+    const bundle = makeBundle();
+    bundle.resource_tree = { Resource: { Resource: RESOURCE_ID } };
+    const store = createStore();
+    const { getByRole } = renderWithQuery(
+      <JotaiProvider store={store}>
+        <QueryResourceTree engineId={ENGINE_ID} queryBundle={bundle} />
+      </JotaiProvider>
+    );
+
+    const user = userEvent.setup();
+    await user.click(getByRole('button', { name: 'Resource filters' }));
+    await user.click(getByRole('combobox', { name: 'Filter by resource type' }));
+    await user.click(getByRole('option', { name: RESOURCE_TYPE }));
+
+    expect(store.get(resourceFilterAtom).resourceTypes).toEqual([RESOURCE_TYPE]);
+    expect(capturedTreeData[0]?.id).toBe(RESOURCE_ID);
+  });
+
   it('shows matching resources without nonmatching ancestor rows', async () => {
     const store = createStore();
     store.set(resourceFilterAtom, {
