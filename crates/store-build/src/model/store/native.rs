@@ -177,7 +177,7 @@ fn generate_from_events(
         quote! {
             for event in events {
                 match event.data {
-                    #(#patterns => #builders.push(::quent_store::events::Event::new(event.id, event.timestamp, payload)),)*
+                    #(#patterns => #builders.try_push(::quent_store::events::Event::new(event.id, event.timestamp, payload))?,)*
                 }
             }
         }
@@ -190,7 +190,8 @@ fn generate_from_events(
         ///
         /// # Errors
         ///
-        /// Returns an error if event indexing fails, including duplicate once-events.
+        /// Stops at the first event with a nil entity ID. If all IDs are valid,
+        /// returns an error if indexing fails, including duplicate once-events.
         pub fn try_from_events(events: impl ::core::iter::IntoIterator<Item = ::quent_store::events::Event<#name>>) -> ::quent_store::Result<Self> {
             #(let mut #builders = ::quent_store::entity::native::NativeStoreBuilder::<#markers>::default();)*
             #route_events

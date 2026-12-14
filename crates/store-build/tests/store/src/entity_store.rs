@@ -210,6 +210,16 @@ fn rejects_duplicates_including_equal_timestamps_and_empty_payloads() {
     }
 }
 
+#[test]
+fn rejects_nil_entity_id_from_combined_events() {
+    let result = ScopedEventsStore::try_from_events([Event::new(
+        Uuid::nil(),
+        0,
+        WorkerEvent::ParentId.into(),
+    )]);
+    assert!(matches!(result, Err(Error::NilEntityId)));
+}
+
 // Checks a sole multi-event type returns every occurrence in timestamp order.
 #[test]
 fn a_sole_multi_event_still_returns_all_occurrences() {
