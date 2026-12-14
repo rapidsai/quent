@@ -165,7 +165,10 @@ export async function runDoctor(
     );
   }
   if (!data.healthy) {
-    process.exitCode = cliExitCodes.connectivity;
+    const connectivityFailed = checks.some(
+      check => check.id === 'local-api' && check.status === 'fail'
+    );
+    process.exitCode = connectivityFailed ? cliExitCodes.connectivity : cliExitCodes.internal;
   }
   return checks;
 }

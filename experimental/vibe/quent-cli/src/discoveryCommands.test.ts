@@ -3,6 +3,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as askSelection from './askSelection';
+import { setNonInteractive } from './cliContext';
 import { enginesCommand, queriesCommand } from './discoveryCommands';
 import type { QuentOpenDbHandle } from './quentOpenDb';
 import {
@@ -12,6 +13,7 @@ import {
 } from './querySources';
 
 afterEach(() => {
+  setNonInteractive(false);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -168,13 +170,19 @@ describe('agent discovery commands', () => {
     );
   });
 
-  it('requires an explicit engine before issuing a JSON query request', async () => {
+  it('requires an explicit engine before issuing a JSON or non-interactive query request', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(queriesCommand.run(['--json'])).rejects.toThrow(
-      'JSON mode requires explicit --engine'
-    );
+    await expect(queriesCommand.run(['--json'])).rejects.toMatchObject({
+      code: 'missing_selection',
+      message: expect.stringContaining('JSON mode requires explicit --engine'),
+    });
+    setNonInteractive(true);
+    await expect(queriesCommand.run([])).rejects.toMatchObject({
+      code: 'missing_selection',
+      message: expect.stringContaining('Non-interactive mode requires explicit --engine'),
+    });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -182,12 +190,18 @@ describe('agent discovery commands', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(queriesCommand.run(['--engine', 'engine-1', '--db', '--json'])).rejects.toThrow(
-      'JSON mode requires explicit --db-run values instead of --db.'
-    );
+    await expect(
+      queriesCommand.run(['--engine', 'engine-1', '--db', '--json'])
+    ).rejects.toMatchObject({
+      code: 'missing_selection',
+      message: 'JSON mode requires explicit --db-run values instead of --db.',
+    });
     await expect(
       queriesCommand.run(['--engine', 'engine-1', '--db', '--db-run', '   ', '--json'])
-    ).rejects.toThrow('JSON mode requires explicit --db-run values instead of --db.');
+    ).rejects.toMatchObject({
+      code: 'missing_selection',
+      message: 'JSON mode requires explicit --db-run values instead of --db.',
+    });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

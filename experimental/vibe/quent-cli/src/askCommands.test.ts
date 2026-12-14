@@ -41,6 +41,7 @@ describe('ask command dispatcher', () => {
       'pixi run quent operator-statistics-summary'
     );
     expect(getAskCommand('query-diff').usage).toContain('pixi run quent query-diff');
+    expect(getAskCommand('query-diff').usage).toContain('--[no-]combined-table');
   });
 
   it('supports database-backed sources in every command', () => {
@@ -135,6 +136,37 @@ describe('ask command dispatcher', () => {
       setNonInteractive(false);
       vi.unstubAllGlobals();
       write.mockRestore();
+    }
+  });
+
+  it('fails fast on missing required flags in non-interactive mode without contacting sources', async () => {
+    const fetch = vi.fn();
+    const command = createQuestionCommand({
+      metadata: {
+        ...operatorFactsMetadata,
+        parameters: [
+          ...operatorFactsMetadata.parameters,
+          { name: 'resource', required: true, description: 'Resource ID.' },
+        ],
+      },
+      run: vi.fn(),
+      formatHuman: vi.fn(),
+    });
+    vi.stubGlobal('fetch', fetch);
+    setNonInteractive(true);
+
+    try {
+      for (const args of [
+        ['--api-base', 'http://local.test/api', '--query', 'q1', '--resource', 'r1', '--json'],
+        ['--api-base', 'http://local.test/api', '--engine', 'e1', '--resource', 'r1', '--json'],
+        ['--api-base', 'http://local.test/api', '--engine', 'e1', '--query', 'q1', '--json'],
+      ]) {
+        await expect(command.run(args)).rejects.toMatchObject({ code: 'missing_selection' });
+      }
+      expect(fetch).not.toHaveBeenCalled();
+    } finally {
+      setNonInteractive(false);
+      vi.unstubAllGlobals();
     }
   });
 

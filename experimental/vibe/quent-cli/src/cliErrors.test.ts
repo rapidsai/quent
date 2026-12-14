@@ -13,7 +13,7 @@ describe('CLI errors', () => {
     });
   });
 
-  it('classifies connectivity and trust failures', () => {
+  it('classifies connectivity and trust failures without false positives', () => {
     expect(classifyCliError(new Error('API Error: 503'))).toMatchObject({
       code: 'connectivity',
       exitCode: 5,
@@ -21,6 +21,18 @@ describe('CLI errors', () => {
     expect(classifyCliError(new Error('remote trust denied'))).toMatchObject({
       code: 'trust_auth',
       exitCode: 4,
+    });
+    expect(classifyCliError(new Error('API Error: 401 Unauthorized'))).toMatchObject({
+      code: 'trust_auth',
+      exitCode: 4,
+    });
+    expect(classifyCliError(new Error("Unexpected token '<', is not valid JSON"))).toMatchObject({
+      code: 'internal',
+      exitCode: 1,
+    });
+    expect(classifyCliError(new Error('API Error: 404 Not Found'))).toMatchObject({
+      code: 'internal',
+      exitCode: 1,
     });
   });
 });

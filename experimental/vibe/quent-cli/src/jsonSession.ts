@@ -6,7 +6,8 @@ import type { Readable } from 'node:stream';
 import { parseArgs } from 'node:util';
 import { renderCommandUsage, type AskCommand, type CliOptionDescriptor } from './askCommand.types';
 import { getAskCommand } from './askCommands';
-import { CliError } from './cliErrors';
+import { isNonInteractive, parseGlobalArgs, setNonInteractive } from './cliContext';
+import { CliError, missingSelection } from './cliErrors';
 import { machineError, serializeMachineOutput, withCompactMachineOutput } from './machineOutput';
 import {
   ids,
@@ -45,16 +46,16 @@ function parseRequest(line: string): JsonSessionRequest {
   } catch {
     throw new CliError('Session request contains malformed JSON.', 'usage');
   }
-  if (!value || typeof value !== 'object') {
-    throw new Error('Session request must be a JSON object.');
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new CliError('Session request must be a JSON object.', 'usage');
   }
   const command = Reflect.get(value, 'command');
   const args = Reflect.get(value, 'args') ?? [];
   if (typeof command !== 'string' || command.trim() === '') {
-    throw new Error('Session request requires a non-empty string "command".');
+    throw new CliError('Session request requires a non-empty string "command".', 'usage');
   }
   if (!Array.isArray(args) || args.some(arg => typeof arg !== 'string')) {
-    throw new Error('Session request "args" must be an array of strings.');
+    throw new CliError('Session request "args" must be an array of strings.', 'usage');
   }
   return { command, args };
 }
@@ -76,8 +77,14 @@ export async function runJsonSessionRequests(
           return;
         }
         const command = getAskCommand(commandId);
-        const args = request.args.includes('--json') ? request.args : [...request.args, '--json'];
-        await command.run(args);
+        const strippedArgs = parseGlobalArgs(request.args).args;
+        const args = strippedArgs.includes('--json') ? strippedArgs : [...strippedArgs, '--json'];
+        const previousExitCode = process.exitCode;
+        try {
+          await command.run(args);
+        } finally {
+          process.exitCode = previousExitCode;
+        }
       } catch (error) {
         write(serializeMachineOutput(machineError(commandId, error)));
       }
@@ -98,18 +105,24 @@ export async function runJsonSession(
     },
   });
   if (!values.json) {
-    throw new Error('Session mode requires --json.');
+    throw new CliError('Session mode requires --json.', 'usage');
   }
   if (values.db && ids(values['db-run']).length === 0) {
-    throw new Error('JSON session mode requires explicit --db-run values instead of --db.');
+    throw missingSelection('JSON session mode requires explicit --db-run values instead of --db.');
   }
 
-  await withReusableQuerySources(async () => {
-    await withQuerySources(values, inputDatabaseRunIds, async () => {
-      const lines = createInterface({ input, crlfDelay: Infinity });
-      await runJsonSessionRequests(lines);
+  const previousNonInteractive = isNonInteractive();
+  setNonInteractive(true);
+  try {
+    await withReusableQuerySources(async () => {
+      await withQuerySources(values, inputDatabaseRunIds, async () => {
+        const lines = createInterface({ input, crlfDelay: Infinity });
+        await runJsonSessionRequests(lines);
+      });
     });
-  });
+  } finally {
+    setNonInteractive(previousNonInteractive);
+  }
 }
 
 export const jsonSessionCommand: AskCommand = {
@@ -118,7 +131,7 @@ export const jsonSessionCommand: AskCommand = {
   usage: jsonSessionUsage,
   options: sessionOptions,
   outputSchema: 'schemas/machine-output.schema.json',
-  promptsWhenOmitted: ['db-run when database mode is requested'],
+  promptsWhenOmitted: [],
   availableInLoop: false,
   run: runJsonSession,
 };

@@ -4,7 +4,8 @@
 import { Readable } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getAskCommand } from './askCommands';
-import { runJsonSession, runJsonSessionRequests } from './jsonSession';
+import { isNonInteractive } from './cliContext';
+import { jsonSessionCommand, runJsonSession, runJsonSessionRequests } from './jsonSession';
 
 async function* requestLines(...lines: string[]): AsyncGenerator<string> {
   yield* lines;
@@ -45,7 +46,14 @@ describe('JSON command session', () => {
     const write = vi.fn();
 
     await runJsonSessionRequests(
-      requestLines('not JSON', '{"command":"engines"}', '{"command":"exit"}'),
+      requestLines(
+        'not JSON',
+        '[]',
+        '{"command":""}',
+        '{"command":"engines","args":[1]}',
+        '{"command":"engines","args":["--non-interactive"]}',
+        '{"command":"exit"}'
+      ),
       write
     );
 
@@ -54,20 +62,49 @@ describe('JSON command session', () => {
       command: null,
       error: { code: 'usage', message: 'Session request contains malformed JSON.' },
     });
+    expect(JSON.parse(write.mock.calls[1]![0])).toMatchObject({
+      command: null,
+      error: { code: 'usage', message: 'Session request must be a JSON object.' },
+    });
+    expect(JSON.parse(write.mock.calls[2]![0])).toMatchObject({
+      command: null,
+      error: { code: 'usage', message: 'Session request requires a non-empty string "command".' },
+    });
+    expect(JSON.parse(write.mock.calls[3]![0])).toMatchObject({
+      command: null,
+      error: { code: 'usage', message: 'Session request "args" must be an array of strings.' },
+    });
   });
 
-  it('runs a local session until stdin closes', async () => {
-    const enginesRun = vi.spyOn(getAskCommand('engines'), 'run').mockResolvedValue();
+  it('enforces non-interactive mode, preserves exitCode, and runs until stdin closes', async () => {
+    const previousExitCode = process.exitCode;
+    let sawNonInteractive = false;
+    const enginesRun = vi.spyOn(getAskCommand('engines'), 'run').mockImplementation(async () => {
+      sawNonInteractive = isNonInteractive();
+      process.exitCode = 5;
+    });
     const input = Readable.from(['{"command":"engines"}\n']);
 
-    await runJsonSession(['--json'], input);
-
-    expect(enginesRun).toHaveBeenCalledWith(['--json']);
+    try {
+      await runJsonSession(['--json'], input);
+      expect(sawNonInteractive).toBe(true);
+      expect(isNonInteractive()).toBe(false);
+      expect(process.exitCode).toBe(previousExitCode);
+      expect(enginesRun).toHaveBeenCalledWith(['--json']);
+      expect(jsonSessionCommand.promptsWhenOmitted).toEqual([]);
+    } finally {
+      process.exitCode = previousExitCode;
+    }
   });
 
-  it('requires explicit database runs', async () => {
-    await expect(runJsonSession(['--db', '--json'], Readable.from([]))).rejects.toThrow(
-      'requires explicit --db-run'
-    );
+  it('requires --json and explicit database runs with typed errors', async () => {
+    await expect(runJsonSession([], Readable.from([]))).rejects.toMatchObject({
+      code: 'usage',
+      message: 'Session mode requires --json.',
+    });
+    await expect(runJsonSession(['--db', '--json'], Readable.from([]))).rejects.toMatchObject({
+      code: 'missing_selection',
+      message: expect.stringContaining('requires explicit --db-run'),
+    });
   });
 });

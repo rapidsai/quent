@@ -53,10 +53,18 @@ export function classifyCliError(error: unknown): CliFailure {
   if (isParseArgsError(error)) {
     return { code: 'usage', message, exitCode: cliExitCodes.usage };
   }
-  if (/trust|unauthori[sz]ed|forbidden|token|credentials?/iu.test(message)) {
+  if (
+    /trust|unauthori[sz]ed|forbidden|bearer token|auth(?:entication)? token|QUENT_OPEN_TOKEN|credentials?/iu.test(
+      message
+    )
+  ) {
     return { code: 'trust_auth', message, exitCode: cliExitCodes.trust_auth };
   }
-  if (/API Error|ECONN|fetch failed|network|timed? out|connection/iu.test(message)) {
+  if (
+    /API Error:\s*(?:408|429|5\d\d)|ECONN|fetch failed|network|timed? out|connection/iu.test(
+      message
+    )
+  ) {
     return { code: 'connectivity', message, exitCode: cliExitCodes.connectivity };
   }
   return { code: 'internal', message, exitCode: cliExitCodes.internal };

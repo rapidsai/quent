@@ -6,6 +6,7 @@ import type { Engine } from '@quent/utils';
 import { renderCommandUsage, type AskCommand, type CliOptionDescriptor } from './askCommand.types';
 import { createNonInteractiveSelector, createTerminalSelector, selectEngine } from './askSelection';
 import { isNonInteractive } from './cliContext';
+import { missingSelection } from './cliErrors';
 import { machineResult, serializeMachineOutput } from './machineOutput';
 import {
   findQuerySource,
@@ -174,13 +175,15 @@ export const queriesCommand: AskCommand = {
         source: { type: 'string' },
       },
     });
-    if (values.json && !values.engine) {
-      throw new Error(
-        'JSON mode requires explicit --engine. Run "pixi run quent engines --json" first.'
+    if ((values.json || isNonInteractive()) && !optionalId(values.engine)) {
+      throw missingSelection(
+        `${values.json ? 'JSON' : 'Non-interactive'} mode requires explicit --engine. Run "pixi run quent engines --json" first.`
       );
     }
-    if (values.json && values.db && ids(values['db-run']).length === 0) {
-      throw new Error('JSON mode requires explicit --db-run values instead of --db.');
+    if ((values.json || isNonInteractive()) && values.db && ids(values['db-run']).length === 0) {
+      throw missingSelection(
+        `${values.json ? 'JSON' : 'Non-interactive'} mode requires explicit --db-run values instead of --db.`
+      );
     }
     await withQuerySources(
       values,

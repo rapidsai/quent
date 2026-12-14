@@ -7,6 +7,7 @@ export interface CliOptionDescriptor {
   type: 'boolean' | 'string';
   valueName?: string;
   multiple?: boolean;
+  negatable?: boolean;
   requiredInNonInteractive?: boolean;
   sensitive?: boolean;
 }
@@ -50,7 +51,8 @@ export function renderCommandUsage(
 ): string {
   const labels = options.map(option => {
     const value = option.type === 'string' ? ` ${option.valueName ?? 'VALUE'}` : '';
-    return `  --${option.name}${value}`;
+    const prefix = option.negatable ? '--[no-]' : '--';
+    return `  ${prefix}${option.name}${value}`;
   });
   const width = Math.max(0, ...labels.map(label => label.length)) + 2;
   const rendered = labels

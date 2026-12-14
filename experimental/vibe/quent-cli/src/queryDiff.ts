@@ -21,6 +21,7 @@ import {
 } from './askSelection';
 import { renderCommandUsage, type AskCommand, type CliOptionDescriptor } from './askCommand.types';
 import { isNonInteractive } from './cliContext';
+import { missingSelection } from './cliErrors';
 import { selectFromQueryTreeWithInk, selectManyWithInk } from './inkSelectorRunner';
 import { machineResult, serializeMachineOutput } from './machineOutput';
 import { launchQuentOpenDbRuns, stopQuentOpenDbRuns } from './quentOpenDb';
@@ -482,8 +483,24 @@ export async function runQueryDiffCommand(
     if (!optionalId(values['baseline-engine']) && !optionalId(values.engine)) {
       throw missingQueryTreeSelection('Select the baseline engine');
     }
-    if (ids(values.candidate).length === 0 && ids(values['candidate-query']).length === 0) {
+    const qualifiedCandidates = ids(values.candidate);
+    const candidateQueries = ids(values['candidate-query']);
+    if (qualifiedCandidates.length === 0 && candidateQueries.length === 0) {
       throw missingQueryTreeSelection('Select candidate queries');
+    }
+    if (
+      candidateQueries.length > 0 &&
+      ids(values['candidate-engine']).length === 0 &&
+      !optionalId(values.engine)
+    ) {
+      throw missingSelection(
+        'Select the candidate engine is required in non-interactive mode; pass --candidate-engine or --engine explicitly.'
+      );
+    }
+    if (ids(values.metric).length === 0) {
+      throw missingSelection(
+        'Select metrics to compare is required in non-interactive mode; pass --metric explicitly.'
+      );
     }
   }
 
@@ -615,7 +632,8 @@ const queryDiffOptions = [
   {
     name: 'combined-table',
     type: 'boolean',
-    description: 'Combine operator rows into one table.',
+    negatable: true,
+    description: 'Combine operator rows into one table (default: true).',
   },
   { name: 'json', type: 'boolean', description: 'Emit versioned JSON.' },
 ] satisfies readonly CliOptionDescriptor[];

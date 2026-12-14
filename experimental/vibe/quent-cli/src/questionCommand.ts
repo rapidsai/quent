@@ -8,9 +8,11 @@ import {
   createNonInteractiveSelector,
   createNonInteractiveTreeSelector,
   createTerminalSelector,
+  missingQueryTreeSelection,
   resolveAskSelections,
 } from './askSelection';
 import { isNonInteractive } from './cliContext';
+import { missingSelection } from './cliErrors';
 import { machineResult, serializeMachineOutput } from './machineOutput';
 import {
   formatQuerySourceHeading,
@@ -106,45 +108,65 @@ export function createQuestionCommand(question: RegisteredQuestion): AskCommand 
           questionValues[name] = value;
         }
       }
-      await withQuerySources(values, inputDatabaseRunIds, async ({ sources, databaseMode }) => {
-        const select = isNonInteractive()
-          ? createNonInteractiveSelector()
-          : createTerminalSelector();
-        const source = await selectQuerySource(
-          sources,
-          optionalId(values.source),
-          select,
-          'Select the query source'
-        );
-        const requireResource = parameters.some(
-          parameter => parameter.name === 'resource' && parameter.required
-        );
-        const selections = await resolveAskSelections({
-          values: questionValues,
-          api: source.api,
-          select,
-          ...(isNonInteractive() ? { selectTree: createNonInteractiveTreeSelector() } : {}),
-          requireResource,
-        });
-        const result = await question.run(
-          {
-            engineId: selections.engineId,
-            queryId: selections.queryId,
-            ...(values.base ? { appBaseUrl: values.base } : {}),
-            queryBundle: selections.queryBundle,
-            api: { fetchEntityList: source.api.fetchEntityList },
-          },
-          selections.values
-        );
-        const output = databaseMode
-          ? { ...result, source: { id: source.id, label: source.label } }
-          : result;
-        process.stdout.write(
-          values.json
-            ? serializeMachineOutput(machineResult(question.metadata.id, output))
-            : `${databaseMode ? `Source: ${formatQuerySourceHeading(source)}\n` : ''}${question.formatHuman(result)}\n`
-        );
-      });
+      if (isNonInteractive()) {
+        if (!optionalId(values.engine)) {
+          throw missingQueryTreeSelection('Select an engine');
+        }
+        if (!optionalId(values.query)) {
+          throw missingQueryTreeSelection('Select a query');
+        }
+        for (const parameter of parameters) {
+          if (parameter.required && !optionalId(questionValues[parameter.name])) {
+            throw missingSelection(
+              `Option --${parameter.name} is required in non-interactive mode.`
+            );
+          }
+        }
+      }
+      await withQuerySources(
+        values,
+        inputDatabaseRunIds,
+        async ({ sources, databaseMode, signal }) => {
+          const select = isNonInteractive()
+            ? createNonInteractiveSelector()
+            : createTerminalSelector();
+          const source = await selectQuerySource(
+            sources,
+            optionalId(values.source),
+            select,
+            'Select the query source',
+            signal
+          );
+          const requireResource = parameters.some(
+            parameter => parameter.name === 'resource' && parameter.required
+          );
+          const selections = await resolveAskSelections({
+            values: questionValues,
+            api: source.api,
+            select,
+            ...(isNonInteractive() ? { selectTree: createNonInteractiveTreeSelector() } : {}),
+            requireResource,
+          });
+          const result = await question.run(
+            {
+              engineId: selections.engineId,
+              queryId: selections.queryId,
+              ...(values.base ? { appBaseUrl: values.base } : {}),
+              queryBundle: selections.queryBundle,
+              api: { fetchEntityList: source.api.fetchEntityList },
+            },
+            selections.values
+          );
+          const output = databaseMode
+            ? { ...result, source: { id: source.id, label: source.label } }
+            : result;
+          process.stdout.write(
+            values.json
+              ? serializeMachineOutput(machineResult(question.metadata.id, output))
+              : `${databaseMode ? `Source: ${formatQuerySourceHeading(source)}\n` : ''}${question.formatHuman(result)}\n`
+          );
+        }
+      );
     },
   };
 }

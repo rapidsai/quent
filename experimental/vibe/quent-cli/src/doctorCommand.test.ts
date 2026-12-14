@@ -32,7 +32,7 @@ describe('doctor command', () => {
     expect(process.exitCode).toBeUndefined();
   });
 
-  it('reports failures without exposing database tokens', async () => {
+  it('reports local failures with exit code 1 without exposing database tokens', async () => {
     const write = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
     await runDoctor(
       ['--db-run', 'run-1', '--json'],
@@ -45,6 +45,20 @@ describe('doctor command', () => {
     const output = String(write.mock.calls[0]![0]);
     expect(output).not.toContain('secret-value');
     expect(JSON.parse(output).data.healthy).toBe(false);
+    expect(process.exitCode).toBe(1);
+  });
+
+  it('reports unreachable local API with connectivity exit code 5', async () => {
+    vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+    await runDoctor(
+      ['--api-base', 'http://quent.test/api', '--json'],
+      runtime({
+        fetch: async () => {
+          throw new Error('connect ECONNREFUSED');
+        },
+      })
+    );
+
     expect(process.exitCode).toBe(5);
   });
 });
