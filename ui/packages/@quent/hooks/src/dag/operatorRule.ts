@@ -134,7 +134,7 @@ function mediansByType(valued: readonly ValuedOperator[]): Map<string, number> {
 
 /**
  * The candidate ids that satisfy one statistic condition. Top N ranks among the
- * candidates only. The type median is measured across the whole query, so
+ * candidates of each plan separately, so every plan gets its own top N. The type median is measured across the whole query, so
  * other filters never move what counts as a typical operator.
  */
 function operatorsPassingCondition(
@@ -151,7 +151,13 @@ function operatorsPassingCondition(
       return new Set(withValue.filter(e => e.value < condition.value).map(e => e.operator.id));
     case STAT_CONDITION_MODE.TOP_N: {
       const count = Math.max(0, Math.floor(condition.value));
-      const ranked = [...withValue].sort((a, b) => b.value - a.value).slice(0, count);
+      const byPlan = new Map<string, ValuedOperator[]>();
+      for (const entry of withValue) {
+        byPlan.set(entry.operator.plan, [...(byPlan.get(entry.operator.plan) ?? []), entry]);
+      }
+      const ranked = [...byPlan.values()].flatMap(entries =>
+        [...entries].sort((a, b) => b.value - a.value).slice(0, count)
+      );
       return new Set(ranked.map(e => e.operator.id));
     }
     case STAT_CONDITION_MODE.ABOVE_MEDIAN: {

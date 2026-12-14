@@ -90,9 +90,10 @@ describe('matchOperatorRule', () => {
     expect(matchOperatorRule(lt, operators).nodeIds).toEqual(new Set(['n3', 'n4']));
   });
 
-  it('selects the top N operators by a statistic', () => {
+  it('selects the top N operators of each plan by a statistic', () => {
+    // plan-a ranks join-2b (5000) and scan-1 (100); plan-b has only scan-2.
     const top = rule({ statConditions: [{ field: 'rows', mode: 'topN', value: 2 }] });
-    expect(matchOperatorRule(top, operators).nodeIds).toEqual(new Set(['n4', 'n2']));
+    expect(matchOperatorRule(top, operators).nodeIds).toEqual(new Set(['n4', 'n1', 'n2']));
   });
 
   it('selects operators above a multiple of their type median', () => {
@@ -102,12 +103,12 @@ describe('matchOperatorRule', () => {
   });
 
   it('ranks top N only among operators that pass the other filters', () => {
-    // The overall top operator is a Join, but the rule asks for the top Scan.
+    // The top operator of plan-a is a Join, but the rule asks for the top Scan of each plan.
     const topScan = rule({
       typeNames: ['Scan'],
       statConditions: [{ field: 'rows', mode: 'topN', value: 1 }],
     });
-    expect(matchOperatorRule(topScan, operators).nodeIds).toEqual(new Set(['n2']));
+    expect(matchOperatorRule(topScan, operators).nodeIds).toEqual(new Set(['n1', 'n2']));
   });
 
   it('keeps the type median computed over the whole query when filters are set', () => {
