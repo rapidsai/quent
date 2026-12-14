@@ -13,7 +13,7 @@ mod model {
 }
 
 use model::{
-    Event, Uuid,
+    Event, ScopedEventsStore, Uuid,
     nested::r#type::{
         Task, TaskEvent,
         task::{RunningHandle, TaskEvents, TaskTransitionHandle},
@@ -28,7 +28,7 @@ fn event(timestamp: u64, data: TaskEvent) -> Event<TaskEvent> {
 fn orders_fsm_events_and_borrows_typed_state_transitions() {
     let label = "running".to_owned();
     let label_pointer = label.as_ptr();
-    let store = NativeStore::<Task>::try_from_events([
+    let events = [
         event(
             20,
             TaskEvent::Done {
@@ -51,9 +51,12 @@ fn orders_fsm_events_and_borrows_typed_state_transitions() {
                 label: "start".into(),
             },
         ),
-    ])
+    ];
+    let store = ScopedEventsStore::try_from_events(
+        events.map(|event| Event::new(event.id, event.timestamp, event.data.into())),
+    )
     .unwrap();
-    let task = store.entity(Uuid::from_u128(1)).unwrap().unwrap();
+    let task = store.entity::<Task>(Uuid::from_u128(1)).unwrap().unwrap();
     assert_eq!(task.num_events().get(), 4);
     assert_eq!(task.num_states(), 3);
     assert!(!task.is_empty());

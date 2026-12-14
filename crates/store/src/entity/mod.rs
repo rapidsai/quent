@@ -22,7 +22,10 @@ pub trait EntityStore<E: EntityMarker> {
         Self: 'a;
 
     /// Iterates over typed entity IDs.
-    fn entities(&self) -> Result<impl Iterator<Item = Id<E>>, Self::Error>;
+    fn entity_ids(&self) -> Result<impl Iterator<Item = Id<E>>, Self::Error>;
+
+    /// Iterates over borrowed handles in unspecified order.
+    fn entities(&self) -> Result<impl Iterator<Item = Self::Handle<'_>>, Self::Error>;
 
     /// Returns a borrowed handle, or `None` when the entity is absent.
     fn entity(&self, entity_id: impl Into<Id<E>>) -> Result<Option<Self::Handle<'_>>, Self::Error>;

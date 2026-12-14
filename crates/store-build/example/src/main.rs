@@ -48,15 +48,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // example by the [`EventLoader`] above.
     let store = DemoStore::try_from_loader(&loader)?;
 
-    // Take the ID of the first entity, then look it up and turn it into a
-    // handle through which we can access the event data using schema-defined
-    // accessors.
-    if let Some(id) = store.entities::<Connection>()?.next() {
-        let entity = store.entity(id)?.unwrap();
-        // Note we unwrap here because we just got the id from the store, so we
-        // know it exists there. If this ID is taken from data, it would be
-        // prudent to properly handle a missing entity (also see below).
-
+    // Take the first Connection handle. It borrows the stored entity and
+    // gives us access to its events through schema-defined accessors.
+    if let Some(entity) = store.entities::<Connection>()?.next() {
         // We can access its underlying event sequence. This is now scoped to
         // this particular entity only and it is ordered by timestamp.
         for event in entity.event_sequence().events() {
@@ -80,8 +74,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 opened.peer().host,
                 opened.peer().port
             );
-            // Since the Connection refers to its parent Server, we can try to
-            // look the parent up:
+            // The `opened` event carries a typed reference to the parent
+            // Server. The lookup returns `None` if the store has no events
+            // for that Server.
             if let Some(server) = store.entity(opened.host())? {
                 println!(
                     "\tOwned by server booted at {}",
@@ -102,8 +97,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 
     // Iterate over instances of an FSM entity type:
-    for id in store.entities::<Query>()? {
-        let query = store.entity(id)?.unwrap();
+    for query in store.entities::<Query>()? {
         println!(
             "\nQuery {}: {} states",
             query.id().uuid(),
@@ -166,10 +160,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    // Build the entity relationship index, then select the (first) root
-    // instance.
+    // Build the entity relationship index, then select a Server as the root.
+    // The tree walk starts from a typed entity ID, so use `entity_ids()`.
     let index = store.build_ref_tree_index()?;
-    if let Some(root) = store.entities::<Server>()?.next() {
+    if let Some(root) = store.entity_ids::<Server>()?.next() {
         println!("\nEntity tree:");
         walk_tree(&index, DemoEntityId::Server(root), |id, depth| {
             let indent = "  ".repeat(depth);

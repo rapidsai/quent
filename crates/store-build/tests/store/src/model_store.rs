@@ -37,8 +37,11 @@ fn loads_example_events_into_the_model_store() {
         [1; 6]
     );
 
-    let id = store.entities::<Connection>().unwrap().next().unwrap();
+    let id = store.entity_ids::<Connection>().unwrap().next().unwrap();
     let connection = store.entity(id).unwrap().unwrap();
+    let mut handles = store.entities::<Connection>().unwrap();
+    assert!(std::ptr::eq(connection, handles.next().unwrap()));
+    assert!(handles.next().is_none());
     assert_eq!(connection.opened().unwrap().peer().host, "localhost");
     assert_eq!(
         connection
@@ -55,8 +58,7 @@ fn loads_example_events_into_the_model_store() {
     ));
     assert_eq!(store.event_sequence(id).unwrap().events().len(), 5);
 
-    let query_id = store.entities::<Query>().unwrap().next().unwrap();
-    let query = store.entity(query_id).unwrap().unwrap();
+    let query = store.entities::<Query>().unwrap().next().unwrap();
     assert_eq!(query.first().unwrap().name(), "submitted");
     assert!(query.last().unwrap().closing_transition().is_final());
     assert_eq!(query.num_states(), query.num_events().get() - 1);
@@ -68,7 +70,8 @@ fn loads_example_events_into_the_model_store() {
     );
 
     fn analyze(store: &impl EntityStore<Connection, Error = Error>, id: Id<Connection>) {
-        assert_eq!(store.entities().unwrap().count(), 1);
+        assert!(store.entity_ids().unwrap().eq([id]));
+        assert!(store.entities().unwrap().map(|handle| handle.id()).eq([id]));
         assert_eq!(store.entity(id).unwrap().unwrap().num_events().get(), 5);
     }
     let entity_store = NativeStore::<Connection>::try_from_loader(&loader).unwrap();

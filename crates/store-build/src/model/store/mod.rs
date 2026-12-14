@@ -20,9 +20,10 @@ pub(super) struct ModelStoreCode {
 pub(super) fn generate(
     schema: &Schema,
     events: &syn::File,
+    combined_event: bool,
 ) -> Result<ModelStoreCode, GenerateError> {
     Ok(ModelStoreCode {
-        native: native::generate(schema, events)?,
+        native: native::generate(schema, events, combined_event)?,
     })
 }
 
