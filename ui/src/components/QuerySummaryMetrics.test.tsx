@@ -2,12 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import type { ComponentProps } from 'react';
 import { describe, expect, it } from 'vite-plus/test';
-import { QueryStatisticsRow } from './QueryStatisticsRow';
+import { QuerySummaryMetrics } from './QuerySummaryMetrics';
 
-const bundle: ComponentProps<typeof QueryStatisticsRow>['bundle'] = {
+const bundle: ComponentProps<typeof QuerySummaryMetrics>['bundle'] = {
   duration_s: 9,
   entities: {
     query: {
@@ -40,36 +39,22 @@ function cardValue(label: string) {
   return screen.getByText(label).nextElementSibling;
 }
 
-describe('QueryStatisticsRow', () => {
-  it('opens from the collapsed trace preview and closes again', async () => {
-    const user = userEvent.setup();
-    render(<QueryStatisticsRow bundle={bundle} />);
-    const trigger = screen.getByText('Query statistics').closest('summary')!;
-    const disclosure = trigger.closest('details');
-
-    expect(disclosure).not.toHaveAttribute('open');
-    expect(screen.getByText('9.00s trace')).toBeInTheDocument();
-
-    await user.click(trigger);
-    expect(disclosure).toHaveAttribute('open');
+describe('QuerySummaryMetrics', () => {
+  it('shows timing and inventory metrics', () => {
+    render(<QuerySummaryMetrics bundle={bundle} />);
     expect(cardValue('Trace duration')).toHaveTextContent('9.00s');
     expect(cardValue('Planning time')).toHaveTextContent('2.00s');
     expect(cardValue('Execution time')).toHaveTextContent('5.00s');
     expect(cardValue('Workers')).toHaveTextContent('0');
     expect(cardValue('Operators')).toHaveTextContent('1');
     expect(cardValue('Resources')).toHaveTextContent('0');
-
-    await user.click(trigger);
-    expect(disclosure).not.toHaveAttribute('open');
   });
 
-  it('updates for the opened query and distinguishes missing timings from zero', async () => {
-    const user = userEvent.setup();
-    const { rerender } = render(<QueryStatisticsRow bundle={bundle} />);
-    await user.click(screen.getByText('Query statistics'));
+  it('updates for the opened query and distinguishes missing timings from zero', () => {
+    const { rerender } = render(<QuerySummaryMetrics bundle={bundle} />);
 
     rerender(
-      <QueryStatisticsRow
+      <QuerySummaryMetrics
         bundle={{
           duration_s: 4,
           entities: {
@@ -87,7 +72,6 @@ describe('QueryStatisticsRow', () => {
       />
     );
 
-    expect(screen.getByText('Query statistics').closest('details')).toHaveAttribute('open');
     expect(cardValue('Trace duration')).toHaveTextContent('4.00s');
     expect(cardValue('Planning time')).toHaveTextContent('Not recorded');
     expect(cardValue('Execution time')).toHaveTextContent('0.00ns');

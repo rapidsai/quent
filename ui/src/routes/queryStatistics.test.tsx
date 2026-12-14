@@ -6,10 +6,31 @@ import { init } from '@quent/schema';
 import type { QueryBundle } from '@quent/utils';
 import { http, HttpResponse } from 'msw/http';
 import { beforeAll, describe, expect, it, vi } from 'vite-plus/test';
+import { decodeViewState } from '@/features/view-state/viewState.codec';
 import { server } from '@/test/mocks/server';
-import { renderWithRouter, screen, userEvent, waitFor } from '@/test/test-utils';
+import { act, renderWithRouter, screen, userEvent, waitFor, within } from '@/test/test-utils';
 
-vi.mock('@/components/QueryPlan', () => ({ QueryPlan: () => null }));
+vi.mock('@/components/QueryPlan', async () => {
+  const { useOperatorSelectionActions } = await import('@quent/hooks');
+  return {
+    QueryPlan() {
+      const updateSelection = useOperatorSelectionActions();
+      return (
+        <button
+          type="button"
+          onClick={() =>
+            updateSelection({
+              type: 'replace',
+              selections: [{ selectionId: 'scan', label: 'Scan', operatorIds: ['scan'] }],
+            })
+          }
+        >
+          Select Scan in plan
+        </button>
+      );
+    },
+  };
+});
 
 const api = 'http://localhost:8000/api/engines/engine-stats';
 const queryBundle = {
@@ -35,6 +56,16 @@ const queryBundle = {
       completed_s: 8,
     },
     operators: {
+      join: {
+        id: 'join',
+        instance_name: 'Join partition 1',
+        operator_type_name: 'Join',
+        plan_id: null,
+        parent_operator_ids: [],
+        custom_attributes: [],
+        active_span: { start: 2, end: 5 },
+        statistics: { custom_statistics: [{ value: { key: 'rows', value: 150 }, quantity: null }] },
+      },
       scan: {
         id: 'scan',
         instance_name: 'Scan partition 1',
@@ -59,7 +90,7 @@ const queryBundle = {
   },
   plan_tree: { id: 'plan', worker: null, children: [] },
   resource_tree: { Resource: { Resource: 'gpu' } },
-  unique_operator_names: ['Scan'],
+  unique_operator_names: ['Join', 'Scan'],
   quantity_specs: {},
   schema: {
     name: 'Test',
@@ -90,7 +121,7 @@ beforeAll(async () => {
 });
 
 describe('query statistics navigation', () => {
-  it('lazily loads rankings and opens the linked entity detail panel', async () => {
+  it('shows rankings only on Summary and opens the linked entity detail panel', async () => {
     const rankedRequest = vi.fn();
     server.use(
       http.get('http://localhost:8000/api/engines', () =>
@@ -107,15 +138,43 @@ describe('query statistics navigation', () => {
       })
     );
     const user = userEvent.setup();
-    renderWithRouter({ initialPath: '/profile/engine/engine-stats/query/query-stats/entities' });
+    const { router } = renderWithRouter({
+      initialPath: '/profile/engine/engine-stats/query/query-stats/entities',
+    });
 
     await screen.findByRole('row', { name: /Task Alpha/ });
+    expect(screen.queryByRole('region', { name: 'Query summary' })).not.toBeInTheDocument();
     expect(rankedRequest).not.toHaveBeenCalled();
 
-    await user.click(screen.getByText('Query statistics'));
-    expect(await screen.findByText('Scan partition 1')).toBeInTheDocument();
-    expect(screen.getByText('6.00s')).toBeInTheDocument();
-    const link = await screen.findByRole('link', { name: 'Task Alpha' });
+    const views = within(screen.getByRole('navigation', { name: 'Query views' }));
+    expect(views.getAllByRole('link').map(link => link.textContent)).toEqual([
+      'Summary',
+      'Timeline',
+      'Operators',
+      'Entities',
+    ]);
+    await user.click(views.getByRole('link', { name: 'Summary' }));
+    const summary = within(await screen.findByRole('region', { name: 'Query summary' }));
+    expect(summary.getByText('Trace duration')).toBeInTheDocument();
+    expect(summary.queryByRole('heading', { name: 'Query summary' })).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(
+      '/profile/engine/engine-stats/query/query-stats/summary'
+    );
+    const activeTime = within(screen.getByRole('region', { name: 'Active time by operator type' }));
+    const [first, second] = activeTime.getAllByRole('listitem');
+    expect(first).toHaveTextContent(/Scan.*6\.00s/);
+    expect(second).toHaveTextContent(/Join.*3\.00s/);
+    const leaders = within(screen.getByRole('region', { name: 'Top operator per statistic' }));
+    expect(leaders.getByText('Scan partition 1')).toBeInTheDocument();
+    expect(leaders.getByText('Minimum').nextElementSibling).toHaveTextContent('150');
+    expect(leaders.getByText('Average').nextElementSibling).toHaveTextContent('175');
+    expect(leaders.getByText('Reported by').nextElementSibling).toHaveTextContent('2');
+    const leaderResults = leaders.getByRole('group', {
+      name: 'Top operator per statistic results',
+    });
+    leaderResults.focus();
+    expect(leaderResults).toHaveFocus();
+    await screen.findByRole('link', { name: 'Task Alpha' });
     expect(rankedRequest).toHaveBeenCalledWith(
       expect.objectContaining({
         app_params: { query_id: 'query-stats' },
@@ -127,9 +186,47 @@ describe('query statistics navigation', () => {
       })
     );
 
-    await user.click(link);
+    await user.click(screen.getByRole('button', { name: 'Select Scan in plan' }));
+    expect(activeTime.getAllByRole('listitem')).toHaveLength(1);
+    expect(leaders.getByText('Reported by').nextElementSibling).toHaveTextContent('1');
+    await waitFor(() =>
+      expect(rankedRequest).toHaveBeenCalledWith(
+        expect.objectContaining({
+          entry: expect.objectContaining({ application: { operator_ids: ['scan'] } }),
+        })
+      )
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Copy Link' }));
+    const search = new URL(await navigator.clipboard.readText()).searchParams.get('s');
+    expect(search).not.toBeNull();
+    expect(decodeViewState(search!)).toMatchObject({
+      ok: true,
+      value: {
+        data: {
+          route: { engineId: 'engine-stats', queryId: 'query-stats', tab: 'summary' },
+          selection: { operatorNodeIds: ['scan'] },
+        },
+      },
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Clear all filters' }));
+    expect(activeTime.getAllByRole('listitem')).toHaveLength(2);
+    await act(async () => {
+      await router.navigate({
+        to: '/profile/engine/$engineId/query/$queryId/summary',
+        params: { engineId: 'engine-stats', queryId: 'query-stats' },
+        search: { s: search! },
+      });
+    });
+    const restoredActiveTime = within(
+      await screen.findByRole('region', { name: 'Active time by operator type' })
+    );
+    expect(restoredActiveTime.getAllByRole('listitem')).toHaveLength(1);
+    await user.click(await screen.findByRole('link', { name: 'Task Alpha' }));
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Copy ID' })).toBeInTheDocument()
     );
+    expect(screen.queryByRole('region', { name: 'Query summary' })).not.toBeInTheDocument();
   });
 });

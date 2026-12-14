@@ -103,7 +103,7 @@ const RouteV3Schema = z
   .object({
     engineId: IdSchema,
     queryId: IdSchema,
-    tab: z.enum(['timeline', 'operators', 'entities']),
+    tab: z.enum(['summary', 'timeline', 'operators', 'entities']),
   })
   .strip();
 
@@ -375,7 +375,8 @@ export const ViewStateV3Schema = z
   })
   .strip()
   .superRefine((state, context) => {
-    if (state.route.tab !== 'entities' && !state.timeline?.zoomRange) {
+    const requiresTimeline = state.route.tab === 'timeline' || state.route.tab === 'operators';
+    if (requiresTimeline && !state.timeline?.zoomRange) {
       context.addIssue({
         code: 'custom',
         path: ['timeline'],

@@ -75,5 +75,37 @@ describe('rankOperatorStatistics', () => {
       { label: 'size', quantity: 'bytes', id: 'rounded', value: 42, tied: 0 },
       { label: 'size', quantity: 'rows', id: 'a', value: 100, tied: 1 },
     ]);
+    expect(ranking.leaders).toMatchObject([
+      { minimum: Number(big), numericCount: 3 },
+      { minimum: 42, mean: 42, numericCount: 1 },
+      { minimum: 100, mean: 100, numericCount: 2 },
+    ]);
+  });
+
+  it('summarizes only finite numeric reports, including zero and negative values', () => {
+    const values = [0, -3, 9, null, 'missing', NaN, Infinity];
+    const { leaders } = rankOperatorStatistics(
+      values.map((value, index) =>
+        operator(String(index), {
+          statistics: { custom_statistics: [{ value: { key: 'score', value }, quantity: null }] },
+        })
+      )
+    );
+
+    expect(leaders).toMatchObject([
+      { label: 'score', value: 9, minimum: -3, mean: 2, numericCount: 3 },
+    ]);
+  });
+
+  it('keeps the average finite for finite reports at opposite numeric extremes', () => {
+    const { leaders } = rankOperatorStatistics(
+      [Number.MAX_VALUE, -Number.MAX_VALUE].map((value, index) =>
+        operator(String(index), {
+          statistics: { custom_statistics: [{ value: { key: 'score', value }, quantity: null }] },
+        })
+      )
+    );
+
+    expect(leaders[0].mean).toBe(0);
   });
 });

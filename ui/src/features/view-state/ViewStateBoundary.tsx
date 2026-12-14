@@ -249,7 +249,8 @@ export function ViewStateBoundary({
     const capturedRange = isEntitiesTab
       ? null
       : resolveCapturedZoomRange(readZoomRange(), durationSeconds);
-    if (!capturedRange && !isEntitiesTab) {
+    const requiresTimeline = activeTab === 'timeline' || activeTab === 'operators';
+    if (!capturedRange && requiresTimeline) {
       return captureFailure('The timeline viewport is not available yet.');
     }
     const entitiesState = isEntitiesTab

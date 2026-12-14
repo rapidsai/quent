@@ -24,6 +24,9 @@ export interface OperatorStatisticLeader {
   value: number | bigint;
   operator: Operator;
   tied: number;
+  minimum: number | bigint;
+  mean: number;
+  numericCount: number;
 }
 
 export function rankOperatorStatistics(operators: Iterable<Operator>) {
@@ -53,7 +56,8 @@ export function rankOperatorStatistics(operators: Iterable<Operator>) {
       }
       const key = JSON.stringify([field.key, quantity]);
       const current = leaders.get(key);
-      if (!current || value > current.value) {
+      const number = Number(value);
+      if (!current) {
         leaders.set(key, {
           key,
           label: statisticFieldLabel(field),
@@ -62,7 +66,24 @@ export function rankOperatorStatistics(operators: Iterable<Operator>) {
           value,
           operator,
           tied: 0,
+          minimum: value,
+          mean: number,
+          numericCount: 1,
         });
+        continue;
+      }
+      current.numericCount++;
+      const delta = number - current.mean;
+      current.mean = Number.isFinite(delta)
+        ? current.mean + delta / current.numericCount
+        : current.mean * (1 - 1 / current.numericCount) + number / current.numericCount;
+      if (value < current.minimum) {
+        current.minimum = value;
+      }
+      if (value > current.value) {
+        current.value = value;
+        current.operator = operator;
+        current.tied = 0;
       } else if (!(value < current.value)) {
         current.tied++;
         if (operator.id < current.operator.id) {

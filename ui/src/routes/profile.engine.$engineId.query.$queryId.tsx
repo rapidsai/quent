@@ -40,7 +40,14 @@ function QueryLayout() {
         <div className="shrink-0 border-b">
           <div className="grid h-9 w-full grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 py-1 text-xs text-muted-foreground">
             <div ref={setLeftSlot} className="flex min-w-0 items-center gap-1.5" />
-            <div className="flex items-center justify-center">
+            <nav aria-label="Query views" className="flex items-center justify-center">
+              <Link
+                to="/profile/engine/$engineId/query/$queryId/summary"
+                params={{ engineId, queryId }}
+                className={tabClass}
+              >
+                Summary
+              </Link>
               <Link
                 to="/profile/engine/$engineId/query/$queryId/timeline"
                 params={{ engineId, queryId }}
@@ -62,7 +69,7 @@ function QueryLayout() {
               >
                 Entities
               </Link>
-            </div>
+            </nav>
             <div ref={setRightSlot} className="flex items-center justify-end gap-2" />
           </div>
         </div>
