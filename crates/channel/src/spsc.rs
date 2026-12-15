@@ -232,6 +232,11 @@ impl<T: Send + 'static> Producer<T> {
             Ok(()) => return Ok(()),
             Err(PushError::Full(value)) => value,
         };
+        self.push_full(value)
+    }
+
+    #[cold]
+    fn push_full(&mut self, value: T) -> Result<(), T> {
         if self.state.consumer_closed.load(Ordering::Acquire) {
             return Err(value);
         }
