@@ -436,6 +436,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "quent-full-analysis"
+version = "0.2.0"
+dependencies = [
+ "quent-store",
+ "quent-store-build",
+ "quent-yaml",
+]
+
+[[package]]
 name = "quent-full-instrumentation"
 version = "0.2.0"
 dependencies = [

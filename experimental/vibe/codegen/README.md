@@ -19,6 +19,17 @@ The C++ and Python examples use matching directory names:
 - `example/readme` uses the
   [top-level README model](../../../examples/readme/model.yaml) and its
   generated Rust instrumentation.
+- `example/simple` uses the
+  [connection server model](../../../examples/simple/model.yaml).
+  Run either program from the repository root to write NDJSON to `./events`.
+  Save the printed UUID as `context_id` and pass it to the Rust analysis
+  example.
+
+```sh
+pixi run cargo run --manifest-path examples/Cargo.toml \
+  -p quent-simple-analysis -- events "$context_id"
+```
+
 The examples under `cpp/example/tutorial` and `python/example/tutorial` mirror
 every tutorial in `crates/yaml/examples`. Each tutorial is independently
 buildable and reads its canonical `model.yaml` from the YAML crate; schemas are

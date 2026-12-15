@@ -11,7 +11,7 @@ mod tests {
     unsafe extern "C" {
         fn quent_demo_cpp_smoke() -> std::ffi::c_int;
         fn quent_demo_cpp_dynamic_try_into() -> std::ffi::c_int;
-        fn quent_demo_cpp_dynamic_values(output_dir: *const std::ffi::c_char) -> std::ffi::c_int;
+        fn quent_demo_cpp_export_values(output_dir: *const std::ffi::c_char) -> std::ffi::c_int;
     }
 
     #[test]
@@ -25,9 +25,9 @@ mod tests {
     }
 
     #[test]
-    fn preserves_dynamic_value_types_and_insertion_order() {
+    fn preserves_dynamic_values_and_optional_strings() {
         let output_dir = std::env::temp_dir().join(format!(
-            "quent-cpp-dynamic-values-{}-{}",
+            "quent-cpp-export-values-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -37,7 +37,7 @@ mod tests {
         std::fs::create_dir(&output_dir).unwrap();
         let output_dir_c = std::ffi::CString::new(output_dir.to_str().unwrap()).unwrap();
         assert_eq!(
-            unsafe { quent_demo_cpp_dynamic_values(output_dir_c.as_ptr()) },
+            unsafe { quent_demo_cpp_export_values(output_dir_c.as_ptr()) },
             0,
         );
 
@@ -124,6 +124,17 @@ mod tests {
         assert!(serialized.contains(
             r#""Struct":[[{"key":"name","value":{"String":"first"}}],[{"key":"name","value":{"String":"second"}}]]"#,
         ));
+        for (message, source) in [
+            (r#""message":"with source""#, r#""source":"worker.cpp""#),
+            (r#""message":"without source""#, r#""source":null"#),
+        ] {
+            assert!(
+                serialized
+                    .lines()
+                    .any(|event| event.contains(message) && event.contains(source)),
+                "missing event with {message} and {source}"
+            );
+        }
     }
 
     fn read_tree(path: &std::path::Path) -> String {

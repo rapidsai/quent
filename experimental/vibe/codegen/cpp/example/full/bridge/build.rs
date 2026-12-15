@@ -26,10 +26,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo:rerun-if-changed={}", example.display());
     let mut build = cxx_build::bridges(bridges);
     let include_dir = quent_schema_codegen_cpp::stage_cxx_headers(&options)?;
+    if !cfg!(feature = "standalone") {
+        build.define("QUENT_DEMO_LIBRARY", None);
+    }
     build
         .include(&include_dir)
         .file(example)
-        .define("QUENT_DEMO_LIBRARY", None)
         .std("c++20")
         .compile("quent_demo_cpp_bridge");
     println!("cargo:include={}", include_dir.display());

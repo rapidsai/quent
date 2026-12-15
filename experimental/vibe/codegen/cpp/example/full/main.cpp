@@ -8,6 +8,7 @@
 #endif
 #include QUENT_CPP_BRIDGE_HEADER
 
+#include <iostream>
 #include <type_traits>
 
 static_assert(
@@ -128,12 +129,9 @@ int run_example() {
                     .idle(quent::thread::Idle{.worker = worker.id()})
                     .active();
 
-  auto info = context.info_observer()->handle();
-  info.recorded(quent::info::Recorded{
-      .message = "ready to operate",
-      .source = std::string(__FILE__),
-      .worker = worker.id(),
-  });
+  auto log = context.worker_log_observer()->handle();
+  log.initialized(quent::worker_log::Initialized{.worker = worker.id()});
+  log.info(quent::worker_log::Info{.message = "ready to operate"});
 
   auto file_stats = context.file_stats_observer()->handle();
   file_stats.scheduled();
@@ -197,6 +195,9 @@ int run_example() {
   auto detached_cluster = detached_observer->handle();
   detached_cluster.declaration(
       quent::cluster::Declaration{.instance_name = "detached_cluster"});
+#ifndef QUENT_DEMO_LIBRARY
+  std::cout << quent::to_string(context.id()) << '\n';
+#endif
   return 0;
 }
 

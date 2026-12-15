@@ -1387,6 +1387,7 @@ dependencies = [
  "quent-dynamic-attributes",
  "quent-events",
  "quent-io",
+ "quent-io-callback",
  "quent-time",
  "serde",
  "thiserror",
@@ -1426,6 +1427,16 @@ dependencies = [
  "quent-io-postcard",
  "quent-io-types",
  "serde",
+ "uuid",
+]
+
+[[package]]
+name = "quent-io-callback"
+version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "quent-events",
+ "quent-io-types",
  "uuid",
 ]
 
@@ -1688,6 +1699,42 @@ dependencies = [
  "quote",
  "syn 3.0.4",
  "thiserror",
+]
+
+[[package]]
+name = "quent-simple-cpp-bridge"
+version = "0.2.0"
+dependencies = [
+ "cxx",
+ "cxx-build",
+ "quent-dynamic-attributes",
+ "quent-instrumentation",
+ "quent-io",
+ "quent-schema-codegen-cpp",
+ "quent-simple-instrumentation",
+ "quent-yaml",
+]
+
+[[package]]
+name = "quent-simple-instrumentation"
+version = "0.2.0"
+dependencies = [
+ "quent-instrumentation",
+ "quent-instrumentation-build",
+ "quent-yaml",
+]
+
+[[package]]
+name = "quent-simple-python-bridge"
+version = "0.2.0"
+dependencies = [
+ "pyo3",
+ "quent-dynamic-attributes",
+ "quent-instrumentation",
+ "quent-io",
+ "quent-schema-codegen-python",
+ "quent-simple-instrumentation",
+ "quent-yaml",
 ]
 
 [[package]]

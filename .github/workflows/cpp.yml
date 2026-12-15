@@ -85,15 +85,28 @@ jobs:
         run: pixi run cargo test --manifest-path experimental/vibe/codegen/Cargo.toml -p quent-schema-codegen-cpp -p quent-demo-cpp-test -p quent-cpp-list-test -p quent-nvtx-cpp-test
       - name: Build NVTX-enabled example bridge
         run: pixi run cargo build --manifest-path experimental/vibe/codegen/Cargo.toml -p quent-demo-cpp-bridge --features nvtx --locked
-      - name: Run the C++ README example
+      - name: Run the C++ examples
         run: |
-          pixi run cargo build --manifest-path experimental/vibe/codegen/Cargo.toml -p quent-readme-cpp-bridge --locked
           target_dir="${CARGO_TARGET_DIR:-experimental/vibe/codegen/target}"
-          library="${target_dir}/debug/libquent_readme_cpp_bridge.a"
-          executable="${RUNNER_TEMP}/quent-readme-cpp"
-          pixi run c++ -Wl,--whole-archive "$library" -Wl,--no-whole-archive \
-            -ldl -lpthread -lm -lrt -lutil -o "$executable"
-          "$executable"
+          for example in full readme simple; do
+            bridge="$example"
+            features=()
+            if [ "$example" = full ]; then
+              bridge=demo
+              features=(--features standalone)
+            fi
+            pixi run cargo build --manifest-path experimental/vibe/codegen/Cargo.toml -p "quent-${bridge}-cpp-bridge" --locked "${features[@]}"
+            library="${target_dir}/debug/libquent_${bridge}_cpp_bridge.a"
+            executable="${RUNNER_TEMP}/quent-${example}-cpp"
+            pixi run c++ -Wl,--whole-archive "$library" -Wl,--no-whole-archive \
+              -ldl -lpthread -lm -lrt -lutil -o "$executable"
+            if [ "$example" = readme ]; then
+              "$executable"
+            else
+              context_id="$("$executable")"
+              pixi run cargo run --manifest-path examples/Cargo.toml -p "quent-${example}-analysis" --locked -- events "$context_id"
+            fi
+          done
       - name: Build and run schema codegen C++ tutorials
         run: |
           for manifest in experimental/vibe/codegen/cpp/example/tutorial/*/bridge/Cargo.toml; do
