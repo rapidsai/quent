@@ -54,20 +54,22 @@ function toRuleOperator(
   };
 }
 
-/** Flattens DAG nodes into the per-operator records the selection rule matches on. */
+/**
+ * Flattens DAG nodes into the per-operator records the selection rule matches on.
+ * A rolled-up node yields its root operator plus one record per related (descendant) operator.
+ */
 export function nodesToRuleOperators(nodes: readonly DAGNode[]): RuleOperator[] {
   return nodes.flatMap(node => {
     const metadata = node.metadata as NodeMetadata | undefined;
     if (!metadata) {
       return [];
     }
-    if (metadata.relatedOperators?.length) {
-      return metadata.relatedOperators.map((operator, index) =>
-        toRuleOperator(node, metadata, operator, metadata.relatedOperatorStatistics?.[index])
-      );
-    }
-    return metadata.rawNode
+    const root = metadata.rawNode
       ? [toRuleOperator(node, metadata, metadata.rawNode, metadata.operatorStatistics)]
       : [];
+    const descendants = (metadata.relatedOperators ?? []).map((operator, index) =>
+      toRuleOperator(node, metadata, operator, metadata.relatedOperatorStatistics?.[index])
+    );
+    return [...root, ...descendants];
   });
 }
