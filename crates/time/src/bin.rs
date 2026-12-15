@@ -73,7 +73,7 @@ impl BinnedSpan {
     /// Return the index of the bin in which the provided timestamp lies, if at all.
     pub fn index_of(&self, timestamp: TimeUnixNanoSec) -> Option<u64> {
         if let Some(relative_timestamp) = timestamp.checked_sub(self.span.start()) {
-            let maybe_index = relative_timestamp / self.bin_duration.get();
+            let maybe_index = relative_timestamp / self.bin_duration;
             if maybe_index >= self.num_bins.get() {
                 None
             } else {

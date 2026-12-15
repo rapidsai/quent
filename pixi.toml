@@ -5,8 +5,8 @@ platforms = ["linux-64", "linux-aarch64", "osx-arm64", "osx-64"]
 requires-pixi = ">=0.68"
 
 [dependencies]
-rust = "=1.97.0"
-rust-src = "=1.97.0"
+rust = "=1.100.1"
+rust-src = "=1.100.1"
 cargo-deny = "=0.20.2"
 sccache = "=0.18.0" # Keep in sync with the CI action version.
 nodejs = ">=24.11.0"
@@ -21,7 +21,7 @@ pytest = ">=8,<10"
 ty = ">=0.0.55"
 uv = ">=0.11.25"
 pre-commit = ">=4"
-rust-std-wasm32-unknown-unknown = "1.97.0.*"
+rust-std-wasm32-unknown-unknown = "1.100.1.*"
 wasm-bindgen-cli = "0.2.130.*"
 mdbook = "0.5.4.*"
 ffmpeg = ">=7,<9"

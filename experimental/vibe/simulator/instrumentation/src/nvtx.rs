@@ -353,7 +353,7 @@ impl NvtxCapture {
             return false;
         }
         self.ranges_emitted
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
                 (count < self.layout.max_ranges).then_some(count + 1)
             })
             .is_ok()
