@@ -29,5 +29,15 @@ export type {
 } from './queryDiff';
 export { analyzeQueryLifecycle } from './queryLifecycle';
 export type { LifecycleOffset, QueryLifecycleAnalysis } from './queryLifecycle';
+export { rankQueryRegressions } from './regressionRank';
+export type {
+  RegressionAlignment,
+  RegressionExecution,
+  RegressionIterationClass,
+  RegressionRankClass,
+  RegressionRankGroup,
+  RegressionRankResult,
+  RegressionRankSummary,
+} from './regressionRank';
 export { analyzeQueryStructure } from './queryStructure';
 export type { QueryStructureAnalysis, StructureEdge, StructurePlanTree } from './queryStructure';

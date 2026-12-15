@@ -4,6 +4,7 @@
 import type { Readable, Writable } from 'node:stream';
 import type { ApiClient } from '@quent/client';
 import type { EntityRef, QueryBundle } from '@quent/utils';
+import { missingSelection } from './cliErrors';
 import type { QuestionCliValues } from './questions/question.types';
 import { selectFromQueryTreeWithInk, selectWithInk } from './inkSelectorRunner';
 
@@ -292,8 +293,33 @@ export function createTerminalSelector(
 
 export function createNonInteractiveSelector(): SelectFromList {
   return async prompt => {
-    throw new Error(
-      `${prompt} is required in JSON mode; pass its ID explicitly or use a discovery command.`
+    throw missingSelection(
+      `${prompt} is required in non-interactive mode; pass its ID explicitly or use a discovery command.`
+    );
+  };
+}
+
+export function createNonInteractiveTreeSelector(): SelectFromQueryTree {
+  return async prompt => {
+    throw missingQueryTreeSelection(prompt);
+  };
+}
+
+export function missingQueryTreeSelection(prompt: string) {
+  return missingSelection(
+    `${prompt} is required in non-interactive mode; pass source, engine, and query IDs explicitly.`
+  );
+}
+
+export function createNonInteractiveMultiSelector(): (
+  prompt: string,
+  choices: readonly SelectionChoice[],
+  allValue?: string,
+  signal?: AbortSignal
+) => Promise<string[]> {
+  return async prompt => {
+    throw missingSelection(
+      `${prompt} is required in non-interactive mode; pass the values explicitly.`
     );
   };
 }

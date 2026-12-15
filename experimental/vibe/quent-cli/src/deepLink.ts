@@ -26,6 +26,7 @@ export interface EntityEvidenceDeepLinkState {
       start: number;
       end: number;
     };
+    minUsageS?: number;
     sortDir: 'Desc';
     pageSize: number;
     page: number;
@@ -42,10 +43,24 @@ export interface QueryEvidenceDeepLinkState {
       start: number;
       end: number;
     };
+    selectedEntityId?: string;
   };
   selection?: {
     planId?: string;
     operatorNodeIds?: string[];
+  };
+  resources?: {
+    expandedRowIds: string[];
+    pinnedRowIds?: string[];
+    showNestedChartRows?: boolean;
+    rootResourceType?: string;
+    resourceFilter?: {
+      resourceTypes: string[];
+      fsmTypes: string[];
+      showOthers: boolean;
+    };
+    resourceTypeSelections: Array<{ rowId: string; resourceType: string }>;
+    fsmSelections: Array<{ rowId: string; fsmType: string }>;
   };
 }
 

@@ -3,9 +3,11 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SelectFromList } from './askSelection';
+import { setNonInteractive } from './cliContext';
 import type { QuentOpenDbHandle } from './quentOpenDb';
 import {
   databaseQuerySources,
+  resolveDatabaseRunIds,
   selectQuerySource,
   withQuerySources,
   withReusableQuerySources,
@@ -16,26 +18,32 @@ import {
 
 const api = {} as QuerySourceApi;
 
+afterEach(() => {
+  setNonInteractive(false);
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
 function sources(): QuerySource[] {
   return [
-    { id: 'local', label: 'local', api },
-    { id: '6647', label: 'db 6647', api },
+    { id: 'local', label: 'local', api, appBaseUrl: 'http://localhost:5173' },
+    { id: '6647', label: 'db 6647', api, appBaseUrl: 'http://localhost:5174' },
   ];
 }
 
 describe('query sources', () => {
-  const originalApiBaseUrl = process.env.QUENT_API_BASE_URL;
-
   beforeEach(() => {
-    delete process.env.QUENT_API_BASE_URL;
+    vi.stubEnv('QUENT_API_BASE_URL', undefined);
   });
 
-  afterEach(() => {
-    if (originalApiBaseUrl === undefined) {
-      delete process.env.QUENT_API_BASE_URL;
-    } else {
-      process.env.QUENT_API_BASE_URL = originalApiBaseUrl;
-    }
+  it('rejects interactive database selection in non-interactive mode', async () => {
+    setNonInteractive(true);
+    const input = vi.fn();
+
+    await expect(resolveDatabaseRunIds({ db: true }, input)).rejects.toMatchObject({
+      code: 'missing_selection',
+    });
+    expect(input).not.toHaveBeenCalled();
   });
 
   it('resolves an explicit source without prompting', async () => {
@@ -87,13 +95,30 @@ describe('query sources', () => {
     const registered = databaseQuerySources(handles).map(source => ({
       id: source.id,
       label: source.label,
+      appBaseUrl: source.appBaseUrl,
     }));
     expect(registered).toEqual([
-      { id: '6647#query-engine-a', label: 'db 6647 · query-engine-a — 2 context(s)' },
-      { id: '6647#query-engine-b', label: 'db 6647 · query-engine-b — 1 context(s)' },
-      { id: '6753', label: 'db 6753' },
-      { id: '6800#duplicate-viewer', label: 'db 6800 · duplicate viewer — 1 context(s)' },
-      { id: '6800#duplicate-viewer-2', label: 'db 6800 · duplicate viewer — 2 context(s)' },
+      {
+        id: '6647#query-engine-a',
+        label: 'db 6647 · query-engine-a — 2 context(s)',
+        appBaseUrl: 'http://first.test',
+      },
+      {
+        id: '6647#query-engine-b',
+        label: 'db 6647 · query-engine-b — 1 context(s)',
+        appBaseUrl: 'http://second.test',
+      },
+      { id: '6753', label: 'db 6753', appBaseUrl: 'http://third.test' },
+      {
+        id: '6800#duplicate-viewer',
+        label: 'db 6800 · duplicate viewer — 1 context(s)',
+        appBaseUrl: 'http://dup1.test',
+      },
+      {
+        id: '6800#duplicate-viewer-2',
+        label: 'db 6800 · duplicate viewer — 2 context(s)',
+        appBaseUrl: 'http://dup2.test',
+      },
     ]);
 
     const reversed = databaseQuerySources([
@@ -130,6 +155,56 @@ describe('query sources', () => {
       expect.objectContaining({ interactive: false })
     );
     expect(runtime.stop).toHaveBeenCalledWith([handle]);
+  });
+
+  it.each([false, true])('handles signals during viewer cleanup (reusable: %s)', async reusable => {
+    const previousExitCode = process.exitCode;
+    const previousInterrupts = process.listeners('SIGINT');
+    const previousTerminates = process.listeners('SIGTERM');
+    const kill = vi.spyOn(process, 'kill').mockReturnValue(true);
+    let finishCleanup!: () => void;
+    const cleanup = new Promise<void>(resolve => {
+      finishCleanup = resolve;
+    });
+    const handle: QuentOpenDbHandle = {
+      run: '6647',
+      viewers: [{ label: 'viewer', apiBaseUrl: 'http://viewer.test/api' }],
+      stop: vi.fn(),
+    };
+    const stop = vi.fn(() => cleanup);
+    const runtime = { launch: vi.fn().mockResolvedValue([handle]), stop };
+    const run = () =>
+      withQuerySources({ 'db-run': ['6647'] }, vi.fn(), async () => undefined, runtime);
+    const running = reusable ? withReusableQuerySources(run) : run();
+
+    try {
+      await vi.waitFor(() => expect(stop).toHaveBeenCalledExactlyOnceWith([handle]));
+      const interrupt = process.listeners('SIGINT').find(fn => !previousInterrupts.includes(fn));
+      const terminate = process.listeners('SIGTERM').find(fn => !previousTerminates.includes(fn));
+      expect(interrupt).toBeDefined();
+      expect(terminate).toBeDefined();
+      interrupt!('SIGINT');
+      terminate!('SIGTERM');
+
+      expect(process.exitCode).toBe(130);
+      expect(stop).toHaveBeenCalledOnce();
+      expect(kill).not.toHaveBeenCalled();
+    } finally {
+      finishCleanup();
+      try {
+        await running;
+      } finally {
+        process.exitCode = previousExitCode;
+      }
+    }
+
+    expect(process.listeners('SIGINT')).toEqual(previousInterrupts);
+    expect(process.listeners('SIGTERM')).toEqual(previousTerminates);
+    if (reusable) {
+      expect(kill).toHaveBeenCalledExactlyOnceWith(process.pid, 'SIGINT');
+    } else {
+      expect(kill).not.toHaveBeenCalled();
+    }
   });
 
   it('keeps local and Benchmarking API options distinct', async () => {

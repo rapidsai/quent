@@ -4,5 +4,5 @@
     "noEmit": true,
     "types": ["node", "vitest/globals"]
   },
-  "include": ["src", "vitest.config.ts"]
+  "include": ["scripts", "src", "vitest.config.ts"]
 }

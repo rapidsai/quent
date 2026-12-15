@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://quent.dev/schemas/cli/analysis-output.schema.json",
+  "$comment": "SPDX-License-Identifier: Apache-2.0",
+  "title": "Quent CLI analysis output",
+  "type": "object",
+  "required": ["schemaVersion", "command", "data"],
+  "properties": {
+    "schemaVersion": { "const": 3 },
+    "command": {
+      "enum": [
+        "query-lifecycle",
+        "query-structure",
+        "operator-facts",
+        "operator-statistics-summary"
+      ]
+    },
+    "data": {
+      "type": "object",
+      "required": ["question", "evidence", "resolution", "finding"],
+      "properties": {
+        "question": {
+          "type": "object",
+          "required": ["id", "version", "title"],
+          "properties": {
+            "id": { "type": "string" },
+            "version": { "type": "integer", "minimum": 1 },
+            "title": { "type": "string" }
+          },
+          "additionalProperties": true
+        },
+        "evidence": { "type": "object" },
+        "resolution": { "type": "object" },
+        "finding": { "type": "object" },
+        "integrity": { "type": "object" },
+        "limitations": { "type": "array", "items": { "type": "string" } },
+        "source": { "type": "object" }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": false
+}
