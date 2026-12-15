@@ -132,6 +132,7 @@ export function QueryPlan({ queryId, engineId }: { queryId: string; engineId: st
     allPlanNodes,
     dagData.nodes
   );
+  const ruleStatFields = useOperatorStatFields(allPlanNodes);
 
   const handlePlanSelect = (item: QueryPlanDataItem) => setPlanId(item.id);
   const closeDagPanel = useCallback(() => setOpenDagPanel(null), []);
@@ -274,7 +275,7 @@ export function QueryPlan({ queryId, engineId }: { queryId: string; engineId: st
         />
         <DAGSelectionPopover
           operators={ruleOperators}
-          operatorStatFields={operatorStatFields}
+          operatorStatFields={ruleStatFields}
           selectedNodeCount={selectedNodeCount}
           open={openDagPanel === DAG_PANEL.SELECTION}
           onOpenChange={handleDagPanelOpenChange(DAG_PANEL.SELECTION)}
