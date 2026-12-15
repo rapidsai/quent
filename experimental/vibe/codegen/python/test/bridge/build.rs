@@ -5,7 +5,7 @@ use quent_instrumentation_build::{EventOptions, Options, generate};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let model = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../../../../examples/readme/model.yaml");
+        .join("../../../../../../examples/full/model.yaml");
     println!("cargo:rerun-if-changed={}", model.display());
     let schema = quent_yaml::parse_from_file(model)?.schema;
     let out_dir = std::path::PathBuf::from(std::env::var("OUT_DIR")?);

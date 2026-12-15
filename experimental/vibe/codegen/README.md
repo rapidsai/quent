@@ -11,10 +11,24 @@ pixi run maturin develop --uv \
 pixi run pytest experimental/vibe/codegen/python/test
 ```
 
-The target-language examples under `cpp/example/readme` and
-`python/example/readme` define the intended public API. Both examples bind
-directly to the schema-generated instrumentation in `examples/readme` and
-exercise event-order enforcement.
+The C++ and Python examples use matching directory names:
+
+- `example/full` uses the
+  [full model](../../../examples/full/model.yaml), also
+  used by the generator tests.
+- `example/readme` uses the
+  [top-level README model](../../../examples/readme/model.yaml) and its
+  generated Rust instrumentation.
+- `example/simple` uses the
+  [connection server model](../../../examples/simple/model.yaml).
+  Run either program from the repository root to write NDJSON to `./events`.
+  Save the printed UUID as `context_id` and pass it to the Rust analysis
+  example.
+
+```sh
+pixi run cargo run --manifest-path examples/Cargo.toml \
+  -p quent-simple-analysis -- events "$context_id"
+```
 
 The examples under `cpp/example/tutorial` and `python/example/tutorial` mirror
 every tutorial in `crates/yaml/examples`. Each tutorial is independently

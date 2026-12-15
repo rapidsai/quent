@@ -7,8 +7,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo:rerun-if-changed={}", model.display());
     let schema = quent_yaml::parse_from_file(model)?.schema;
     let options = quent_schema_codegen_python::Options {
-        module_name: "quent_demo".to_owned(),
-        instrumentation_path: "quent_readme_example".to_owned(),
+        module_name: "quent_readme".to_owned(),
+        instrumentation_path: "quent_readme_instrumentation::instrumentation".to_owned(),
         exporters: quent_schema_codegen_python::Exporters {
             ndjson: true,
             ..Default::default()

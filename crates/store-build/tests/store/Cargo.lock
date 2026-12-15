@@ -511,15 +511,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "quent-instrumentation-build-example"
-version = "0.2.0"
-dependencies = [
- "quent-instrumentation",
- "quent-instrumentation-build",
- "quent-yaml",
-]
-
-[[package]]
 name = "quent-io"
 version = "0.2.0"
 dependencies = [
@@ -680,6 +671,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "quent-simple-instrumentation"
+version = "0.2.0"
+dependencies = [
+ "quent-instrumentation",
+ "quent-instrumentation-build",
+ "quent-yaml",
+]
+
+[[package]]
 name = "quent-store"
 version = "0.2.0"
 dependencies = [
@@ -721,9 +721,9 @@ name = "quent-store-build-entity-store-test"
 version = "0.2.0"
 dependencies = [
  "quent-fsm",
- "quent-instrumentation-build-example",
  "quent-resource",
  "quent-schema",
+ "quent-simple-instrumentation",
  "quent-store",
  "quent-store-build",
  "quent-yaml",

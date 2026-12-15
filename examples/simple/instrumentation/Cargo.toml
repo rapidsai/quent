@@ -1,0 +1,12 @@
+[package]
+name = "quent-simple-instrumentation"
+version = "0.2.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+quent-instrumentation = { path = "../../../crates/instrumentation", features = ["io-callback", "io-ndjson"] }
+
+[build-dependencies]
+quent-instrumentation-build = { path = "../../../crates/instrumentation-build" }
+quent-yaml = { path = "../../../crates/yaml" }

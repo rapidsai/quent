@@ -1,0 +1,15 @@
+[workspace]
+resolver = "3"
+members = [
+    "simple/instrumentation",
+    "simple/analysis",
+    "readme/instrumentation",
+    "readme/analysis",
+    "full/instrumentation",
+    "full/analysis",
+]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2024"
+publish = false

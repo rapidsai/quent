@@ -21,7 +21,7 @@ mod demo {
 #[test]
 fn loads_example_events_into_the_model_store() {
     let output = tempfile::tempdir().unwrap();
-    let context_id = quent_instrumentation_build_example::run_with_ndjson(output.path()).unwrap();
+    let context_id = quent_simple_instrumentation::run_with_ndjson(output.path()).unwrap();
     let loader =
         filesystem::Loader::<Demo>::try_new(output.path(), ContextSet::one(context_id)).unwrap();
     let store = DemoStore::try_from_loader(&loader).unwrap();
@@ -84,7 +84,7 @@ fn loads_example_events_into_the_model_store() {
 #[test]
 fn propagates_loader_errors() {
     let output = tempfile::tempdir().unwrap();
-    let context_id = quent_instrumentation_build_example::run_with_ndjson(output.path()).unwrap();
+    let context_id = quent_simple_instrumentation::run_with_ndjson(output.path()).unwrap();
     let path = output
         .path()
         .join(context_id.to_string())

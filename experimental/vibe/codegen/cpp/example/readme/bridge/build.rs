@@ -7,13 +7,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo:rerun-if-changed={}", model.display());
     let schema = quent_yaml::parse_from_file(model)?.schema;
     let options = quent_schema_codegen_cpp::Options {
-        crate_name: "quent-demo-cpp-bridge".to_owned(),
-        instrumentation_path: "quent_readme_example".to_owned(),
-        nvtx: if cfg!(feature = "nvtx") {
-            quent_schema_codegen_cpp::NvtxSupport::Enabled
-        } else {
-            quent_schema_codegen_cpp::NvtxSupport::Disabled
-        },
+        crate_name: "quent-readme-cpp-bridge".to_owned(),
+        instrumentation_path: "quent_readme_instrumentation::instrumentation".to_owned(),
         exporters: quent_schema_codegen_cpp::Exporters {
             ndjson: true,
             ..Default::default()
@@ -29,9 +24,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     build
         .include(&include_dir)
         .file(example)
-        .define("QUENT_DEMO_LIBRARY", None)
         .std("c++20")
-        .compile("quent_demo_cpp_bridge");
+        .compile("quent_readme_cpp_bridge_native");
     println!("cargo:include={}", include_dir.display());
     Ok(())
 }

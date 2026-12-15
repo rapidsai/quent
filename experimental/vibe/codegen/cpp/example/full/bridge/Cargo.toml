@@ -1,0 +1,40 @@
+[package]
+name = "quent-demo-cpp-bridge"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+cxx = "1"
+quent-dynamic-attributes = { path = "../../../../../../../crates/dynamic-attributes" }
+quent-instrumentation = {
+    path = "../../../../../../../crates/instrumentation",
+    features = ["serde", "io-ndjson"],
+}
+quent-io = { path = "../../../../../../../crates/io", default-features = false, features = ["ndjson"] }
+quent-full-instrumentation = { path = "../../../../../../../examples/full/instrumentation" }
+
+[features]
+nvtx = ["dep:quent-nvtx-bridge", "dep:quent-nvtx-events", "dep:nvtx-injection"]
+standalone = []
+
+[dependencies.quent-nvtx-bridge]
+path = "../../../../../../../integrations/nvtx/bridge"
+optional = true
+
+[dependencies.quent-nvtx-events]
+path = "../../../../../../../integrations/nvtx/events"
+optional = true
+
+[dependencies.nvtx-injection]
+path = "../../../../../../../integrations/nvtx/injection"
+features = ["static-injection"]
+optional = true
+
+[build-dependencies]
+cxx-build = "1"
+quent-schema-codegen-cpp = { path = "../../.." }
+quent-yaml = { path = "../../../../../../../crates/yaml" }

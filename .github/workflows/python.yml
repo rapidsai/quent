@@ -12,6 +12,8 @@ on:
       - "**/Cargo.lock"
       - "**/pyproject.toml"
       - "crates/yaml/examples/**/*.yaml"
+      - "examples/**"
+      - "experimental/vibe/codegen/**/*.yaml"
       - "pixi.toml"
       - "pixi.lock"
       - "ruff.toml"
@@ -49,6 +51,8 @@ jobs:
               - "**/Cargo.lock"
               - "**/pyproject.toml"
               - "crates/yaml/examples/**/*.yaml"
+              - "examples/**"
+              - "experimental/vibe/codegen/**/*.yaml"
               - "pixi.toml"
               - "pixi.lock"
               - "ruff.toml"
@@ -93,15 +97,19 @@ jobs:
         timeout-minutes: 5
         run: |
           pixi run pytest -v -o faulthandler_timeout=60 experimental/vibe/codegen/python/test/
-      - name: Build schema codegen Python example
+      - name: Build and verify schema codegen Python examples
         run: |
-          pixi run maturin develop --uv -m experimental/vibe/codegen/python/example/readme/bridge/Cargo.toml
-      - name: Run schema codegen Python example
-        run: |
-          pixi run python experimental/vibe/codegen/python/example/readme/main.py
-      - name: Type check schema codegen Python example
-        run: |
-          pixi run ty check experimental/vibe/codegen/python/example/readme/
+          for example in full readme simple; do
+            example_dir="experimental/vibe/codegen/python/example/$example"
+            pixi run maturin develop --uv -m "$example_dir/bridge/Cargo.toml"
+            if [ "$example" = readme ]; then
+              pixi run python "$example_dir/main.py"
+            else
+              context_id="$(pixi run python "$example_dir/main.py")"
+              pixi run cargo run --manifest-path examples/Cargo.toml -p "quent-${example}-analysis" --locked -- events "$context_id"
+            fi
+            pixi run ty check "$example_dir/"
+          done
       - name: Build schema codegen Python tutorials
         run: |
           for manifest in experimental/vibe/codegen/python/example/tutorial/*/bridge/Cargo.toml; do

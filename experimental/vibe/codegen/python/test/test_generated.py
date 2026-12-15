@@ -289,7 +289,7 @@ def test_timestamped_methods_emit_the_supplied_timestamp(tmp_path: Path) -> None
     info = context.info_observer().handle()
     info.recorded_at(1_003, message="first", source=None, worker=cluster.id)
     info.recorded_at(
-        timestamp_ns=1_004, message="second", source=None, worker=cluster.id
+        timestamp_ns=1_004, message="second", source="worker.py", worker=cluster.id
     )
     context.file_stats_observer().handle().scheduled_at(1_005)
 
@@ -313,6 +313,11 @@ def test_timestamped_methods_emit_the_supplied_timestamp(tmp_path: Path) -> None
         assert f'"timestamp":{timestamp},' in serialized
     for timestamp in [1_002, 1_008, 1_009]:
         assert f'"timestamp":{timestamp},' not in serialized
+    for timestamp, source in [(1_003, "null"), (1_004, '"worker.py"')]:
+        assert any(
+            f'"timestamp":{timestamp},' in event and f'"source":{source}' in event
+            for event in serialized.splitlines()
+        )
 
 
 def test_dynamic_fsm_handle_is_accepted_as_entity_reference() -> None:

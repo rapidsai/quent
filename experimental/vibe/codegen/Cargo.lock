@@ -1286,11 +1286,11 @@ dependencies = [
  "cxx-build",
  "nvtx-injection",
  "quent-dynamic-attributes",
+ "quent-full-instrumentation",
  "quent-instrumentation",
  "quent-io",
  "quent-nvtx-bridge",
  "quent-nvtx-events",
- "quent-readme-example",
  "quent-schema-codegen-cpp",
  "quent-yaml",
 ]
@@ -1302,9 +1302,9 @@ dependencies = [
  "cxx",
  "cxx-build",
  "quent-dynamic-attributes",
+ "quent-full-instrumentation",
  "quent-instrumentation",
  "quent-io",
- "quent-readme-example",
  "quent-schema-codegen-cpp",
  "quent-yaml",
 ]
@@ -1315,9 +1315,9 @@ version = "0.2.0"
 dependencies = [
  "pyo3",
  "quent-dynamic-attributes",
+ "quent-full-instrumentation",
  "quent-instrumentation",
  "quent-io",
- "quent-readme-example",
  "quent-schema-codegen-python",
  "quent-yaml",
 ]
@@ -1368,6 +1368,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "quent-full-instrumentation"
+version = "0.2.0"
+dependencies = [
+ "quent-instrumentation",
+ "quent-instrumentation-build",
+ "quent-yaml",
+ "serde",
+]
+
+[[package]]
 name = "quent-instrumentation"
 version = "0.2.0"
 dependencies = [
@@ -1377,6 +1387,7 @@ dependencies = [
  "quent-dynamic-attributes",
  "quent-events",
  "quent-io",
+ "quent-io-callback",
  "quent-time",
  "serde",
  "thiserror",
@@ -1416,6 +1427,16 @@ dependencies = [
  "quent-io-postcard",
  "quent-io-types",
  "serde",
+ "uuid",
+]
+
+[[package]]
+name = "quent-io-callback"
+version = "0.2.0"
+dependencies = [
+ "async-trait",
+ "quent-events",
+ "quent-io-types",
  "uuid",
 ]
 
@@ -1532,11 +1553,11 @@ dependencies = [
  "cxx-build",
  "nvtx-injection",
  "quent-dynamic-attributes",
+ "quent-full-instrumentation",
  "quent-instrumentation",
  "quent-io",
  "quent-nvtx-bridge",
  "quent-nvtx-events",
- "quent-readme-example",
  "quent-schema-codegen-cpp",
  "quent-yaml",
  "serde_json",
@@ -1565,13 +1586,39 @@ dependencies = [
 ]
 
 [[package]]
-name = "quent-readme-example"
+name = "quent-readme-cpp-bridge"
+version = "0.2.0"
+dependencies = [
+ "cxx",
+ "cxx-build",
+ "quent-dynamic-attributes",
+ "quent-instrumentation",
+ "quent-io",
+ "quent-readme-instrumentation",
+ "quent-schema-codegen-cpp",
+ "quent-yaml",
+]
+
+[[package]]
+name = "quent-readme-instrumentation"
 version = "0.2.0"
 dependencies = [
  "quent-instrumentation",
  "quent-instrumentation-build",
  "quent-yaml",
- "serde",
+]
+
+[[package]]
+name = "quent-readme-python-bridge"
+version = "0.2.0"
+dependencies = [
+ "pyo3",
+ "quent-dynamic-attributes",
+ "quent-instrumentation",
+ "quent-io",
+ "quent-readme-instrumentation",
+ "quent-schema-codegen-python",
+ "quent-yaml",
 ]
 
 [[package]]
@@ -1652,6 +1699,42 @@ dependencies = [
  "quote",
  "syn 3.0.4",
  "thiserror",
+]
+
+[[package]]
+name = "quent-simple-cpp-bridge"
+version = "0.2.0"
+dependencies = [
+ "cxx",
+ "cxx-build",
+ "quent-dynamic-attributes",
+ "quent-instrumentation",
+ "quent-io",
+ "quent-schema-codegen-cpp",
+ "quent-simple-instrumentation",
+ "quent-yaml",
+]
+
+[[package]]
+name = "quent-simple-instrumentation"
+version = "0.2.0"
+dependencies = [
+ "quent-instrumentation",
+ "quent-instrumentation-build",
+ "quent-yaml",
+]
+
+[[package]]
+name = "quent-simple-python-bridge"
+version = "0.2.0"
+dependencies = [
+ "pyo3",
+ "quent-dynamic-attributes",
+ "quent-instrumentation",
+ "quent-io",
+ "quent-schema-codegen-python",
+ "quent-simple-instrumentation",
+ "quent-yaml",
 ]
 
 [[package]]

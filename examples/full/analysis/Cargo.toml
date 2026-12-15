@@ -1,0 +1,12 @@
+[package]
+name = "quent-full-analysis"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+quent-store = { path = "../../../crates/store", features = ["serde"] }
+
+[build-dependencies]
+quent-store-build = { path = "../../../crates/store-build" }
+quent-yaml = { path = "../../../crates/yaml" }

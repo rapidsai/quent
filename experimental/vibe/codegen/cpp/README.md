@@ -137,7 +137,7 @@ before destroying the context if complete capture is required. Do not destroy
 the context on its exporter or Quent runtime worker: joining the capture worker
 there can deadlock.
 
-The readme example bridge offers a Cargo `nvtx` feature to demonstrate opt-in
+The full bridge offers a Cargo `nvtx` feature to demonstrate opt-in
 generation:
 
 ```sh
