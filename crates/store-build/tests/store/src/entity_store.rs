@@ -163,6 +163,9 @@ fn routes_combined_events_and_orders_nested_entity_events_stably() {
     .unwrap();
     let parent = store.entity::<model::Parent>(id).unwrap().unwrap();
     assert_eq!(parent.created().timestamp(), 12);
+    assert_eq!(store.num_events::<Worker>(), 5);
+    assert_eq!(store.num_events::<model::Parent>(), 1);
+    assert_eq!(store.num_events::<model::Stream>(), 0);
     assert_eq!(store.entities::<model::Stream>().unwrap().count(), 0);
     let mut ids = store
         .entities::<Worker>()

@@ -57,6 +57,7 @@ fn loads_example_events_into_the_model_store() {
         store.entity(server.id()).unwrap().unwrap()
     ));
     assert_eq!(store.event_sequence(id).unwrap().events().len(), 5);
+    assert_eq!(store.num_events::<Connection>(), 5);
 
     let query = store.entities::<Query>().unwrap().next().unwrap();
     assert_eq!(query.first().unwrap().name(), "submitted");
@@ -75,6 +76,7 @@ fn loads_example_events_into_the_model_store() {
         assert_eq!(store.entity(id).unwrap().unwrap().num_events().get(), 5);
     }
     let entity_store = NativeStore::<Connection>::try_from_loader(&loader).unwrap();
+    assert_eq!(entity_store.num_events(), 5);
     analyze(&entity_store, id);
     analyze(&store, id);
 }
