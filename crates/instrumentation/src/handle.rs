@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use crate::{InstrumentedEntity, ObserverInner};
+use crate::{Event, InstrumentedEntity, ObserverInner};
 use quent_time::TimeUnixNanoSec;
 
 /// An error from emitting through a generated entity handle.
@@ -77,7 +77,8 @@ impl<E: InstrumentedEntity> HandleInner<E> {
     /// Hidden because generated event methods provide the typed API.
     #[doc(hidden)]
     pub fn emit(&self, event: E::Payload) {
-        self.emit_with_timestamp(None, event);
+        self.observer
+            .send_with(event, |event| Event::new_now(self.id, event));
     }
 
     /// Emits an event at a caller-supplied Unix-nanosecond timestamp without
@@ -86,7 +87,8 @@ impl<E: InstrumentedEntity> HandleInner<E> {
     /// Hidden because generated event methods provide the typed API.
     #[doc(hidden)]
     pub fn emit_at(&self, timestamp: TimeUnixNanoSec, event: E::Payload) {
-        self.emit_with_timestamp(Some(timestamp), event);
+        self.observer
+            .send_with(event, |event| Event::new(self.id, timestamp, event));
     }
 
     pub(crate) fn emit_with_timestamp(
@@ -94,7 +96,10 @@ impl<E: InstrumentedEntity> HandleInner<E> {
         timestamp: Option<TimeUnixNanoSec>,
         event: E::Payload,
     ) {
-        self.observer.emit_with_timestamp(self.id, timestamp, event);
+        match timestamp {
+            Some(timestamp) => self.emit_at(timestamp, event),
+            None => self.emit(event),
+        }
     }
 
     /// Emits an event unless the bit at `INDEX` was previously set.
