@@ -6,6 +6,7 @@ import { QueryResourceTree } from '@/components/timeline-tree';
 import { Route as QueryRoute } from './profile.engine.$engineId.query.$queryId';
 import { useViewState } from '@/features/view-state';
 import { useQuerySchema } from '@/contexts/QuerySchemaContext';
+import { QuerySchemaGate } from '@/contexts/QuerySchemaGate';
 import { useQuerySchemaWarning } from '@/hooks/useQuerySchemaWarning';
 
 export const Route = createFileRoute('/profile/engine/$engineId/query/$queryId/timeline')({
@@ -25,12 +26,14 @@ function TimelineTab() {
   );
   return (
     <div className="flex min-w-0 w-full h-full min-h-[200px] pt-2">
-      <QueryResourceTree
-        engineId={engineId}
-        queryBundle={queryBundle}
-        initialZoomRange={viewState?.initialZoomRange ?? undefined}
-        seedRootExpanded={viewState?.initialExpandedResourceIds === null}
-      />
+      <QuerySchemaGate label="Loading schema…">
+        <QueryResourceTree
+          engineId={engineId}
+          queryBundle={queryBundle}
+          initialZoomRange={viewState?.initialZoomRange ?? undefined}
+          seedRootExpanded={viewState?.initialExpandedResourceIds === null}
+        />
+      </QuerySchemaGate>
     </div>
   );
 }

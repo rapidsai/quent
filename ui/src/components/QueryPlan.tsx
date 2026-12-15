@@ -49,6 +49,7 @@ import {
 import { DataText } from '@quent/components';
 import { readPanelSize, writePanelSize } from '@/hooks/usePanelLayout';
 import { useQuerySchema } from '@/contexts/QuerySchemaContext';
+import { useQuerySchemaSettled } from '@/contexts/QuerySchemaGate';
 import { useQuerySchemaWarning } from '@/hooks/useQuerySchemaWarning';
 import { useTheme, THEME_DARK } from '@/contexts/ThemeContext';
 
@@ -62,6 +63,7 @@ const OPERATOR_DETAILS_HEIGHT_KEY = 'query-plan-operator-details-height';
 export function QueryPlan({ queryId, engineId }: { queryId: string; engineId: string }) {
   const { theme } = useTheme();
   const { fsmStateNames, error: schemaError, isReady: schemaReady } = useQuerySchema();
+  const schemaSettled = useQuerySchemaSettled();
   const dataFlowEnabled = useDataFlowEnabled();
   const isDark = theme === THEME_DARK;
   const planId = useSelectedPlanId();
@@ -124,8 +126,9 @@ export function QueryPlan({ queryId, engineId }: { queryId: string; engineId: st
       (schemaReady && flowType !== undefined && !fsmStateNames.has(flowType)));
   useQuerySchemaWarning(queryBundle, 'stateOrder', showStateOrderFallback);
   useColorResolver(COLOR_REGISTRY_KEYS.DATA_FLOW_DIMENSIONS, dataFlowDimensionKeys);
+  // Wait for the schema so state colors and order are not applied twice.
   useDataFlowSync({
-    response: dataFlowResponse,
+    response: schemaSettled ? dataFlowResponse : undefined,
     fsmStateNames,
     quantitySpecs: queryBundle?.quantity_specs,
   });
