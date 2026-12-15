@@ -206,7 +206,8 @@ function operatorsPassingCondition(
 }
 
 /**
- * Applies a rule to a query's operators. Fields and conditions are ANDed.
+ * Applies a rule to a query's operators. Fields and conditions are ANDed, and Top N
+ * ranks only the operators that passed every other filter.
  * A rolled-up node matches when any of its operators matches.
  */
 export function matchOperatorRule(
@@ -217,13 +218,22 @@ export function matchOperatorRule(
     return { nodeIds: new Set() };
   }
 
-  const candidates = operators.filter(operator => matchesFacets(rule, operator));
-  const conditionPasses = rule.statConditions.map(condition =>
-    operatorsPassingCondition(condition, candidates, operators)
-  );
+  const facetMatches = operators.filter(operator => matchesFacets(rule, operator));
+
+  // Filtering conditions run first, so Top N only ranks operators that passed them.
+  const isRanking = (condition: StatCondition) => condition.mode === STAT_CONDITION_MODE.TOP_N;
+  const candidates = rule.statConditions
+    .filter(condition => !isRanking(condition))
+    .reduce((remaining, condition) => {
+      const passing = operatorsPassingCondition(condition, remaining, operators);
+      return remaining.filter(operator => passing.has(operator.id));
+    }, facetMatches);
+  const rankingPasses = rule.statConditions
+    .filter(isRanking)
+    .map(condition => operatorsPassingCondition(condition, candidates, operators));
   const nodeIds = new Set(
     candidates
-      .filter(operator => conditionPasses.every(passing => passing.has(operator.id)))
+      .filter(operator => rankingPasses.every(passing => passing.has(operator.id)))
       .map(operator => operator.nodeId)
   );
 

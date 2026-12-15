@@ -167,6 +167,22 @@ describe('matchOperatorRule', () => {
     expect(matchOperatorRule(topScan, operators).nodeIds).toEqual(new Set(['n1', 'n2']));
   });
 
+  it('ranks top N only among operators that pass the other statistic conditions', () => {
+    // The overall top operator (900) fails `lt 600`, so the top 1 is taken from the rest.
+    const ranked = [
+      op('a', 'n-a', 'Scan', { rows: 500 }),
+      op('b', 'n-b', 'Scan', { rows: 100 }),
+      op('c', 'n-c', 'Join', { rows: 900 }),
+    ];
+    const combined = rule({
+      statConditions: [
+        { field: 'rows', mode: 'lt', value: 600 },
+        { field: 'rows', mode: 'topN', value: 1 },
+      ],
+    });
+    expect(matchOperatorRule(combined, ranked).nodeIds).toEqual(new Set(['n-a']));
+  });
+
   it('keeps the type median computed over the whole query when filters are set', () => {
     // Scan median over the whole query is 500, so scan-2 (900) is above it.
     // A median taken from the filtered set alone would be 900 and match nothing.
