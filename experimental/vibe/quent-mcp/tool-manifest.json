@@ -1,0 +1,178 @@
+{
+  "schemaVersion": 1,
+  "instructions": "Quent exposes query-engine telemetry as raw, typed facts.\nTypical exploration flow:\n\n1. `list_engines` to discover telemetry captures.\n2. `list_queries` to find all queries in an engine. When the response names an\n   `initial_group_by_attribute`, group queries by that custom attribute (for\n   example, `workload`).\n3. `get_query` to inspect the query bundle and discover resource/operator ids.\n4. Timeline, data-flow, or entity tools to retrieve scoped evidence.\nThese tools mirror the Quent REST API. Use quent-cli for deterministic\nsummaries, rankings, joins, fingerprints, or comparisons.",
+  "tools": [
+    {
+      "name": "bulk_timelines",
+      "description": "Fetch multiple binned resource or resource-group timelines.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "engine_id": {
+            "description": "Engine UUID.",
+            "type": "string"
+          },
+          "request": {
+            "description": "Request body matching the corresponding Quent REST endpoint."
+          }
+        },
+        "required": [
+          "engine_id",
+          "request"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "data_flow_timeline",
+      "description": "Fetch a categorical per-operator data-flow timeline.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "engine_id": {
+            "description": "Engine UUID.",
+            "type": "string"
+          },
+          "request": {
+            "description": "Request body matching the corresponding Quent REST endpoint."
+          }
+        },
+        "required": [
+          "engine_id",
+          "request"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_engine",
+      "description": "Get one Quent engine and its metadata.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "engine_id": {
+            "description": "Engine UUID.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "engine_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "get_query",
+      "description": "Get one query bundle, including plans, operators, and resources.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "engine_id": {
+            "description": "Engine UUID.",
+            "type": "string"
+          },
+          "query_id": {
+            "description": "Query UUID.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "engine_id",
+          "query_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "list_engine_contexts",
+      "description": "List telemetry contexts attributed to one engine.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "engine_id": {
+            "description": "Engine UUID.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "engine_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "list_engines",
+      "description": "List Quent engines (telemetry capture sessions).",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "with_metadata": {
+            "default": false,
+            "description": "Include engine metadata such as names and durations.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "list_entities",
+      "description": "List entities matching resource, window, and application filters.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "engine_id": {
+            "description": "Engine UUID.",
+            "type": "string"
+          },
+          "request": {
+            "description": "Request body matching the corresponding Quent REST endpoint."
+          }
+        },
+        "required": [
+          "engine_id",
+          "request"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "list_queries",
+      "description": "List all queries belonging to one engine. The response may recommend grouping via `initial_group_by_attribute` (for example `workload`), whose values are carried in each query's `custom_attributes`.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "engine_id": {
+            "description": "Engine UUID.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "engine_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "single_timeline",
+      "description": "Fetch one binned resource or resource-group timeline.",
+      "inputSchema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "engine_id": {
+            "description": "Engine UUID.",
+            "type": "string"
+          },
+          "request": {
+            "description": "Request body matching the corresponding Quent REST endpoint."
+          }
+        },
+        "required": [
+          "engine_id",
+          "request"
+        ],
+        "type": "object"
+      }
+    }
+  ]
+}

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as askSelection from './askSelection';
+import { setNonInteractive } from './cliContext';
 import { enginesCommand, queriesCommand } from './discoveryCommands';
 import type { QuentOpenDbHandle } from './quentOpenDb';
 import {
@@ -11,6 +13,7 @@ import {
 } from './querySources';
 
 afterEach(() => {
+  setNonInteractive(false);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -45,7 +48,7 @@ describe('agent discovery commands', () => {
     await enginesCommand.run(['--api-base', 'http://local.test/api', '--json']);
 
     expect(JSON.parse(String(write.mock.calls[0]![0]))).toEqual({
-      schemaVersion: 2,
+      schemaVersion: 3,
       command: 'engines',
       data: [
         { id: 'engine-a', instance_name: 'Alpha' },
@@ -123,13 +126,63 @@ describe('agent discovery commands', () => {
     });
   });
 
-  it('requires an explicit engine before issuing a JSON query request', async () => {
+  it('passes the database session signal to both selectors', async () => {
+    const api = {
+      fetchListEngines: vi.fn().mockResolvedValue({ items: [{ id: 'engine-1' }] }),
+      fetchListQueries: vi.fn().mockResolvedValue({ items: [] }),
+      fetchQueryBundle: vi.fn(),
+      fetchEntityList: vi.fn(),
+    };
+    const select = vi
+      .fn<askSelection.SelectFromList>()
+      .mockResolvedValueOnce('6647')
+      .mockResolvedValueOnce('engine-1');
+    vi.spyOn(askSelection, 'createTerminalSelector').mockReturnValue(select);
+    captureStdout();
+
+    await withReusableQuerySources(() =>
+      withQuerySources(
+        { 'api-base': 'http://local.test/api', 'db-run': ['6647'] },
+        vi.fn(),
+        async ({ signal }) => {
+          await queriesCommand.run([]);
+
+          expect(select).toHaveBeenNthCalledWith(
+            1,
+            'Select a query source',
+            expect.any(Array),
+            signal
+          );
+          expect(select).toHaveBeenNthCalledWith(2, 'Select an engine', expect.any(Array), signal);
+        },
+        {
+          createApi: () => api,
+          launch: vi.fn().mockResolvedValue([
+            {
+              run: '6647',
+              viewers: [{ label: 'viewer', apiBaseUrl: 'http://viewer.test/api' }],
+              stop: vi.fn(),
+            },
+          ]),
+          stop: vi.fn().mockResolvedValue(undefined),
+        }
+      )
+    );
+  });
+
+  it('requires an explicit engine before issuing a JSON or non-interactive query request', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(queriesCommand.run(['--json'])).rejects.toThrow(
-      'JSON mode requires explicit --engine'
-    );
+    await expect(queriesCommand.run(['--json'])).rejects.toMatchObject({
+      code: 'missing_selection',
+      message: expect.stringContaining('JSON mode requires explicit --engine'),
+    });
+    setNonInteractive(true);
+    await expect(queriesCommand.run([])).rejects.toMatchObject({
+      code: 'missing_selection',
+      message: expect.stringContaining('Non-interactive mode requires explicit --engine'),
+    });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -137,12 +190,18 @@ describe('agent discovery commands', () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(queriesCommand.run(['--engine', 'engine-1', '--db', '--json'])).rejects.toThrow(
-      'JSON mode requires explicit --db-run values instead of --db.'
-    );
+    await expect(
+      queriesCommand.run(['--engine', 'engine-1', '--db', '--json'])
+    ).rejects.toMatchObject({
+      code: 'missing_selection',
+      message: 'JSON mode requires explicit --db-run values instead of --db.',
+    });
     await expect(
       queriesCommand.run(['--engine', 'engine-1', '--db', '--db-run', '   ', '--json'])
-    ).rejects.toThrow('JSON mode requires explicit --db-run values instead of --db.');
+    ).rejects.toMatchObject({
+      code: 'missing_selection',
+      message: 'JSON mode requires explicit --db-run values instead of --db.',
+    });
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

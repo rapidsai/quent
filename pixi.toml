@@ -36,6 +36,7 @@ scripts = ["integrations/nvtx/activate-bindgen.sh"]
 RUSTC_WRAPPER = "sccache"
 
 [tasks]
+quent = "pnpm --silent --dir experimental/vibe/quent-cli ask"
 # clang-format needs an explicit file list; Git excludes ignored build output and dependencies.
 format-cpp = "git ls-files -z --cached --others --exclude-standard -- '*.cpp' '*.cc' '*.cxx' '*.h' '*.hpp' '*.hh' '*.hxx' | xargs -0 clang-format -i"
 format-cpp-check = "git ls-files -z --cached --others --exclude-standard -- '*.cpp' '*.cc' '*.cxx' '*.h' '*.hpp' '*.hh' '*.hxx' | xargs -0 clang-format --dry-run --Werror"
