@@ -183,6 +183,22 @@ describe('matchOperatorRule', () => {
     expect(matchOperatorRule(combined, ranked).nodeIds).toEqual(new Set(['n-a']));
   });
 
+  it('gives each Top N place to an operator that passes the statistic filters', () => {
+    // A is the highest by rows but has no cpu, so B and C fill the two places.
+    const ranked = [
+      op('a', 'n-a', 'Scan', { rows: 100, cpu: 0 }),
+      op('b', 'n-b', 'Scan', { rows: 90, cpu: 100 }),
+      op('c', 'n-c', 'Scan', { rows: 80, cpu: 100 }),
+    ];
+    const combined = rule({
+      statConditions: [
+        { field: 'rows', mode: 'topN', value: 2 },
+        { field: 'cpu', mode: 'gt', value: 50 },
+      ],
+    });
+    expect(matchOperatorRule(combined, ranked).nodeIds).toEqual(new Set(['n-b', 'n-c']));
+  });
+
   it('keeps the type median computed over the whole query when filters are set', () => {
     // Scan median over the whole query is 500, so scan-2 (900) is above it.
     // A median taken from the filtered set alone would be 900 and match nothing.
