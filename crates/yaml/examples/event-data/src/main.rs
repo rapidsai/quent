@@ -21,7 +21,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     task.ended(
         0.5,
         0.95,
-        "complete".to_owned(),
+        "complete",
         Uuid::now_v7(),
         None,
         vec!["batch".to_owned(), "priority".to_owned()],

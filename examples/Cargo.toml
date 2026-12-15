@@ -3,6 +3,8 @@ resolver = "3"
 members = [
     "simple/instrumentation",
     "simple/analysis",
+    "readme/instrumentation",
+    "readme/analysis",
     "full/instrumentation",
 ]
 

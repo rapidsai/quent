@@ -9,7 +9,9 @@ members = [
     "python/test/bridge",
     "tutorial-build",
     "cpp/example/full/bridge",
+    "cpp/example/readme/bridge",
     "python/example/full/bridge",
+    "python/example/readme/bridge",
     "cpp/example/tutorial/*/bridge",
     "python/example/tutorial/*/bridge",
 ]

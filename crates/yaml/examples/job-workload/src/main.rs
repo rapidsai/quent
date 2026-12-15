@@ -12,12 +12,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let context = Context::<JobWorkload>::try_new(Noop)?;
 
     let mut worker = context.observer::<Worker>().handle();
-    worker.ready("worker-1".to_owned(), WorkerBounds { threads: 16 })?;
+    worker.ready("worker-1", WorkerBounds { threads: 16 })?;
 
     let _job = context
         .observer::<Job>()
         .handle()
-        .queued("compile".to_owned(), 4)
+        .queued("compile", 4)
         .running(worker.as_entity_ref_with(WorkerUsage { threads: 4 }))
         .completed();
 
