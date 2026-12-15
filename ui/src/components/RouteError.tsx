@@ -15,7 +15,7 @@ export function RouteError({ error }: ErrorComponentProps) {
         <h2 className="text-base font-semibold text-destructive">Something went wrong</h2>
         <p className="text-sm text-muted-foreground">{message}</p>
       </div>
-      <Button variant="outline" size="sm" onClick={() =>  router.history.back()}>
+      <Button variant="outline" size="sm" onClick={() => router.history.back()}>
         Go back
       </Button>
     </div>
