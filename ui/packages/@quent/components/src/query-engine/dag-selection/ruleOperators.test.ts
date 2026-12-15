@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vite-plus/test';
 import type { StatisticField } from '@quent/utils';
-import { makeDagNode } from '../test-utils/makeDagNode';
+import { makeDagNode } from '../../test-utils/makeDagNode';
 import { nodesToRuleOperators } from './ruleOperators';
 
 const field = (key: string, value: StatisticField['value']): StatisticField => ({

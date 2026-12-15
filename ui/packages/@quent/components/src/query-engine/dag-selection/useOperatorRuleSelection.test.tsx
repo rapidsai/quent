@@ -13,7 +13,7 @@ import {
   type OperatorRule,
 } from '@quent/hooks';
 import type { DAGNode } from '@quent/utils';
-import { makeDagNode } from '../test-utils/makeDagNode';
+import { makeDagNode } from '../../test-utils/makeDagNode';
 import { useOperatorRuleSelection } from './useOperatorRuleSelection';
 
 const node = (id: string, type: string, extra: Record<string, unknown> = {}): DAGNode =>

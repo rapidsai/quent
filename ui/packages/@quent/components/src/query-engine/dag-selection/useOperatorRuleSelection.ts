@@ -13,7 +13,7 @@ import {
   type RuleOperator,
 } from '@quent/hooks';
 import type { DAGNode } from '@quent/utils';
-import { getOperatorIds, operatorSelectionFromNode } from './dagSelection';
+import { getOperatorIds, operatorSelectionFromNode } from '../../dag/dagSelection';
 import { nodesToRuleOperators } from './ruleOperators';
 
 function sameMembers(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {

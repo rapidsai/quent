@@ -14,16 +14,16 @@ import {
 } from '@quent/hooks';
 import { buildStatisticFieldPresentations, type StatisticField } from '@quent/utils';
 import { Cpu, Gauge, Layers, Plus, Search, Server, X } from 'lucide-react';
-import { Button } from '../ui/button';
+import { Button } from '../../ui/button';
 import {
   ControlField,
   ControlGrid,
   ControlSection,
   type ControlFieldProps,
-} from '../ui/control-grid';
-import { Input } from '../ui/input';
-import { OptionMultiSelect } from '../ui/option-multi-select';
-import { SelectField, type SelectFieldOption } from '../ui/select-field';
+} from '../../ui/control-grid';
+import { Input } from '../../ui/input';
+import { OptionMultiSelect } from '../../ui/option-multi-select';
+import { SelectField, type SelectFieldOption } from '../../ui/select-field';
 
 interface DAGSelectionControlsProps {
   /** Every operator in the open query; the filter options come from these. */

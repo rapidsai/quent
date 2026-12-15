@@ -3,7 +3,7 @@
 
 import type { RuleOperator } from '@quent/hooks';
 import type { DAGNode, DAGStatisticSet, StatisticField } from '@quent/utils';
-import type { QueryPlanNodeData } from '../query-plan/QueryPlanNode';
+import type { QueryPlanNodeData } from '../../query-plan/QueryPlanNode';
 
 type NodeMetadata = NonNullable<QueryPlanNodeData['metadata']>;
 type RawOperator = NonNullable<NodeMetadata['rawNode']>;

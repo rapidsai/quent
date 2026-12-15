@@ -4,8 +4,8 @@
 import type { RuleOperator } from '@quent/hooks';
 import type { StatisticField } from '@quent/utils';
 import { Search } from 'lucide-react';
-import { Badge } from '../ui/badge';
-import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
+import { Badge } from '../../ui/badge';
+import { Popover, PopoverContent, PopoverTrigger } from '../../ui/popover';
 import { DAGSelectionControls } from './DAGSelectionControls';
 
 interface DAGSelectionPopoverProps {
