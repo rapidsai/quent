@@ -15,7 +15,7 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   webServer: {
-    command: 'vite preview --host 127.0.0.1 --port 4177 --strictPort',
+    command: 'vp preview --host 127.0.0.1 --port 4177 --strictPort',
     url: baseURL,
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],

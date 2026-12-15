@@ -13,9 +13,11 @@ catalog:
   react: 19.3.1
   react-dom: 19.3.1
   tailwind-merge: 3.7.1
-  tsdown: 0.23.7
   typescript: 6.0.3
+  vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
   vite-plus: 1.8.0
 
 allowBuilds:
   esbuild: true
+overrides:
+  vite@*: 'catalog:'

@@ -1,11 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import {
-  MarkerType,
-  Position,
-  type SvelteFlowProps,
-} from '@xyflow/svelte';
+import { MarkerType, Position, type SvelteFlowProps } from '@xyflow/svelte';
 
 import type {
   EntityGraphLayout,
@@ -73,22 +69,13 @@ export interface FsmFlowAdapterInput {
   classes: SchemaDetailsClasses;
 }
 
-export function toEntityFlowElements(
-  input: EntityFlowAdapterInput,
-): EntityFlowElements {
-  const {
-    schema,
-    layout,
-    config,
-    classes,
-    selection,
-    nodeComponent,
-  } = input;
-  const groups = new Map(layout.groups.map((group) => [group.id, group]));
+export function toEntityFlowElements(input: EntityFlowAdapterInput): EntityFlowElements {
+  const { schema, layout, config, classes, selection, nodeComponent } = input;
+  const groups = new Map(layout.groups.map(group => [group.id, group]));
   const positions = flowPositions(config.direction);
   const groupNodes: EntityFlowNode[] = [...layout.groups]
     .sort((left, right) => left.depth - right.depth)
-    .map((group) => {
+    .map(group => {
       const parent = group.parentId ? groups.get(group.parentId) : undefined;
       return {
         id: group.id,
@@ -117,7 +104,7 @@ export function toEntityFlowElements(
         class: classes.namespace,
       };
     });
-  const entityNodes: EntityFlowNode[] = layout.nodes.map((node) => {
+  const entityNodes: EntityFlowNode[] = layout.nodes.map(node => {
     const parent = node.parentId ? groups.get(node.parentId) : undefined;
     const value: SchemaSelection = { kind: 'entity', entity: node.path };
     return {
@@ -154,7 +141,9 @@ export function toEntityFlowElements(
         node.fsm && classes.fsmNode,
         node.resource && classes.resourceNode,
         selectionMatches(selection, value) && classes.selectedNode,
-      ].filter(Boolean).join(' '),
+      ]
+        .filter(Boolean)
+        .join(' '),
       domAttributes: {
         'data-quent-role': 'entity',
         'data-entity': node.id,
@@ -171,55 +160,57 @@ export function toEntityFlowElements(
         reference,
       });
       const geometry = edgeGeometryFromSections(sections);
-      return [{
-        id,
-        source,
-        target,
-        type: 'quent-elk',
-        data: {
-          reference,
-          path: geometry?.path ?? null,
-          labelX: labelPosition?.x ?? geometry?.label.x ?? null,
-          labelY: labelPosition?.y ?? geometry?.label.y ?? null,
-        },
-        label: config.referenceLabels === 'never'
-          ? undefined
-          : referenceLabel(reference),
-        selected,
-        selectable: true,
-        deletable: false,
-        focusable: true,
-        ariaLabel: `Reference ${referenceLabel(reference)}`,
-        interactionWidth: 20,
-        markerEnd: {
-          ...FLOW_ARROW_MARKER,
-          color: selected
-            ? 'var(--quent-viewer-accent)'
+      return [
+        {
+          id,
+          source,
+          target,
+          type: 'quent-elk',
+          data: {
+            reference,
+            path: geometry?.path ?? null,
+            labelX: labelPosition?.x ?? geometry?.label.x ?? null,
+            labelY: labelPosition?.y ?? geometry?.label.y ?? null,
+          },
+          label: config.referenceLabels === 'never' ? undefined : referenceLabel(reference),
+          selected,
+          selectable: true,
+          deletable: false,
+          focusable: true,
+          ariaLabel: `Reference ${referenceLabel(reference)}`,
+          interactionWidth: 20,
+          markerEnd: {
+            ...FLOW_ARROW_MARKER,
+            color: selected
+              ? 'var(--quent-viewer-accent)'
+              : reference.tree
+                ? 'var(--quent-viewer-tree)'
+                : 'var(--quent-viewer-muted)',
+          },
+          style: selected
+            ? '--xy-edge-stroke-width:4.5'
             : reference.tree
-              ? 'var(--quent-viewer-tree)'
-              : 'var(--quent-viewer-muted)',
+              ? '--xy-edge-stroke:var(--quent-viewer-tree);--xy-edge-stroke-width:4'
+              : undefined,
+          class: [
+            'quent-entity-graph__edge',
+            reference.tree && 'quent-entity-graph__edge--tree',
+            config.referenceLabels === 'interaction' &&
+              'quent-entity-graph__edge--interaction-label',
+            selected && 'quent-entity-graph__edge--selected',
+            classes.edge,
+            reference.tree && classes.treeEdge,
+            selected && classes.selectedEdge,
+          ]
+            .filter(Boolean)
+            .join(' '),
+          domAttributes: {
+            'data-quent-role': 'reference',
+            'data-tree': String(reference.tree),
+          },
         },
-        style: selected
-          ? '--xy-edge-stroke-width:4.5'
-          : reference.tree
-            ? '--xy-edge-stroke:var(--quent-viewer-tree);--xy-edge-stroke-width:4'
-            : undefined,
-        class: [
-          'quent-entity-graph__edge',
-          reference.tree && 'quent-entity-graph__edge--tree',
-          config.referenceLabels === 'interaction' &&
-            'quent-entity-graph__edge--interaction-label',
-          selected && 'quent-entity-graph__edge--selected',
-          classes.edge,
-          reference.tree && classes.treeEdge,
-          selected && classes.selectedEdge,
-        ].filter(Boolean).join(' '),
-        domAttributes: {
-          'data-quent-role': 'reference',
-          'data-tree': String(reference.tree),
-        },
-      }];
-    },
+      ];
+    }
   );
 
   return {
@@ -228,21 +219,19 @@ export function toEntityFlowElements(
   };
 }
 
-export function toFsmFlowElements(
-  input: FsmFlowAdapterInput,
-): { nodes: FsmFlowNode[]; edges: FsmFlowEdge[] } {
+export function toFsmFlowElements(input: FsmFlowAdapterInput): {
+  nodes: FsmFlowNode[];
+  edges: FsmFlowEdge[];
+} {
   const { path, topology, layout, selection, classes } = input;
   return {
-    nodes: layout.states.map((state) => {
+    nodes: layout.states.map(state => {
       const stateSelection = {
         kind: 'fsm-state',
         entity: path,
         state: state.state,
       } as const;
-      const selected =
-        !state.entry &&
-        !state.exit &&
-        selectionMatches(selection, stateSelection);
+      const selected = !state.entry && !state.exit && selectionMatches(selection, stateSelection);
       return {
         id: state.id,
         type: 'quent-fsm',
@@ -265,29 +254,24 @@ export function toFsmFlowElements(
         focusable: !state.entry && !state.exit,
         class: [
           'quent-schema-details__fsm-flow-node-wrapper',
-          state.entry &&
-            'quent-schema-details__fsm-flow-node-wrapper--entry',
-          state.exit &&
-            'quent-schema-details__fsm-flow-node-wrapper--exit',
+          state.entry && 'quent-schema-details__fsm-flow-node-wrapper--entry',
+          state.exit && 'quent-schema-details__fsm-flow-node-wrapper--exit',
           state.state === topology.initialState &&
             'quent-schema-details__fsm-flow-node-wrapper--initial',
-          selected &&
-            'quent-schema-details__fsm-flow-node-wrapper--selected',
+          selected && 'quent-schema-details__fsm-flow-node-wrapper--selected',
           !state.entry && !state.exit && classes.fsmState,
           selected && classes.selectedFsmState,
-        ].filter(Boolean).join(' '),
+        ]
+          .filter(Boolean)
+          .join(' '),
         domAttributes: {
-          'data-quent-role': state.entry
-            ? 'fsm-entry'
-            : state.exit
-              ? 'fsm-exit'
-              : 'fsm-state',
+          'data-quent-role': state.entry ? 'fsm-entry' : state.exit ? 'fsm-exit' : 'fsm-state',
           'data-state': state.state,
           'data-quent-schema-name': String(!state.entry && !state.exit),
         },
       };
     }),
-    edges: layout.transitions.map((transition) => {
+    edges: layout.transitions.map(transition => {
       const geometry = edgeGeometryFromSections(transition.sections);
       return {
         id: transition.id,
@@ -303,10 +287,9 @@ export function toFsmFlowElements(
         selectable: false,
         deletable: false,
         focusable: false,
-        class: [
-          'quent-schema-details__fsm-flow-edge',
-          classes.transition,
-        ].filter(Boolean).join(' '),
+        class: ['quent-schema-details__fsm-flow-edge', classes.transition]
+          .filter(Boolean)
+          .join(' '),
         domAttributes: {
           'data-quent-role': 'fsm-transition',
         },
@@ -317,19 +300,17 @@ export function toFsmFlowElements(
 
 export function edgeGeometryFromSections(
   sections: PositionedEdgeSection[],
-  cornerRadius = 12,
+  cornerRadius = 12
 ): { path: string; label: PositionedEdgePoint } | null {
-  const paths = sections.flatMap((section) => {
-    const points = [
-      section.startPoint,
-      ...section.bendPoints,
-      section.endPoint,
-    ];
+  const paths = sections.flatMap(section => {
+    const points = [section.startPoint, ...section.bendPoints, section.endPoint];
     return points.length >= 2
-      ? [{
-          points,
-          path: roundedPolylinePath(points, cornerRadius),
-        }]
+      ? [
+          {
+            points,
+            path: roundedPolylinePath(points, cornerRadius),
+          },
+        ]
       : [];
   });
   if (paths.length === 0) {
@@ -344,14 +325,14 @@ export function edgeGeometryFromSections(
         end: point,
         length: Math.hypot(point.x - start.x, point.y - start.y),
       };
-    }),
+    })
   );
   const longestSegment = segments.reduce((longest, segment) =>
     segment.length > longest.length ? segment : longest
   );
   if (longestSegment) {
     return {
-      path: paths.map((value) => value.path).join(' '),
+      path: paths.map(value => value.path).join(' '),
       label: {
         x: (longestSegment.start.x + longestSegment.end.x) / 2,
         y: (longestSegment.start.y + longestSegment.end.y) / 2,
@@ -360,23 +341,19 @@ export function edgeGeometryFromSections(
   }
 
   return {
-    path: paths.map((value) => value.path).join(' '),
+    path: paths.map(value => value.path).join(' '),
     label: paths.at(-1)!.points.at(-1)!,
   };
 }
 
-function roundedPolylinePath(
-  points: PositionedEdgePoint[],
-  cornerRadius: number,
-): string {
+function roundedPolylinePath(points: PositionedEdgePoint[], cornerRadius: number): string {
   const first = points[0];
   if (!first) {
     return '';
   }
   if (points.length === 1 || cornerRadius <= 0) {
     return points
-      .map((point, index) =>
-        `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`)
+      .map((point, index) => `${index === 0 ? 'M' : 'L'} ${point.x} ${point.y}`)
       .join(' ');
   }
 
@@ -385,19 +362,9 @@ function roundedPolylinePath(
     const previous = points[index - 1]!;
     const corner = points[index]!;
     const next = points[index + 1]!;
-    const incomingLength = Math.hypot(
-      corner.x - previous.x,
-      corner.y - previous.y,
-    );
-    const outgoingLength = Math.hypot(
-      next.x - corner.x,
-      next.y - corner.y,
-    );
-    const radius = Math.min(
-      cornerRadius,
-      incomingLength / 2,
-      outgoingLength / 2,
-    );
+    const incomingLength = Math.hypot(corner.x - previous.x, corner.y - previous.y);
+    const outgoingLength = Math.hypot(next.x - corner.x, next.y - corner.y);
+    const radius = Math.min(cornerRadius, incomingLength / 2, outgoingLength / 2);
     if (radius === 0) {
       commands.push(`L ${corner.x} ${corner.y}`);
       continue;
@@ -410,18 +377,17 @@ function roundedPolylinePath(
       x: corner.x + ((next.x - corner.x) / outgoingLength) * radius,
       y: corner.y + ((next.y - corner.y) / outgoingLength) * radius,
     };
-    commands.push(
-      `L ${entry.x} ${entry.y} Q ${corner.x} ${corner.y} ${exit.x} ${exit.y}`,
-    );
+    commands.push(`L ${entry.x} ${entry.y} Q ${corner.x} ${corner.y} ${exit.x} ${exit.y}`);
   }
   const last = points.at(-1)!;
   commands.push(`L ${last.x} ${last.y}`);
   return commands.join(' ');
 }
 
-function flowPositions(
-  direction: ResolvedEntityGraphConfig['direction'],
-): { source: Position; target: Position } {
+function flowPositions(direction: ResolvedEntityGraphConfig['direction']): {
+  source: Position;
+  target: Position;
+} {
   switch (direction) {
     case 'up':
       return { source: Position.Top, target: Position.Bottom };
@@ -434,16 +400,10 @@ function flowPositions(
   }
 }
 
-export function entitySelectionFromFlowNode(
-  node: EntityFlowNode,
-): SchemaSelection | null {
-  return node.type === 'quent-entity'
-    ? { kind: 'entity', entity: node.data.node.path }
-    : null;
+export function entitySelectionFromFlowNode(node: EntityFlowNode): SchemaSelection | null {
+  return node.type === 'quent-entity' ? { kind: 'entity', entity: node.data.node.path } : null;
 }
 
-export function referenceSelectionFromFlowEdge(
-  edge: EntityFlowEdge,
-): SchemaSelection {
+export function referenceSelectionFromFlowEdge(edge: EntityFlowEdge): SchemaSelection {
   return { kind: 'reference', reference: edge.data!.reference };
 }

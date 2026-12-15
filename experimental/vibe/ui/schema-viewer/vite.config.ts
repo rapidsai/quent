@@ -2,24 +2,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { svelte } from '@sveltejs/vite-plugin-svelte';
-import { defineConfig } from 'vite';
+import { defineConfig, lazyPlugins } from 'vite-plus';
 
 export default defineConfig({
   base: './',
-  cacheDir: new URL(
-    '../node_modules/.vite/schema-viewer',
-    import.meta.url,
-  ).pathname,
+  cacheDir: new URL('../node_modules/.vite/schema-viewer', import.meta.url).pathname,
   resolve: {
     dedupe: ['svelte'],
   },
-  plugins: [
+  plugins: lazyPlugins(() => [
     svelte({
       dynamicCompileOptions: ({ filename }) => ({
         customElement: isSchemaViewerElement(filename),
       }),
     }),
-  ],
+  ]),
   build: {
     lib: {
       entry: {
@@ -30,7 +27,7 @@ export default defineConfig({
       cssFileName: 'schema-viewer',
     },
     rolldownOptions: {
-      external: (id) => id === 'svelte' || id.startsWith('svelte/'),
+      external: id => id === 'svelte' || id.startsWith('svelte/'),
     },
   },
 });
@@ -42,5 +39,5 @@ function isSchemaViewerElement(filename: string): boolean {
     '/FsmDetails.svelte',
     '/RecordDetails.svelte',
     '/ResourceDetails.svelte',
-  ].some((suffix) => filename.endsWith(suffix));
+  ].some(suffix => filename.endsWith(suffix));
 }

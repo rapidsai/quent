@@ -7,12 +7,7 @@ import dynamoInference from './models/dynamo-inference.yaml?raw';
 import simulator from './models/simulator.yaml?raw';
 import sirius from './models/sirius.yaml?raw';
 
-export type ExampleModelId =
-  | 'simple'
-  | 'hello'
-  | 'dynamo-inference'
-  | 'simulator'
-  | 'sirius';
+export type ExampleModelId = 'simple' | 'hello' | 'dynamo-inference' | 'simulator' | 'sirius';
 
 export interface YamlExampleModel {
   id: ExampleModelId;
@@ -37,7 +32,8 @@ export const yamlExampleModels: YamlExampleModel[] = [
   {
     id: 'dynamo-inference',
     label: 'Dynamo inference deployment',
-    description: 'Disaggregated serving, KV-aware routing, tiered cache movement, rollout, and independent pool scaling.',
+    description:
+      'Disaggregated serving, KV-aware routing, tiered cache movement, rollout, and independent pool scaling.',
     source: dynamoInference,
   },
   {
