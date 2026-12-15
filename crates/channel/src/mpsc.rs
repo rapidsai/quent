@@ -155,7 +155,7 @@ pub fn unbounded_channel_with_config<T: Send + 'static>(
     config: Config,
 ) -> (Sender<T>, Receiver<T>) {
     let id = NEXT_CHANNEL_ID
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
         .expect("channel identity space exhausted");
     let shared = Arc::new(Shared {
         id,

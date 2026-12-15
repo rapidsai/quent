@@ -22,6 +22,7 @@ use crate::{
 /// Maps entity IDs to some T.
 pub struct EntityMap<E: EntityMarker, T> {
     entities: HashMap<Uuid, T>,
+    num_events: usize,
     marker: PhantomData<fn() -> E>,
 }
 
@@ -126,25 +127,39 @@ where
     ///
     /// Returns [`Error::EntityIndex`] if event indexing fails.
     pub fn try_build(self) -> Result<NativeStore<E>, Error> {
+        let mut num_events = 0;
         let entities = self
             .entities
             .into_iter()
             .map(|(id, events)| {
                 let sequence = EventSequence::try_from_ordered(id, events)?;
+                num_events += sequence.events().len();
                 NativeEntity::try_from(sequence).map(|entity| (id, entity))
             })
             .collect::<Result<_, _>>()?;
         Ok(EntityMap {
             entities,
+            num_events,
             marker: PhantomData,
         })
     }
 }
 
 impl<E: NativeEntityMarker> NativeStore<E> {
+    /// Returns the total number of events stored across all instances of `E`.
+    pub fn num_events(&self) -> usize {
+        self.num_events
+    }
+
     pub(crate) fn handles(&self) -> impl Iterator<Item = &NativeEntity<E>> {
         self.entities.values()
     }
+}
+
+/// Dispatches event counts by entity type in generated model stores.
+#[doc(hidden)]
+pub trait EntityEventCount<E: EntityMarker> {
+    fn num_events(&self) -> usize;
 }
 
 impl<E: EntityMarker, T: EntityHandle<Entity = E>> EntityStore<E> for EntityMap<E, T> {

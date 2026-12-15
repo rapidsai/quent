@@ -87,6 +87,12 @@ pub(super) fn generate(
                 ::quent_store::entity::BorrowedEventSequenceStore::event_sequence(&self.#field, id)
             }
         }
+
+        impl ::quent_store::entity::native::EntityEventCount<#marker> for #name {
+            fn num_events(&self) -> usize {
+                self.#field.num_events()
+            }
+        }
     });
     let docs = format!("Stores every entity type in `{model}`.");
     Ok(NativeModelStoreCode {
@@ -138,6 +144,14 @@ pub(super) fn generate(
                     Self: ::quent_store::entity::EntityStore<E, Error = ::quent_store::Error>,
                 {
                     <Self as ::quent_store::entity::EntityStore<E>>::entity(self, id)
+                }
+
+                /// Returns the total number of events stored across all instances of `E`.
+                pub fn num_events<E: ::quent_store::events::EntityMarker>(&self) -> usize
+                where
+                    Self: ::quent_store::entity::native::EntityEventCount<E>,
+                {
+                    <Self as ::quent_store::entity::native::EntityEventCount<E>>::num_events(self)
                 }
             }
         },

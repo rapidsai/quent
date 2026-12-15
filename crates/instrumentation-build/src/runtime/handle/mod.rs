@@ -5,7 +5,7 @@
 
 use convert_case::Case;
 use proc_macro2::{Literal, TokenStream};
-use quent_schema::{Cardinality, Entity, Event, Schema};
+use quent_schema::{Cardinality, DataType, Entity, Event, Schema};
 use quote::quote;
 
 use super::{event_ident, marker_ident};
@@ -194,12 +194,16 @@ fn event_params(
         .filter(|field| omitted_field.is_none_or(|omitted| field.name() != omitted))
         .map(|field| {
             let name = raw_ident(to_case(field.name(), Case::Snake));
-            let ty = map_data_type(
-                field.ty(),
-                0,
-                entity.path().namespace(),
-                &crate::event_runtime(),
-            )?;
+            let ty = if matches!(field.ty(), DataType::String) {
+                quote! { impl ::core::convert::Into<::std::string::String> }
+            } else {
+                map_data_type(
+                    field.ty(),
+                    0,
+                    entity.path().namespace(),
+                    &crate::event_runtime(),
+                )?
+            };
             Ok(quote! { #name: #ty })
         })
         .collect()
@@ -212,6 +216,7 @@ fn event_fields(event: &Event, replaced_field: Option<(&str, &TokenStream)>) -> 
             let name = raw_ident(to_case(field.name(), Case::Snake));
             match replaced_field.filter(|(replaced, _)| field.name() == *replaced) {
                 Some((_, replacement)) => quote! { #name: #replacement },
+                None if matches!(field.ty(), DataType::String) => quote! { #name: #name.into() },
                 None => quote! { #name },
             }
         })
@@ -287,12 +292,14 @@ mod tests {
                 EventBuilder::try_new("created", Cardinality::Once)
                     .unwrap()
                     .with_field(field("size", DataType::U64))
+                    .with_field(field("name", DataType::String))
                     .build()
                     .unwrap(),
             )
             .with_event(
                 EventBuilder::try_new("updated", Cardinality::Multi)
                     .unwrap()
+                    .with_field(field("name", DataType::String))
                     .build()
                     .unwrap(),
             )
@@ -302,12 +309,19 @@ mod tests {
         let source = pretty(ordinary_handle(&entity, true).unwrap());
         assert!(source.contains("Emit the once-cardinality `created` event for this instance."));
         let source = source.split_whitespace().collect::<String>();
-        assert!(source.contains("pubfncreated_at(&mutself,timestamp_ns:u64,size:u64,)"));
+        assert_eq!(
+            source
+                .matches("name:impl::core::convert::Into<::std::string::String>")
+                .count(),
+            4
+        );
+        assert_eq!(source.matches("name:name.into()").count(), 4);
+        assert!(source.contains("pubfncreated_at(&mutself,timestamp_ns:u64,size:u64,"));
         assert!(source.contains(
-            "self.inner.emit_once_at::<0>(\"created\",timestamp_ns,ResourceEvent::Created{size})"
+            "self.inner.emit_once_at::<0,>(\"created\",timestamp_ns,ResourceEvent::Created"
         ));
-        assert!(source.contains("pubfnupdated_at(&self,timestamp_ns:u64,)"));
-        assert!(source.contains("self.inner.emit_at(timestamp_ns,ResourceEvent::Updated);"));
+        assert!(source.contains("pubfnupdated_at(&self,timestamp_ns:u64,"));
+        assert!(source.contains("self.inner.emit_at(timestamp_ns,ResourceEvent::Updated"));
     }
 
     #[test]
