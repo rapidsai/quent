@@ -4,12 +4,17 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { isBuildCurrent, workspaceDependencyDirs } from './wasm-freshness.mjs';
 
 const target = 'wasm32-unknown-unknown';
 const schemaPackage = 'quent-schema-wasm';
 
 // Cargo metadata honors CARGO_TARGET_DIR, including in nested viewer builds.
-const { target_directory: targetDirectory, packages } = JSON.parse(
+const {
+  target_directory: targetDirectory,
+  workspace_root: workspaceRoot,
+  packages,
+} = JSON.parse(
   execFileSync('cargo', ['metadata', '--locked', '--no-deps', '--format-version', '1'], {
     encoding: 'utf8',
   })
@@ -21,6 +26,22 @@ if (!requirement?.startsWith('=')) {
   throw new Error(`${schemaPackage} must pin an exact wasm-bindgen version`);
 }
 const bindgenVersion = requirement.slice(1);
+
+// Skip the build when the output is newer than the schema crates and their workspace
+// dependencies. Pass --force to rebuild anyway, for example after changing the Rust toolchain.
+const outputs = ['quent_schema_wasm_bg.wasm', 'quent_schema_wasm.js'].map(file =>
+  join('dist', file)
+);
+const inputs = [
+  join(workspaceRoot, 'Cargo.toml'),
+  join(workspaceRoot, 'Cargo.lock'),
+  new URL('build-wasm.mjs', import.meta.url).pathname,
+  ...workspaceDependencyDirs(packages, schemaPackage),
+];
+if (!process.argv.includes('--force') && isBuildCurrent(outputs, inputs)) {
+  console.log('Quent schema WASM is up to date. Pass --force to rebuild it.');
+  process.exit(0);
+}
 
 function missingTool(message, installCommand) {
   console.error(
