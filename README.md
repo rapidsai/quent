@@ -21,39 +21,30 @@
   <a href="https://rapidsai.github.io/quent/tutorial/">Tutorial</a>
 </p>
 
-Quent helps build dedicated performance analysis tools tailored to your
-application in order to reduce the time it takes you to arrive to conclusions
-about performance.
+<table>
+<tr>
+<td valign="middle">
 
-You first define a _schema_ of _events_ and their _attributes_ describing the
-things you want to observe (called _entities_) at runtime.
+Quent helps you build application-specific performance analysis tools that work
+at the level of abstraction you choose.
 
-Quent then turns the _schema_ into a dedicated low-latency _instrumentation
-library_. This instrumentation library has a type-safe API and a statically
-typed export path for maximum performance.
+At its core, Quent generates two libraries from one schema that defines your
+application's events and their semantics:
 
-Quent also generates a type-safe analysis library for reading stored events.
+- A type-safe, low-latency instrumentation library that records events.
+- A type-safe analysis library that reads those events.
 
-Quent's schema-centric approach aims to ensure that across the entire
-performance analysis stack, all the way from the instrumentation side down to
-analysis and visualization, everything stays in sync. This provides extensive
-guardrails for humans and agents to build application-specific performance
-analysis tools. No more event definitions drifting between producers and
-consumers. No more instrumentation changes silently breaking analysis. No more
-tools interpreting the same events differently.
+A single definition keeps instrumentation, analysis, and visualization aligned.
+In statically typed languages, the compiler will catch mistakes. The
+instrumentation API is available in Rust, with experimental bindings for C++ and
+Python.
 
-<p align="center">
-<img src="docs/figures/overview.svg" alt="Quent schema-driven instrumentation and analysis architecture" width="512">
-</p>
-
-[Semantic modules](#semantic-modules) are curated vertical slices of Quent’s
-stack. Each semantic module can contribute semantics around basic schema
-elements (i.e. entities, events, and their attributes), and potentially add
-additional support for those semantics in instrumentation or analysis code
-generation. This helps provide more guardrails during instrumentation or
-analysis. Semantic modules can also include visualizations for user interfaces,
-querying events through CLIs or MCP endpoints to support agent-in-the-loop
-optimization efforts, and more.
+</td>
+<td align="center" valign="middle" width="45%">
+<img src="docs/figures/overview.svg" alt="Quent schema-driven instrumentation and analysis architecture" width="100%">
+</td>
+</tr>
+</table>
 
 For example, this [schema](examples/readme/model.yaml) defines three events for
 one application-specific entity called `Task`.
@@ -187,63 +178,43 @@ application:
 Quent does not currently support third-party semantic module plugins, but this
 may become a feature in the future.
 
-Quent is currently developed around the use case of accelerated data-processing
-engines. An elaborate example of how Quent is used to produce a domain-specific
-analysis toolchain with a user interface in this domain is shown below:
+## Status
+
+Quent is experimental and in early beta. We allow and encourage making as many
+breaking change now rather than later (after v1.0). For now, it is distributed
+as a source-only Git tag. Also see our
+[versioning policy](CONTRIBUTING.md#versioning) and
+[schema source compatibility](crates/yaml/README.md#compatibility-and-versioning-of-application-event-models-as-yaml-sources).
+
+## Use case
+
+Quent is used in data processing engines such as the GPU-accelerated
+[SiriusDB](https://www.sirius-db.com/) and [cuDF
+Polars](https://docs.rapids.ai/api/cudf/stable/cudf_polars/). These types of
+accelerated data-processing engines are the main use case of Quent around which
+it is being devleoped for now.
+
+Continuous benchmarks of these systems can cover thousands of queries and system
+configurations per commit. Developers can leverage application-specific tools
+built with Quent to very quickly narrow the scope of performance investigations
+in terms of their application's own abstractions. Very often, performance
+regressions or improvements can already be explained at that level. If not, they
+can then spend more time with a traditional general-purpose profiler for a
+closer look.
+
+### Demo
 
 ![Quent overview demo](ui/docs/screenshots/demo.gif)
 
-## Try it
+[Try the hosted demo](https://rapidsai.github.io/quent/simulator/#/profile/engine/01a07b4c-86ab-7971-97c1-24879c41910e/query/01a07b4c-86ab-7971-97c1-28ffb10dde0d/timeline)
+without installing anything.
 
-To quickly get an idea of what the framework can do, open the
-[live query-engine performance analysis UI](https://rapidsai.github.io/quent/simulator/#/profile/engine/01a07b4c-86ab-7971-97c1-24879c41910e/query/01a07b4c-86ab-7971-97c1-28ffb10dde0d/timeline).
-It runs a simulated query-engine workload entirely in your browser and requires
-no installation.
+The demo uses a simulated query engine's own abstractions for operators, tasks,
+and resources, all defined in its Quent schema. The execution plan appears as a
+directed acyclic graph. The timeline can be filtered by operator to show its
+tasks and the resources they use.
 
-This simulator is one example of a performance-analysis application built with
-Quent; it targets the query-engine domain. To run it locally, install
-[Docker](https://docs.docker.com/compose/install/) with the Compose plugin, then
-start the complete example from the repository root:
-
-```bash
-docker compose -f experimental/vibe/simulator/docker-compose.yml up --build
-```
-
-Open the
-[simulated query timeline](http://localhost:8080/profile/engine/01a07b4c-86ab-7971-97c1-24879c41910e/query/01a07b4c-86ab-7971-97c1-28ffb10dde0d/timeline)
-after the services start. Docker Compose serves the UI and analysis API, and
-runs the simulator once to generate a sample query-engine dataset. The same
-server exposes the agent-facing streamable-HTTP MCP endpoint at
-<http://localhost:8080/mcp>. Press `Ctrl+C` to stop the stack.
-
-For frontend development with Vite and hot reload, see the
-[development guide](DEVELOPMENT.md#run-the-ui-development-server).
-
-### Explore the modeling approach
-
-The hosted
-[Quent Schema Explorer](https://rapidsai.github.io/quent/schema/)
-is a browser-based YAML schema editor and visualization tool. Use it to edit
-example schemas and explore how Quent models entities, events, finite-state
-machines, resources, and their relationships without installing anything.
-
-## Status
-
-Quent is still experimental and in early beta. Functionality remains incomplete
-and bugs are expected. For now, it is distributed as a source-only Git tag. Also
-see our [versioning policy](CONTRIBUTING.md#versioning) and
-[model source compatibility](crates/yaml/README.md#compatibility-and-versioning-of-application-event-models-as-yaml-sources).
-
-At the same time, Quent is already used or being evaluated in pioneering engines
-such as the GPU-accelerated [SiriusDB](https://www.sirius-db.com/) and [cuDF
-Polars](https://docs.rapids.ai/api/cudf/stable/cudf_polars/).
-
-## Integrations
-
-The [NVTX integration](integrations/nvtx/) captures NVTX annotations as Quent
-events and provides analysis and visualization for recorded ranges.
-
-## Cross-language integration
+## Language support
 
 Quent generates one canonical Rust instrumentation library. When needed,
 additional code generators can provide bindings over that implementation. This
@@ -255,6 +226,39 @@ generators currently support C++ and Python:
   bindings with CXX.
 - [`quent-schema-codegen-python`](experimental/vibe/codegen/python/) generates
   Python bindings and type stubs with PyO3.
+
+Quent does not generate cross-language bindings for analysis.
+
+## Exporters
+
+- File
+  - [NDJSON](crates/io/ndjson/) (newline-delimited JSON)
+  - [MessagePack](crates/io/msgpack/)
+  - [Postcard](crates/io/postcard/)
+- Network
+  - [gRPC streaming to a collector](crates/io/collector/)
+- [Callback](crates/io/callback/)
+- Planned:
+  - Parquet file export using [`narrow`](https://github.com/mbrobbel/narrow)
+
+## Integrations
+
+The [NVTX integration](integrations/nvtx/) captures NVTX annotations as Quent
+events for analysis and visualization. We plan to let Quent instrumentation also
+emit NVTX ranges so they can be viewed in NVIDIA Nsight Systems.
+
+## Tutorial
+
+The [tutorial](https://rapidsai.github.io/quent/tutorial/) explores Quent in
+more depth. It walks through schema design, the instrumentation API, and
+semantic modules with examples in Rust, C++, and Python.
+
+### Explore the modeling approach
+
+The [Quent Schema Explorer](https://rapidsai.github.io/quent/schema/)
+is a browser-based YAML schema editor and visualization tool. Use it to edit
+example schemas and explore how Quent models entities, events, finite-state
+machines, resources, and their relationships without installing anything.
 
 ## More information
 
