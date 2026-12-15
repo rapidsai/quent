@@ -310,6 +310,20 @@ async function selectOperatorType(page: Page, type: string) {
   await beat(page);
 }
 
+async function selectNodesByName(page: Page, name: string) {
+  await humanClick(page, page.getByRole('button', { name: 'Select nodes' }));
+  const search = page.getByRole('textbox', { name: 'Name contains' });
+  await expect(search).toBeVisible();
+  await humanClick(page, search);
+  await search.pressSequentially(name, { delay: IS_RECORDING ? 110 : 0 });
+  // The badge only counts nodes the rule matched, so it confirms the rule selected something.
+  await expect(page.getByTestId('selection-count')).toBeVisible();
+  await beat(page, 1_200);
+  await page.keyboard.press('Escape');
+  await expect(search).toHaveCount(0);
+  await beat(page);
+}
+
 async function hoverStatHeaders(page: Page) {
   const headers = page.getByRole('columnheader').filter({ hasText: /duration|input|output/i });
   await expect(headers.first()).toBeVisible();
@@ -383,9 +397,12 @@ test('exercises and records the README demo flow with generated simulator data',
   await smoothWheel(page, 500);
   await beat(page, 1_200);
 
+  await selectNodesByName(page, 'aggregate');
+
   await beat(page, 600);
   await humanClick(page, page.getByRole('button', { name: 'Clear all filters' }));
   await expect(page.getByRole('button', { name: 'Clear all filters' })).toHaveCount(0);
+  await expect(page.getByTestId('selection-count')).toHaveCount(0);
   await beat(page);
 
   const entityViewTriggers = page.locator('button[data-timeline-views~="Entities"]');
