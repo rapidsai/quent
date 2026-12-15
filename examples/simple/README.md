@@ -1,4 +1,3 @@
 # Simple example
 
-A slightly more elaborate demonstration of instrumentation and store usage
-than the [README example](../readme/).
+A demonstration of instrumentation and analysis for a connection server.
