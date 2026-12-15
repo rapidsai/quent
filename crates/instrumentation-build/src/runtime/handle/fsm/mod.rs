@@ -175,7 +175,8 @@ mod tests {
         assert!(source.contains("pub mod query_state"));
         assert!(source.contains("pub enum Submitted"));
         assert!(source.contains("impl FsmHandle<Query>"));
-        assert!(source.contains("pub fn submitted(self, text: String)"));
+        assert!(source.contains("text: impl ::core::convert::Into<::std::string::String>"));
+        assert!(source.contains("text: text.into()"));
         assert!(source.contains("-> FsmHandle<Query, query_state::Submitted>"));
         assert!(source.contains("pub fn submitted_at("));
         assert!(source.contains(".transition_at("));

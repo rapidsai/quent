@@ -55,7 +55,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Emit a structured log event.
     context.observer::<Info>().handle().recorded(
-        "ready to operate".to_owned(),
+        "ready to operate",
         Some(std::file!().to_owned()),
         worker.as_entity_ref(),
     )?;
