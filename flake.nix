@@ -31,7 +31,7 @@
         {
           default = pkgs.mkShell {
             packages = [
-              (pkgs.rust-bin.stable."1.97.0".default.override {
+              (pkgs.rust-bin.stable."1.100.1".default.override {
                 extensions = [ "rust-src" ];
                 targets = [ "wasm32-unknown-unknown" ];
               })

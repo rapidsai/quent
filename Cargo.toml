@@ -129,14 +129,12 @@ repository = "https://github.com/rapidsai/quent"
 [workspace.dependencies]
 async-trait = "0.1.89"
 bitcode = { version = "0.6.9", features = ["serde"] }
-cargo_metadata = "0.23"
 cc = "1.2"
 convert_case = "0.12"
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 fastrand = "2"
 http = "1"
 indexmap = "2"
-log = {version = "0.4.28", features = ["kv"]}
 nvtx = { version = "2", default-features = false, features = ["std"] }
 nvtx-sys = { version = "2", default-features = false }
 petgraph = "0.8.3"
