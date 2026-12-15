@@ -205,13 +205,18 @@ export function DAGSelectionControls({
   const planOptions = useMemo(() => distinctSorted(operators.map(o => o.plan)), [operators]);
   const workerOptions = useMemo(() => distinctSorted(operators.map(o => o.worker)), [operators]);
   const statOptions = useMemo(() => {
-    const presentations = buildStatisticFieldPresentations(operatorStatFields);
-    return operatorStatFields.map(field => ({
+    // Rules compare numbers only, so a statistic no operator has as a number cannot match.
+    const numericKeys = new Set(
+      operators.flatMap(o => [...Object.keys(o.stats), ...Object.keys(o.nodeStats)])
+    );
+    const comparable = operatorStatFields.filter(field => numericKeys.has(field.key));
+    const presentations = buildStatisticFieldPresentations(comparable);
+    return comparable.map(field => ({
       value: field.key,
       label: presentations.get(field.key)?.label ?? field.key,
       title: presentations.get(field.key)?.title,
     }));
-  }, [operatorStatFields]);
+  }, [operators, operatorStatFields]);
 
   const update = (patch: Partial<OperatorRule>) => setRule({ ...rule, ...patch });
   const isEmpty = isOperatorRuleEmpty(rule);

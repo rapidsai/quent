@@ -16,9 +16,9 @@ const operator = (id: string, typeName: string, plan: string, worker?: string): 
   typeName,
   plan,
   worker,
-  stats: {},
+  stats: { rows: 1 },
   nodePlan: plan,
-  nodeStats: {},
+  nodeStats: { rows: 1 },
 });
 
 const operators = [
@@ -27,7 +27,10 @@ const operators = [
   operator('c', 'Join', 'Plan 2', 'Worker 2'),
 ];
 
-const fields: StatisticField[] = [{ key: 'rows', value: 1, path: [['rows', 0]] }];
+const fields: StatisticField[] = [
+  { key: 'rows', value: 1, path: [['rows', 0]] },
+  { key: 'kind', value: 'hash', path: [['kind', 0]] },
+];
 
 function RuleProbe() {
   const [rule] = useOperatorRule();
@@ -77,6 +80,17 @@ describe('DAGSelectionControls', () => {
     expect(rule().statConditions).toEqual([{ field: 'rows', mode: 'topN', value: 5 }]);
     expect(screen.getByRole('combobox', { name: 'Condition statistic' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Condition type' })).toBeInTheDocument();
+  });
+
+  it('offers only statistics the rule can compare as numbers', async () => {
+    const user = userEvent.setup();
+    renderControls();
+
+    await user.click(screen.getByRole('button', { name: 'Add condition' }));
+    await user.click(screen.getByRole('combobox', { name: 'Condition statistic' }));
+
+    expect(await screen.findByRole('option', { name: 'rows' })).toBeVisible();
+    expect(screen.queryByRole('option', { name: 'kind' })).toBeNull();
   });
 
   it('lets the condition value be cleared and retyped without forcing a zero', async () => {
