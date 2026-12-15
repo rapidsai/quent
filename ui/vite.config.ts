@@ -371,7 +371,17 @@ export default defineConfig({
                   message: 'Generic UI cannot import Quent runtime or domain layers.',
                 },
                 {
-                  group: ['../*', '!../lib/sliderField.utils'],
+                  group: [
+                    '../**',
+                    '!../lib/sliderField.utils',
+                    '!../badge',
+                    '!../button',
+                    '!../colors',
+                    '!../data-text',
+                    '!../pointer-tooltip-portal',
+                    '!../thin-scroll',
+                  ],
+                  caseSensitive: true,
                   message: 'Generic UI may only import its own directory.',
                 },
               ],
