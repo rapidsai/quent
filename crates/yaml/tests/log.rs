@@ -327,7 +327,10 @@ fn instrumentation_generates_one_repeatable_method_per_level() {
             .unwrap_or_else(|| panic!("missing generated method for {level}:\n{source}"));
         let signature = &source[start..source[start..].find(") ->").unwrap() + start];
         assert!(signature.contains("&self"), "{signature}");
-        assert!(signature.contains("message: String"), "{signature}");
+        assert!(
+            signature.contains("message: impl ::core::convert::Into<::std::string::String>"),
+            "{signature}"
+        );
     }
 }
 
