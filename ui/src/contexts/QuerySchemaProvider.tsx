@@ -32,7 +32,11 @@ export function QuerySchemaProvider({
     };
     void inspectQuerySchema(bundle).then(
       schema => publish({ ...schema, error: null, isReady: true }),
-      (error: unknown) => publish({ ...EMPTY_QUERY_SCHEMA, error: String(error) })
+      (error: unknown) => {
+        // The context only keeps the message, so log the original error for its stack.
+        console.error('Query schema inspection failed:', error);
+        publish({ ...EMPTY_QUERY_SCHEMA, error: String(error) });
+      }
     );
     return () => {
       active = false;
