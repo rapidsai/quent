@@ -15,7 +15,7 @@ quent-store = {
 }
 
 [dev-dependencies]
-quent-instrumentation-build-example = { path = "../../../instrumentation-build/example" }
+quent-simple-instrumentation = { path = "../../../../examples/simple/instrumentation" }
 tempfile = "3"
 
 [build-dependencies]

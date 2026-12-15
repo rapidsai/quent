@@ -7,7 +7,7 @@ quent: '0.2.0'
 # generated marker types and provides the file name of the generated code.
 model: App
 # `doc` values become Rust documentation on generated items.
-doc: Event model used by the README instrumentation example.
+doc: Event model for the C++ and Python demos.
 
 # Records generate reusable Rust structs. Fields may use schema primitives,
 # other records, or special types such as `dynamic` (see below).

@@ -1,5 +1,6 @@
 [workspace]
 resolver = "3"
+exclude = ["examples"]
 members = [
     # Application-agnostic crates
     "crates/analyzer",
@@ -44,8 +45,6 @@ members = [
     "domains/query_engine/server",
     "domains/query_engine/ui",
     "domains/query_engine/ui-bindings",
-    # README example
-    "examples/readme",
     # Experimental MCP bridge
     "experimental/vibe/quent-mcp",
     # Simulator crates
@@ -74,11 +73,9 @@ members = [
     "crates/resource",
     "crates/os",
     "crates/instrumentation-build",
-    "crates/instrumentation-build/example",
     "crates/yaml",
     "crates/store",
     "crates/store-build",
-    "crates/store-build/example"
 ]
 
 # default-members excludes crates that activate `quent-time/__test-clock-override`
@@ -112,7 +109,6 @@ default-members = [
     "domains/query_engine/server",
     "domains/query_engine/ui",
     "domains/query_engine/ui-bindings",
-    "examples/readme",
     "experimental/vibe/simulator/analyzer",
     "experimental/vibe/simulator/application",
     "experimental/vibe/simulator/instrumentation",

@@ -433,10 +433,11 @@ Semantic modules add these type forms:
 
 ## Complete model
 
-The [instrumentation-build model](../instrumentation-build/example/model.yaml)
+The [simple model](../../examples/simple/model.yaml)
 combines records, references, FSMs, and event attributes in one larger example.
-Its [Rust program](../instrumentation-build/example/src/main.rs) configures an
-exporter and uses the generated instrumentation API.
+Its
+[instrumentation crate](../../examples/simple/instrumentation/src/lib.rs)
+configures an exporter and uses the generated instrumentation API.
 
 ## Directed acyclic graphs
 

@@ -24,7 +24,7 @@ mod demo {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Run the instrumentation example to produce some telemetry we can inspect.
     let output = tempfile::tempdir()?;
-    let context_id = quent_instrumentation_build_example::run_with_ndjson(output.path())?;
+    let context_id = quent_simple_instrumentation::run_with_ndjson(output.path())?;
 
     // Prepare the filesystem event loader.
     let loader = filesystem::Loader::<Demo>::try_new(output.path(), ContextSet::one(context_id))?;

@@ -9,8 +9,7 @@ use std::path::Path;
 use quent_store_build::{Options, generate};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let model = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../instrumentation-build/example/model.yaml");
+    let model = Path::new(env!("CARGO_MANIFEST_DIR")).join("../model.yaml");
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed={}", model.display());
 

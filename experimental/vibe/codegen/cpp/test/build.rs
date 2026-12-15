@@ -3,12 +3,12 @@
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let model = manifest_dir.join("../../../../../examples/readme/model.yaml");
+    let model = manifest_dir.join("../../../../../examples/full/model.yaml");
     println!("cargo:rerun-if-changed={}", model.display());
     let schema = quent_yaml::parse_from_file(model)?.schema;
     let options = quent_schema_codegen_cpp::Options {
         crate_name: "quent-demo-cpp-test".to_owned(),
-        instrumentation_path: "quent_readme_example".to_owned(),
+        instrumentation_path: "quent_full_instrumentation".to_owned(),
         exporters: quent_schema_codegen_cpp::Exporters {
             ndjson: true,
             ..Default::default()
@@ -17,7 +17,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let files = quent_schema_codegen_cpp::emit(&schema, &options)?;
     let bridges = quent_schema_codegen_cpp::write_bridge_files(&files, &options)?;
-    let example = manifest_dir.join("../example/readme/main.cpp");
+    let example = manifest_dir.join("../example/full/main.cpp");
     let test = manifest_dir.join("test.cpp");
     println!("cargo:rerun-if-changed={}", example.display());
     println!("cargo:rerun-if-changed={}", test.display());

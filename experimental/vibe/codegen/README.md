@@ -11,11 +11,11 @@ pixi run maturin develop --uv \
 pixi run pytest experimental/vibe/codegen/python/test
 ```
 
-The target-language examples under `cpp/example/readme` and
-`python/example/readme` define the intended public API. Both examples bind
-directly to the schema-generated instrumentation in `examples/readme` and
-exercise event-order enforcement.
+The C++ and Python examples use matching directory names:
 
+- `example/full` uses the
+  [full model](../../../examples/full/model.yaml), also
+  used by the generator tests.
 The examples under `cpp/example/tutorial` and `python/example/tutorial` mirror
 every tutorial in `crates/yaml/examples`. Each tutorial is independently
 buildable and reads its canonical `model.yaml` from the YAML crate; schemas are
