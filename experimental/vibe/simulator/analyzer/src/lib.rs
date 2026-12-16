@@ -334,25 +334,26 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         // subsequent calls into the analyzer for that query could benefit from
         // it.
         let view = self.model.query_view(query_id)?;
-        let query = self.model.lookup::<schema::Query>(query_id)?;
-        let start_time_unix_ns = view.query_epoch(query_id)?;
-        let duration_s = to_secs(entity_span(&query)?.duration());
-        let epoch = view.query_epoch(query_id)?;
+        let epoch = view.query.earliest_timestamp();
+        let duration_s = to_secs(entity_span(&view.query)?.duration());
 
         debug!("converting query engine model entities");
-        let engine = EngineEntity::to_ui(&view.engine()?)?;
-        let query = query.to_ui()?;
+        let engine = view.engine.to_ui()?;
+        let query = view.query.to_ui()?;
         let workers = view
-            .iter::<schema::Worker>()?
-            .map(|w| (w.id().uuid(), w.to_ui(epoch)))
+            .workers
+            .iter()
+            .map(|(&id, worker)| (id, worker.to_ui(epoch)))
             .collect();
         let plans = view
-            .iter::<schema::Plan>()?
-            .map(|p| (p.id().uuid(), p.to_ui()))
+            .plans
+            .iter()
+            .map(|(&id, plan)| (id, plan.to_ui()))
             .collect();
         let operators = view
-            .iter::<schema::Operator>()?
-            .map(|operator| {
+            .operators
+            .iter()
+            .map(|(&id, operator)| {
                 let mut ui_operator = operator.to_ui(epoch);
                 if let Some(statistics) = &mut ui_operator.statistics {
                     statistics.custom_statistics =
@@ -376,15 +377,17 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                             })
                             .collect();
                 }
-                (operator.id().uuid(), ui_operator)
+                (id, ui_operator)
             })
             .collect();
         let ports = view
-            .iter::<schema::Port>()?
-            .map(|p| (p.id().uuid(), p.to_ui(epoch)))
+            .ports
+            .iter()
+            .map(|(&id, port)| (id, port.to_ui(epoch)))
             .collect();
         let unique_operator_names = view
-            .iter::<schema::Operator>()?
+            .operators
+            .values()
             .filter_map(|v| v.operator_type_name().map(|s| s.to_owned()))
             .collect::<HashSet<_>>()
             .into_iter()
@@ -485,7 +488,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
             .collect();
 
         let recorded_fsm_paths = view
-            .has_tasks()
+            .has_tasks
             .then(|| schema::TaskEvent::NAME.to_owned())
             .into_iter()
             .collect();
@@ -504,20 +507,17 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
             recorded_fsm_paths,
         };
 
-        debug!("deriving plan tree");
-        let plan_tree = view.plan_tree(query_id)?.to_ui();
-
         debug!("deriving resource tree");
         let resource_tree = self.model.resource_tree_ui(&view.visible)?;
 
         Ok(QueryBundle {
             query_id,
             entities,
-            plan_tree,
+            plan_tree: view.plan_tree.to_ui(),
             resource_tree,
             unique_operator_names,
             quantity_specs: quantity_specs(),
-            start_time_unix_ns,
+            start_time_unix_ns: epoch,
             duration_s,
             schema: Simulator::schema(),
         })
@@ -547,12 +547,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         // iff its operator is one of that query's operators. Without this, tasks
         // from a different query sharing a resource and overlapping the window
         // would leak in.
-        let query_operators: HashSet<Uuid> = self
-            .model
-            .query_view(query_id)?
-            .iter::<schema::Operator>()?
-            .map(|operator| operator.id().uuid())
-            .collect();
+        let query_operators = self.model.query_view(query_id)?.operators;
 
         entities::list_entities(
             self.model
@@ -560,7 +555,8 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                 .entities::<schema::Task>()?
                 .filter(|entity| {
                     Task::new(entity).operator_id().is_some_and(|op| {
-                        query_operators.contains(&op) && operator_matches(&operator_ids, Some(op))
+                        query_operators.contains_key(&op)
+                            && operator_matches(&operator_ids, Some(op))
                     })
                 }),
             Task::TYPE_NAME,
@@ -707,15 +703,8 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         &self,
         request: BulkTimelineRequest<QueryFilter, OperatorFilter>,
     ) -> AnalyzerResult<BulkTimelinesResponse> {
-        // Calculate this ASAP to help fail quickly.
-        let epoch = self
-            .query_engine_model()
-            .query_epoch(request.app_params.query_id)?;
-
-        // Construct a query view.
         let view = self.model.query_view(request.app_params.query_id)?;
-        // Prepare resource tree, we'll re-use this as it is potentially
-        // expensive to build for every entry.
+        let epoch = view.query.earliest_timestamp();
 
         // Prepare builders, resource id filters, and operator filters, one for
         // each bulk entry. After populating this, we'll build a reverse index,
@@ -872,10 +861,8 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         &self,
         request: BulkChunkedTimelineRequest<QueryFilter, OperatorFilter>,
     ) -> AnalyzerResult<BulkChunkedTimelinesResponse> {
-        let epoch = self
-            .query_engine_model()
-            .query_epoch(request.app_params.query_id)?;
         let view = self.model.query_view(request.app_params.query_id)?;
+        let epoch = view.query.earliest_timestamp();
 
         let n_configs = request.configs.len();
 
@@ -1069,15 +1056,16 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
 
         let query_view = self.model.query_view(query_id)?;
         let operator_series: HashMap<Uuid, Vec<Uuid>> = query_view
-            .iter::<schema::Operator>()?
-            .map(|operator| {
+            .operators
+            .iter()
+            .map(|(&id, operator)| {
                 let parent_operator_ids = operator.parent_operator_ids();
                 let mut series = Vec::with_capacity(1 + parent_operator_ids.len());
-                series.push(operator.id().uuid());
+                series.push(id);
                 series.extend(parent_operator_ids);
                 series.sort_unstable();
                 series.dedup();
-                (operator.id().uuid(), series)
+                (id, series)
             })
             .collect();
 
