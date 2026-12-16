@@ -7,7 +7,7 @@ publish.workspace = true
 [dependencies]
 quent-readme-instrumentation = { path = "../instrumentation" }
 quent-store = { path = "../../../crates/store", default-features = false, features = ["io-ndjson"] }
-tempfile = "3"
+tempfile.workspace = true
 
 [build-dependencies]
 quent-store-build = { path = "../../../crates/store-build" }
