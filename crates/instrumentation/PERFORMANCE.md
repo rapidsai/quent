@@ -17,9 +17,6 @@
 Quent is very fast by default, but it can be made even faster by leveraging
 certain approaches enabled by Cargo features. The trade-offs are explained here.
 
-The default features are chosen such that the highest level of guarantees about
-properly measuring time and ensuring all events are exported are provided.
-
 Only if you need more performance, it might be interesting to read on. If your
 program behaves well enough, these Cargo features can help easily gain some
 performance without changing anything else.
@@ -87,6 +84,11 @@ It also means that each thread needs memory for its queue, including segments
 kept for reuse after a burst, so if that is not an objection, you can consider
 using this channel.
 
+To use `channel-per-thread`, add it to the feature list of your existing
+`quent-instrumentation` dependency. Cargo features apply to the whole build. If
+any dependency enables this feature, all uses of `quent-instrumentation` use the
+new channel. You cannot choose a different channel for each `Context`.
+
 Generated instrumentation calls read the clock unless you supply a timestamp
 or use the no-op exporter. By default, Quent uses Rust's `std::time::Instant`.
 You can enable `clock-quanta` to use Quanta's clock instead, which may make
@@ -94,49 +96,20 @@ timestamp reads faster on your system.
 
 ## What happens when I stop instrumentation?
 
-Quent continues forwarding an entity's events until the last object that owns
-its instrumentation is dropped. Dropping its model `Context` may not start
-shutdown if cloned observers or entity handles are still alive.
+Dropping the model `Context` starts shutdown for an entity only if no observers
+or handles for that entity remain. Otherwise, shutdown starts when you drop the
+last observer or handle.
 
-The guarantees below say what has happened by the time shutdown returns. When
-an event reaches the exporter, Quent has handed it to the code that writes
-(or sends) it out. It does not mean that a file or remote collector has saved
-it. Also, instrumentation calls do not tell you whether their events were
-accepted, so a call can return normally even if its event is not exported.
+With both Tokio and `channel-per-thread`, dropping the last owner waits for
+Quent to forward all queued events to the exporter and for the exporter to
+finish shutting down.
 
-Quent currently provides two levels of shutdown guarantee:
+Drop the last owner of an active pipeline outside a Tokio runtime or on a
+multi-threaded Tokio runtime. Dropping it inside a task on a current-thread
+Tokio runtime panics because shutdown blocks the calling thread.
 
-| Level | Guaranteed to reach the exporter before shutdown returns | Worst-case behavior |
-| ----- | ------------------------------------------------------- | ------------------- |
-| 1 | Events from calls completed before shutdown begins. | Calls overlapping or following shutdown may enqueue events that never reach the exporter. |
-| 2 | Every event accepted by the channel. | Sends racing with channel closure may be rejected. Sends after closure are always rejected. |
-
-The available channels provide these levels:
-
-| Channel               | Level | What this means for you                                                                           |
-| --------------------- | ----- | ------------------------------------------------------------------------------------------------- |
-| Default Tokio channel | 2     | An event is either rejected by the channel or forwarded to the exporter before shutdown returns.  |
-| `channel-per-thread`  | 1     | A thread may still accept events after shutdown returns. Those events may not reach the exporter. |
-
-Keep the default Tokio channel if sends attempted after instrumentation shutdown
-must be rejected rather than queued without an active exporter.
-
-If you stop and join all threads that can still create events before dropping
-the last owner of the instrumentation, which is good practice in general, Level
-1 guarantees that every event from those completed calls reaches the exporter
-before shutdown returns. Both channels log exporter failures instead of
-reporting them to the caller.
-
-With `channel-per-thread`, shutdown drains at most the buffered event count
-observed during closure plus one segment's capacity per producer queue.
-It stops earlier if no events are available. Later sends do not extend this
-budget, so producers cannot keep shutdown draining indefinitely by refilling
-their queues.
-
-To use `channel-per-thread`, add it to the feature list of your existing
-`quent-instrumentation` dependency. Cargo features apply to the whole build. If
-any dependency enables this feature, all uses of `quent-instrumentation` use the
-new channel. You cannot choose a different channel for each `Context`.
+Quent logs exporter errors. A successful instrumentation call does not
+guarantee that a file or remote collector has saved the event.
 
 ## In what order will my events be exported?
 

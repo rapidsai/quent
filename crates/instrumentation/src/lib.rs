@@ -32,7 +32,7 @@ pub use model::{
     Context, InstrumentedModel, ObserverBuilder, ObserverProvider, RuntimeOptions, model_info,
 };
 pub use noop::Noop;
-pub use observer::{EventSender, ObserverInner};
+pub use observer::ObserverInner;
 pub use sidecar::{ContextExporter, write_sidecar};
 
 // Re-export everything the generated instrumentation code references, so a
