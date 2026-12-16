@@ -75,7 +75,7 @@ export function useBulkTimelines<T extends TreeNode>({
     entities: QueryEntities,
     config: { num_bins: number; start: number; end: number },
     groupFsmFilters?: Map<string, string | null>
-  ) => TimelineRequest<OperatorFilter>;
+  ) => TimelineRequest<OperatorFilter> | undefined;
   findItemByIdFn: (root: T, id: string) => T | undefined;
   /** Rows to fetch even when the expanded-tree walk skips them, such as pinned rows. */
   extraItems?: readonly T[];
@@ -183,6 +183,9 @@ export function useBulkTimelines<T extends TreeNode>({
           expandConfig,
           groupFsmFilters
         );
+        if (!params) {
+          continue;
+        }
         const resourceTypeName = getResourceTypeName(params);
         const fsmTypeName = getFsmTypeName(params);
         const baseKey = timelineCacheKey({ resourceId: child.id, resourceTypeName, fsmTypeName });

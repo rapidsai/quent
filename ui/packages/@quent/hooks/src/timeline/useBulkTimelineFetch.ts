@@ -149,7 +149,7 @@ export function useBulkTimelineFetch({
         app_params: { query_id: queryId },
       }),
     staleTime: DEFAULT_STALE_TIME,
-    enabled,
+    enabled: enabled && idToMeta.size > 0,
     placeholderData: keepPreviousData,
   });
 

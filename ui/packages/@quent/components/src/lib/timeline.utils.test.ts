@@ -93,11 +93,11 @@ describe('buildBulkParamsForItem FSM selection', () => {
   it('uses the first declared FSM type in group and leaf requests', () => {
     const groupRequest = buildBulkParamsForItem(group, new Map(), entities, baseConfig);
     const leafRequest = buildBulkParamsForItem(resource, new Map(), entities, baseConfig);
-    expect('ResourceGroup' in groupRequest && groupRequest.ResourceGroup.entity_filter).toEqual({
-      entity_type_name: 'task',
+    expect(groupRequest).toMatchObject({
+      ResourceGroup: { entity_filter: { entity_type_name: 'task' } },
     });
-    expect('Resource' in leafRequest && leafRequest.Resource.entity_filter).toEqual({
-      entity_type_name: 'task',
+    expect(leafRequest).toMatchObject({
+      Resource: { entity_filter: { entity_type_name: 'task' } },
     });
   });
 
@@ -122,8 +122,12 @@ describe('buildBulkParamsForItem FSM selection', () => {
       },
     };
     const request = buildBulkParamsForItem(groupItem, new Map(), groupEntities, baseConfig);
-    expect('ResourceGroup' in request && request.ResourceGroup.entity_filter).toEqual({
-      entity_type_name: 'worker',
+    expect(request).toMatchObject({
+      ResourceGroup: {
+        entity_filter: {
+          entity_type_name: 'worker',
+        },
+      },
     });
   });
 
@@ -142,8 +146,12 @@ describe('buildBulkParamsForItem FSM selection', () => {
       },
       baseConfig
     );
-    expect('ResourceGroup' in request && request.ResourceGroup.entity_filter).toEqual({
-      entity_type_name: null,
+    expect(request).toMatchObject({
+      ResourceGroup: {
+        entity_filter: {
+          entity_type_name: null,
+        },
+      },
     });
   });
 
@@ -159,8 +167,12 @@ describe('buildBulkParamsForItem FSM selection', () => {
       },
       baseConfig
     );
-    expect('ResourceGroup' in request && request.ResourceGroup.entity_filter).toEqual({
-      entity_type_name: 'task',
+    expect(request).toMatchObject({
+      ResourceGroup: {
+        entity_filter: {
+          entity_type_name: 'task',
+        },
+      },
     });
   });
 
@@ -172,8 +184,12 @@ describe('buildBulkParamsForItem FSM selection', () => {
       baseConfig,
       new Map([['group', selection]])
     );
-    expect('ResourceGroup' in request && request.ResourceGroup.entity_filter).toEqual({
-      entity_type_name: selection,
+    expect(request).toMatchObject({
+      ResourceGroup: {
+        entity_filter: {
+          entity_type_name: selection,
+        },
+      },
     });
   });
 });
@@ -237,8 +253,12 @@ describe('transformResourceTree declaration order', () => {
       },
       baseConfig
     );
-    expect('ResourceGroup' in request && request.ResourceGroup.entity_filter).toEqual({
-      entity_type_name: 'task',
+    expect(request).toMatchObject({
+      ResourceGroup: {
+        entity_filter: {
+          entity_type_name: 'task',
+        },
+      },
     });
   });
 });
@@ -703,8 +723,15 @@ describe('buildBinnedTimelineSeries All colour', () => {
   });
 });
 
-describe('collectVisibleEntries extra items', () => {
+describe('collectVisibleEntries', () => {
   const entities = { resource_types: {}, resource_group_types: {} } as unknown as QueryEntities;
+  const engine: TreeTableItem = {
+    id: 'engine',
+    type: 'Engine',
+    entity: null as never,
+    availableResourceTypes: [],
+    children: [],
+  };
   const gpu = makeTreeItem('gpu-0');
   const worker = makeTreeItem('worker-1', [gpu]);
   const root = makeTreeItem('root', [worker]);
@@ -718,6 +745,43 @@ describe('collectVisibleEntries extra items', () => {
       undefined,
       extraItems
     );
+
+  it('returns no entries for a query with only a typeless engine group', () => {
+    expect(collectVisibleEntries([engine], new Set(), new Map(), entities, baseConfig)).toEqual({});
+  });
+
+  it('keeps valid descendants, siblings and pinned rows while skipping typeless groups', () => {
+    const entries = collectVisibleEntries(
+      [{ ...engine, children: [worker] }, makeTreeItem('sibling')],
+      new Set([engine.id]),
+      new Map(),
+      entities,
+      baseConfig,
+      undefined,
+      [gpu, { ...engine, id: 'pinned-empty' }]
+    );
+
+    expect(Object.keys(entries).sort()).toEqual(['gpu-0', 'sibling', 'worker-1']);
+  });
+
+  it.each([
+    { selected: 'gpu', available: [], expected: 'gpu' },
+    { selected: '', available: ['cpu'], expected: 'cpu' },
+    { selected: 'gpu', available: ['cpu', 'gpu'], expected: 'gpu' },
+  ])(
+    'uses $expected for a group with selection "$selected" and types $available',
+    ({ selected, available, expected }) => {
+      const entries = collectVisibleEntries(
+        [{ ...engine, availableResourceTypes: available }],
+        new Set(),
+        new Map([[engine.id, selected]]),
+        entities,
+        baseConfig
+      );
+
+      expect(entries[engine.id]).toMatchObject({ ResourceGroup: { resource_type_name: expected } });
+    }
+  );
 
   it('requests only the expanded rows when there are no extra items', () => {
     expect(Object.keys(collect()).sort()).toEqual(['root', 'worker-1']);
