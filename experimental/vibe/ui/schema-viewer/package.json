@@ -18,11 +18,11 @@
     "**/*.css"
   ],
   "scripts": {
-    "schema:build": "pnpm --dir ../../../../crates/schema/ts run build:wasm && tsc -p ../../../../crates/schema/ts/tsconfig.json",
+    "schema:build": "pnpm -w wasm:build",
     "prebuild": "pnpm schema:build",
-    "build": "vp build && tsc -p tsconfig.build.json",
+    "build": "vp build && pnpm -w tsc:native -p schema-viewer/tsconfig.build.json",
     "precheck": "pnpm schema:build",
-    "check": "svelte-check --workspace ./src --tsconfig ../tsconfig.json --config ../vite.config.ts && tsc --noEmit",
+    "check": "svelte-check --workspace ./src --tsconfig ../tsconfig.json --config ../vite.config.ts && pnpm -w tsc:native -p schema-viewer/tsconfig.json --noEmit",
     "lint": "vp lint src tests",
     "test": "vp test run",
     "pretest": "pnpm schema:build"
