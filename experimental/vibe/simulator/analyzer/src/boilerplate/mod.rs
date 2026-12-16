@@ -86,7 +86,6 @@ macro_rules! forward_entity_handle {
 }
 
 forward_entity_handle!([<H: EntityHandle>] QueryEngineEntity<H> => H);
-forward_entity_handle!([<H: EntityHandle>] Query<H> => H);
 forward_entity_handle!([<H: EntityHandle>] Operator<H> => H);
 forward_entity_handle!([<'a>] Task<'a> => NativeEntity<schema::Task>);
 

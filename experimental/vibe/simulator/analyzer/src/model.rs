@@ -153,7 +153,6 @@ impl ResourceType {
     }
 }
 
-pub(crate) type QueryView<'a> = Query<&'a NativeEntity<schema::Query>>;
 pub(crate) type OperatorView<'a> = Operator<&'a NativeEntity<schema::Operator>>;
 
 /// A model of the simulator engine.
@@ -200,7 +199,7 @@ macro_rules! entity_store {
 }
 
 entity_store!(Engine, Engine<'a>, |_model, entity| Engine::from(entity));
-entity_store!(Query, QueryView<'a>, |_model, entity| Query::from(entity));
+entity_store!(Query, Query<'a>, |_model, entity| Query::from(entity));
 entity_store!(Worker, Worker<'a>, |_model, entity| Worker::from(entity));
 entity_store!(Plan, Plan<'a>, |_model, entity| Plan::from(entity));
 entity_store!(Operator, OperatorView<'a>, |model, entity| Operator::new(

@@ -9,8 +9,8 @@ use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 use uuid::Uuid;
 
 use crate::{
-    boilerplate::{Engine, Plan, Port, Worker},
-    model::{OperatorView, QueryView, SimulatorModel},
+    boilerplate::{Engine, Plan, Port, Query, Worker},
+    model::{OperatorView, SimulatorModel},
 };
 
 /// A view of the simulator model filtered to a specific query
@@ -20,7 +20,7 @@ use crate::{
 // modified by other queries.
 pub(crate) struct SimulatorModelQueryView<'a> {
     engine: Engine<'a>,
-    query: QueryView<'a>,
+    query: Query<'a>,
     workers: HashMap<Uuid, Worker<'a>>,
     plans: HashMap<Uuid, Plan<'a>>,
     operators: HashMap<Uuid, OperatorView<'a>>,
@@ -160,7 +160,7 @@ macro_rules! entity_store {
 }
 
 entity_store!(single Engine, Engine<'a>, engine);
-entity_store!(single Query, QueryView<'a>, query);
+entity_store!(single Query, Query<'a>, query);
 entity_store!(Worker, Worker<'a>, workers);
 entity_store!(Plan, Plan<'a>, plans);
 entity_store!(Operator, OperatorView<'a>, operators);

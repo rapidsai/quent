@@ -5,26 +5,11 @@ use crate::schema::query::QueryEvents;
 
 use super::*;
 
-#[derive(Clone, Copy, Debug)]
-pub struct Query<H>(H);
+pub type Query<'a> = QueryEngineEntity<&'a NativeEntity<schema::Query>>;
 
-impl<H> From<H> for Query<H> {
-    fn from(events: H) -> Self {
-        Self(events)
-    }
-}
-
-impl<H> Deref for Query<H> {
-    type Target = H;
-
-    fn deref(&self) -> &Self::Target {
-        &self.0
-    }
-}
-
-impl<H: QueryEvents> QueryEntity for Query<H> {
+impl<H: QueryEvents> QueryEntity for QueryEngineEntity<H> {
     fn to_ui(&self) -> AnalyzerResult<query_engine_ui::Query> {
-        let init = self.0.init();
+        let init = self.init();
         let epoch = self.earliest_timestamp();
         let relative = |timestamp| try_to_secs_relative(timestamp, epoch);
         Ok(query_engine_ui::Query {
@@ -40,17 +25,14 @@ impl<H: QueryEvents> QueryEntity for Query<H> {
                 .unwrap_or_default(),
             start_unix_ns: Some(epoch),
             planning_s: self
-                .0
                 .planning()
                 .map(|event| relative(event.timestamp()))
                 .transpose()?,
             executing_s: self
-                .0
                 .executing()
                 .map(|event| relative(event.timestamp()))
                 .transpose()?,
             completed_s: self
-                .0
                 .done()
                 .map(|event| relative(event.timestamp()))
                 .transpose()?,
