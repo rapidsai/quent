@@ -36,7 +36,7 @@ application's events and their semantics:
   through typed accessors.
 
 The entities and their events you choose to model in your schema are the only
-ones you work with when producing or analyzing a trace. [Semantic
+ones you work with when producing or analyzing Quent data. [Semantic
 modules](#semantic-modules) let you give those events richer meaning and define
 rules that Quent can enforce.
 
