@@ -6,6 +6,7 @@ publish.workspace = true
 
 [features]
 analysis = ["dep:quent-events", "dep:quent-time", "quent-fsm/analysis"]
+ui = ["dep:ts-rs", "dep:uuid"]
 
 [dependencies]
 quent-schema = { path = "../schema", features = ["serde", "visitor"] }
@@ -19,6 +20,8 @@ serde_json.workspace = true
 indexmap = { workspace = true, features = ["serde"] }
 rustc-hash.workspace = true
 thiserror.workspace = true
+ts-rs = { workspace = true, features = ["uuid-impl"], optional = true }
+uuid = { workspace = true, features = ["serde"], optional = true }
 
 [dev-dependencies]
 quent-schema = { path = "../schema", features = ["test-utils"] }

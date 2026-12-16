@@ -18,7 +18,6 @@ quent-io = { path = "../../../../crates/io" }
 quent-query-engine-analyzer = { path = "../../../../domains/query_engine/analyzer" }
 quent-query-engine-ui = { path = "../../../../domains/query_engine/ui" }
 quent-simulator-analyzer = { path = "../analyzer" }
-quent-simulator-store = { path = "../store", features = ["filesystem"] }
-quent-store = { path = "../../../../crates/store", features = ["io-ndjson"] }
+quent-analyzer = { path = "../../../../crates/analyzer", features = ["io-ndjson"] }
 quent-ui = { path = "../../../../crates/ui" }
 tempfile = "3"

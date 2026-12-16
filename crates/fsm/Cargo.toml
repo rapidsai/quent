@@ -6,16 +6,20 @@ publish.workspace = true
 
 [features]
 analysis = ["dep:quent-events", "dep:quent-time"]
+ui = ["dep:quent-dynamic-attributes", "quent-time/ts", "dep:ts-rs", "dep:uuid"]
 
 [dependencies]
 quent-schema = { path = "../schema", features = ["serde", "visitor"] }
 quent-constraints = { path = "../constraints" }
+quent-dynamic-attributes = { workspace = true, features = ["ts"], optional = true }
 quent-events = { workspace = true, optional = true }
 quent-time = { workspace = true, optional = true }
 petgraph.workspace = true
 serde = { workspace = true }
 serde_json.workspace = true
 thiserror.workspace = true
+ts-rs = { workspace = true, features = ["uuid-impl"], optional = true }
+uuid = { workspace = true, features = ["serde"], optional = true }
 
 [dev-dependencies]
 quent-schema = { path = "../schema", features = ["test-utils"] }

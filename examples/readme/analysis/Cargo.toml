@@ -6,9 +6,9 @@ publish.workspace = true
 
 [dependencies]
 quent-readme-instrumentation = { path = "../instrumentation" }
-quent-store = { path = "../../../crates/store", default-features = false, features = ["io-ndjson"] }
+quent-analyzer = { path = "../../../crates/analyzer", default-features = false, features = ["io-ndjson"] }
 tempfile.workspace = true
 
 [build-dependencies]
-quent-store-build = { path = "../../../crates/store-build" }
+quent-analyzer-build = { path = "../../../crates/analyzer-build" }
 quent-yaml = { path = "../../../crates/yaml" }

@@ -27,7 +27,7 @@ export type { EntityScope } from '../../../../../generated/ts-bindings/EntitySco
 export type { EntitySortKey } from '../../../../../generated/ts-bindings/EntitySortKey';
 export type { FiniteStateMachine } from '../../../../../generated/ts-bindings/FiniteStateMachine';
 export type { FsmTransition } from '../../../../../generated/ts-bindings/FsmTransition';
-export type { FsmUsage } from '../../../../../generated/ts-bindings/FsmUsage';
+export type { FsmResourceUsage } from '../../../../../generated/ts-bindings/FsmResourceUsage';
 export type { DynamicList } from '../../../../../generated/ts-bindings/DynamicList';
 export type { Operator } from '../../../../../generated/ts-bindings/Operator';
 export type { OperatorFilter } from '../../../../../generated/ts-bindings/OperatorFilter';

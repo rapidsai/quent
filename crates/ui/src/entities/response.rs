@@ -6,7 +6,7 @@ use ts_rs::TS;
 
 use quent_time::TimeSec;
 
-use crate::FiniteStateMachine;
+use crate::fsm::FiniteStateMachine;
 
 /// An entity and its longest matching resource usage.
 #[derive(TS, Debug, Clone, Serialize)]

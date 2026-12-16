@@ -1,130 +1,59 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+use crate::schema::query::QueryEvents;
+
 use super::*;
 
-pub(crate) type QueryBuilder = AnalyzedFsmBuilder<schema::QueryEvent>;
+#[derive(Clone, Copy, Debug)]
+pub struct Query<H>(H);
 
-#[derive(Debug)]
-pub struct Query(AnalyzedFsm<schema::QueryEvent>);
-
-impl Query {
-    pub(crate) fn try_from_builder(builder: QueryBuilder) -> AnalyzerResult<Self> {
-        Ok(Self(builder.try_build()?))
-    }
-
-    pub(crate) fn transitions(&self) -> &[AnalyzedTransition<schema::QueryEvent>] {
-        self.0.transitions()
-    }
-
-    pub(crate) fn engine_id(&self) -> Option<Uuid> {
-        match &self.0.transition(0)?.data {
-            schema::QueryEvent::Init { engine_id, .. } => Some(engine_id.target),
-            _ => None,
-        }
+impl<H> From<H> for Query<H> {
+    fn from(events: H) -> Self {
+        Self(events)
     }
 }
 
-impl Entity for Query {
-    fn id(&self) -> Uuid {
-        self.0.id()
-    }
+impl<H> Deref for Query<H> {
+    type Target = H;
 
-    fn type_name(&self) -> &str {
-        self.0.type_name()
-    }
-
-    fn earliest_timestamp(&self) -> TimeUnixNanoSec {
-        self.0.earliest_timestamp()
-    }
-
-    fn latest_timestamp(&self) -> TimeUnixNanoSec {
-        self.0.latest_timestamp()
+    fn deref(&self) -> &Self::Target {
+        &self.0
     }
 }
 
-impl Fsm for Query {
-    type TransitionType = AnalyzedTransition<schema::QueryEvent>;
-
-    fn len(&self) -> usize {
-        self.0.len()
-    }
-
-    fn transition(&self, index: usize) -> Option<&Self::TransitionType> {
-        self.0.transition(index)
-    }
-}
-
-impl<'a> FsmUsages<'a> for Query {
-    fn usages_with_state_names(&'a self) -> impl Iterator<Item = (&'a str, impl Usage<'a>)> {
-        self.0.usages_with_state_names()
-    }
-}
-
-impl Using for Query {
-    fn usages(&self) -> impl Iterator<Item = impl Usage<'_>> {
-        self.0.usages()
-    }
-}
-
-impl RefTreeEntity for Query {
-    fn parent_id(&self) -> Option<Uuid> {
-        self.engine_id()
-    }
-}
-
-impl QueryEntity for Query {
+impl<H: QueryEvents> QueryEntity for Query<H> {
     fn to_ui(&self) -> AnalyzerResult<query_engine_ui::Query> {
-        let transitions = self.transitions();
-        let epoch = transitions.first().map(Timestamp::timestamp);
-        let mut planning_s = None;
-        let mut executing_s = None;
-        let mut completed_s = None;
-
-        if let Some(epoch) = epoch {
-            for (index, transition) in transitions.iter().enumerate() {
-                match transition.data {
-                    schema::QueryEvent::Planning { .. } => {
-                        planning_s = Some(try_to_secs_relative(transition.timestamp(), epoch)?);
-                    }
-                    schema::QueryEvent::Executing { .. } => {
-                        executing_s = Some(try_to_secs_relative(transition.timestamp(), epoch)?);
-                        if let Some(next) = transitions.get(index + 1) {
-                            completed_s = Some(try_to_secs_relative(next.timestamp(), epoch)?);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-        }
-
-        let (instance_name, custom_attributes) = match transitions.first() {
-            Some(transition) => match &transition.data {
-                schema::QueryEvent::Init {
-                    instance_name,
-                    workload,
-                    query_index,
-                    ..
-                } => (
-                    Some(instance_name.clone()),
-                    vec![
-                        DynamicAttribute::string("workload", workload.clone()),
-                        DynamicAttribute::u64("query_index", *query_index),
-                    ],
-                ),
-                _ => (None, Vec::new()),
-            },
-            None => (None, Vec::new()),
-        };
-
+        let init = self.0.init();
+        let epoch = self.earliest_timestamp();
+        let relative = |timestamp| try_to_secs_relative(timestamp, epoch);
         Ok(query_engine_ui::Query {
-            id: self.id(),
-            instance_name,
-            custom_attributes,
-            start_unix_ns: epoch,
-            planning_s,
-            executing_s,
-            completed_s,
+            id: self.id().uuid(),
+            instance_name: init.map(|event| event.instance_name().clone()),
+            custom_attributes: init
+                .map(|event| {
+                    vec![
+                        DynamicAttribute::string("workload", event.workload().clone()),
+                        DynamicAttribute::u64("query_index", *event.query_index()),
+                    ]
+                })
+                .unwrap_or_default(),
+            start_unix_ns: Some(epoch),
+            planning_s: self
+                .0
+                .planning()
+                .map(|event| relative(event.timestamp()))
+                .transpose()?,
+            executing_s: self
+                .0
+                .executing()
+                .map(|event| relative(event.timestamp()))
+                .transpose()?,
+            completed_s: self
+                .0
+                .done()
+                .map(|event| relative(event.timestamp()))
+                .transpose()?,
         })
     }
 }

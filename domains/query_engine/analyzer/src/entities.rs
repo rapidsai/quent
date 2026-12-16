@@ -3,20 +3,16 @@
 
 //! Generic entity-list query over any application FSM type.
 
-use std::collections::HashSet;
-
-use quent_analyzer::{
-    AnalyzerResult, Span,
-    fsm::{Fsm, FsmUsages, collection::FsmCollection},
-    resource::Usage,
-};
+use crate::AnalyzerResult;
+use quent_analyzer::EntityHandle;
 use quent_query_engine_ui::{EntityListItem, EntityListResponse, QueryEngineFsm};
 use quent_time::{TimeNanoSec, TimeUnixNanoSec, span::SpanUnixNanoSec, to_nanosecs, to_secs};
 use quent_ui::{
-    FiniteStateMachine,
     entities::request::{EntityListFilter, EntitySortKey, Sort, SortDir},
+    fsm::FiniteStateMachine,
     paginate::PageParams,
 };
+use rustc_hash::FxHashSet as HashSet;
 use uuid::Uuid;
 
 /// A single entity-list query with its scope already resolved to resource IDs.
@@ -31,26 +27,51 @@ pub struct ListQuery<'a> {
 
 /// List the FSMs matching the scope, window, and filters, ranked and paged.
 ///
-/// `keep` and `operator_id` provide query-engine relationships outside the
-/// generic FSM contract.
-pub fn list_entities<M, P, O, C>(
-    model: &M,
-    keep: P,
-    operator_id: O,
-    to_ui: C,
+/// When scoped, ranks by the longest matching usage in the window. Otherwise,
+/// entities whose lifetimes intersect the window are included even without a usage.
+pub fn list_entities<'a, F, I>(
+    fsms: impl Iterator<Item = &'a F>,
+    entity_type: &str,
+    usage_spans: impl Fn(&'a F) -> I,
+    operator_id: impl Fn(&F) -> Option<Uuid>,
+    to_ui: impl Fn(&F, TimeUnixNanoSec) -> AnalyzerResult<FiniteStateMachine>,
     query: ListQuery<'_>,
 ) -> AnalyzerResult<EntityListResponse>
 where
-    M: FsmCollection,
-    M::Fsm: for<'a> FsmUsages<'a>,
-    P: Fn(&M::Fsm) -> bool,
-    O: Fn(&M::Fsm) -> Option<Uuid>,
-    C: Fn(&M::Fsm, TimeUnixNanoSec) -> AnalyzerResult<FiniteStateMachine>,
+    F: EntityHandle + 'a,
+    I: Iterator<Item = (Uuid, SpanUnixNanoSec)>,
 {
-    let ranked = model
-        .fsms()
-        .filter(|f| keep(f))
-        .filter_map(|f| entry_matches(f, query.scope, query.window, query.filter).map(|m| (f, m)))
+    let ranked = fsms
+        .filter(|_| {
+            query
+                .filter
+                .entity_type_name
+                .as_deref()
+                .is_none_or(|name| name == entity_type)
+        })
+        .filter_map(|fsm| {
+            let longest = usage_spans(fsm)
+                .filter(|(id, _)| query.scope.is_none_or(|scope| scope.contains(id)))
+                .filter_map(|(_, span)| span.intersection(&query.window))
+                .map(|span| span.duration())
+                .max();
+            let metric = match query.scope {
+                Some(_) => longest?,
+                None => {
+                    let span =
+                        SpanUnixNanoSec::try_new(fsm.earliest_timestamp(), fsm.latest_timestamp())
+                            .ok()?;
+                    if !span.intersects(&query.window) {
+                        return None;
+                    }
+                    longest.unwrap_or(0)
+                }
+            };
+            let min_usage = query.filter.min_usage_s.map(to_nanosecs);
+            min_usage
+                .is_none_or(|t| metric >= t)
+                .then_some((fsm, metric))
+        })
         .collect();
     finalize(
         ranked,
@@ -60,28 +81,6 @@ where
         operator_id,
         to_ui,
     )
-}
-
-/// The ranking metric if the FSM passes the filters, else `None`.
-fn entry_matches<'a, F>(
-    fsm: &'a F,
-    scope: Option<&HashSet<Uuid>>,
-    window: SpanUnixNanoSec,
-    filter: &EntityListFilter,
-) -> Option<TimeNanoSec>
-where
-    F: FsmUsages<'a>,
-{
-    if filter
-        .entity_type_name
-        .as_deref()
-        .is_some_and(|name| fsm.type_name() != name)
-    {
-        return None;
-    }
-    let metric = usage_metric(fsm, scope, window)?;
-    let min_usage = filter.min_usage_s.map(to_nanosecs);
-    min_usage.is_none_or(|t| metric >= t).then_some(metric)
 }
 
 /// Sort the scored candidates, slice the page, and convert to UI FSMs.
@@ -94,7 +93,7 @@ fn finalize<'a, F, O, C>(
     to_ui: C,
 ) -> AnalyzerResult<EntityListResponse>
 where
-    F: FsmUsages<'a>,
+    F: EntityHandle,
     O: Fn(&F) -> Option<Uuid>,
     C: Fn(&F, TimeUnixNanoSec) -> AnalyzerResult<FiniteStateMachine>,
 {
@@ -106,7 +105,7 @@ where
             SortDir::Asc => by_key,
             SortDir::Desc => by_key.reverse(),
         };
-        by_key.then_with(|| fa.id().cmp(&fb.id()))
+        by_key.then_with(|| fa.id().uuid().cmp(&fb.id().uuid()))
     });
 
     let total = ranked.len() as u32;
@@ -136,41 +135,4 @@ where
         .collect::<AnalyzerResult<Vec<_>>>()?;
 
     Ok(EntityListResponse { items, total })
-}
-
-/// The longest single usage span within the window on a scope resource, or any
-/// resource when `scope` is `None`.
-///
-/// When `scope` is `None`, an entity may have no usages overlapping the
-/// window at all yet still belong in the window — it's kept as long as its
-/// overall lifecycle (first event to last event) overlaps the window, even if
-/// no single event falls inside it (e.g. it started before and ended after).
-fn usage_metric<'a, F>(
-    fsm: &'a F,
-    scope: Option<&HashSet<Uuid>>,
-    window: SpanUnixNanoSec,
-) -> Option<TimeNanoSec>
-where
-    F: FsmUsages<'a>,
-{
-    let longest = fsm
-        .usages_with_state_names()
-        .filter(|(_, u)| scope.is_none_or(|s| s.contains(&u.resource_id())))
-        .filter_map(|(_, u)| u.span().intersection(&window))
-        .map(|s| s.duration())
-        .max();
-
-    match scope {
-        Some(_) => longest,
-        None => entity_overlaps_window(fsm, window).then(|| longest.unwrap_or(0)),
-    }
-}
-
-/// Whether `fsm`'s overall lifecycle span (its first event to its last event)
-/// overlaps `window` at all.
-fn entity_overlaps_window<F>(fsm: &F, window: SpanUnixNanoSec) -> bool
-where
-    F: Fsm,
-{
-    fsm.span().is_ok_and(|span| span.intersects(&window))
 }

@@ -3,188 +3,165 @@
 
 //! Task FSM analysis types.
 
+use crate::schema::{self, task::TaskTransitionHandle};
+use quent_analyzer::EntityHandle;
 use quent_analyzer::{
-    AnalyzerResult, Entity, RefTreeEntity,
-    fsm::{
-        Fsm, FsmUsages, Transition,
-        native::{
-            AnalyzedFsm as NativeFsm, AnalyzedFsmBuilder, AnalyzedTransition as NativeTransition,
-        },
-    },
-    resource::{Usage, Using},
+    entity::native::NativeEntity,
+    events::EntityMarker,
+    fsm::{FsmHandle, FsmStateHandle, TransitionHandle},
+    resource::{CapacityValue, ResourceClaim, ResourceClaims},
 };
 use quent_dynamic_attributes::DynamicAttribute;
 use quent_events::EventPayload;
-use quent_simulator_store as schema;
+use quent_query_engine_analyzer::AnalyzerResult;
 use quent_time::{TimeUnixNanoSec, Timestamp, span::SpanUnixNanoSec, to_secs_relative};
-use quent_ui::{FiniteStateMachine, FsmTransition, FsmUsage};
+use quent_ui::fsm::{FiniteStateMachine, FsmResourceUsage, FsmTransition};
+use smallvec::SmallVec;
 use uuid::Uuid;
 
-fn transition_attributes(event: &schema::TaskEvent) -> Vec<DynamicAttribute> {
+fn transition_attributes(event: TaskTransitionHandle<'_>) -> Vec<DynamicAttribute> {
     match event {
-        schema::TaskEvent::Queueing { instance_name, .. } => {
-            vec![DynamicAttribute::string(
-                "instance_name",
-                instance_name.as_str(),
-            )]
-        }
-        schema::TaskEvent::Computing {
-            instance_name,
-            input_bytes,
-            ..
-        } => vec![
-            DynamicAttribute::string("instance_name", instance_name.as_str()),
-            DynamicAttribute::u64("input_bytes", *input_bytes),
+        TaskTransitionHandle::Queueing(event) => vec![DynamicAttribute::string(
+            "instance_name",
+            event.instance_name().as_str(),
+        )],
+        TaskTransitionHandle::Computing(event) => vec![
+            DynamicAttribute::string("instance_name", event.instance_name().as_str()),
+            DynamicAttribute::u64("input_bytes", *event.input_bytes()),
         ],
         _ => Vec::new(),
     }
 }
 
-/// The reconstructed Task FSM.
-#[derive(Debug)]
-pub struct Task(NativeFsm<schema::TaskEvent>);
+/// A stored Task FSM with resource claims for its states.
+#[derive(Clone, Copy, Debug)]
+pub struct Task<'a>(&'a NativeEntity<schema::Task>);
 
-impl Task {
-    pub(crate) fn from_builder(builder: TaskBuilder) -> AnalyzerResult<Self> {
-        Ok(Self(builder.try_build()?))
+impl<'a> Task<'a> {
+    pub(crate) const TYPE_NAME: &'static str = schema::TaskEvent::NAME;
+
+    pub(crate) fn new(events: &'a NativeEntity<schema::Task>) -> Self {
+        Self(events)
     }
 
-    pub fn transitions(&self) -> &[NativeTransition<schema::TaskEvent>] {
+    pub fn transitions(&self) -> impl ExactSizeIterator<Item = TaskTransitionHandle<'_>> {
         self.0.transitions()
     }
 
-    fn first_data(&self) -> Option<&schema::TaskEvent> {
-        self.0.transition(0).map(|transition| &transition.data)
-    }
-}
-
-/// Builder for Task FSMs.
-pub type TaskBuilder = AnalyzedFsmBuilder<schema::TaskEvent>;
-
-impl Entity for Task {
-    fn id(&self) -> Uuid {
-        self.0.id()
+    pub(crate) fn states(
+        &self,
+    ) -> impl Iterator<Item = FsmStateHandle<TaskTransitionHandle<'a>>> + use<'a> {
+        self.0.states()
     }
 
-    fn type_name(&self) -> &str {
-        schema::TaskEvent::NAME
-    }
-
-    fn earliest_timestamp(&self) -> TimeUnixNanoSec {
-        self.0.earliest_timestamp()
-    }
-
-    fn latest_timestamp(&self) -> TimeUnixNanoSec {
-        self.0.latest_timestamp()
-    }
-}
-
-// TODO(johanpel): Generate Reference Tree analysis traits from schema metadata. See
-// https://github.com/rapidsai/quent/issues/288.
-impl RefTreeEntity for Task {
-    fn parent_id(&self) -> Option<Uuid> {
-        self.operator_id()
-    }
-}
-
-impl Fsm for Task {
-    type TransitionType = NativeTransition<schema::TaskEvent>;
-
-    fn len(&self) -> usize {
-        self.0.len()
-    }
-
-    fn transition(&self, index: usize) -> Option<&Self::TransitionType> {
-        self.0.transition(index)
-    }
-}
-
-impl<'a> FsmUsages<'a> for Task {
-    fn usages_with_state_names(&'a self) -> impl Iterator<Item = (&'a str, impl Usage<'a>)> {
-        self.0.usages_with_state_names()
-    }
-}
-
-impl Using for Task {
-    fn usages(&self) -> impl Iterator<Item = impl Usage<'_>> {
-        self.0.usages()
-    }
-}
-
-/// Application-specific methods on the Task FSM.
-pub trait TaskExt {
-    fn operator_id(&self) -> Option<Uuid>;
-    fn active_span(&self) -> Option<SpanUnixNanoSec>;
-    fn try_to_ui_fsm(&self, epoch: TimeUnixNanoSec) -> AnalyzerResult<FiniteStateMachine>;
-}
-
-impl TaskExt for Task {
-    fn operator_id(&self) -> Option<Uuid> {
-        self.first_data().and_then(|t| match t {
-            schema::TaskEvent::Queueing { operator_id, .. } => Some(operator_id.target),
-            _ => None,
+    pub(crate) fn usages(
+        &self,
+    ) -> impl Iterator<Item = (&'static str, SpanUnixNanoSec, Claim)> + use<'a> {
+        self.states().flat_map(|state| {
+            let name = state.name();
+            let span = state.span();
+            claims(state.opening_transition())
+                .into_iter()
+                .map(move |claim| (name, span, claim))
         })
     }
+}
 
-    fn active_span(&self) -> Option<SpanUnixNanoSec> {
-        let start = self.transitions().get(1)?.timestamp();
-        let end = self.last()?.next_transition().timestamp();
+impl std::ops::Deref for Task<'_> {
+    type Target = NativeEntity<schema::Task>;
+
+    fn deref(&self) -> &Self::Target {
+        self.0
+    }
+}
+
+impl<'a> Task<'a> {
+    pub fn operator_id(&self) -> Option<Uuid> {
+        self.0.parent_id().map(|id| id.uuid())
+    }
+
+    pub fn active_span(&self) -> Option<SpanUnixNanoSec> {
+        let start = self.0.transition(1)?.timestamp();
+        let end = self.0.latest_timestamp();
         SpanUnixNanoSec::try_new(start, end).ok()
     }
 
-    fn try_to_ui_fsm(&self, epoch: TimeUnixNanoSec) -> AnalyzerResult<FiniteStateMachine> {
-        let raw = self.transitions();
-        let transitions = raw
-            .iter()
-            .enumerate()
-            .map(|(i, t)| {
-                // Derive the processing rate from input_bytes over the span.
-                let mut derived_attributes = vec![];
-                if let schema::TaskEvent::Computing { input_bytes, .. } = &t.data
-                    && let Some(next) = raw.get(i + 1)
+    pub fn try_to_ui_fsm(&self, epoch: TimeUnixNanoSec) -> AnalyzerResult<FiniteStateMachine> {
+        let mut next_transitions = self.transitions().skip(1);
+        let transitions = self
+            .transitions()
+            .map(|event| {
+                let next = next_transitions.next();
+                let mut derived_attributes = Vec::new();
+                if let TaskTransitionHandle::Computing(computing) = event
+                    && let Some(next) = &next
                 {
-                    let span_secs = (next.timestamp() - t.timestamp()) as f64 / 1e9;
+                    let span_secs = (next.timestamp() - event.timestamp()) as f64 / 1e9;
                     if span_secs > 0.0 {
-                        derived_attributes.push(quent_dynamic_attributes::DynamicAttribute::f64(
+                        derived_attributes.push(DynamicAttribute::f64(
                             "bytes_per_sec",
-                            *input_bytes as f64 / span_secs,
+                            *computing.input_bytes() as f64 / span_secs,
                         ));
                     }
                 }
-                Ok(FsmTransition {
-                    name: t.name().to_string(),
-                    usages: t
-                        .usages()
-                        .iter()
-                        .map(|u| FsmUsage {
-                            resource: u.resource_id,
-                            capacities: u
+                FsmTransition {
+                    name: event.name().to_owned(),
+                    usages: next
+                        .into_iter()
+                        .flat_map(|_| claims(&event))
+                        .map(|claim| FsmResourceUsage {
+                            resource: claim.resource_id,
+                            capacities: claim
                                 .capacities
-                                .iter()
-                                .map(|c| (c.name.to_string(), c.value))
+                                .into_iter()
+                                .map(|capacity| {
+                                    (capacity.capacity.to_owned(), Some(capacity.value))
+                                })
                                 .collect(),
                         })
                         .collect(),
-                    timestamp: to_secs_relative(t.timestamp(), epoch),
-                    attributes: transition_attributes(&t.data),
+                    timestamp: to_secs_relative(event.timestamp(), epoch),
+                    attributes: transition_attributes(event),
                     derived_attributes,
-                })
+                }
             })
-            .collect::<AnalyzerResult<Vec<_>>>()?;
+            .collect();
 
+        let instance_name = match self.0.transition(0) {
+            Some(TaskTransitionHandle::Queueing(event)) => event.instance_name().clone(),
+            _ => String::new(),
+        };
         Ok(FiniteStateMachine {
-            id: self.id(),
-            type_name: self.type_name().to_string(),
-            instance_name: self
-                .first_data()
-                .and_then(|event| match event {
-                    schema::TaskEvent::Queueing { instance_name, .. } => {
-                        Some(instance_name.clone())
-                    }
-                    _ => None,
-                })
-                .unwrap_or_default(),
+            id: EntityHandle::id(self).uuid(),
+            type_name: Task::TYPE_NAME.to_owned(),
+            instance_name,
             transitions,
         })
     }
+}
+
+pub(crate) struct Claim {
+    pub(crate) resource_id: Uuid,
+    pub(crate) capacities: SmallVec<[CapacityValue; 3]>,
+}
+
+pub(crate) fn claims(transition: &TaskTransitionHandle<'_>) -> SmallVec<[Claim; 1]> {
+    fn claims<'a, R>(transition: &'a impl ResourceClaims<R>) -> impl Iterator<Item = Claim> + 'a
+    where
+        R: EntityMarker + 'a,
+    {
+        transition.claims().map(|claim| Claim {
+            resource_id: claim.resource_id().uuid(),
+            capacities: claim.values().collect(),
+        })
+    }
+
+    let mut usages = SmallVec::new();
+    usages.extend(claims::<schema::TaskExecutorThread>(transition));
+    usages.extend(claims::<schema::StorageChannel>(transition));
+    usages.extend(claims::<schema::PcieChannel>(transition));
+    usages.extend(claims::<schema::HostMemory>(transition));
+    usages.extend(claims::<schema::GpuMemory>(transition));
+    usages.extend(claims::<schema::NetworkChannel>(transition));
+    usages
 }

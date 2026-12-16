@@ -6,61 +6,101 @@
 // TODO(johanpel): Generate this module from schema metadata. See
 // https://github.com/rapidsai/quent/issues/288.
 
-use quent_analyzer::{
-    AnalyzerResult, Entity, RefTreeEntity,
-    entity::native::{AnalyzedEntity, EntityEventAccumulator},
-    fsm::{
-        Fsm, FsmUsages,
-        native::{AnalyzedFsm, AnalyzedFsmBuilder, AnalyzedTransition},
-    },
-    resource::{CapacityDecl, Resource, ResourceTypeDecl, Usage, Using},
-};
+use std::ops::Deref;
+
+use crate::schema;
+use quent_analyzer::{EntityHandle, entity::native::NativeEntity};
 use quent_dynamic_attributes::DynamicAttribute;
-use quent_events::Event;
+use quent_query_engine_analyzer::AnalyzerResult;
 use quent_query_engine_analyzer::{
-    EngineEntity, OperatorEntity, OperatorEntityMut, PlanEntity, PortEntity, QueryEntity,
-    WorkerEntity,
+    EngineEntity, OperatorEntity, PlanEntity, PortEntity, QueryEntity, WorkerEntity,
 };
 use quent_query_engine_ui as query_engine_ui;
-use quent_simulator_store as schema;
-use quent_time::{TimeUnixNanoSec, Timestamp, span::SpanUnixNanoSec, try_to_secs_relative};
-use uuid::Uuid;
+use quent_time::{TimeUnixNanoSec, span::SpanUnixNanoSec, try_to_secs_relative};
 
 mod engine;
-mod gpu;
-mod gpu_memory;
-mod host_memory;
-mod network;
-mod network_channel;
 mod operator;
-mod pcie_channel;
 mod plan;
 mod port;
 mod query;
-mod storage;
-mod storage_channel;
 mod task;
-mod task_executor;
-mod task_executor_thread;
 mod worker;
 
 pub use engine::Engine;
 pub(crate) use engine::engine_custom_attributes;
-pub(crate) use gpu::Gpu;
-pub(crate) use gpu_memory::GpuMemory;
-pub(crate) use host_memory::HostMemory;
-pub(crate) use network::Network;
-pub(crate) use network_channel::NetworkChannel;
 pub use operator::Operator;
-pub(crate) use pcie_channel::PcieChannel;
 pub use plan::Plan;
 pub use port::Port;
 pub use query::Query;
-pub(crate) use query::QueryBuilder;
-pub(crate) use storage::Storage;
-pub(crate) use storage_channel::StorageChannel;
-pub(crate) use task::TaskBuilder;
-pub use task::{Task, TaskExt};
-pub(crate) use task_executor::TaskExecutor;
-pub(crate) use task_executor_thread::TaskExecutorThread;
+pub use task::Task;
+pub(crate) use task::claims;
 pub use worker::Worker;
+
+/// A simulator-owned wrapper for a stored entity handle.
+///
+/// The wrapper provides a local type for query-engine trait implementations
+/// when the handle type comes from another crate.
+#[derive(Clone, Copy, Debug)]
+pub struct QueryEngineEntity<H>(H);
+
+impl<H> From<H> for QueryEngineEntity<H> {
+    fn from(handle: H) -> Self {
+        Self(handle)
+    }
+}
+
+impl<H> Deref for QueryEngineEntity<H> {
+    type Target = H;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+macro_rules! forward_entity_handle {
+    ([$($generics:tt)*] $entity:ty => $target:ty) => {
+        impl $($generics)* EntityHandle for $entity {
+            type Entity = <$target as EntityHandle>::Entity;
+
+            fn id(&self) -> quent_analyzer::entity::Id<Self::Entity> {
+                self.deref().id()
+            }
+
+            fn earliest_timestamp(&self) -> TimeUnixNanoSec {
+                self.deref().earliest_timestamp()
+            }
+
+            fn latest_timestamp(&self) -> TimeUnixNanoSec {
+                self.deref().latest_timestamp()
+            }
+
+            fn num_events(&self) -> std::num::NonZeroUsize {
+                self.deref().num_events()
+            }
+
+            fn type_name() -> &'static str {
+                <$target as EntityHandle>::type_name()
+            }
+        }
+    };
+}
+
+forward_entity_handle!([<H: EntityHandle>] QueryEngineEntity<H> => H);
+forward_entity_handle!([<H: EntityHandle>] Query<H> => H);
+forward_entity_handle!([<H: EntityHandle>] Operator<H> => H);
+forward_entity_handle!([<'a>] Task<'a> => NativeEntity<schema::Task>);
+
+pub(crate) fn validate_fsm(fsm: &impl quent_analyzer::fsm::FsmHandle) -> AnalyzerResult<()> {
+    use quent_query_engine_analyzer::AnalyzerError;
+
+    let id = fsm.id().uuid();
+    if id.is_nil() {
+        return Err(AnalyzerError::Validation("fsm id cannot be nil".to_owned()));
+    }
+    if !fsm.is_valid() {
+        return Err(AnalyzerError::Validation(format!(
+            "FSM {id} has an invalid or incomplete transition sequence",
+        )));
+    }
+    Ok(())
+}

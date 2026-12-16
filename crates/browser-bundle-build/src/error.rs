@@ -35,7 +35,7 @@ pub enum Error {
     NoContexts { root: PathBuf },
     /// The recording's events could not be loaded.
     #[error("unable to load recorded events: {0}")]
-    LoadEvents(#[from] quent_store::Error),
+    LoadEvents(#[from] quent_analyzer::Error),
     /// The recording does not contain exactly one engine.
     #[error("expected exactly one engine in browser bundle, found {found}")]
     UnexpectedEngineCount { found: usize },

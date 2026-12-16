@@ -8,6 +8,7 @@ use quent_fsm::analysis::TransitionHandle;
 use quent_time::TimeUnixNanoSec;
 
 mod binned;
+pub mod categorical;
 
 pub use crate::CapacityKind;
 pub use binned::{

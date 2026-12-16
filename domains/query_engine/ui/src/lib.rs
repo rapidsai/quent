@@ -11,8 +11,11 @@ pub use server::ServerContract;
 use quent_dynamic_attributes::DynamicAttribute;
 use quent_time::{SpanSec, TimeSec, TimeUnixNanoSec};
 use quent_ui::{
-    FiniteStateMachine, Resource, ResourceGroup, ResourceGroupTypeDecl, ResourceTree,
-    ResourceTypePresentation, quantity::QuantitySpec,
+    fsm::FiniteStateMachine,
+    quantity::QuantitySpec,
+    resource::{
+        Resource, ResourceGroup, ResourceGroupTypeDecl, ResourceTree, ResourceTypePresentation,
+    },
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;

@@ -11,16 +11,16 @@
 //! (0.75s). `MEMORY_W0` is used by 8 tasks, `MEMORY_W1` by 4. Because the spans
 //! are equal, results are ordered by the UUID tiebreaker.
 
+use quent_analyzer::event::{CombinedEventLoader, filesystem::Loader};
 use quent_events::Event;
 use quent_instrumentation::{ExporterOptions, FileSystemExporterOptions, FileSystemFormat};
 use quent_query_engine_analyzer::ui::{QuentViewer, UiAnalyzer};
 use quent_query_engine_ui::EntityListResponse;
 use quent_query_engine_ui::{OperatorFilter, QueryFilter};
+use quent_simulator_analyzer::schema::{Simulator, SimulatorEvent};
 use quent_simulator_analyzer::{SimulatorUiAnalyzer, Viewer};
 use quent_simulator_fixed as fixed;
 use quent_simulator_instrumentation as instrumentation;
-use quent_simulator_store::{Simulator, SimulatorEvent};
-use quent_store::event::{CombinedEventLoader, filesystem::Loader};
 use quent_ui::entities::request::{
     EntityListEntry, EntityListFilter, EntityListRequest, EntityScope, EntitySortKey, Sort,
     SortDir, TimeWindow,
@@ -76,7 +76,7 @@ fn fixed_analyzer() -> SimulatorUiAnalyzer {
     drop(ctx);
     let events = Loader::<Simulator>::try_new(
         output.path(),
-        quent_store::context::ContextSet::one(context_id),
+        quent_analyzer::context::ContextSet::one(context_id),
     )
     .unwrap()
     .combined_events()
@@ -188,6 +188,16 @@ fn scope_restricts_to_the_resources_tasks() {
         .list_entities(request(fixed::MEMORY_W1, None, None))
         .unwrap();
 
+    assert_eq!(resp.total, 4);
+    assert_eq!(ids(&resp), MEMORY_W1_TASKS);
+
+    let group = EntityScope::ResourceGroup {
+        resource_group_id: fixed::WORKER_1,
+        resource_type_name: "host_memory".to_owned(),
+    };
+    let resp = analyzer
+        .list_entities(request_scoped(Some(group), None, None))
+        .unwrap();
     assert_eq!(resp.total, 4);
     assert_eq!(ids(&resp), MEMORY_W1_TASKS);
 }

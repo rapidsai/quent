@@ -9,7 +9,7 @@ use std::{
 };
 
 use moka::future::Cache;
-use quent_analyzer::{AnalyzerResult, Span};
+use quent_query_engine_analyzer::AnalyzerResult;
 use quent_query_engine_analyzer::{QueryEngineModel, ui::UiAnalyzer};
 use quent_query_engine_ui::{OperatorFilter, QueryFilter};
 use quent_time::{SpanNanoSec, TimeNanoSec, bin::BinnedSpan, to_nanosecs, to_secs_relative};
@@ -81,7 +81,13 @@ pub(crate) trait TimelineAnalyzer {
 
 impl<A: UiAnalyzer> TimelineAnalyzer for A {
     fn engine_span(&self) -> AnalyzerResult<quent_time::span::SpanUnixNanoSec> {
-        self.query_engine_model().engine()?.span()
+        use quent_analyzer::EntityHandle;
+
+        let engine = self.query_engine_model().engine()?;
+        Ok(SpanNanoSec::try_new(
+            engine.earliest_timestamp(),
+            engine.latest_timestamp(),
+        )?)
     }
 
     fn single_resource_timeline(
@@ -884,10 +890,10 @@ mod tests {
         sync::{Arc, Mutex},
     };
 
-    use quent_analyzer::AnalyzerResult;
+    use quent_query_engine_analyzer::AnalyzerResult;
     use quent_time::span::SpanUnixNanoSec;
     use quent_ui::{
-        FiniteStateMachine, FsmTransition,
+        fsm::{FiniteStateMachine, FsmTransition},
         timeline::{
             request::{
                 BulkTimelineRequest, EntityFilter, ResourceTimelineRequest, SingleTimelineRequest,

@@ -1,21 +1,16 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use quent_analyzer::{
-    AnalyzerError, AnalyzerResult, Entity, Model, RefTreeEntity,
-    ref_tree::RefTreeCollection,
-    resource::{Resource, ResourceTypeDecl, collection::ResourceCollection},
-};
-use quent_query_engine_analyzer::{QueryEngineModel, plan_tree::PlanTree};
-use quent_query_engine_ui::EntityRef;
+use crate::schema;
+use quent_analyzer::{EntityHandle, EntityStore, entity::Id};
+use quent_query_engine_analyzer::QueryEngineModel;
+use quent_query_engine_analyzer::{AnalyzerError, AnalyzerResult};
 use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 use uuid::Uuid;
 
 use crate::{
-    boilerplate::{
-        Engine, Gpu, Network, Operator, Plan, Port, Query, Task, TaskExecutor, TaskExt, Worker,
-    },
-    model::SimulatorModel,
+    boilerplate::{Engine, Plan, Port, Worker},
+    model::{OperatorView, QueryView, SimulatorModel},
 };
 
 /// A view of the simulator model filtered to a specific query
@@ -24,273 +19,165 @@ use crate::{
 // state of resources shared across workloads or the entire engine could be
 // modified by other queries.
 pub(crate) struct SimulatorModelQueryView<'a> {
-    resource_types: HashMap<String, &'a ResourceTypeDecl>,
-    engine: &'a Engine,
-    query: &'a Query,
-    workers: HashMap<Uuid, &'a Worker>,
-    plans: HashMap<Uuid, &'a Plan>,
-    operators: HashMap<Uuid, &'a Operator>,
-    ports: HashMap<Uuid, &'a Port>,
-    resources: HashMap<Uuid, &'a dyn Resource>,
-    ref_tree_entities: HashMap<Uuid, &'a dyn RefTreeEntity>,
-    task_executors: HashMap<Uuid, &'a TaskExecutor>,
-    networks: HashMap<Uuid, &'a Network>,
-    gpus: HashMap<Uuid, &'a Gpu>,
-    tasks: HashMap<Uuid, &'a Task>,
+    engine: Engine<'a>,
+    query: QueryView<'a>,
+    workers: HashMap<Uuid, Worker<'a>>,
+    plans: HashMap<Uuid, Plan<'a>>,
+    operators: HashMap<Uuid, OperatorView<'a>>,
+    ports: HashMap<Uuid, Port<'a>>,
+    has_tasks: bool,
+    pub(crate) visible: HashSet<Uuid>,
 }
 
 impl<'a> SimulatorModelQueryView<'a> {
+    pub(crate) fn has_tasks(&self) -> bool {
+        self.has_tasks
+    }
+
     pub fn try_new(
         model: &'a SimulatorModel,
         query_id: Uuid,
     ) -> AnalyzerResult<SimulatorModelQueryView<'a>> {
-        let query = model.query(query_id)?;
-        let workers: HashMap<Uuid, &Worker> = model
+        let engine = model.engine()?;
+        let query = model.lookup::<schema::Query>(query_id)?;
+        let workers: HashMap<Uuid, Worker<'a>> = model
             .query_workers(query_id)?
-            .map(|entity| (entity.id(), entity))
+            .map(|entity| (entity.id().uuid(), entity))
             .collect();
-        let plans: HashMap<Uuid, &Plan> = model
+        let plans: HashMap<Uuid, Plan<'a>> = model
             .query_plans(query_id)?
-            .map(|entity| (entity.id(), entity))
+            .map(|entity| (entity.id().uuid(), entity))
             .collect();
-        let operators: HashMap<Uuid, &Operator> = model
+        let operators: HashMap<Uuid, OperatorView<'a>> = model
             .plans_operators(plans.values().copied())?
-            .map(|entity| (entity.id(), entity))
+            .map(|entity| (entity.id().uuid(), entity))
             .collect();
-        let ports: HashMap<Uuid, &Port> = model
+        let ports: HashMap<Uuid, Port<'a>> = model
             .operators_ports(operators.values().copied())?
-            .map(|entity| (entity.id(), entity))
+            .map(|entity| (entity.id().uuid(), entity))
             .collect();
-        let query_engine_group_ids: HashSet<Uuid> = std::iter::once(model.engine.id())
-            .chain(std::iter::once(query.id()))
+        let query_engine_group_ids: HashSet<Uuid> = std::iter::once(engine.id().uuid())
+            .chain(std::iter::once(query.id().uuid()))
             .chain(workers.keys().copied())
             .chain(plans.keys().copied())
             .chain(operators.keys().copied())
             .chain(ports.keys().copied())
             .collect();
 
-        let task_executors = model
-            .task_executors
-            .iter()
-            .filter(|(_, entity)| {
-                entity
-                    .parent_id()
-                    .is_some_and(|parent| query_engine_group_ids.contains(&parent))
-            })
-            .map(|(id, entity)| (*id, entity))
-            .collect::<HashMap<_, _>>();
-        let networks = model
-            .networks
-            .iter()
-            .filter(|(_, entity)| {
-                entity
-                    .parent_id()
-                    .is_some_and(|parent| query_engine_group_ids.contains(&parent))
-            })
-            .map(|(id, entity)| (*id, entity))
-            .collect::<HashMap<_, _>>();
-        let gpus = model
-            .gpus
-            .iter()
-            .filter(|(_, entity)| {
-                entity
-                    .parent_id()
-                    .is_some_and(|parent| query_engine_group_ids.contains(&parent))
-            })
-            .map(|(id, entity)| (*id, entity))
-            .collect::<HashMap<_, _>>();
-
-        let resources = model
-            .resources()
-            .filter(|resource| {
+        let resource_group_ids: HashSet<_> = model
+            .resource_groups()
+            .map(|(id, _)| id)
+            .filter(|&id| {
                 model
-                    .ref_tree_entity(resource.id())
-                    .ok()
-                    .and_then(RefTreeEntity::parent_id)
-                    .is_some_and(|parent_id| {
-                        query_engine_group_ids.contains(&parent_id)
-                            || task_executors.contains_key(&parent_id)
-                            || networks.contains_key(&parent_id)
-                            || gpus.contains_key(&parent_id)
-                    })
+                    .parent_id(id)
+                    .is_some_and(|parent| query_engine_group_ids.contains(&parent))
             })
-            .map(|resource| (resource.id(), resource))
-            .collect::<HashMap<_, _>>();
-
-        let resource_types = model
-            .resource_types
-            .iter()
-            .map(|(k, v)| (k.clone(), v))
             .collect();
-
-        let tasks: HashMap<Uuid, &Task> = model
-            .tasks
-            .values()
-            .map(|task| (task.id(), task))
-            .filter(|(_, task)| {
+        let resources = model.resources().map(|(id, _)| id).filter(|&id| {
+            model.parent_id(id).is_some_and(|parent| {
+                query_engine_group_ids.contains(&parent) || resource_group_ids.contains(&parent)
+            })
+        });
+        let tasks = model
+            .tasks()?
+            .filter(|task| {
                 task.operator_id()
-                    .is_some_and(|operator_id| operators.contains_key(&operator_id))
+                    .is_some_and(|id| operators.contains_key(&id))
             })
+            .map(|task| task.id().uuid());
+        let mut tasks = tasks.peekable();
+        let has_tasks = tasks.peek().is_some();
+        let visible = query_engine_group_ids
+            .iter()
+            .copied()
+            .chain(resource_group_ids.iter().copied())
+            .chain(resources)
+            .chain(tasks)
             .collect();
-        let scoped_entity_ids = std::iter::once(model.engine.id())
-            .chain(std::iter::once(query.id()))
-            .chain(workers.keys().copied())
-            .chain(plans.keys().copied())
-            .chain(operators.keys().copied())
-            .chain(ports.keys().copied())
-            .chain(task_executors.keys().copied())
-            .chain(networks.keys().copied())
-            .chain(gpus.keys().copied())
-            .chain(resources.keys().copied())
-            .chain(tasks.keys().copied());
-        let ref_tree_entities = scoped_entity_ids
-            .map(|id| model.ref_tree_entity(id).map(|entity| (id, entity)))
-            .collect::<AnalyzerResult<HashMap<_, _>>>()?;
 
         Ok(SimulatorModelQueryView {
-            resource_types,
-            engine: &model.engine,
+            engine,
             query,
             workers,
             plans,
             operators,
             ports,
-            resources,
-            ref_tree_entities,
-            task_executors,
-            networks,
-            gpus,
-            tasks,
+            has_tasks,
+            visible,
         })
     }
-
-    pub(crate) fn has_tasks(&self) -> bool {
-        !self.tasks.is_empty()
-    }
 }
 
-impl<'a> QueryEngineModel for SimulatorModelQueryView<'a> {
-    type Engine = Engine;
-    type Query = Query;
-    type Worker = Worker;
-    type Plan = Plan;
-    type Operator = Operator;
-    type Port = Port;
+macro_rules! entity_store {
+    ($marker:ident, $entity:ty, $field:ident) => {
+        impl<'view> EntityStore<schema::$marker> for SimulatorModelQueryView<'view> {
+            type Error = AnalyzerError;
+            type Handle<'a>
+                = $entity
+            where
+                Self: 'a;
 
-    fn engine(&self) -> AnalyzerResult<&Engine> {
-        Ok(self.engine)
-    }
-    fn query(&self, query_id: Uuid) -> AnalyzerResult<&Query> {
-        (self.query.id() == query_id)
-            .then_some(self.query)
-            .ok_or(AnalyzerError::InvalidId(query_id))
-    }
-    fn worker(&self, worker_id: Uuid) -> AnalyzerResult<&Worker> {
-        self.workers
-            .get(&worker_id)
-            .copied()
-            .ok_or(AnalyzerError::InvalidId(worker_id))
-    }
-    fn plan(&self, plan_id: Uuid) -> AnalyzerResult<&Plan> {
-        self.plans
-            .get(&plan_id)
-            .copied()
-            .ok_or(AnalyzerError::InvalidId(plan_id))
-    }
-    fn operator(&self, operator_id: Uuid) -> AnalyzerResult<&Operator> {
-        self.operators
-            .get(&operator_id)
-            .copied()
-            .ok_or(AnalyzerError::InvalidId(operator_id))
-    }
-    fn port(&self, port_id: Uuid) -> AnalyzerResult<&Port> {
-        self.ports
-            .get(&port_id)
-            .copied()
-            .ok_or(AnalyzerError::InvalidId(port_id))
-    }
-    fn queries(&self) -> impl Iterator<Item = &Query> {
-        std::iter::once(self.query)
-    }
-    fn workers(&self) -> impl Iterator<Item = &Worker> {
-        self.workers.values().copied()
-    }
-    fn plans(&self) -> impl Iterator<Item = &Plan> {
-        self.plans.values().copied()
-    }
-    fn operators(&self) -> impl Iterator<Item = &Operator> {
-        self.operators.values().copied()
-    }
-    fn ports(&self) -> impl Iterator<Item = &Port> {
-        self.ports.values().copied()
-    }
-    fn plan_tree(&self, query_id: Uuid) -> AnalyzerResult<PlanTree> {
-        PlanTree::try_new(self.plans.values().copied(), query_id)
-    }
-}
+            fn entity_ids(&self) -> AnalyzerResult<impl Iterator<Item = Id<schema::$marker>>> {
+                Ok(self.$field.keys().copied().map(Id::new))
+            }
 
-impl<'a> Model for SimulatorModelQueryView<'a> {
-    type EntityIdType = EntityRef;
-    fn try_entity_ref(&self, entity_id: Uuid) -> AnalyzerResult<Self::EntityIdType> {
-        if self.engine.id() == entity_id {
-            Ok(EntityRef::Engine(entity_id))
-        } else if self.workers.contains_key(&entity_id) {
-            Ok(EntityRef::Worker(entity_id))
-        } else if self.query.id() == entity_id {
-            Ok(EntityRef::Query(entity_id))
-        } else if self.plans.contains_key(&entity_id) {
-            Ok(EntityRef::Plan(entity_id))
-        } else if self.operators.contains_key(&entity_id) {
-            Ok(EntityRef::Operator(entity_id))
-        } else if self.ports.contains_key(&entity_id) {
-            Ok(EntityRef::Port(entity_id))
-        } else if self.resources.contains_key(&entity_id) {
-            Ok(EntityRef::Resource(entity_id))
-        } else if self.task_executors.contains_key(&entity_id)
-            || self.networks.contains_key(&entity_id)
-            || self.gpus.contains_key(&entity_id)
-        {
-            Ok(EntityRef::ResourceGroup(entity_id))
-        } else {
-            self.tasks
-                .get(&entity_id)
-                .map(|task| EntityRef::Application {
-                    type_name: task.type_name().to_owned(),
-                    id: entity_id,
-                })
-                .ok_or(AnalyzerError::InvalidId(entity_id))
+            fn entities(&self) -> AnalyzerResult<impl Iterator<Item = Self::Handle<'_>>> {
+                Ok(self.$field.values().copied())
+            }
+
+            fn entity(
+                &self,
+                id: impl Into<Id<schema::$marker>>,
+            ) -> AnalyzerResult<Option<Self::Handle<'_>>> {
+                Ok(self.$field.get(&id.into().uuid()).copied())
+            }
         }
-    }
+    };
+    (single $marker:ident, $entity:ty, $field:ident) => {
+        impl<'view> EntityStore<schema::$marker> for SimulatorModelQueryView<'view> {
+            type Error = AnalyzerError;
+            type Handle<'a>
+                = $entity
+            where
+                Self: 'a;
+
+            fn entity_ids(&self) -> AnalyzerResult<impl Iterator<Item = Id<schema::$marker>>> {
+                Ok(std::iter::once(Id::new(self.$field.id().uuid())))
+            }
+
+            fn entities(&self) -> AnalyzerResult<impl Iterator<Item = Self::Handle<'_>>> {
+                Ok(std::iter::once(self.$field))
+            }
+
+            fn entity(
+                &self,
+                id: impl Into<Id<schema::$marker>>,
+            ) -> AnalyzerResult<Option<Self::Handle<'_>>> {
+                Ok((self.$field.id().uuid() == id.into().uuid()).then_some(self.$field))
+            }
+        }
+    };
 }
 
-impl<'a> ResourceCollection for SimulatorModelQueryView<'a> {
-    fn resources(&self) -> impl Iterator<Item = &dyn Resource> {
-        self.resources.values().map(|r| *r as &dyn Resource)
-    }
-    fn resource(&self, resource_id: Uuid) -> AnalyzerResult<&dyn Resource> {
-        // qe model has no leaf resources.
-        self.resources
-            .get(&resource_id)
-            .map(|r| *r as &dyn Resource)
-            .ok_or(AnalyzerError::InvalidId(resource_id))
-    }
-    fn resource_type(&self, resource_type_name: &str) -> AnalyzerResult<&ResourceTypeDecl> {
-        self.resource_types
-            .get(resource_type_name)
-            .copied()
-            .ok_or_else(|| AnalyzerError::InvalidTypeName(resource_type_name.to_owned()))
-    }
-}
+entity_store!(single Engine, Engine<'a>, engine);
+entity_store!(single Query, QueryView<'a>, query);
+entity_store!(Worker, Worker<'a>, workers);
+entity_store!(Plan, Plan<'a>, plans);
+entity_store!(Operator, OperatorView<'a>, operators);
+entity_store!(Port, Port<'a>, ports);
 
-impl RefTreeCollection for SimulatorModelQueryView<'_> {
-    fn ref_tree_entities(&self) -> impl Iterator<Item = &dyn RefTreeEntity> {
-        self.ref_tree_entities.values().copied()
-    }
+impl<'view, 'store> QueryEngineModel<'store> for SimulatorModelQueryView<'view>
+where
+    'view: 'store,
+{
+    type EngineMarker = schema::Engine;
+    type QueryMarker = schema::Query;
+    type WorkerMarker = schema::Worker;
+    type PlanMarker = schema::Plan;
+    type OperatorMarker = schema::Operator;
+    type PortMarker = schema::Port;
 
-    fn ref_tree_entity(&self, entity_id: Uuid) -> AnalyzerResult<&dyn RefTreeEntity> {
-        self.ref_tree_entities
-            .get(&entity_id)
-            .copied()
-            .ok_or(AnalyzerError::InvalidId(entity_id))
+    fn engine(&'store self) -> AnalyzerResult<Engine<'store>> {
+        Ok(self.engine)
     }
 }

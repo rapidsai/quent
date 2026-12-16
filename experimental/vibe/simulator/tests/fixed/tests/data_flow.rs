@@ -10,16 +10,16 @@
 //! `sending` state from +500ms. Computing holds 256 bytes of the worker's
 //! "memory" resource; allocating and sending hold no memory.
 
+use quent_analyzer::event::{CombinedEventLoader, filesystem::Loader};
 use quent_events::Event;
 use quent_instrumentation::{ExporterOptions, FileSystemExporterOptions, FileSystemFormat};
 use quent_query_engine_analyzer::ui::UiAnalyzer;
 use quent_query_engine_ui::DataFlowTimelineBinned;
 use quent_query_engine_ui::QueryFilter;
 use quent_simulator_analyzer::SimulatorUiAnalyzer;
+use quent_simulator_analyzer::schema::{Simulator, SimulatorEvent};
 use quent_simulator_fixed as fixed;
 use quent_simulator_instrumentation as instrumentation;
-use quent_simulator_store::{Simulator, SimulatorEvent};
-use quent_store::event::{CombinedEventLoader, filesystem::Loader};
 use quent_ui::timeline::{categorical::CategoricalTimelineRequest, request::TimelineConfig};
 
 type SimulatorContext = instrumentation::Context<instrumentation::Simulator>;
@@ -36,7 +36,7 @@ fn fixed_analyzer() -> SimulatorUiAnalyzer {
     drop(ctx);
     let events = Loader::<Simulator>::try_new(
         output.path(),
-        quent_store::context::ContextSet::one(context_id),
+        quent_analyzer::context::ContextSet::one(context_id),
     )
     .unwrap()
     .combined_events()

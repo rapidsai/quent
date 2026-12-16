@@ -9,12 +9,12 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use quent_browser_bundle::{Capabilities, FORMAT_VERSION, Metadata};
-use quent_events::{CombinedEventModel, Event, EventModel};
-use quent_store::{
+use quent_analyzer::{
     context::ContextSet,
     event::{CombinedEventLoader, filesystem},
 };
+use quent_browser_bundle::{Capabilities, FORMAT_VERSION, Metadata};
+use quent_events::{CombinedEventModel, Event, EventModel};
 use uuid::Uuid;
 
 mod error;
@@ -100,7 +100,7 @@ where
         events.extend(
             filesystem::Loader::<M>::try_new(&root, ContextSet::one(*context_id))?
                 .combined_events()?
-                .collect::<std::result::Result<Vec<_>, quent_store::Error>>()?,
+                .collect::<std::result::Result<Vec<_>, quent_analyzer::Error>>()?,
         );
     }
     events.sort_by_key(|event| (event.timestamp, event.id));

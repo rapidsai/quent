@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+use quent_analyzer::event::{CombinedEventLoader, filesystem::Loader};
 use quent_dynamic_attributes::DynamicValue;
 use quent_events::{Event, EventModel, Schema};
 use quent_instrumentation::{ExporterOptions, FileSystemExporterOptions, FileSystemFormat};
@@ -10,10 +11,9 @@ use quent_query_engine_analyzer::{
 };
 use quent_schema_wasm::SchemaInspector;
 use quent_simulator::{SimulationConfig, simulate};
+use quent_simulator_analyzer::schema::{Simulator, SimulatorEvent};
 use quent_simulator_analyzer::{SimulatorUiAnalyzer, Viewer};
 use quent_simulator_instrumentation as instrumentation;
-use quent_simulator_store::{Simulator, SimulatorEvent};
-use quent_store::event::{CombinedEventLoader, filesystem::Loader};
 
 type SimulatorContext = instrumentation::Context<instrumentation::Simulator>;
 
@@ -42,7 +42,7 @@ fn builds_each_query_view_when_queries_share_resources() {
     let engine_id = inventory.analysis_target_ids.into_iter().next().unwrap();
     let events = Loader::<Simulator>::try_new(
         output.path(),
-        quent_store::context::ContextSet::one(context_id),
+        quent_analyzer::context::ContextSet::one(context_id),
     )
     .unwrap()
     .combined_events()
@@ -79,6 +79,7 @@ fn builds_each_query_view_when_queries_share_resources() {
     let queries = analyzer
         .query_engine_model()
         .queries()
+        .unwrap()
         .map(|query| query.to_ui().unwrap())
         .collect::<Vec<_>>();
 
@@ -105,6 +106,13 @@ fn builds_each_query_view_when_queries_share_resources() {
     for query_id in queries.into_iter().map(|query| query.id) {
         let bundle = analyzer.query_bundle(query_id).unwrap();
         assert_eq!(bundle.query_id, query_id);
+        assert!(
+            bundle
+                .entities
+                .operators
+                .values()
+                .any(|operator| operator.active_span.is_some())
+        );
 
         let json = serde_json::to_vec(&bundle).unwrap();
         let mut response: serde_json::Value = serde_json::from_slice(&json).unwrap();

@@ -947,13 +947,13 @@ fn emit_statistics(context: &SimulatorContext, logical: &PlanSpec, physical: &[P
 #[cfg(test)]
 mod tests {
     use super::*;
+    use quent_analyzer::event::{CombinedEventLoader, filesystem::Loader};
     use quent_events::Event;
     use quent_instrumentation::{ExporterOptions, FileSystemExporterOptions, FileSystemFormat};
     use quent_query_engine_analyzer::ui::UiAnalyzer;
     use quent_query_engine_ui::{OperatorFilter, QueryFilter};
     use quent_simulator_analyzer::SimulatorUiAnalyzer;
-    use quent_simulator_store::{Simulator, SimulatorEvent};
-    use quent_store::event::{CombinedEventLoader, filesystem::Loader};
+    use quent_simulator_analyzer::schema::{Simulator, SimulatorEvent};
     use quent_ui::{
         entities::request::{
             EntityListEntry, EntityListFilter, EntityListRequest, EntityScope, EntitySortKey, Sort,
@@ -976,7 +976,7 @@ mod tests {
         drop(context);
         let mut events = Loader::<Simulator>::try_new(
             output.path(),
-            quent_store::context::ContextSet::one(CONTEXT_ID),
+            quent_analyzer::context::ContextSet::one(CONTEXT_ID),
         )
         .unwrap()
         .combined_events()

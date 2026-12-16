@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use axum::{http::StatusCode, response::IntoResponse};
-use quent_analyzer::AnalyzerError;
 use quent_io::ImporterError;
+use quent_query_engine_analyzer::AnalyzerError;
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -30,9 +30,7 @@ impl From<ServerError> for StatusCode {
             // A capability the analyzer opted out of is not a server fault:
             // clients probe for optional endpoints (e.g. the data-flow view)
             // and hide the feature on 501.
-            ServerError::Analyzer(quent_analyzer::AnalyzerError::Unsupported) => {
-                StatusCode::NOT_IMPLEMENTED
-            }
+            ServerError::Analyzer(AnalyzerError::Unsupported) => StatusCode::NOT_IMPLEMENTED,
             ServerError::Importer(_)
             | ServerError::Analyzer(_)
             | ServerError::Io(_)

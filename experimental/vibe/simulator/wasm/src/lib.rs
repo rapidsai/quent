@@ -5,7 +5,7 @@
 
 use quent_query_engine_browser::{BrowserError, BrowserService, BundleIdentity};
 use quent_simulator_analyzer::SimulatorUiAnalyzer;
-use quent_simulator_store::SimulatorEvent;
+use quent_simulator_analyzer::schema::SimulatorEvent;
 
 /// Browser-bundle model name shared by the producer and analyzer.
 pub const MODEL_NAME: &str = "quent-simulator";

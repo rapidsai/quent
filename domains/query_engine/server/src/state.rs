@@ -79,8 +79,8 @@ where
         let analyzer = self.analyzers.get(engine_id).await?;
         let items = analyzer
             .query_engine_model()
-            .queries()
-            .map(QueryEntity::to_ui)
+            .queries()?
+            .map(|query| query.to_ui())
             .collect::<Result<Vec<_>, _>>()?;
         Ok(ui::QueryListResponse {
             items,

@@ -7,7 +7,7 @@ mod loader;
 
 pub use loader::{BundleIdentity, load_browser_service};
 
-use quent_analyzer::{AnalyzerError, AnalyzerResult};
+use quent_query_engine_analyzer::{AnalyzerError, AnalyzerResult};
 use quent_query_engine_analyzer::{EngineEntity, QueryEngineModel, QueryEntity, ui::UiAnalyzer};
 use quent_query_engine_ui::{
     self as ui, EngineContexts, OperatorFilter, QueryFilter, ServerContract,
@@ -170,8 +170,8 @@ where
         let analyzer = self.analyzer_for(engine_id)?;
         let items = analyzer
             .query_engine_model()
-            .queries()
-            .map(QueryEntity::to_ui)
+            .queries()?
+            .map(|query| query.to_ui())
             .collect::<AnalyzerResult<Vec<_>>>()?;
         Ok(ui::QueryListResponse {
             items,

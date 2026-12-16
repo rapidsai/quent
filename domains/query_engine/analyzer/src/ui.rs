@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use quent_analyzer::{AnalyzerError, AnalyzerResult};
+use crate::{AnalyzerError, AnalyzerResult};
 use quent_events::Event;
 use quent_io_types::ImporterResult;
 use quent_query_engine_ui as ui;
@@ -71,7 +71,7 @@ pub trait UiAnalyzer {
     fn query_bundle(&self, query_id: Uuid) -> AnalyzerResult<ui::QueryBundle>;
 
     /// Access the underlying query engine model of this analyzer.
-    fn query_engine_model(&self) -> &impl QueryEngineModel;
+    fn query_engine_model(&self) -> &impl QueryEngineModel<'_>;
 
     /// Return a resource timeline for a single resource (or resource group).
     fn single_resource_timeline(

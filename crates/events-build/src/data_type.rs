@@ -29,7 +29,7 @@ const MAX_TYPE_DEPTH: usize = 42;
 ///
 /// `event_runtime` supplies Rust paths to types referenced by the generated
 /// code. For example, this can be used to map a schema [`DataType::Uuid`] to
-/// either `::quent_instrumentation::Uuid` or `::quent_store::Uuid` depending on
+/// either `::quent_instrumentation::Uuid` or `::quent_analyzer::Uuid` depending on
 /// the crate using this function.
 ///
 /// # Errors

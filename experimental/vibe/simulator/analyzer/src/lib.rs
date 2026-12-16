@@ -10,12 +10,12 @@ use quent_query_engine_analyzer::{
     ui::UiAnalyzer,
 };
 use quent_query_engine_ui::{
-    DataFlowTimelineBinned, EntityRef, OperatorFilter, QueryBundle, QueryEntities, QueryFilter,
+    DataFlowTimelineBinned, OperatorFilter, QueryBundle, QueryEntities, QueryFilter,
 };
 use quent_ui::{
-    FiniteStateMachine, FsmTypeSelection, Resource, ResourceGroup, ResourceGroupNode, ResourceTree,
-    ResourceTypePresentation, convert_resource_tree,
+    fsm::{FiniteStateMachine, FsmTypeSelection},
     quantity::{CapacityKind, QuantitySpec},
+    resource::{Resource, ResourceGroup, ResourceTypePresentation},
     timeline::{
         categorical::{
             CategoricalDecl, CategoricalSeries, CategoricalTimelineRequest, DimensionKeyDecl,
@@ -37,36 +37,31 @@ use std::collections::HashMap as StdHashMap;
 use std::sync::Arc;
 use tracing::debug;
 
+use quent_analyzer::EntityHandle;
 #[cfg(not(target_arch = "wasm32"))]
 use quent_analyzer::context::ContextInventory;
-use quent_analyzer::{
-    AnalyzerError, AnalyzerResult, Entity, RefTreeEntity, Span,
-    fsm::{FsmUsages, Transition},
-    ref_tree::RefTreeCollection,
-    resource::{
-        ResourceTypeDecl, Usage, Using, collection::ResourceCollection, tree::ResourceTreeNode,
-    },
-    timeline::binned::{
-        categorical::{CategoricalKey, CategoricalTimelineBuilder},
-        resource::{
-            ResourceTimeline, ResourceTimelineBuilder, ResourceTimelineByKey,
-            ResourceTimelineByKeyBuilder,
-        },
-    },
-};
-use quent_dynamic_attributes::DynamicValue;
-use quent_simulator_store::{self as schema, Simulator, SimulatorEvent};
 #[cfg(not(target_arch = "wasm32"))]
-use quent_store::event::{CombinedEventLoader, EventLoader, filesystem::Loader};
-use quent_time::{SpanNanoSec, TimeNanoSec, TimeUnixNanoSec, Timestamp, to_nanosecs, to_secs};
+use quent_analyzer::event::{CombinedEventLoader, EventLoader, filesystem::Loader};
+use quent_dynamic_attributes::DynamicValue;
+use quent_query_engine_analyzer::{AnalyzerError, AnalyzerResult};
+use quent_resource::analysis::categorical::{CategoricalKey, CategoricalTimelineBuilder};
+use quent_resource::analysis::{
+    ResourceTimeline, ResourceTimelineBuilder, ResourceTimelineByKey, ResourceTimelineByKeyBuilder,
+};
+use quent_time::{SpanNanoSec, TimeNanoSec, TimeUnixNanoSec, to_nanosecs, to_secs};
 use uuid::Uuid;
 
+pub use crate::boilerplate::Task;
 use crate::boilerplate::engine_custom_attributes;
-pub use crate::boilerplate::{Task, TaskExt};
-use crate::model::{SimulatorModel, SimulatorModelBuilder};
+use crate::model::SimulatorModel;
+use crate::schema::{Simulator, SimulatorEvent, SimulatorStore};
 
 mod boilerplate;
+mod error;
+use error::SimulatorError;
+
 pub mod model;
+pub mod schema;
 pub mod view;
 
 /// Data-flow measure counting tasks residing in each (state, location) cell.
@@ -159,9 +154,11 @@ impl QuentViewer for Viewer {
 
     fn context_inventory(dir: &std::path::Path) -> quent_io::ImporterResult<ContextInventory> {
         let (context_id, root) = context_location(dir)?;
-        let store =
-            Loader::<Simulator>::try_new(root, quent_store::context::ContextSet::one(context_id))
-                .map_err(quent_io::ImporterError::other)?;
+        let store = Loader::<Simulator>::try_new(
+            root,
+            quent_analyzer::context::ContextSet::one(context_id),
+        )
+        .map_err(quent_io::ImporterError::other)?;
         let engine_ids = EventLoader::<schema::Engine>::events(&store)
             .map_err(quent_io::ImporterError::other)?
             .map(|event| event.map(|event| event.id))
@@ -195,13 +192,15 @@ impl QuentViewer for Viewer {
         dir: &std::path::Path,
     ) -> quent_io::ImporterResult<ViewerEventStream<Self::Analyzer>> {
         let (context_id, root) = context_location(dir)?;
-        let events =
-            Loader::<Simulator>::try_new(root, quent_store::context::ContextSet::one(context_id))
-                .map_err(quent_io::ImporterError::other)?
-                .combined_events()
-                .map_err(quent_io::ImporterError::other)?
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(quent_io::ImporterError::other)?;
+        let events = Loader::<Simulator>::try_new(
+            root,
+            quent_analyzer::context::ContextSet::one(context_id),
+        )
+        .map_err(quent_io::ImporterError::other)?
+        .combined_events()
+        .map_err(quent_io::ImporterError::other)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(quent_io::ImporterError::other)?;
         Ok(Box::new(events.into_iter()))
     }
 }
@@ -253,6 +252,10 @@ struct PerStateEntry<'a> {
     operator_ids: HashSet<Uuid>,
 }
 
+fn entity_span(entity: &impl EntityHandle) -> Result<SpanNanoSec, quent_time::TimeError> {
+    SpanNanoSec::try_new(entity.earliest_timestamp(), entity.latest_timestamp())
+}
+
 impl UiAnalyzer for SimulatorUiAnalyzer {
     type Event = SimulatorEvent;
 
@@ -296,36 +299,30 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         engine_id: Uuid,
         events: impl Iterator<Item = Event<SimulatorEvent>>,
     ) -> AnalyzerResult<Self> {
-        let mut builder = SimulatorModelBuilder::try_new(engine_id)?;
-        {
-            let _span = tracing::info_span!("ingest").entered();
-            for event in events {
-                builder.try_push(event)?;
-            }
-        }
-        let model = {
-            let _span = tracing::info_span!("build").entered();
-            builder.try_build()?
-        };
+        let store = SimulatorStore::try_from_events(events)?;
+        let model = SimulatorModel::try_new(engine_id, store)?;
 
         tracing::info!(
             engines = 1,
-            workers = model.workers.len(),
-            plans = model.plans.len(),
-            operators = model.operators.len(),
-            ports = model.ports.len(),
-            task_executors = model.task_executors.len(),
-            networks = model.networks.len(),
-            gpus = model.gpus.len(),
-            host_memories = model.host_memories.len(),
-            storages = model.storages.len(),
-            gpu_memories = model.gpu_memories.len(),
-            task_executor_threads = model.task_executor_threads.len(),
-            storage_channels = model.storage_channels.len(),
-            pcie_channels = model.pcie_channels.len(),
-            network_channels = model.network_channels.len(),
-            queries = model.queries.len(),
-            tasks = model.tasks.len(),
+            workers = model.store.entity_ids::<schema::Worker>()?.count(),
+            plans = model.store.entity_ids::<schema::Plan>()?.count(),
+            operators = model.store.entity_ids::<schema::Operator>()?.count(),
+            ports = model.store.entity_ids::<schema::Port>()?.count(),
+            task_executors = model.store.entity_ids::<schema::TaskExecutor>()?.count(),
+            networks = model.store.entity_ids::<schema::Network>()?.count(),
+            gpus = model.store.entity_ids::<schema::Gpu>()?.count(),
+            host_memories = model.store.entity_ids::<schema::HostMemory>()?.count(),
+            storages = model.store.entity_ids::<schema::Storage>()?.count(),
+            gpu_memories = model.store.entity_ids::<schema::GpuMemory>()?.count(),
+            task_executor_threads = model
+                .store
+                .entity_ids::<schema::TaskExecutorThread>()?
+                .count(),
+            storage_channels = model.store.entity_ids::<schema::StorageChannel>()?.count(),
+            pcie_channels = model.store.entity_ids::<schema::PcieChannel>()?.count(),
+            network_channels = model.store.entity_ids::<schema::NetworkChannel>()?.count(),
+            queries = model.store.entity_ids::<schema::Query>()?.count(),
+            tasks = model.store.entity_ids::<schema::Task>()?.count(),
         );
 
         Ok(Self { model })
@@ -337,18 +334,24 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         // subsequent calls into the analyzer for that query could benefit from
         // it.
         let view = self.model.query_view(query_id)?;
-        let query = self.model.query(query_id)?;
+        let query = self.model.lookup::<schema::Query>(query_id)?;
         let start_time_unix_ns = view.query_epoch(query_id)?;
-        let duration_s = to_secs(query.span()?.duration());
+        let duration_s = to_secs(entity_span(&query)?.duration());
         let epoch = view.query_epoch(query_id)?;
 
         debug!("converting query engine model entities");
-        let engine = EngineEntity::to_ui(view.engine()?)?;
+        let engine = EngineEntity::to_ui(&view.engine()?)?;
         let query = query.to_ui()?;
-        let workers = view.workers().map(|w| (w.id(), w.to_ui(epoch))).collect();
-        let plans = view.plans().map(|p| (p.id(), p.to_ui())).collect();
+        let workers = view
+            .iter::<schema::Worker>()?
+            .map(|w| (w.id().uuid(), w.to_ui(epoch)))
+            .collect();
+        let plans = view
+            .iter::<schema::Plan>()?
+            .map(|p| (p.id().uuid(), p.to_ui()))
+            .collect();
         let operators = view
-            .operators()
+            .iter::<schema::Operator>()?
             .map(|operator| {
                 let mut ui_operator = operator.to_ui(epoch);
                 if let Some(statistics) = &mut ui_operator.statistics {
@@ -373,12 +376,15 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                             })
                             .collect();
                 }
-                (operator.id(), ui_operator)
+                (operator.id().uuid(), ui_operator)
             })
             .collect();
-        let ports = view.ports().map(|p| (p.id(), p.to_ui(epoch))).collect();
+        let ports = view
+            .iter::<schema::Port>()?
+            .map(|p| (p.id().uuid(), p.to_ui(epoch)))
+            .collect();
         let unique_operator_names = view
-            .operators()
+            .iter::<schema::Operator>()?
             .filter_map(|v| v.operator_type_name().map(|s| s.to_owned()))
             .collect::<HashSet<_>>()
             .into_iter()
@@ -388,26 +394,22 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         let resources = self
             .model
             .resources()
-            .map(|resource| {
-                let parent_id = self
-                    .model
-                    .ref_tree_entity(resource.id())?
-                    .parent_id()
-                    .ok_or_else(|| {
-                        AnalyzerError::Validation(format!(
-                            "resource {} is the Reference Tree root",
-                            resource.id()
-                        ))
-                    })?;
+            .map(|(id, type_name)| {
+                let parent_group_id = self.model.parent_id(id).ok_or_else(|| {
+                    AnalyzerError::Validation(format!("resource {id} is the Reference Tree root"))
+                })?;
                 Ok((
-                    resource.id(),
-                    Resource::from_analyzed(
-                        resource,
-                        self.model
-                            .resource_instance_name(resource.id())
-                            .unwrap_or_default(),
-                        parent_id,
-                    ),
+                    id,
+                    Resource {
+                        id,
+                        type_name: type_name.to_owned(),
+                        instance_name: self
+                            .model
+                            .resource_instance_name(id)
+                            .unwrap_or_default()
+                            .to_owned(),
+                        parent_group_id,
+                    },
                 ))
             })
             .collect::<AnalyzerResult<_>>()?;
@@ -447,7 +449,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                     display_order: std::iter::once(FsmTypeSelection::All)
                         .chain(
                             resource_type
-                                .used_by
+                                .used_by()
                                 .iter()
                                 .map(|name| FsmTypeSelection::Type(name.to_string())),
                         )
@@ -458,31 +460,20 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         .collect();
         let resource_groups = self
             .model
-            .task_executors
-            .values()
-            .map(|entity| entity as &dyn RefTreeEntity)
-            .chain(
-                self.model
-                    .networks
-                    .values()
-                    .map(|entity| entity as &dyn RefTreeEntity),
-            )
-            .chain(
-                self.model
-                    .gpus
-                    .values()
-                    .map(|entity| entity as &dyn RefTreeEntity),
-            )
-            .map(|group| {
+            .resource_groups()
+            .map(|(id, type_name)| {
                 (
-                    group.id(),
-                    ResourceGroup::from_analyzed(
-                        group,
-                        self.model
-                            .resource_scope_instance_name(group.id())
-                            .unwrap_or_default(),
-                        group.parent_id(),
-                    ),
+                    id,
+                    ResourceGroup {
+                        id,
+                        type_name: type_name.to_owned(),
+                        instance_name: self
+                            .model
+                            .resource_scope_instance_name(id)
+                            .unwrap_or_default()
+                            .to_owned(),
+                        parent_group_id: self.model.parent_id(id),
+                    },
                 )
             })
             .collect();
@@ -517,14 +508,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         let plan_tree = view.plan_tree(query_id)?.to_ui();
 
         debug!("deriving resource tree");
-        let engine = view.engine()?;
-        let resource_tree = convert_resource_tree(ResourceTreeNode::try_new(&view)?, &view)?
-            .unwrap_or_else(|| {
-                ResourceTree::ResourceGroup(ResourceGroupNode {
-                    id: EntityRef::Engine(engine.id()),
-                    children: vec![],
-                })
-            });
+        let resource_tree = self.model.resource_tree_ui(&view.visible)?;
 
         Ok(QueryBundle {
             query_id,
@@ -539,7 +523,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         })
     }
 
-    fn query_engine_model(&self) -> &impl QueryEngineModel {
+    fn query_engine_model(&self) -> &impl QueryEngineModel<'_> {
         &self.model
     }
 
@@ -555,7 +539,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
             .filter
             .scope
             .as_ref()
-            .map(|s| s.resolve(&self.model))
+            .map(|scope| self.model.resolve_scope(scope))
             .transpose()?;
         let operator_ids = entry.application.operator_ids.into_iter().collect();
 
@@ -566,19 +550,27 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         let query_operators: HashSet<Uuid> = self
             .model
             .query_view(query_id)?
-            .operators()
-            .map(|operator| operator.id())
+            .iter::<schema::Operator>()?
+            .map(|operator| operator.id().uuid())
             .collect();
 
         entities::list_entities(
-            &self.model,
-            |task| {
-                task.operator_id().is_some_and(|op| {
-                    query_operators.contains(&op) && operator_matches(&operator_ids, Some(op))
-                })
+            self.model
+                .store
+                .entities::<schema::Task>()?
+                .filter(|entity| {
+                    Task::new(entity).operator_id().is_some_and(|op| {
+                        query_operators.contains(&op) && operator_matches(&operator_ids, Some(op))
+                    })
+                }),
+            Task::TYPE_NAME,
+            |entity| {
+                Task::new(entity)
+                    .usages()
+                    .map(|(_, span, claim)| (claim.resource_id, span))
             },
-            TaskExt::operator_id,
-            TaskExt::try_to_ui_fsm,
+            |entity| Task::new(entity).operator_id(),
+            |entity, epoch| Task::new(entity).try_to_ui_fsm(epoch),
             entities::ListQuery {
                 scope: scope.as_ref(),
                 window,
@@ -614,18 +606,14 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
 
                 if req.entity_filter.entity_type_name.is_some() {
                     let mut builder = ResourceTimelineByKeyBuilder::try_new(
-                        resource_type,
+                        resource_type.capacities,
                         config,
                         long_entities_threshold,
                     )?;
                     // This application only has Task FSM
                     self.populate_keyed_builder(
                         &mut builder,
-                        self.entities_filtered(req.entity_filter, operator_ids, config.span)?
-                            .filter(|task| {
-                                task.usages()
-                                    .any(|usage| usage.resource_id() == req.resource_id)
-                            }),
+                        self.entities_filtered(req.entity_filter, operator_ids, config.span)?,
                         |id| id == req.resource_id,
                     )?;
                     Ok(SingleTimelineResponse {
@@ -634,16 +622,23 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                     })
                 } else {
                     let mut builder = ResourceTimelineBuilder::try_new(
-                        resource_type,
+                        resource_type.capacities,
                         config,
                         long_entities_threshold,
                     )?;
 
-                    builder.try_extend(
+                    for task in
                         self.entities_filtered(req.entity_filter, operator_ids, config.span)?
-                            .flat_map(|task| task.usages())
-                            .filter(|usage| usage.resource_id() == req.resource_id),
-                    )?;
+                    {
+                        for (_, span, claim) in task
+                            .usages()
+                            .filter(|(_, _, claim)| claim.resource_id == req.resource_id)
+                        {
+                            builder
+                                .try_push(task.id().uuid(), span, claim.capacities)
+                                .map_err(AnalyzerError::from_source)?;
+                        }
+                    }
                     Ok(SingleTimelineResponse {
                         config: config_secs,
                         data: self.timeline_to_ui(builder.build(), epoch)?,
@@ -654,25 +649,15 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                 let resource_type = self.model.resource_type(&req.resource_type_name)?;
                 let long_entities_threshold = req.long_entities_threshold_s.map(to_nanosecs);
 
-                let resource_tree = ResourceTreeNode::try_new(&self.model)?;
-                let tree = resource_tree
-                    .find(req.resource_group_id)
-                    .ok_or(AnalyzerError::InvalidId(req.resource_group_id))?;
-                // Collect all resource IDs of the requested type in the tree.
-                let resource_ids: HashSet<Uuid> = tree
-                    .iter_resource_ids()
-                    .filter(|&id| {
-                        self.model
-                            .resource(id)
-                            .ok()
-                            .map(|r| r.type_name() == resource_type.name)
-                            .unwrap_or(false)
-                    })
-                    .collect();
+                let resource_ids = self.model.resource_ids_of_type(
+                    req.resource_group_id,
+                    resource_type.name,
+                    None,
+                )?;
 
                 if req.entity_filter.entity_type_name.is_some() {
                     let mut builder = ResourceTimelineByKeyBuilder::try_new(
-                        resource_type,
+                        resource_type.capacities,
                         config,
                         long_entities_threshold,
                     )?;
@@ -682,11 +667,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                             req.entity_filter,
                             req.app_params.operator_ids.into_iter().collect(),
                             config.span,
-                        )?
-                        .filter(|task| {
-                            task.usages()
-                                .any(|usage| resource_ids.contains(&usage.resource_id()))
-                        }),
+                        )?,
                         |id| resource_ids.contains(&id),
                     )?;
                     Ok(SingleTimelineResponse {
@@ -695,19 +676,24 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                     })
                 } else {
                     let mut builder = ResourceTimelineBuilder::try_new(
-                        resource_type,
+                        resource_type.capacities,
                         config,
                         long_entities_threshold,
                     )?;
-                    builder.try_extend(
-                        self.entities_filtered(
-                            req.entity_filter,
-                            req.app_params.operator_ids.into_iter().collect(),
-                            config.span,
-                        )?
-                        .flat_map(|task| task.usages())
-                        .filter(|usage| resource_ids.contains(&usage.resource_id())),
-                    )?;
+                    for task in self.entities_filtered(
+                        req.entity_filter,
+                        req.app_params.operator_ids.into_iter().collect(),
+                        config.span,
+                    )? {
+                        for (_, span, claim) in task
+                            .usages()
+                            .filter(|(_, _, claim)| resource_ids.contains(&claim.resource_id))
+                        {
+                            builder
+                                .try_push(task.id().uuid(), span, claim.capacities)
+                                .map_err(AnalyzerError::from_source)?;
+                        }
+                    }
                     Ok(SingleTimelineResponse {
                         config: config_secs,
                         data: self.timeline_to_ui(builder.build(), epoch)?,
@@ -730,7 +716,6 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         let view = self.model.query_view(request.app_params.query_id)?;
         // Prepare resource tree, we'll re-use this as it is potentially
         // expensive to build for every entry.
-        let resource_tree = ResourceTreeNode::try_new(&view)?;
 
         // Prepare builders, resource id filters, and operator filters, one for
         // each bulk entry. After populating this, we'll build a reverse index,
@@ -749,12 +734,12 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                 entity_filter,
                 operator_ids,
                 long_entities_threshold,
-            } = self.try_prepare_bulk_entry(entry, &resource_tree)?;
+            } = self.try_prepare_bulk_entry(entry, &view.visible)?;
             if entity_filter.entity_type_name.is_some() {
                 per_state_builders.push(PerStateEntry {
                     entry_id,
                     builder: ResourceTimelineByKeyBuilder::try_new(
-                        resource_type,
+                        resource_type.capacities,
                         entry_config,
                         long_entities_threshold,
                     )?,
@@ -765,7 +750,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                 plain_builders.push(PlainEntry {
                     entry_id,
                     builder: ResourceTimelineBuilder::try_new(
-                        resource_type,
+                        resource_type.capacities,
                         entry_config,
                         long_entities_threshold,
                     )?,
@@ -818,29 +803,35 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         // Iterate over all usages once and push any usages of resources in our
         // lookup table to their respective builders. For now we only have
         // tasks.
-        for task in self.model.tasks.values() {
+        for task in self.model.tasks()? {
             let task_operator_id = task.operator_id();
-            for usage in task.usages() {
-                let resource_id = usage.resource_id();
+            for (state_name, span, claim) in task.usages() {
+                let resource_id = claim.resource_id;
                 if let Some(builder_indices) = plain_index.get(&resource_id) {
                     for &builder_idx in builder_indices {
                         let entry = &mut plain_builders[builder_idx];
                         if operator_matches(&entry.operator_ids, task_operator_id) {
-                            plain_builders[builder_idx].builder.try_push(&usage)?;
+                            plain_builders[builder_idx]
+                                .builder
+                                .try_push(task.id().uuid(), span, claim.capacities.iter().copied())
+                                .map_err(AnalyzerError::from_source)?;
                         }
                     }
                 }
-            }
 
-            for (state_name, usage) in task.usages_with_state_names() {
-                let resource_id = usage.resource_id();
                 if let Some(builder_indices) = per_state_index.get(&resource_id) {
                     for &builder_idx in builder_indices {
                         let entry = &mut per_state_builders[builder_idx];
                         if operator_matches(&entry.operator_ids, task_operator_id) {
                             per_state_builders[builder_idx]
                                 .builder
-                                .try_push(state_name, &usage)?;
+                                .try_push(
+                                    state_name,
+                                    task.id().uuid(),
+                                    span,
+                                    claim.capacities.iter().copied(),
+                                )
+                                .map_err(AnalyzerError::from_source)?;
                         }
                     }
                 }
@@ -885,7 +876,6 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
             .query_engine_model()
             .query_epoch(request.app_params.query_id)?;
         let view = self.model.query_view(request.app_params.query_id)?;
-        let resource_tree = ResourceTreeNode::try_new(&view)?;
 
         let n_configs = request.configs.len();
 
@@ -902,7 +892,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                 entity_filter,
                 operator_ids,
                 long_entities_threshold,
-            } = self.try_prepare_bulk_entry(entry.clone(), &resource_tree)?;
+            } = self.try_prepare_bulk_entry(entry.clone(), &view.visible)?;
 
             // Wrap the filters once so per-config slots share one allocation.
             let resource_id_filter = Arc::new(resource_id_filter);
@@ -915,7 +905,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                         entry_id: entry_id.clone(),
                         config_idx,
                         builder: ResourceTimelineByKeyBuilder::try_new(
-                            resource_type,
+                            resource_type.capacities,
                             entry_config,
                             long_entities_threshold,
                         )?,
@@ -927,7 +917,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                         entry_id: entry_id.clone(),
                         config_idx,
                         builder: ResourceTimelineBuilder::try_new(
-                            resource_type,
+                            resource_type.capacities,
                             entry_config,
                             long_entities_threshold,
                         )?,
@@ -966,28 +956,34 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         // Single pass over all tasks/usages — the dominant cost — dispatched to
         // every matching (entry, config) builder. Builders filter by their own
         // span internally, so out-of-window usages are no-ops.
-        for task in self.model.tasks.values() {
+        for task in self.model.tasks()? {
             let task_operator_id = task.operator_id();
-            for usage in task.usages() {
-                let resource_id = usage.resource_id();
+            for (state_name, span, claim) in task.usages() {
+                let resource_id = claim.resource_id;
                 if let Some(builder_indices) = plain_index.get(&resource_id) {
                     for &builder_idx in builder_indices {
                         let slot = &plain_builders[builder_idx];
                         if operator_matches(&slot.operator_ids, task_operator_id) {
-                            plain_builders[builder_idx].builder.try_push(&usage)?;
+                            plain_builders[builder_idx]
+                                .builder
+                                .try_push(task.id().uuid(), span, claim.capacities.iter().copied())
+                                .map_err(AnalyzerError::from_source)?;
                         }
                     }
                 }
-            }
-            for (state_name, usage) in task.usages_with_state_names() {
-                let resource_id = usage.resource_id();
                 if let Some(builder_indices) = per_state_index.get(&resource_id) {
                     for &builder_idx in builder_indices {
                         let slot = &per_state_builders[builder_idx];
                         if operator_matches(&slot.operator_ids, task_operator_id) {
                             per_state_builders[builder_idx]
                                 .builder
-                                .try_push(state_name, &usage)?;
+                                .try_push(
+                                    state_name,
+                                    task.id().uuid(),
+                                    span,
+                                    claim.capacities.iter().copied(),
+                                )
+                                .map_err(AnalyzerError::from_source)?;
                         }
                     }
                 }
@@ -1034,9 +1030,9 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                 let v = v
                     .into_iter()
                     .map(|opt| {
-                        opt.ok_or(AnalyzerError::BrokenImpl(
-                            "chunked bulk: missing builder slot",
-                        ))
+                        opt.ok_or_else(|| {
+                            SimulatorError::BrokenImpl("chunked bulk: missing builder slot").into()
+                        })
                     })
                     .collect::<AnalyzerResult<Vec<_>>>()?;
                 Ok((k, v))
@@ -1062,9 +1058,9 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
             .iter()
             .find(|m| *m != MEASURE_TASKS && *m != MEASURE_BYTES)
         {
-            return Err(AnalyzerError::InvalidArgument(format!(
+            return Err(SimulatorError::InvalidArgument(format!(
                 "unknown measure '{unknown}'; declared measures are '{MEASURE_TASKS}' and '{MEASURE_BYTES}'"
-            )));
+            )).into());
         }
         let want =
             |name: &str| request.measures.is_empty() || request.measures.iter().any(|m| m == name);
@@ -1073,15 +1069,15 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
 
         let query_view = self.model.query_view(query_id)?;
         let operator_series: HashMap<Uuid, Vec<Uuid>> = query_view
-            .operators()
+            .iter::<schema::Operator>()?
             .map(|operator| {
                 let parent_operator_ids = operator.parent_operator_ids();
                 let mut series = Vec::with_capacity(1 + parent_operator_ids.len());
-                series.push(operator.id());
+                series.push(operator.id().uuid());
                 series.extend(parent_operator_ids);
                 series.sort_unstable();
                 series.dedup();
-                (operator.id(), series)
+                (operator.id().uuid(), series)
             })
             .collect();
 
@@ -1091,11 +1087,11 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         let memory_names: HashMap<Uuid, String> = self
             .model
             .resources()
-            .filter(|resource| MEMORY_TYPE_NAMES.contains(&resource.type_name()))
-            .filter_map(|resource| {
+            .filter(|&(_, name)| MEMORY_TYPE_NAMES.contains(&name))
+            .filter_map(|(id, _)| {
                 self.model
-                    .resource_instance_name(resource.id())
-                    .map(|name| (resource.id(), name.to_owned()))
+                    .resource_instance_name(id)
+                    .map(|name| (id, name.to_owned()))
             })
             .collect();
 
@@ -1110,24 +1106,18 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         let mut present_dimensions: HashSet<&str> = HashSet::default();
 
         let mut builder = CategoricalTimelineBuilder::new(config);
-        for task in self.model.tasks.values() {
+        for task in self.model.tasks()? {
             let Some(operator_id) = task.operator_id() else {
                 continue;
             };
             let Some(series_ids) = operator_series.get(&operator_id) else {
                 continue;
             };
-            // Walk state spans: state `i` spans transition `i` to `i + 1`. Use
-            // raw transitions rather than `usages_with_state_names` so states
-            // without usages still count.
-            for pair in task.transitions().windows(2) {
-                let (from, to) = (&pair[0], &pair[1]);
-                let Ok(span) = SpanNanoSec::try_new(from.timestamp(), to.timestamp()) else {
-                    continue;
-                };
-                let state = from.name();
-                let memory_usage = from
-                    .usages()
+            for state in task.states() {
+                let usages = crate::boilerplate::claims(state.opening_transition());
+                let span = state.span();
+                let state = state.name();
+                let memory_usage = usages
                     .iter()
                     .find(|u| memory_names.contains_key(&u.resource_id));
                 let dimension =
@@ -1135,7 +1125,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                 if want_tasks {
                     present_dimensions.insert(dimension);
                     for &series in series_ids {
-                        builder.try_push(
+                        builder.push(
                             CategoricalKey {
                                 series,
                                 measure: MEASURE_TASKS,
@@ -1144,7 +1134,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                             },
                             span,
                             1.0,
-                        )?;
+                        );
                     }
                 }
                 if want_bytes {
@@ -1152,15 +1142,15 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                         .map(|u| {
                             u.capacities
                                 .iter()
-                                .filter(|capacity| capacity.name == "bytes")
-                                .filter_map(|c| c.value)
+                                .filter(|capacity| capacity.capacity == "bytes")
+                                .map(|c| c.value)
                                 .sum()
                         })
                         .unwrap_or(0);
                     if bytes > 0 {
                         present_dimensions.insert(dimension);
                         for &series in series_ids {
-                            builder.try_push(
+                            builder.push(
                                 CategoricalKey {
                                     series,
                                     measure: MEASURE_BYTES,
@@ -1169,7 +1159,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                                 },
                                 span,
                                 bytes as f64,
-                            )?;
+                            );
                         }
                     }
                 }
@@ -1233,7 +1223,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         Ok(DataFlowTimelineBinned {
             config: config.try_to_secs_relative(epoch)?,
             decl: CategoricalDecl {
-                entity_type_name: schema::TaskEvent::NAME.to_owned(),
+                entity_type_name: Task::TYPE_NAME.to_owned(),
                 dimension_name: "Data location".to_owned(),
                 dimension_keys,
                 measures,
@@ -1251,26 +1241,19 @@ impl SimulatorUiAnalyzer {
         entity_filter: EntityFilter,
         operator_ids: HashSet<Uuid>,
         time_window: SpanNanoSec,
-    ) -> AnalyzerResult<Box<dyn Iterator<Item = &Task> + '_>> {
-        if let Some(entity_type_name) = entity_filter.entity_type_name {
-            match entity_type_name.as_str() {
-                schema::TaskEvent::NAME => {
-                    Ok(Box::new(self.model.tasks.values().filter(move |task| {
-                        operator_matches(&operator_ids, task.operator_id())
-                            && task.span().is_ok_and(|s| s.intersects(&time_window))
-                    })))
-                }
-                _ => Err(AnalyzerError::InvalidArgument(format!(
-                    "{} is not a known entity type in this model",
-                    entity_type_name
-                ))),
-            }
-        } else {
-            Ok(Box::new(self.model.tasks.values().filter(move |task| {
-                operator_matches(&operator_ids, task.operator_id())
-                    && task.span().is_ok_and(|s| s.intersects(&time_window))
-            })))
+    ) -> AnalyzerResult<impl Iterator<Item = Task<'_>> + '_> {
+        if let Some(name) = entity_filter.entity_type_name
+            && name != Task::TYPE_NAME
+        {
+            return Err(SimulatorError::InvalidArgument(format!(
+                "{name} is not a known entity type in this model"
+            ))
+            .into());
         }
+        Ok(self.model.tasks()?.filter(move |task| {
+            operator_matches(&operator_ids, task.operator_id())
+                && entity_span(task).is_ok_and(|span| span.intersects(&time_window))
+        }))
     }
 
     /// Given a TimelineRequest figure out what are:
@@ -1282,7 +1265,7 @@ impl SimulatorUiAnalyzer {
     fn try_prepare_bulk_entry<'a>(
         &'a self,
         request: TimelineRequest<OperatorFilter>,
-        tree: &ResourceTreeNode,
+        visible: &HashSet<Uuid>,
     ) -> AnalyzerResult<BulkEntryPrep<'a>> {
         Ok(match request {
             TimelineRequest::Resource(r) => BulkEntryPrep {
@@ -1294,18 +1277,11 @@ impl SimulatorUiAnalyzer {
             },
             TimelineRequest::ResourceGroup(rg) => {
                 let resource_type = self.model.resource_type(&rg.resource_type_name)?;
-                let subtree = tree
-                    .find(rg.resource_group_id)
-                    .ok_or(AnalyzerError::InvalidId(rg.resource_group_id))?;
-                let resource_ids: HashSet<Uuid> = subtree
-                    .iter_resource_ids()
-                    .filter(|&id| {
-                        self.model
-                            .resource(id)
-                            .ok()
-                            .is_some_and(|r| r.type_name() == rg.resource_type_name)
-                    })
-                    .collect();
+                let resource_ids = self.model.resource_ids_of_type(
+                    rg.resource_group_id,
+                    resource_type.name,
+                    Some(visible),
+                )?;
                 BulkEntryPrep {
                     resource_type,
                     resource_id_filter: resource_ids,
@@ -1318,16 +1294,23 @@ impl SimulatorUiAnalyzer {
     }
 
     /// Populate a keyed resource timeline builder with tasks.
-    fn populate_keyed_builder<'a>(
+    fn populate_keyed_builder<'a, 'task>(
         &self,
         builder: &mut ResourceTimelineByKeyBuilder<'a, &'a str>,
-        tasks: impl Iterator<Item = &'a Task>,
+        tasks: impl Iterator<Item = Task<'task>>,
         resource_filter: impl Fn(Uuid) -> bool,
     ) -> AnalyzerResult<()> {
         for task in tasks {
-            for (state_name, usage) in task.usages_with_state_names() {
-                if resource_filter(usage.resource_id()) {
-                    builder.try_push(state_name, &usage)?;
+            for (state_name, span, claim) in task.usages() {
+                if resource_filter(claim.resource_id) {
+                    builder
+                        .try_push(
+                            state_name,
+                            task.id().uuid(),
+                            span,
+                            claim.capacities.iter().copied(),
+                        )
+                        .map_err(AnalyzerError::from_source)?;
                 }
             }
         }
@@ -1340,15 +1323,13 @@ impl SimulatorUiAnalyzer {
         entity_ids: &[Uuid],
         epoch: TimeUnixNanoSec,
     ) -> AnalyzerResult<Vec<FiniteStateMachine>> {
-        entity_ids
-            .iter()
-            .filter_map(|&id| {
-                self.model
-                    .tasks
-                    .get(&id)
-                    .map(|task| task.try_to_ui_fsm(epoch))
-            })
-            .collect()
+        let mut fsms = Vec::new();
+        for &id in entity_ids {
+            if let Some(task) = self.model.task(id)? {
+                fsms.push(task.try_to_ui_fsm(epoch)?);
+            }
+        }
+        Ok(fsms)
     }
 
     /// Convert a timeline to a UI-compatible one.
@@ -1398,7 +1379,7 @@ impl SimulatorUiAnalyzer {
 
 /// Helper struct to build bulk timeline responses.
 struct BulkEntryPrep<'a> {
-    resource_type: &'a ResourceTypeDecl,
+    resource_type: &'a crate::model::ResourceType,
     resource_id_filter: HashSet<Uuid>,
     entity_filter: EntityFilter,
     operator_ids: HashSet<Uuid>,

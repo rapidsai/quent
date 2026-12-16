@@ -1,100 +1,46 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+use crate::schema::operator::OperatorEvents;
+
+use uuid::Uuid;
+
 use super::*;
 
-#[derive(Default)]
-pub(crate) struct OperatorAccumulator {
-    pub(crate) plan_id: Option<Uuid>,
-    pub(crate) parent_operator_ids: Vec<Uuid>,
-    pub(crate) instance_name: Option<String>,
-    pub(crate) type_name: Option<String>,
-    pub(crate) custom_attributes: quent_events::DynamicAttributes,
-    pub(crate) statistics: Option<quent_events::DynamicAttributes>,
+#[derive(Clone, Copy, Debug)]
+pub struct Operator<H> {
+    events: H,
+    active_span: Option<SpanUnixNanoSec>,
 }
 
-impl EntityEventAccumulator for OperatorAccumulator {
-    type Payload = schema::OperatorEvent;
-
-    fn push(&mut self, event: Self::Payload) {
-        match event {
-            schema::OperatorEvent::Declaration {
-                plan_id,
-                parent_operator_ids,
-                instance_name,
-                type_name,
-                custom_attributes,
-            } => {
-                self.plan_id = Some(plan_id.target);
-                self.parent_operator_ids = parent_operator_ids
-                    .into_iter()
-                    .map(|operator| operator.target)
-                    .collect();
-                self.instance_name = Some(instance_name);
-                self.type_name = Some(type_name);
-                self.custom_attributes = custom_attributes;
-            }
-            schema::OperatorEvent::Statistics { custom_attributes } => {
-                self.statistics = Some(custom_attributes);
-            }
+impl<H> Operator<H> {
+    pub(crate) fn new(events: H, active_span: Option<SpanUnixNanoSec>) -> Self {
+        Self {
+            events,
+            active_span,
         }
     }
 }
 
-#[derive(Debug)]
-pub struct Operator {
-    entity: AnalyzedEntity<OperatorAccumulator>,
-    pub(crate) active_span: Option<SpanUnixNanoSec>,
-}
+impl<H> Deref for Operator<H> {
+    type Target = H;
 
-impl Operator {
-    pub(crate) fn try_from_event(event: Event<schema::OperatorEvent>) -> AnalyzerResult<Self> {
-        Ok(Self {
-            entity: AnalyzedEntity::try_from_event(event)?,
-            active_span: None,
-        })
-    }
-
-    pub(crate) fn push(&mut self, event: Event<schema::OperatorEvent>) -> AnalyzerResult<()> {
-        self.entity.push(event)
-    }
-
-    pub(crate) fn data(&self) -> &OperatorAccumulator {
-        self.entity.accumulator()
+    fn deref(&self) -> &Self::Target {
+        &self.events
     }
 }
 
-impl Entity for Operator {
-    fn id(&self) -> Uuid {
-        self.entity.id()
-    }
-
-    fn type_name(&self) -> &str {
-        self.entity.type_name()
-    }
-
-    fn earliest_timestamp(&self) -> TimeUnixNanoSec {
-        self.entity.earliest_timestamp()
-    }
-
-    fn latest_timestamp(&self) -> TimeUnixNanoSec {
-        self.entity.latest_timestamp()
-    }
-}
-
-impl RefTreeEntity for Operator {
-    fn parent_id(&self) -> Option<Uuid> {
-        self.entity.accumulator().plan_id
-    }
-}
-
-impl OperatorEntity for Operator {
+impl<H: OperatorEvents> OperatorEntity for Operator<H> {
     fn plan_id(&self) -> Option<Uuid> {
-        self.data().plan_id
+        self.declaration().map(|event| event.plan_id().target)
     }
 
     fn parent_operator_ids(&self) -> impl ExactSizeIterator<Item = Uuid> + '_ {
-        self.data().parent_operator_ids.iter().copied()
+        self.declaration()
+            .map(|event| event.parent_operator_ids().as_slice())
+            .unwrap_or_default()
+            .iter()
+            .map(|operator| operator.target)
     }
 
     fn active_span(&self) -> Option<SpanUnixNanoSec> {
@@ -102,29 +48,32 @@ impl OperatorEntity for Operator {
     }
 
     fn operator_type_name(&self) -> Option<&str> {
-        self.data().type_name.as_deref()
+        self.declaration().map(|event| event.type_name().as_str())
     }
 
     fn to_ui(&self, epoch: TimeUnixNanoSec) -> query_engine_ui::Operator {
-        let data = self.data();
+        let declaration = self.declaration();
         query_engine_ui::Operator {
-            id: self.id(),
-            plan_id: data.plan_id,
-            parent_operator_ids: data.parent_operator_ids.clone(),
-            instance_name: data.instance_name.clone(),
-            operator_type_name: data.type_name.clone(),
-            custom_attributes: data.custom_attributes.0.clone(),
-            statistics: data.statistics.as_ref().map(|statistics| {
-                query_engine_ui::OperatorStatistics {
-                    custom_statistics: statistics
+            id: self.id().uuid(),
+            plan_id: self.plan_id(),
+            parent_operator_ids: self.parent_operator_ids().collect(),
+            instance_name: declaration.map(|event| event.instance_name().clone()),
+            operator_type_name: declaration.map(|event| event.type_name().clone()),
+            custom_attributes: declaration
+                .map(|event| event.custom_attributes().0.clone())
+                .unwrap_or_default(),
+            statistics: self
+                .statistics()
+                .map(|event| query_engine_ui::OperatorStatistics {
+                    custom_statistics: event
+                        .custom_attributes()
                         .iter()
                         .map(|attribute| query_engine_ui::OperatorStatistic {
                             value: attribute.clone(),
                             quantity: None,
                         })
                         .collect(),
-                }
-            }),
+                }),
             active_span: self
                 .active_span
                 .and_then(|span| span.try_to_secs_relative(epoch).ok()),
@@ -132,19 +81,13 @@ impl OperatorEntity for Operator {
     }
 }
 
-impl OperatorEntityMut for Operator {
-    fn extend_active_span(&mut self, span: SpanUnixNanoSec) {
-        self.active_span = Some(match self.active_span {
-            Some(existing) => existing.extend(&span),
-            None => span,
-        });
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use quent_analyzer::{EntityStore, entity::native::NativeStore};
     use quent_dynamic_attributes::{DynamicAttribute, DynamicStruct};
+    use quent_events::Event;
+
+    use super::*;
 
     #[test]
     fn ui_projection_preserves_producer_order_and_repeated_names() {
@@ -159,13 +102,14 @@ mod tests {
             ),
             DynamicAttribute::u64("z", 4),
         ];
-        let operator = Operator::try_from_event(Event::new_now(
+        let events = NativeStore::<schema::Operator>::try_from_events([Event::new_now(
             Uuid::from_u128(1),
             schema::OperatorEvent::Statistics {
                 custom_attributes: fields.clone().into(),
             },
-        ))
+        )])
         .unwrap();
+        let operator = Operator::new(events.entity(Uuid::from_u128(1)).unwrap().unwrap(), None);
         let ui = operator.to_ui(TimeUnixNanoSec::default());
         let statistics = ui.statistics.unwrap().custom_statistics;
         assert_eq!(

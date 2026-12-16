@@ -5,6 +5,8 @@
 
 #[cfg(feature = "analysis")]
 pub mod analysis;
+#[cfg(feature = "ui")]
+pub mod ui;
 
 use quent_constraints::{Constraint, utils::bullet_list};
 use quent_fsm::{Fsm, FsmConstraint};

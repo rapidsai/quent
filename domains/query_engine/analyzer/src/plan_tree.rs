@@ -3,7 +3,8 @@
 
 use rustc_hash::FxHashMap as HashMap;
 
-use quent_analyzer::{AnalyzerError, AnalyzerResult};
+use crate::{AnalyzerError, AnalyzerResult};
+use quent_analyzer::EntityHandle;
 use quent_query_engine_ui as ui;
 use uuid::Uuid;
 
@@ -34,7 +35,7 @@ pub struct PlanTree {
 }
 
 impl PlanTree {
-    fn build<P>(current_plan_id: Uuid, plans: &HashMap<Uuid, &P>) -> AnalyzerResult<PlanTree>
+    fn build<P>(current_plan_id: Uuid, plans: &HashMap<Uuid, P>) -> AnalyzerResult<PlanTree>
     where
         P: PlanEntity,
     {
@@ -43,9 +44,9 @@ impl PlanTree {
             .ok_or(AnalyzerError::InvalidId(current_plan_id))?;
 
         let children = plans
-            .values()
-            .filter(|plan| plan.parent_plan_id() == Some(current_plan_id))
-            .map(|p| Self::build(p.id(), plans))
+            .iter()
+            .filter(|(_, plan)| plan.parent_plan_id() == Some(current_plan_id))
+            .map(|(&id, _)| Self::build(id, plans))
             .collect::<AnalyzerResult<Vec<_>>>()?;
 
         if children.is_empty() && plan.worker_id().is_none() {
@@ -61,14 +62,11 @@ impl PlanTree {
         })
     }
 
-    pub fn try_new<'a, P>(
-        plans: impl Iterator<Item = &'a P>,
-        query_id: Uuid,
-    ) -> AnalyzerResult<Self>
+    pub fn try_new<P>(plans: impl Iterator<Item = P>, query_id: Uuid) -> AnalyzerResult<Self>
     where
-        P: PlanEntity + 'a,
+        P: PlanEntity + EntityHandle,
     {
-        let plans: HashMap<Uuid, &P> = plans.map(|p| (p.id(), p)).collect();
+        let plans: HashMap<Uuid, P> = plans.map(|p| (p.id().uuid(), p)).collect();
 
         let root_plans: Vec<_> = plans
             .values()
@@ -86,11 +84,11 @@ impl PlanTree {
                 "query {} has {} root plans (expected 1): {:?}",
                 query_id,
                 root_plans.len(),
-                root_plans.iter().map(|p| p.id()).collect::<Vec<_>>()
+                root_plans.iter().map(|p| p.id().uuid()).collect::<Vec<_>>()
             )));
         }
 
-        Self::build(root_plans[0].id(), &plans)
+        Self::build(root_plans[0].id().uuid(), &plans)
     }
 
     pub fn to_ui(&self) -> ui::PlanTree {
@@ -122,7 +120,12 @@ impl<'a> Iterator for PlanTreeIter<'a> {
 
 #[cfg(test)]
 mod tests {
-    use quent_analyzer::Entity;
+    use std::num::NonZeroUsize;
+
+    use quent_analyzer::{
+        entity::Id,
+        events::{EntityMarker, EventPayload},
+    };
 
     use super::*;
     use crate::PlanEntity;
@@ -134,13 +137,23 @@ mod tests {
         worker_id: Option<Uuid>,
     }
 
-    impl Entity for TestPlan {
-        fn id(&self) -> Uuid {
-            self.id
-        }
+    struct PlanMarker;
 
-        fn type_name(&self) -> &str {
-            "plan"
+    impl EntityMarker for PlanMarker {
+        type Payload = PlanPayload;
+    }
+
+    struct PlanPayload;
+
+    impl EventPayload for PlanPayload {
+        const NAME: &'static str = "plan";
+    }
+
+    impl EntityHandle for TestPlan {
+        type Entity = PlanMarker;
+
+        fn id(&self) -> Id<PlanMarker> {
+            Id::new(self.id)
         }
 
         fn earliest_timestamp(&self) -> quent_time::TimeUnixNanoSec {
@@ -150,9 +163,13 @@ mod tests {
         fn latest_timestamp(&self) -> quent_time::TimeUnixNanoSec {
             0
         }
+
+        fn num_events(&self) -> NonZeroUsize {
+            NonZeroUsize::MIN
+        }
     }
 
-    impl PlanEntity for TestPlan {
+    impl PlanEntity for &TestPlan {
         fn parent_query_id(&self) -> Option<Uuid> {
             self.parent_query_id
         }

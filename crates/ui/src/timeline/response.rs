@@ -7,7 +7,7 @@ use quent_time::bin::BinnedSpanSec;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::FiniteStateMachine;
+use crate::fsm::FiniteStateMachine;
 
 #[derive(TS, Debug, Clone, Serialize)]
 pub struct ResourceTimelineBinned {
