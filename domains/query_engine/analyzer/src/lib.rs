@@ -138,19 +138,13 @@ pub trait QueryEngineModel<'store>:
 
     // Query-related functions.
 
-    /// Return an iterator over all plans of a query.
+    /// Returns all plans belonging to a query in unspecified order.
+    ///
+    /// Use [`Self::plan_tree`] to validate and traverse the hierarchy.
     fn query_plans(
         &'store self,
         query_id: Uuid,
-    ) -> AnalyzerResult<impl Iterator<Item = <Self as EntityStore<Self::PlanMarker>>::Handle<'store>>>
-    {
-        Ok(self
-            .plan_tree(query_id)?
-            .iter()
-            .map(|p| self.lookup::<Self::PlanMarker>(p.id))
-            .collect::<AnalyzerResult<Vec<_>>>()?
-            .into_iter())
-    }
+    ) -> AnalyzerResult<impl Iterator<Item = <Self as EntityStore<Self::PlanMarker>>::Handle<'store>>>;
 
     /// Return an iterator over all workers that contributed to a query.
     fn query_workers(
@@ -176,7 +170,7 @@ pub trait QueryEngineModel<'store>:
 
     /// Return the tree of plans that processed a query.
     fn plan_tree(&'store self, query_id: Uuid) -> AnalyzerResult<plan_tree::PlanTree> {
-        plan_tree::PlanTree::try_new(self.iter::<Self::PlanMarker>()?, query_id)
+        plan_tree::PlanTree::try_new(self.query_plans(query_id)?, query_id)
     }
 
     /// Return all operators that worked on any of the supplied plans.

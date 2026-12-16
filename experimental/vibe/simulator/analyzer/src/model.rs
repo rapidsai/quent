@@ -12,7 +12,7 @@ use crate::schema::{
     pcie_channel::PcieChannelEvents, storage::StorageEvents, storage_channel::StorageChannelEvents,
     task_executor::TaskExecutorEvents, task_executor_thread::TaskExecutorThreadEvents,
 };
-use quent_analyzer::ref_tree::RefTreeIndex;
+use quent_analyzer::ref_tree::{RefTreeIndex, RefTreeNode};
 use quent_analyzer::{
     EntityHandle,
     entity::{EntityStore, Id, native::NativeEntity},
@@ -213,6 +213,16 @@ impl<'store> QueryEngineModel<'store> for SimulatorModel {
     fn engine(&'store self) -> AnalyzerResult<Engine<'store>> {
         self.lookup::<schema::Engine>(self.engine_id)
     }
+
+    fn query_plans(
+        &'store self,
+        query_id: Uuid,
+    ) -> AnalyzerResult<impl Iterator<Item = Plan<'store>>> {
+        Ok(self.query_plan_nodes(query_id.into())?.map(|plan| {
+            self.lookup::<schema::Plan>(plan.entity_id())
+                .expect("the reference tree was built from this immutable store")
+        }))
+    }
 }
 
 macro_rules! instance_name {
@@ -233,16 +243,23 @@ impl SimulatorModel {
         Ok(self.store.entities::<schema::Task>()?.map(Task::new))
     }
 
-    pub(crate) fn query_tasks(
+    fn query_plan_nodes(
         &self,
         query_id: Id<schema::Query>,
-    ) -> AnalyzerResult<impl Iterator<Item = Task<'_>>> {
+    ) -> AnalyzerResult<impl Iterator<Item = RefTreeNode<'_, schema::Plan>>> {
         let query = self
             .ref_tree
             .ref_tree(query_id)
             .map_err(quent_analyzer::Error::from)?;
-        Ok(query
-            .children::<schema::Plan>()
+        Ok(query.children::<schema::Plan>())
+    }
+
+    pub(crate) fn query_tasks(
+        &self,
+        query_id: Id<schema::Query>,
+    ) -> AnalyzerResult<impl Iterator<Item = Task<'_>>> {
+        Ok(self
+            .query_plan_nodes(query_id)?
             .flat_map(|plan| plan.children::<schema::Operator>())
             .flat_map(|operator| operator.children::<schema::Task>())
             .map(|task| {

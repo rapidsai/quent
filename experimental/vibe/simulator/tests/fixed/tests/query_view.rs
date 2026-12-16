@@ -1,7 +1,12 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use quent_analyzer::event::{CombinedEventLoader, filesystem::Loader};
+use std::collections::HashSet;
+
+use quent_analyzer::{
+    EntityHandle,
+    event::{CombinedEventLoader, filesystem::Loader},
+};
 use quent_dynamic_attributes::DynamicValue;
 use quent_events::{Event, EventModel, Schema};
 use quent_instrumentation::{ExporterOptions, FileSystemExporterOptions, FileSystemFormat};
@@ -103,7 +108,14 @@ fn builds_each_query_view_when_queries_share_resources() {
     query_indexes.sort_unstable();
     assert_eq!(query_indexes, vec![0, 1]);
 
+    let mut seen_plans = HashSet::new();
     for query_id in queries.into_iter().map(|query| query.id) {
+        let plans = analyzer.query_engine_model().query_plans(query_id).unwrap();
+        let plan_ids = plans.map(|plan| plan.id().uuid()).collect::<Vec<_>>();
+        // Each query has one logical plan and one physical plan for the shared worker.
+        assert_eq!(plan_ids.len(), 2);
+        assert!(plan_ids.into_iter().all(|id| seen_plans.insert(id)));
+
         let bundle = analyzer.query_bundle(query_id).unwrap();
         assert_eq!(bundle.query_id, query_id);
         assert!(
