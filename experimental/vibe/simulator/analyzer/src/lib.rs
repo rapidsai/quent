@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use quent_events::{Event, EventModel, EventPayload};
+use quent_events::{Event, EventModel};
 pub use quent_query_engine_analyzer::QueryEngineModel;
 #[cfg(not(target_arch = "wasm32"))]
 use quent_query_engine_analyzer::ui::{QuentViewer, ViewerEventStream};
@@ -55,7 +55,7 @@ use uuid::Uuid;
 pub use crate::boilerplate::Task;
 use crate::boilerplate::engine_custom_attributes;
 use crate::model::SimulatorModel;
-use crate::schema::{Simulator, SimulatorEvent, SimulatorStore};
+use crate::schema::{Simulator, SimulatorEntityId, SimulatorEvent, SimulatorStore};
 
 mod boilerplate;
 mod error;
@@ -333,7 +333,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         // TODO(johanpel): A query view could be cached in an analyzer so
         // subsequent calls into the analyzer for that query could benefit from
         // it.
-        let view = self.model.query_view(query_id)?;
+        let view = self.model.query_view(query_id.into())?;
         let epoch = view.query.earliest_timestamp();
         let duration_s = to_secs(entity_span(&view.query)?.duration());
 
@@ -397,18 +397,19 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         let resources = self
             .model
             .resources()
-            .map(|(id, type_name)| {
-                let parent_group_id = self.model.parent_id(id).ok_or_else(|| {
+            .map(|resource| {
+                let id = resource.uuid();
+                let parent_group_id = self.model.parent_id(resource).ok_or_else(|| {
                     AnalyzerError::Validation(format!("resource {id} is the Reference Tree root"))
                 })?;
                 Ok((
                     id,
                     Resource {
                         id,
-                        type_name: type_name.to_owned(),
+                        type_name: resource.type_name().to_owned(),
                         instance_name: self
                             .model
-                            .resource_instance_name(id)
+                            .resource_instance_name(resource)
                             .unwrap_or_default()
                             .to_owned(),
                         parent_group_id,
@@ -436,18 +437,19 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         let resource_groups = self
             .model
             .resource_groups()
-            .map(|(id, type_name)| {
+            .map(|group| {
+                let id = group.uuid();
                 (
                     id,
                     ResourceGroup {
                         id,
-                        type_name: type_name.to_owned(),
+                        type_name: group.type_name().to_owned(),
                         instance_name: self
                             .model
-                            .resource_scope_instance_name(id)
+                            .resource_scope_instance_name(group)
                             .unwrap_or_default()
                             .to_owned(),
-                        parent_group_id: self.model.parent_id(id),
+                        parent_group_id: self.model.parent_id(group),
                     },
                 )
             })
@@ -519,7 +521,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         // iff its operator is one of that query's operators. Without this, tasks
         // from a different query sharing a resource and overlapping the window
         // would leak in.
-        let query_operators = self.model.query_view(query_id)?.operators;
+        let query_operators = self.model.query_view(query_id.into())?.operators;
 
         entities::list_entities(
             self.model.tasks()?.filter(|task| {
@@ -669,7 +671,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         &self,
         request: BulkTimelineRequest<QueryFilter, OperatorFilter>,
     ) -> AnalyzerResult<BulkTimelinesResponse> {
-        let view = self.model.query_view(request.app_params.query_id)?;
+        let view = self.model.query_view(request.app_params.query_id.into())?;
         let epoch = view.query.earliest_timestamp();
 
         // Prepare builders, resource id filters, and operator filters, one for
@@ -827,7 +829,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         &self,
         request: BulkChunkedTimelineRequest<QueryFilter, OperatorFilter>,
     ) -> AnalyzerResult<BulkChunkedTimelinesResponse> {
-        let view = self.model.query_view(request.app_params.query_id)?;
+        let view = self.model.query_view(request.app_params.query_id.into())?;
         let epoch = view.query.earliest_timestamp();
 
         let n_configs = request.configs.len();
@@ -1020,7 +1022,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         let want_tasks = want(MEASURE_TASKS);
         let want_bytes = want(MEASURE_BYTES);
 
-        let query_view = self.model.query_view(query_id)?;
+        let query_view = self.model.query_view(query_id.into())?;
         let operator_series: HashMap<Uuid, Vec<Uuid>> = query_view
             .operators
             .iter()
@@ -1041,16 +1043,16 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         let memory_names: HashMap<Uuid, String> = self
             .model
             .resources()
-            .filter(|&(_, name)| {
+            .filter(|resource| {
                 matches!(
-                    name,
-                    schema::HostMemoryEvent::NAME | schema::GpuMemoryEvent::NAME
+                    resource,
+                    SimulatorEntityId::HostMemory(_) | SimulatorEntityId::GpuMemory(_)
                 )
             })
-            .filter_map(|(id, _)| {
+            .filter_map(|resource| {
                 self.model
-                    .resource_instance_name(id)
-                    .map(|name| (id, name.to_owned()))
+                    .resource_instance_name(resource)
+                    .map(|name| (resource.uuid(), name.to_owned()))
             })
             .collect();
 
@@ -1284,7 +1286,7 @@ impl SimulatorUiAnalyzer {
     ) -> AnalyzerResult<Vec<FiniteStateMachine>> {
         let mut fsms = Vec::new();
         for &id in entity_ids {
-            if let Some(task) = self.model.task(id)? {
+            if let Some(task) = self.model.task(id.into())? {
                 fsms.push(task.try_to_ui_fsm(epoch)?);
             }
         }

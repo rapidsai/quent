@@ -78,8 +78,8 @@ fn task_resources() -> AnalyzerResult<HashSet<String>> {
 
 fn derive_resource_scope_types(model: &SimulatorModel) -> HashMap<String, ResourceGroupTypeDecl> {
     let mut declarations = HashMap::<_, HashSet<&str>>::default();
-    for (resource_id, resource_name) in model.resources() {
-        let mut parent = model.parent_id(resource_id);
+    for resource in model.resources() {
+        let mut parent = model.parent_id(resource);
         while let Some(parent_id) = parent {
             let (entity, next_parent) = model.tree_entities[&parent_id];
             parent = next_parent;
@@ -87,7 +87,7 @@ fn derive_resource_scope_types(model: &SimulatorModel) -> HashMap<String, Resour
                 declarations
                     .entry(entity.type_name())
                     .or_default()
-                    .insert(resource_name);
+                    .insert(resource.type_name());
             }
         }
     }
@@ -206,89 +206,51 @@ impl<'store> QueryEngineModel<'store> for SimulatorModel {
     }
 }
 
+macro_rules! instance_name {
+    ($store:expr, $entity:expr, $($kind:ident),+ $(,)?) => {
+        match $entity {
+            $(SimulatorEntityId::$kind(id) => $store
+                .entity(id)
+                .ok()
+                .flatten()
+                .map(|entity| entity.declaration().instance_name().as_str()),)+
+            _ => None,
+        }
+    };
+}
+
 impl SimulatorModel {
     pub(crate) fn tasks(&self) -> AnalyzerResult<impl Iterator<Item = Task<'_>>> {
         Ok(self.store.entities::<schema::Task>()?.map(Task::new))
     }
 
-    pub(crate) fn task(&self, id: Uuid) -> AnalyzerResult<Option<Task<'_>>> {
-        Ok(self.store.entity::<schema::Task>(id)?.map(Task::new))
+    pub(crate) fn task(&self, id: Id<schema::Task>) -> AnalyzerResult<Option<Task<'_>>> {
+        Ok(self.store.entity(id)?.map(Task::new))
     }
 
-    pub(crate) fn query_view(&self, query_id: Uuid) -> AnalyzerResult<SimulatorModelQueryView<'_>> {
+    pub(crate) fn query_view(
+        &self,
+        query_id: Id<schema::Query>,
+    ) -> AnalyzerResult<SimulatorModelQueryView<'_>> {
         SimulatorModelQueryView::try_new(self, query_id)
     }
 
-    pub(crate) fn resource_instance_name(&self, resource_id: Uuid) -> Option<&str> {
-        self.store
-            .entity::<schema::HostMemory>(resource_id)
-            .ok()
-            .flatten()
-            .map(|entity| entity.declaration().instance_name().as_str())
-            .or_else(|| {
-                self.store
-                    .entity::<schema::Storage>(resource_id)
-                    .ok()
-                    .flatten()
-                    .map(|entity| entity.declaration().instance_name().as_str())
-            })
-            .or_else(|| {
-                self.store
-                    .entity::<schema::GpuMemory>(resource_id)
-                    .ok()
-                    .flatten()
-                    .map(|entity| entity.declaration().instance_name().as_str())
-            })
-            .or_else(|| {
-                self.store
-                    .entity::<schema::TaskExecutorThread>(resource_id)
-                    .ok()
-                    .flatten()
-                    .map(|entity| entity.declaration().instance_name().as_str())
-            })
-            .or_else(|| {
-                self.store
-                    .entity::<schema::StorageChannel>(resource_id)
-                    .ok()
-                    .flatten()
-                    .map(|entity| entity.declaration().instance_name().as_str())
-            })
-            .or_else(|| {
-                self.store
-                    .entity::<schema::PcieChannel>(resource_id)
-                    .ok()
-                    .flatten()
-                    .map(|entity| entity.declaration().instance_name().as_str())
-            })
-            .or_else(|| {
-                self.store
-                    .entity::<schema::NetworkChannel>(resource_id)
-                    .ok()
-                    .flatten()
-                    .map(|entity| entity.declaration().instance_name().as_str())
-            })
+    pub(crate) fn resource_instance_name(&self, entity: SimulatorEntityId) -> Option<&str> {
+        instance_name!(
+            self.store,
+            entity,
+            HostMemory,
+            Storage,
+            GpuMemory,
+            TaskExecutorThread,
+            StorageChannel,
+            PcieChannel,
+            NetworkChannel,
+        )
     }
 
-    pub(crate) fn resource_scope_instance_name(&self, entity_id: Uuid) -> Option<&str> {
-        self.store
-            .entity::<schema::TaskExecutor>(entity_id)
-            .ok()
-            .flatten()
-            .map(|entity| entity.declaration().instance_name().as_str())
-            .or_else(|| {
-                self.store
-                    .entity::<schema::Network>(entity_id)
-                    .ok()
-                    .flatten()
-                    .map(|entity| entity.declaration().instance_name().as_str())
-            })
-            .or_else(|| {
-                self.store
-                    .entity::<schema::Gpu>(entity_id)
-                    .ok()
-                    .flatten()
-                    .map(|entity| entity.declaration().instance_name().as_str())
-            })
+    pub(crate) fn resource_scope_instance_name(&self, entity: SimulatorEntityId) -> Option<&str> {
+        instance_name!(self.store, entity, TaskExecutor, Network, Gpu)
     }
 }
 
@@ -328,24 +290,26 @@ impl SimulatorModel {
             .ok_or_else(|| SimulatorError::InvalidTypeName(name.to_owned()).into())
     }
 
-    pub(crate) fn parent_id(&self, id: Uuid) -> Option<Uuid> {
-        self.tree_entities.get(&id).and_then(|(_, parent)| *parent)
+    pub(crate) fn parent_id(&self, entity: SimulatorEntityId) -> Option<Uuid> {
+        self.tree_entities
+            .get(&entity.uuid())
+            .and_then(|(_, parent)| *parent)
     }
 
-    pub(crate) fn resources(&self) -> impl Iterator<Item = (Uuid, &'static str)> + '_ {
+    pub(crate) fn resources(&self) -> impl Iterator<Item = SimulatorEntityId> + '_ {
         self.tree_entities
-            .iter()
-            .map(|(&id, (entity, _))| (id, entity.type_name()))
-            .filter(|(_, name)| self.resource_types.contains_key(name))
+            .values()
+            .map(|&(entity, _)| entity)
+            .filter(|entity| self.resource_types.contains_key(entity.type_name()))
     }
 
-    pub(crate) fn resource_groups(&self) -> impl Iterator<Item = (Uuid, &'static str)> + '_ {
+    pub(crate) fn resource_groups(&self) -> impl Iterator<Item = SimulatorEntityId> + '_ {
         self.tree_entities
-            .iter()
-            .filter_map(|(&id, (entity, _))| match entity {
+            .values()
+            .filter_map(|&(entity, _)| match entity {
                 SimulatorEntityId::TaskExecutor(_)
                 | SimulatorEntityId::Network(_)
-                | SimulatorEntityId::Gpu(_) => Some((id, entity.type_name())),
+                | SimulatorEntityId::Gpu(_) => Some(entity),
                 _ => None,
             })
     }
@@ -356,31 +320,26 @@ impl SimulatorModel {
         name: &str,
         visible: Option<&HashSet<Uuid>>,
     ) -> AnalyzerResult<HashSet<Uuid>> {
-        if !self.tree_entities.contains_key(&root)
-            || visible.is_some_and(|ids| !ids.contains(&root))
-        {
-            return Err(AnalyzerError::InvalidId(root));
-        }
+        let is_visible = |id: Uuid| visible.is_none_or(|ids| ids.contains(&id));
+        let &(root, _) = self
+            .tree_entities
+            .get(&root)
+            .filter(|_| is_visible(root))
+            .ok_or(AnalyzerError::InvalidId(root))?;
         let mut resources = HashSet::default();
         if !self.resource_types.contains_key(name) {
             return Ok(resources);
         }
-        let mut pending = vec![root];
-        while let Some(id) = pending.pop() {
-            if self
-                .tree_entities
-                .get(&id)
-                .is_some_and(|(entity, _)| entity.type_name() == name)
-            {
+        schema::walk_tree(&self.ref_tree, root, |entity, depth| {
+            let id = entity.uuid();
+            if depth > 0 && !is_visible(id) {
+                return false;
+            }
+            if entity.type_name() == name {
                 resources.insert(id);
             }
-            pending.extend(
-                self.ref_tree
-                    .children(id)
-                    .map_err(quent_analyzer::Error::from)?
-                    .filter(|child| visible.is_none_or(|ids| ids.contains(child))),
-            );
-        }
+            true
+        })?;
         Ok(resources)
     }
 

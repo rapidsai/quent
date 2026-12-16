@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use quent_analyzer::EntityHandle;
+use quent_analyzer::{EntityHandle, entity::Id};
 use quent_query_engine_analyzer::{AnalyzerResult, QueryEngineModel, plan_tree::PlanTree};
 use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 use uuid::Uuid;
@@ -30,10 +30,13 @@ pub(crate) struct SimulatorModelQueryView<'a> {
 }
 
 impl<'a> SimulatorModelQueryView<'a> {
-    pub(crate) fn try_new(model: &'a SimulatorModel, query_id: Uuid) -> AnalyzerResult<Self> {
+    pub(crate) fn try_new(
+        model: &'a SimulatorModel,
+        query_id: Id<schema::Query>,
+    ) -> AnalyzerResult<Self> {
         let engine = model.engine()?;
-        let query = model.lookup::<schema::Query>(query_id)?;
-        let plan_tree = model.plan_tree(query_id)?;
+        let query = model.lookup(query_id)?;
+        let plan_tree = model.plan_tree(query_id.uuid())?;
         let mut plans = HashMap::default();
         let mut workers = HashMap::default();
         let mut operators = HashMap::default();
@@ -75,22 +78,22 @@ impl<'a> SimulatorModelQueryView<'a> {
 
         let resource_group_ids: HashSet<_> = model
             .resource_groups()
-            .map(|(id, _)| id)
-            .filter(|&id| {
+            .filter(|&group| {
                 model
-                    .parent_id(id)
+                    .parent_id(group)
                     .is_some_and(|parent| query_engine_group_ids.contains(&parent))
             })
+            .map(schema::SimulatorEntityId::uuid)
             .collect();
-        let resources = model.resources().map(|(id, _)| id).filter(|&id| {
-            model.parent_id(id).is_some_and(|parent| {
+        let resources = model.resources().filter(|&resource| {
+            model.parent_id(resource).is_some_and(|parent| {
                 query_engine_group_ids.contains(&parent) || resource_group_ids.contains(&parent)
             })
         });
 
         let has_tasks = !task_ids.is_empty();
         let mut visible = task_ids;
-        visible.extend(resources);
+        visible.extend(resources.map(schema::SimulatorEntityId::uuid));
         visible.extend(resource_group_ids);
         visible.extend(query_engine_group_ids);
 
