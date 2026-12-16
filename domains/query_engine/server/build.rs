@@ -110,7 +110,7 @@ fn build_ui() -> Result<(), Box<dyn std::error::Error>> {
     quent_query_engine_ui_bindings::generate(&bindings_dir)?;
     run_pnpm(&["install", "--frozen-lockfile"])?;
     run_pnpm(&["bindings:format"])?;
-    run_pnpm(&["ci:build"])?;
+    run_pnpm(&["build:embedded"])?;
 
     Ok(())
 }
