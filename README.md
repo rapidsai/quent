@@ -116,9 +116,9 @@ for task in store.entities::<Task>()? {
 
 Recording named events with type-safe fields might resemble structured logging,
 but Quent goes beyond that through the concept of _semantic modules_. These are
-opt-in, composable, well-curated vertical slices of the performance analysis
-stack. They can add rules about events, shape the instrumentation API, influence
-how events are exported and analyzed, and provide UI, CLI, or MCP components.
+opt-in, composable, well-curated vertical slices of the analysis stack. They can
+add rules about events, shape the instrumentation API, influence how events are
+exported and analyzed, and provide UI, CLI, or MCP components.
 
 For example, the finite-state machine module lets you declare that an entity's
 events represent state transitions. The machine defines which transitions are
