@@ -20,15 +20,14 @@ use quent_instrumentation::EventCallback;
 
 /// Runs `emit` against a context recording each event's entity ID and
 /// timestamp, returning them once the exporter has drained.
-fn recorded_timestamps(emit: impl FnOnce(&Context<Demo>)) -> Vec<(Uuid, u64)> {
+fn recorded_timestamps(emit: impl FnOnce(Context<Demo>)) -> Vec<(Uuid, u64)> {
     let recorded = Arc::new(Mutex::new(Vec::new()));
     let sink = Arc::clone(&recorded);
     let context = Context::<Demo>::try_new(EventCallback::<DemoEvent>::new(move |event| {
         sink.lock().unwrap().push((event.id, event.timestamp));
     }))
     .unwrap();
-    emit(&context);
-    drop(context);
+    emit(context);
     Arc::try_unwrap(recorded).unwrap().into_inner().unwrap()
 }
 
@@ -44,6 +43,22 @@ fn timestamps_of(recorded: &[(Uuid, u64)], id: Uuid) -> Vec<u64> {
 fn instrumentation_exports_its_timestamp_clock() {
     let timestamp: quent_instrumentation::TimeUnixNanoSec = quent_instrumentation::timestamp();
     assert!(timestamp > 0);
+}
+
+#[test]
+fn handle_keeps_exporting_after_context_and_observer_drop() {
+    let recorded = recorded_timestamps(|context| {
+        let observer = context.observer::<Connection>();
+        let connection = observer.handle();
+        drop(context);
+        connection.transfer_at(1, 10, None).unwrap();
+        drop(observer);
+        connection.transfer_at(2, 20, None).unwrap();
+        drop(connection);
+    });
+
+    assert_eq!(recorded.len(), 2);
+    assert_eq!(timestamps_of(&recorded, recorded[0].0), [1, 2]);
 }
 
 #[test]

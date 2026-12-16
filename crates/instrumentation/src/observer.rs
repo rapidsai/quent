@@ -6,7 +6,6 @@
 use crate::context::Runtime;
 use quent_events::{Event, EventPayload};
 use quent_io::Exporter;
-use quent_time::TimeUnixNanoSec;
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -20,115 +19,12 @@ use tokio::task::JoinHandle;
 use tokio::time::{MissedTickBehavior, interval};
 use tokio_util::sync::CancellationToken;
 use tracing::warn;
-use uuid::Uuid;
-
-/// Wrapper around an optional channel sender.
-///
-/// When the inner sender is `None` (i.e. the noop exporter is selected), `send`
-/// is a no-op that avoids any channel or event-forwarding overhead. Active
-/// senders follow the transport's shutdown contract; see `PERFORMANCE.md`.
-pub struct EventSender<T> {
-    tx: Option<TransportSender<T>>,
-    /// Flag shared across clones to prevent potentially massive log spam from
-    /// subseQUENT sender errors after the first.
-    disable_error_log: Arc<AtomicBool>,
-}
 
 #[cfg(not(feature = "channel-per-thread"))]
 type TransportSender<T> = UnboundedSender<Event<T>>;
 
 #[cfg(feature = "channel-per-thread")]
-// The function pointer keeps the public sender methods callable for generic
-// `T`; construction proves `T: Send` once without adding a bound to callers.
-type SpscSend<T> = fn(&quent_channel::mpsc::Sender<Event<T>>, Event<T>) -> Result<(), Event<T>>;
-
-#[cfg(feature = "channel-per-thread")]
-struct TransportSender<T> {
-    tx: quent_channel::mpsc::Sender<Event<T>>,
-    send: SpscSend<T>,
-}
-
-#[cfg(feature = "channel-per-thread")]
-impl<T> Clone for TransportSender<T> {
-    fn clone(&self) -> Self {
-        Self {
-            tx: self.tx.clone(),
-            send: self.send,
-        }
-    }
-}
-
-#[cfg(feature = "channel-per-thread")]
-impl<T> TransportSender<T> {
-    fn send(&self, event: Event<T>) -> Result<(), Event<T>> {
-        (self.send)(&self.tx, event)
-    }
-}
-
-#[cfg(feature = "channel-per-thread")]
-fn send_spsc<T: Send + 'static>(
-    tx: &quent_channel::mpsc::Sender<Event<T>>,
-    event: Event<T>,
-) -> Result<(), Event<T>> {
-    tx.send(event)
-}
-
-impl<T> std::fmt::Debug for EventSender<T> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct(&format!("EventSender<{}>", std::any::type_name::<T>()))
-            .field("tx", &self.tx.as_ref().map(|_| ".."))
-            .field("disable_error_log", &self.disable_error_log)
-            .finish()
-    }
-}
-
-impl<T> Clone for EventSender<T> {
-    fn clone(&self) -> Self {
-        Self {
-            tx: self.tx.clone(),
-            disable_error_log: Arc::clone(&self.disable_error_log),
-        }
-    }
-}
-
-impl<T> EventSender<T> {
-    /// Returns a noop sender that silently drops all events.
-    pub fn noop() -> Self {
-        Self {
-            tx: None,
-            disable_error_log: Arc::new(AtomicBool::new(true)),
-        }
-    }
-
-    pub fn send(&self, event: Event<T>) {
-        self.send_with(event, std::convert::identity);
-    }
-
-    fn send_with<P>(&self, payload: P, make_event: impl FnOnce(P) -> Event<T>) {
-        if let Some(tx) = &self.tx
-            && tx.send(make_event(payload)).is_err()
-            && !self.disable_error_log.swap(true, Ordering::Relaxed)
-        {
-            tracing::error!("unable to send event, suppressing further errors");
-        }
-    }
-
-    /// Emit an event, converting it into the target type via `Into`.
-    pub fn emit(&self, id: Uuid, event: impl Into<T>) {
-        let event = event.into();
-        self.send_with(event, |event| Event::new_now(id, event));
-    }
-
-    /// Emit an event with a caller-supplied timestamp, converting it into the
-    /// target type via `Into`.
-    ///
-    /// The timestamp is stored unchanged and must satisfy the
-    /// [`TimeUnixNanoSec`] caller contract.
-    pub fn emit_at(&self, id: Uuid, timestamp: TimeUnixNanoSec, event: impl Into<T>) {
-        let event = event.into();
-        self.send_with(event, |event| Event::new(id, timestamp, event));
-    }
-}
+type TransportSender<T> = quent_channel::mpsc::Sender<Event<T>>;
 
 /// Backs an entity observer with event forwarding and exporter lifecycle management.
 ///
@@ -141,7 +37,9 @@ impl<T> EventSender<T> {
 #[doc(hidden)]
 pub struct ObserverInner<T> {
     /// Queues events for export, or discards them for a no-op observer.
-    events_sender: EventSender<T>,
+    tx: Option<TransportSender<T>>,
+    /// Suppresses repeated send errors across all handles.
+    disable_error_log: AtomicBool,
     /// Signals the forwarder to drain queued events and shut down the exporter.
     cancellation_token: CancellationToken,
     /// Joined on drop to wait for export and shutdown.
@@ -159,31 +57,29 @@ impl<T> ObserverInner<T> {
     /// resources whatsoever.
     pub fn noop() -> Self {
         Self {
-            events_sender: EventSender::noop(),
+            tx: None,
+            disable_error_log: AtomicBool::new(true),
             cancellation_token: CancellationToken::new(),
             forwarder_handle: None,
             runtime: None,
         }
     }
+}
 
+impl<T: Send + 'static> ObserverInner<T> {
     /// Send a pre-built event into this stream.
     pub fn send(&self, event: Event<T>) {
-        self.events_sender.send(event);
+        self.send_with(event, std::convert::identity);
     }
 
     /// Calls `make_event` once and sends the result unless this observer is a no-op.
     pub fn send_with<P>(&self, payload: P, make_event: impl FnOnce(P) -> Event<T>) {
-        self.events_sender.send_with(payload, make_event);
-    }
-
-    /// A cloned [`EventSender`] feeding this pipeline.
-    ///
-    /// Lets a `'static` producer emit into the pipeline while the caller keeps
-    /// ownership (and still flushes on drop). The sender does not keep the
-    /// pipeline alive; sends after it is dropped are discarded. The SPSC
-    /// transport may detect disconnection only at a segment switch.
-    pub fn sender(&self) -> EventSender<T> {
-        self.events_sender.clone()
+        if let Some(tx) = &self.tx
+            && tx.send(make_event(payload)).is_err()
+            && !self.disable_error_log.swap(true, Ordering::Relaxed)
+        {
+            tracing::error!("unable to send event, suppressing further errors");
+        }
     }
 }
 
@@ -227,11 +123,6 @@ where
     let (events_sender, mut events_receiver) = unbounded_channel();
     #[cfg(feature = "channel-per-thread")]
     let (events_sender, mut events_receiver) = quent_channel::mpsc::unbounded_channel();
-    #[cfg(feature = "channel-per-thread")]
-    let events_sender = TransportSender {
-        tx: events_sender,
-        send: send_spsc::<T>,
-    };
 
     let forwarder_handle = runtime.handle().spawn(async move {
         #[cfg(not(feature = "channel-per-thread"))]
@@ -245,10 +136,8 @@ where
     });
 
     ObserverInner {
-        events_sender: EventSender {
-            tx: Some(events_sender),
-            disable_error_log: Arc::new(AtomicBool::new(false)),
-        },
+        tx: Some(events_sender),
+        disable_error_log: AtomicBool::new(false),
         cancellation_token,
         forwarder_handle: Some(forwarder_handle),
         runtime: Some(Arc::clone(runtime)),
@@ -352,6 +241,8 @@ mod tests {
     use std::sync::Mutex;
 
     use quent_io::{ExporterProvider, ExporterResult};
+    use quent_time::TimeUnixNanoSec;
+    use uuid::Uuid;
 
     struct TestEvent;
     impl EventPayload for TestEvent {
@@ -361,7 +252,7 @@ mod tests {
     #[test]
     fn noop_observer_holds_no_sender_and_discards_events() {
         let observer = ObserverInner::<TestEvent>::noop();
-        assert!(observer.events_sender.tx.is_none());
+        assert!(observer.tx.is_none());
         observer.send_with(TestEvent, |_| panic!("no-op observer constructed an event"));
     }
 
@@ -371,9 +262,15 @@ mod tests {
         const NAME: &'static str = "SequenceEvent";
     }
 
-    struct RecordingProvider(Arc<Mutex<Vec<usize>>>);
+    #[derive(Default)]
+    struct Recording {
+        values: Vec<usize>,
+        counts_at_shutdown: Vec<usize>,
+    }
 
-    struct RecordingExporter(Arc<Mutex<Vec<usize>>>);
+    struct RecordingProvider(Arc<Mutex<Recording>>);
+
+    struct RecordingExporter(Arc<Mutex<Recording>>);
 
     #[async_trait::async_trait]
     impl ExporterProvider<SequenceEvent> for RecordingProvider {
@@ -388,11 +285,15 @@ mod tests {
     #[async_trait::async_trait]
     impl Exporter<SequenceEvent> for RecordingExporter {
         async fn push(&mut self, event: Event<SequenceEvent>) -> ExporterResult<()> {
-            self.0.lock().unwrap().push(event.data.0);
+            self.0.lock().unwrap().values.push(event.data.0);
             Ok(())
         }
 
         async fn shutdown(self: Box<Self>) -> ExporterResult<()> {
+            tokio::task::yield_now().await;
+            let mut recording = self.0.lock().unwrap();
+            let count = recording.values.len();
+            recording.counts_at_shutdown.push(count);
             Ok(())
         }
     }
@@ -424,7 +325,7 @@ mod tests {
     }
 
     #[test]
-    fn emit_at_preserves_caller_supplied_timestamp() {
+    fn send_with_preserves_caller_supplied_timestamp() {
         let recorded = Arc::new(Mutex::new(Vec::new()));
         let provider = TimestampRecordingProvider(Arc::clone(&recorded));
         let context = crate::ContextInner::try_new(Uuid::now_v7()).unwrap();
@@ -432,9 +333,9 @@ mod tests {
             .block_on(async { context.observer::<TestEvent>(&provider).await })
             .unwrap();
 
-        observer
-            .sender()
-            .emit_at(Uuid::now_v7(), 123_456_789, TestEvent);
+        observer.send_with(TestEvent, |event| {
+            Event::new(Uuid::now_v7(), 123_456_789, event)
+        });
         drop(observer);
 
         assert_eq!(*recorded.lock().unwrap(), vec![123_456_789]);
@@ -460,7 +361,7 @@ mod tests {
                             .is_ok()
                     );
                 }
-                let recorded = Arc::new(Mutex::new(Vec::new()));
+                let recorded = Arc::new(Mutex::new(Recording::default()));
                 let mut exporter: Box<dyn Exporter<SequenceEvent>> =
                     Box::new(RecordingExporter(Arc::clone(&recorded)));
                 let cancellation = CancellationToken::new();
@@ -471,7 +372,7 @@ mod tests {
                     let recorded = Arc::clone(&recorded);
                     let cancellation = cancellation.clone();
                     async move {
-                        let exported = recorded.lock().unwrap().len();
+                        let exported = recorded.lock().unwrap().values.len();
                         cancellation.cancel();
                         exported
                     }
@@ -488,44 +389,52 @@ mod tests {
                     observed > 0 && observed < EVENTS,
                     "other task ran after {observed} events"
                 );
-                assert_eq!(*recorded.lock().unwrap(), (0..EVENTS).collect::<Vec<_>>());
+                assert_eq!(
+                    recorded.lock().unwrap().values,
+                    (0..EVENTS).collect::<Vec<_>>()
+                );
             });
         }
     }
 
     #[test]
-    fn final_owner_drop_exports_all_completed_sends() {
+    fn final_owner_drop_drains_all_events_then_finishes_shutdown_once() {
         const THREADS: usize = 4;
         const PER_THREAD: usize = 1_000;
 
-        let recorded = Arc::new(Mutex::new(Vec::new()));
+        let recorded = Arc::new(Mutex::new(Recording::default()));
         let provider = RecordingProvider(Arc::clone(&recorded));
         let context = crate::ContextInner::try_new(Uuid::now_v7()).unwrap();
         let observer = context
             .block_on(async { context.observer::<SequenceEvent>(&provider).await })
             .unwrap();
-        let sender = observer.sender();
-        let mut workers = Vec::new();
-        for thread in 0..THREADS {
-            let sender = sender.clone();
-            workers.push(std::thread::spawn(move || {
-                for index in 0..PER_THREAD {
-                    sender.send(Event::new_now(
-                        Uuid::nil(),
-                        SequenceEvent(thread * PER_THREAD + index),
-                    ));
-                }
-            }));
-        }
-        for worker in workers {
-            worker.join().unwrap();
-        }
+        let sender = observer.tx.clone().unwrap();
+        std::thread::scope(|scope| {
+            let observer = &observer;
+            for thread in 0..THREADS {
+                scope.spawn(move || {
+                    for index in 0..PER_THREAD {
+                        observer.send(Event::new_now(
+                            Uuid::nil(),
+                            SequenceEvent(thread * PER_THREAD + index),
+                        ));
+                    }
+                });
+            }
+        });
+        assert!(recorded.lock().unwrap().counts_at_shutdown.is_empty());
         drop(observer);
 
-        let mut values = recorded.lock().unwrap().clone();
-        values.sort_unstable();
-        assert_eq!(values, (0..THREADS * PER_THREAD).collect::<Vec<_>>());
-        sender.send(Event::new_now(Uuid::nil(), SequenceEvent(usize::MAX)));
-        assert_eq!(recorded.lock().unwrap().len(), THREADS * PER_THREAD);
+        {
+            let mut recording = recorded.lock().unwrap();
+            assert_eq!(recording.counts_at_shutdown, [THREADS * PER_THREAD]);
+            recording.values.sort_unstable();
+            assert_eq!(
+                recording.values,
+                (0..THREADS * PER_THREAD).collect::<Vec<_>>()
+            );
+        }
+        let _ = sender.send(Event::new_now(Uuid::nil(), SequenceEvent(usize::MAX)));
+        assert_eq!(recorded.lock().unwrap().values.len(), THREADS * PER_THREAD);
     }
 }
