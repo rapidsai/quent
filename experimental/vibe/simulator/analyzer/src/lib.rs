@@ -13,7 +13,7 @@ use quent_query_engine_ui::{
     DataFlowTimelineBinned, OperatorFilter, QueryBundle, QueryEntities, QueryFilter,
 };
 use quent_ui::{
-    fsm::{FiniteStateMachine, FsmTypeSelection},
+    fsm::FiniteStateMachine,
     quantity::{CapacityKind, QuantitySpec},
     resource::{Resource, ResourceGroup, ResourceTypePresentation},
     timeline::{
@@ -46,7 +46,8 @@ use quent_dynamic_attributes::DynamicValue;
 use quent_query_engine_analyzer::{AnalyzerError, AnalyzerResult};
 use quent_resource::analysis::categorical::{CategoricalKey, CategoricalTimelineBuilder};
 use quent_resource::analysis::{
-    ResourceTimeline, ResourceTimelineBuilder, ResourceTimelineByKey, ResourceTimelineByKeyBuilder,
+    CapacityDecl, ResourceTimeline, ResourceTimelineBuilder, ResourceTimelineByKey,
+    ResourceTimelineByKeyBuilder,
 };
 use quent_time::{SpanNanoSec, TimeNanoSec, TimeUnixNanoSec, to_nanosecs, to_secs};
 use uuid::Uuid;
@@ -103,7 +104,6 @@ const SECOND_OPERATOR_STATISTICS: &[&str] = &[
 ];
 /// Data-flow dimension key for states that hold no memory resource.
 const DIMENSION_NONE: &str = "none";
-const MEMORY_TYPE_NAMES: &[&str] = &["host_memory", "gpu_memory"];
 
 fn operator_statistic_quantity(name: &str) -> Option<&'static str> {
     BYTE_OPERATOR_STATISTICS
@@ -416,51 +416,23 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                 ))
             })
             .collect::<AnalyzerResult<_>>()?;
-        let resource_types = [
-            ("host_memory", schema::HostMemoryEvent::NAME, QUANTITY_BYTES),
-            ("storage", schema::StorageEvent::NAME, QUANTITY_BYTES),
-            ("gpu_memory", schema::GpuMemoryEvent::NAME, QUANTITY_BYTES),
-            (
-                "task_executor_thread",
-                schema::TaskExecutorThreadEvent::NAME,
-                "unit",
-            ),
-            (
-                "storage_channel",
-                schema::StorageChannelEvent::NAME,
-                QUANTITY_BYTES,
-            ),
-            (
-                "pcie_channel",
-                schema::PcieChannelEvent::NAME,
-                QUANTITY_BYTES,
-            ),
-            (
-                "network_channel",
-                schema::NetworkChannelEvent::NAME,
-                QUANTITY_BYTES,
-            ),
-        ]
-        .into_iter()
-        .map(|(key, schema_path, quantity)| {
-            let resource_type = &self.model.resource_types[key];
-            (
-                key.to_owned(),
-                ResourceTypePresentation {
-                    schema_path: schema_path.to_owned(),
-                    capacity_quantities: [(quantity.to_owned(), quantity.to_owned())].into(),
-                    display_order: std::iter::once(FsmTypeSelection::All)
-                        .chain(
-                            resource_type
-                                .used_by()
-                                .iter()
-                                .map(|name| FsmTypeSelection::Type(name.to_string())),
-                        )
+        let resource_types = self
+            .model
+            .resource_types
+            .iter()
+            .map(|(&name, capacities)| {
+                let presentation = ResourceTypePresentation {
+                    schema_path: name.to_owned(),
+                    // The simulator uses capacity names as UI quantity keys.
+                    capacity_quantities: capacities
+                        .iter()
+                        .map(|capacity| (capacity.name.to_owned(), capacity.name.to_owned()))
                         .collect(),
-                },
-            )
-        })
-        .collect();
+                    display_order: self.model.fsm_display_order([name]),
+                };
+                (name.to_owned(), presentation)
+            })
+            .collect();
         let resource_groups = self
             .model
             .resource_groups()
@@ -489,7 +461,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
 
         let recorded_fsm_paths = view
             .has_tasks
-            .then(|| schema::TaskEvent::NAME.to_owned())
+            .then(|| Task::TYPE_NAME.to_owned())
             .into_iter()
             .collect();
 
@@ -589,14 +561,14 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
 
         match request.entry {
             TimelineRequest::Resource(req) => {
-                let resource_type = self.model.resource_type_of(req.resource_id)?;
+                let capacities = self.model.resource_capacities_of(req.resource_id)?;
                 let long_entities_threshold = req.long_entities_threshold_s.map(to_nanosecs);
                 let operator_ids: HashSet<Uuid> =
                     req.application.operator_ids.into_iter().collect();
 
                 if req.entity_filter.entity_type_name.is_some() {
                     let mut builder = ResourceTimelineByKeyBuilder::try_new(
-                        resource_type.capacities,
+                        capacities,
                         config,
                         long_entities_threshold,
                     )?;
@@ -612,7 +584,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                     })
                 } else {
                     let mut builder = ResourceTimelineBuilder::try_new(
-                        resource_type.capacities,
+                        capacities,
                         config,
                         long_entities_threshold,
                     )?;
@@ -636,18 +608,18 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                 }
             }
             TimelineRequest::ResourceGroup(req) => {
-                let resource_type = self.model.resource_type(&req.resource_type_name)?;
+                let capacities = self.model.resource_capacities(&req.resource_type_name)?;
                 let long_entities_threshold = req.long_entities_threshold_s.map(to_nanosecs);
 
                 let resource_ids = self.model.resource_ids_of_type(
                     req.resource_group_id,
-                    resource_type.name,
+                    &req.resource_type_name,
                     None,
                 )?;
 
                 if req.entity_filter.entity_type_name.is_some() {
                     let mut builder = ResourceTimelineByKeyBuilder::try_new(
-                        resource_type.capacities,
+                        capacities,
                         config,
                         long_entities_threshold,
                     )?;
@@ -666,7 +638,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                     })
                 } else {
                     let mut builder = ResourceTimelineBuilder::try_new(
-                        resource_type.capacities,
+                        capacities,
                         config,
                         long_entities_threshold,
                     )?;
@@ -712,7 +684,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         for (entry_id, entry) in request.entries {
             let entry_config = entry.config().try_into_binned_span(epoch)?;
             let BulkEntryPrep {
-                resource_type,
+                capacities,
                 resource_id_filter,
                 entity_filter,
                 operator_ids,
@@ -722,7 +694,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                 per_state_builders.push(PerStateEntry {
                     entry_id,
                     builder: ResourceTimelineByKeyBuilder::try_new(
-                        resource_type.capacities,
+                        capacities,
                         entry_config,
                         long_entities_threshold,
                     )?,
@@ -733,7 +705,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                 plain_builders.push(PlainEntry {
                     entry_id,
                     builder: ResourceTimelineBuilder::try_new(
-                        resource_type.capacities,
+                        capacities,
                         entry_config,
                         long_entities_threshold,
                     )?,
@@ -868,7 +840,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         // Per-entry prep runs once; the builders for that entry's N configs all share it.
         for (entry_id, entry) in &request.entries {
             let BulkEntryPrep {
-                resource_type,
+                capacities,
                 resource_id_filter,
                 entity_filter,
                 operator_ids,
@@ -886,7 +858,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                         entry_id: entry_id.clone(),
                         config_idx,
                         builder: ResourceTimelineByKeyBuilder::try_new(
-                            resource_type.capacities,
+                            capacities,
                             entry_config,
                             long_entities_threshold,
                         )?,
@@ -898,7 +870,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                         entry_id: entry_id.clone(),
                         config_idx,
                         builder: ResourceTimelineBuilder::try_new(
-                            resource_type.capacities,
+                            capacities,
                             entry_config,
                             long_entities_threshold,
                         )?,
@@ -1069,7 +1041,12 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         let memory_names: HashMap<Uuid, String> = self
             .model
             .resources()
-            .filter(|&(_, name)| MEMORY_TYPE_NAMES.contains(&name))
+            .filter(|&(_, name)| {
+                matches!(
+                    name,
+                    schema::HostMemoryEvent::NAME | schema::GpuMemoryEvent::NAME
+                )
+            })
             .filter_map(|(id, _)| {
                 self.model
                     .resource_instance_name(id)
@@ -1239,33 +1216,33 @@ impl SimulatorUiAnalyzer {
     }
 
     /// Given a TimelineRequest figure out what are:
-    /// - The resource_type
+    /// - The resource capacities
     /// - For groups, the set of resources to aggregate for.
     /// - Whether this is a request to split out usage per state.
     /// - What operator ID filter to apply.
     /// - What the threshold is for long entities.
-    fn try_prepare_bulk_entry<'a>(
-        &'a self,
+    fn try_prepare_bulk_entry(
+        &self,
         request: TimelineRequest<OperatorFilter>,
         visible: &HashSet<Uuid>,
-    ) -> AnalyzerResult<BulkEntryPrep<'a>> {
+    ) -> AnalyzerResult<BulkEntryPrep> {
         Ok(match request {
             TimelineRequest::Resource(r) => BulkEntryPrep {
-                resource_type: self.model.resource_type_of(r.resource_id)?,
+                capacities: self.model.resource_capacities_of(r.resource_id)?,
                 resource_id_filter: [r.resource_id].into_iter().collect(),
                 entity_filter: r.entity_filter,
                 operator_ids: r.application.operator_ids.into_iter().collect(),
                 long_entities_threshold: r.long_entities_threshold_s.map(to_nanosecs),
             },
             TimelineRequest::ResourceGroup(rg) => {
-                let resource_type = self.model.resource_type(&rg.resource_type_name)?;
+                let capacities = self.model.resource_capacities(&rg.resource_type_name)?;
                 let resource_ids = self.model.resource_ids_of_type(
                     rg.resource_group_id,
-                    resource_type.name,
+                    &rg.resource_type_name,
                     Some(visible),
                 )?;
                 BulkEntryPrep {
-                    resource_type,
+                    capacities,
                     resource_id_filter: resource_ids,
                     entity_filter: rg.entity_filter,
                     operator_ids: rg.app_params.operator_ids.into_iter().collect(),
@@ -1360,8 +1337,8 @@ impl SimulatorUiAnalyzer {
 }
 
 /// Helper struct to build bulk timeline responses.
-struct BulkEntryPrep<'a> {
-    resource_type: &'a crate::model::ResourceType,
+struct BulkEntryPrep {
+    capacities: &'static [CapacityDecl],
     resource_id_filter: HashSet<Uuid>,
     entity_filter: EntityFilter,
     operator_ids: HashSet<Uuid>,

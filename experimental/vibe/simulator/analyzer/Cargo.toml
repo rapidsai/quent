@@ -5,12 +5,14 @@ edition.workspace =  true
 publish.workspace = true
 
 [dependencies]
+indexmap.workspace = true
 quent-dynamic-attributes = { path = "../../../../crates/dynamic-attributes" }
 quent-events = { workspace = true, features = ["serde"] }
 quent-query-engine-analyzer = { path = "../../../../domains/query_engine/analyzer" }
 quent-query-engine-ui = { path = "../../../../domains/query_engine/ui" }
 quent-analyzer = { path = "../../../../crates/analyzer", default-features = false, features = ["serde"] }
 quent-resource = { path = "../../../../crates/resource", features = ["analysis"] }
+quent-schema.workspace = true
 quent-time = { path = "../../../../crates/time" }
 quent-ui = { path = "../../../../crates/ui" }
 rustc-hash.workspace = true

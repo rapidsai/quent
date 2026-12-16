@@ -204,7 +204,7 @@ fn scope_restricts_to_the_resources_tasks() {
 
     let group = EntityScope::ResourceGroup {
         resource_group_id: fixed::WORKER_1,
-        resource_type_name: "host_memory".to_owned(),
+        resource_type_name: "HostMemory".to_owned(),
     };
     let resp = analyzer
         .list_entities(request_scoped(Some(group), None, None))

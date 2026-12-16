@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use std::collections::BTreeSet;
-
 use crate::error::SimulatorError;
 
+use indexmap::IndexMap;
 use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 
 use crate::schema::{
@@ -18,9 +17,15 @@ use quent_analyzer::{
     EntityHandle,
     entity::{EntityStore, Id, native::NativeEntity},
 };
+use quent_events::{EventModel, EventPayload};
 use quent_query_engine_analyzer::QueryEngineModel;
 use quent_query_engine_analyzer::{AnalyzerError, AnalyzerResult};
 use quent_query_engine_ui::EntityRef;
+use quent_resource::{
+    Resource,
+    analysis::{CapacityDecl, ResourceMarker},
+};
+use quent_schema::DataType;
 use quent_time::span::SpanUnixNanoSec;
 use quent_ui::{
     entities::request::EntityScope,
@@ -36,75 +41,74 @@ use crate::{
     view::SimulatorModelQueryView,
 };
 
-const RESOURCE_TYPE_DISPLAY_ORDER: [&str; 7] = [
-    "task_executor_thread",
-    "host_memory",
-    "gpu_memory",
-    "network_channel",
-    "pcie_channel",
-    "storage_channel",
-    "storage",
-];
-
-fn resource_type_name(entity: SimulatorEntityId) -> Option<&'static str> {
-    Some(match entity {
-        SimulatorEntityId::HostMemory(_) => "host_memory",
-        SimulatorEntityId::Storage(_) => "storage",
-        SimulatorEntityId::GpuMemory(_) => "gpu_memory",
-        SimulatorEntityId::TaskExecutorThread(_) => "task_executor_thread",
-        SimulatorEntityId::StorageChannel(_) => "storage_channel",
-        SimulatorEntityId::PcieChannel(_) => "pcie_channel",
-        SimulatorEntityId::NetworkChannel(_) => "network_channel",
-        _ => return None,
-    })
+fn resource<E: ResourceMarker>() -> (&'static str, &'static [CapacityDecl]) {
+    (E::Payload::NAME, E::CAPACITIES)
 }
 
-fn derive_resource_scope_types(
-    model: &SimulatorModel,
-) -> AnalyzerResult<HashMap<String, ResourceGroupTypeDecl>> {
-    let mut declarations = HashMap::<_, (Vec<FsmTypeSelection>, BTreeSet<String>)>::default();
+fn task_resources() -> AnalyzerResult<HashSet<String>> {
+    let schema = schema::Simulator::schema();
+    let task = schema
+        .entities()
+        .find(|entity| entity.path() == Task::TYPE_NAME)
+        .ok_or(SimulatorError::BrokenImpl(
+            "missing Task in simulator schema",
+        ))?;
+    let mut resources = HashSet::default();
+    for field in task.events().flat_map(|event| event.fields()) {
+        let mut ty = field.ty();
+        while let DataType::Option(inner)
+        | DataType::List(inner)
+        | DataType::EntityRef {
+            data: Some(inner), ..
+        } = ty
+        {
+            ty = inner;
+        }
+        if let DataType::Record(path) = ty
+            && let Some(record) = schema.record(path)
+            && let Some(Resource::Usage { resource }) =
+                Resource::try_from_annotations(record.annotations())
+                    .map_err(AnalyzerError::Validation)?
+        {
+            resources.insert(resource.to_string());
+        }
+    }
+    Ok(resources)
+}
+
+fn derive_resource_scope_types(model: &SimulatorModel) -> HashMap<String, ResourceGroupTypeDecl> {
+    let mut declarations = HashMap::<_, HashSet<&str>>::default();
     for (resource_id, resource_name) in model.resources() {
-        let resource_type = model.resource_type(resource_name)?;
         let mut parent = model.parent_id(resource_id);
         while let Some(parent_id) = parent {
             let (entity, next_parent) = model.tree_entities[&parent_id];
             parent = next_parent;
-            if resource_type_name(entity).is_some() {
-                continue;
-            }
-
-            let (used_by, contains) = declarations.entry(entity.type_name()).or_default();
-            if contains.insert(resource_name.to_owned()) {
-                for &entity_type in &resource_type.used_by {
-                    let entity_type = FsmTypeSelection::Type(entity_type.to_owned());
-                    if !used_by.contains(&entity_type) {
-                        used_by.push(entity_type);
-                    }
-                }
+            if !model.resource_types.contains_key(entity.type_name()) {
+                declarations
+                    .entry(entity.type_name())
+                    .or_default()
+                    .insert(resource_name);
             }
         }
     }
 
-    Ok(declarations
+    declarations
         .into_iter()
-        .map(|(name, (used_by_entity_types, contains_resource_types))| {
-            let mut resource_type_order: Vec<_> = contains_resource_types.into_iter().collect();
-            resource_type_order.sort_by_key(|name| {
-                RESOURCE_TYPE_DISPLAY_ORDER
-                    .iter()
-                    .position(|&resource_type| resource_type == name)
-                    .unwrap_or(usize::MAX)
-            });
+        .map(|(name, resource_names)| {
             let declaration = ResourceGroupTypeDecl {
                 name: name.to_owned(),
-                display_order: std::iter::once(FsmTypeSelection::All)
-                    .chain(used_by_entity_types)
+                display_order: model.fsm_display_order(resource_names.iter().copied()),
+                contains_resource_types: model
+                    .resource_types
+                    .keys()
+                    .copied()
+                    .filter(|&key| resource_names.contains(key))
+                    .map(str::to_owned)
                     .collect(),
-                contains_resource_types: resource_type_order,
             };
             (name.to_owned(), declaration)
         })
-        .collect())
+        .collect()
 }
 
 fn ui_entity_ref(entity: SimulatorEntityId) -> EntityRef {
@@ -133,26 +137,6 @@ fn ui_entity_ref(entity: SimulatorEntityId) -> EntityRef {
     }
 }
 
-pub(crate) struct ResourceType {
-    pub(crate) name: &'static str,
-    pub(crate) capacities: &'static [quent_analyzer::resource::CapacityDecl],
-    used_by: Vec<&'static str>,
-}
-
-impl ResourceType {
-    fn new<E: quent_analyzer::resource::ResourceMarker>(name: &'static str) -> Self {
-        Self {
-            name,
-            capacities: E::CAPACITIES,
-            used_by: Vec::new(),
-        }
-    }
-
-    pub(crate) fn used_by(&self) -> &[&'static str] {
-        &self.used_by
-    }
-}
-
 pub(crate) type OperatorView<'a> = Operator<&'a NativeEntity<schema::Operator>>;
 
 /// A model of the simulator engine.
@@ -162,7 +146,8 @@ pub struct SimulatorModel {
     pub(crate) ref_tree: RefTreeIndex,
     tree_entities: HashMap<Uuid, (SimulatorEntityId, Option<Uuid>)>,
     operator_spans: HashMap<Uuid, SpanUnixNanoSec>,
-    pub(crate) resource_types: HashMap<&'static str, ResourceType>,
+    pub(crate) resource_types: IndexMap<&'static str, &'static [CapacityDecl]>,
+    task_resources: HashSet<String>,
     pub(crate) resource_group_types: HashMap<String, ResourceGroupTypeDecl>,
 }
 
@@ -308,18 +293,38 @@ impl SimulatorModel {
 }
 
 impl SimulatorModel {
-    pub(crate) fn resource_type_of(&self, id: Uuid) -> AnalyzerResult<&ResourceType> {
+    pub(crate) fn fsm_display_order<'a>(
+        &self,
+        resources: impl IntoIterator<Item = &'a str>,
+    ) -> Vec<FsmTypeSelection> {
+        let mut order = vec![FsmTypeSelection::All];
+        if resources
+            .into_iter()
+            .any(|name| self.task_resources.contains(name))
+        {
+            order.push(FsmTypeSelection::Type(Task::TYPE_NAME.to_owned()));
+        }
+        order
+    }
+
+    pub(crate) fn resource_capacities_of(
+        &self,
+        id: Uuid,
+    ) -> AnalyzerResult<&'static [CapacityDecl]> {
         self.tree_entities
             .get(&id)
-            .and_then(|(entity, _)| {
-                resource_type_name(*entity).and_then(|name| self.resource_types.get(name))
-            })
+            .and_then(|(entity, _)| self.resource_types.get(entity.type_name()))
+            .copied()
             .ok_or(AnalyzerError::InvalidId(id))
     }
 
-    pub(crate) fn resource_type(&self, name: &str) -> AnalyzerResult<&ResourceType> {
+    pub(crate) fn resource_capacities(
+        &self,
+        name: &str,
+    ) -> AnalyzerResult<&'static [CapacityDecl]> {
         self.resource_types
             .get(name)
+            .copied()
             .ok_or_else(|| SimulatorError::InvalidTypeName(name.to_owned()).into())
     }
 
@@ -330,7 +335,8 @@ impl SimulatorModel {
     pub(crate) fn resources(&self) -> impl Iterator<Item = (Uuid, &'static str)> + '_ {
         self.tree_entities
             .iter()
-            .filter_map(|(&id, (entity, _))| resource_type_name(*entity).map(|name| (id, name)))
+            .map(|(&id, (entity, _))| (id, entity.type_name()))
+            .filter(|(_, name)| self.resource_types.contains_key(name))
     }
 
     pub(crate) fn resource_groups(&self) -> impl Iterator<Item = (Uuid, &'static str)> + '_ {
@@ -356,9 +362,16 @@ impl SimulatorModel {
             return Err(AnalyzerError::InvalidId(root));
         }
         let mut resources = HashSet::default();
+        if !self.resource_types.contains_key(name) {
+            return Ok(resources);
+        }
         let mut pending = vec![root];
         while let Some(id) = pending.pop() {
-            if self.resource_type_of(id).is_ok_and(|ty| ty.name == name) {
+            if self
+                .tree_entities
+                .get(&id)
+                .is_some_and(|(entity, _)| entity.type_name() == name)
+            {
                 resources.insert(id);
             }
             pending.extend(
@@ -374,7 +387,7 @@ impl SimulatorModel {
     pub(crate) fn resolve_scope(&self, scope: &EntityScope) -> AnalyzerResult<HashSet<Uuid>> {
         match scope {
             EntityScope::Resource { resource_id } => {
-                self.resource_type_of(*resource_id)?;
+                self.resource_capacities_of(*resource_id)?;
                 Ok([*resource_id].into_iter().collect())
             }
             EntityScope::ResourceGroup {
@@ -409,7 +422,7 @@ impl SimulatorModel {
             .children(id)
             .map_err(quent_analyzer::Error::from)?
             .filter(|child| visible.contains(child));
-        if resource_type_name(entity).is_some() {
+        if self.resource_types.contains_key(entity.type_name()) {
             if children.next().is_some() {
                 return Err(AnalyzerError::Validation(
                     "UI resource tree cannot represent a resource with children".to_owned(),
@@ -479,18 +492,17 @@ impl SimulatorModel {
         for query in store.entities::<schema::Query>()? {
             validate_fsm(query)?;
         }
+        // Declaration order determines the UI display order within each resource group.
         let resource_types = [
-            ResourceType::new::<schema::HostMemory>("host_memory"),
-            ResourceType::new::<schema::Storage>("storage"),
-            ResourceType::new::<schema::GpuMemory>("gpu_memory"),
-            ResourceType::new::<schema::TaskExecutorThread>("task_executor_thread"),
-            ResourceType::new::<schema::StorageChannel>("storage_channel"),
-            ResourceType::new::<schema::PcieChannel>("pcie_channel"),
-            ResourceType::new::<schema::NetworkChannel>("network_channel"),
+            resource::<schema::TaskExecutorThread>(),
+            resource::<schema::HostMemory>(),
+            resource::<schema::GpuMemory>(),
+            resource::<schema::NetworkChannel>(),
+            resource::<schema::PcieChannel>(),
+            resource::<schema::StorageChannel>(),
+            resource::<schema::Storage>(),
         ]
-        .into_iter()
-        .map(|declaration| (declaration.name, declaration))
-        .collect();
+        .into();
 
         let mut model = SimulatorModel {
             engine_id,
@@ -499,6 +511,7 @@ impl SimulatorModel {
             store,
             operator_spans: HashMap::default(),
             resource_types,
+            task_resources: task_resources()?,
             resource_group_types: HashMap::default(),
         };
 
@@ -506,15 +519,7 @@ impl SimulatorModel {
             validate_fsm(entity)?;
             let task = Task::new(entity);
             for (_, _, claim) in task.usages() {
-                let resource_type_name = model.resource_type_of(claim.resource_id)?.name;
-                let used_by = &mut model
-                    .resource_types
-                    .get_mut(resource_type_name)
-                    .ok_or_else(|| SimulatorError::InvalidTypeName(resource_type_name.to_owned()))?
-                    .used_by;
-                if used_by.is_empty() {
-                    used_by.push(Task::TYPE_NAME);
-                }
+                model.resource_capacities_of(claim.resource_id)?;
             }
             if let Some(operator_id) = task.operator_id()
                 && let Some(task_span) = task.active_span()
@@ -527,7 +532,7 @@ impl SimulatorModel {
             }
         }
 
-        model.resource_group_types = derive_resource_scope_types(&model)?;
+        model.resource_group_types = derive_resource_scope_types(&model);
         Ok(model)
     }
 }

@@ -3132,6 +3132,7 @@ dependencies = [
 name = "quent-simulator-analyzer"
 version = "0.2.0"
 dependencies = [
+ "indexmap",
  "quent-analyzer",
  "quent-analyzer-build",
  "quent-dynamic-attributes",
@@ -3140,6 +3141,7 @@ dependencies = [
  "quent-query-engine-analyzer",
  "quent-query-engine-ui",
  "quent-resource",
+ "quent-schema",
  "quent-time",
  "quent-ui",
  "quent-yaml",

@@ -20,7 +20,10 @@ use quent_simulator_analyzer::SimulatorUiAnalyzer;
 use quent_simulator_analyzer::schema::{Simulator, SimulatorEvent};
 use quent_simulator_fixed as fixed;
 use quent_simulator_instrumentation as instrumentation;
-use quent_ui::timeline::{categorical::CategoricalTimelineRequest, request::TimelineConfig};
+use quent_ui::{
+    fsm::FsmTypeSelection,
+    timeline::{categorical::CategoricalTimelineRequest, request::TimelineConfig},
+};
 
 type SimulatorContext = instrumentation::Context<instrumentation::Simulator>;
 
@@ -84,9 +87,19 @@ fn declares_states_dimensions_and_measures() {
 
     let bundle = analyzer.query_bundle(fixed::QUERY).unwrap();
     assert_eq!(bundle.entities.recorded_fsm_paths, ["Task"]);
+    let resources = &bundle.entities.resource_types;
+    assert_eq!(resources["HostMemory"].schema_path, "HostMemory");
     assert_eq!(
-        bundle.entities.resource_types["host_memory"].schema_path,
-        "HostMemory"
+        resources["HostMemory"].capacity_quantities["bytes"],
+        "bytes"
+    );
+    assert_eq!(
+        resources["TaskExecutorThread"].capacity_quantities["unit"],
+        "unit"
+    );
+    assert_eq!(
+        bundle.entities.resource_group_types["Engine"].contains_resource_types,
+        ["TaskExecutorThread", "HostMemory", "NetworkChannel"]
     );
     assert_eq!(result.decl.entity_type_name, "Task");
     assert_eq!(result.decl.dimension_name, "Data location");
@@ -111,6 +124,18 @@ fn declares_states_dimensions_and_measures() {
         ["tasks", "bytes"]
     );
     assert_eq!(result.config.num_bins, 7);
+}
+
+/// Task filters include optional claims even when the recording has no GPUs.
+#[test]
+fn task_filters_follow_declared_usages() {
+    let bundle = fixed_analyzer().query_bundle(fixed::QUERY).unwrap();
+    let resources = &bundle.entities.resource_types;
+    assert_eq!(
+        resources["GpuMemory"].display_order,
+        [FsmTypeSelection::All, FsmTypeSelection::Type("Task".into())]
+    );
+    assert_eq!(resources["Storage"].display_order, [FsmTypeSelection::All]);
 }
 
 #[test]
