@@ -76,12 +76,21 @@ fn task_resources() -> AnalyzerResult<HashSet<String>> {
     Ok(resources)
 }
 
+fn is_resource_group(entity: SimulatorEntityId) -> bool {
+    matches!(
+        entity,
+        SimulatorEntityId::TaskExecutor(_)
+            | SimulatorEntityId::Network(_)
+            | SimulatorEntityId::Gpu(_)
+    )
+}
+
 fn derive_resource_scope_types(model: &SimulatorModel) -> HashMap<String, ResourceGroupTypeDecl> {
     let mut declarations = HashMap::<_, HashSet<&str>>::default();
     for resource in model.resources() {
         let mut parent = model.parent_id(resource);
         while let Some(parent_id) = parent {
-            let (entity, next_parent) = model.tree_entities[&parent_id];
+            let (entity, next_parent) = model.resource_tree_entities[&parent_id];
             parent = next_parent;
             if !model.resource_types.contains_key(entity.type_name()) {
                 declarations
@@ -144,7 +153,7 @@ pub struct SimulatorModel {
     engine_id: Uuid,
     pub(crate) store: SimulatorStore,
     pub(crate) ref_tree: RefTreeIndex,
-    tree_entities: HashMap<Uuid, (SimulatorEntityId, Option<Uuid>)>,
+    resource_tree_entities: HashMap<Uuid, (SimulatorEntityId, Option<Uuid>)>,
     operator_spans: HashMap<Uuid, SpanUnixNanoSec>,
     pub(crate) resource_types: IndexMap<&'static str, &'static [CapacityDecl]>,
     task_resources: HashSet<String>,
@@ -273,7 +282,7 @@ impl SimulatorModel {
         &self,
         id: Uuid,
     ) -> AnalyzerResult<&'static [CapacityDecl]> {
-        self.tree_entities
+        self.resource_tree_entities
             .get(&id)
             .and_then(|(entity, _)| self.resource_types.get(entity.type_name()))
             .copied()
@@ -291,27 +300,23 @@ impl SimulatorModel {
     }
 
     pub(crate) fn parent_id(&self, entity: SimulatorEntityId) -> Option<Uuid> {
-        self.tree_entities
+        self.resource_tree_entities
             .get(&entity.uuid())
             .and_then(|(_, parent)| *parent)
     }
 
     pub(crate) fn resources(&self) -> impl Iterator<Item = SimulatorEntityId> + '_ {
-        self.tree_entities
+        self.resource_tree_entities
             .values()
             .map(|&(entity, _)| entity)
             .filter(|entity| self.resource_types.contains_key(entity.type_name()))
     }
 
     pub(crate) fn resource_groups(&self) -> impl Iterator<Item = SimulatorEntityId> + '_ {
-        self.tree_entities
+        self.resource_tree_entities
             .values()
-            .filter_map(|&(entity, _)| match entity {
-                SimulatorEntityId::TaskExecutor(_)
-                | SimulatorEntityId::Network(_)
-                | SimulatorEntityId::Gpu(_) => Some(entity),
-                _ => None,
-            })
+            .map(|&(entity, _)| entity)
+            .filter(|&entity| is_resource_group(entity))
     }
 
     pub(crate) fn resource_ids_of_type(
@@ -321,12 +326,18 @@ impl SimulatorModel {
         visible: Option<&HashSet<Uuid>>,
     ) -> AnalyzerResult<HashSet<Uuid>> {
         let is_visible = |id: Uuid| visible.is_none_or(|ids| ids.contains(&id));
-        let &(root, _) = self
-            .tree_entities
-            .get(&root)
-            .filter(|_| is_visible(root))
-            .ok_or(AnalyzerError::InvalidId(root))?;
+        if !is_visible(root) {
+            return Err(AnalyzerError::InvalidId(root));
+        }
         let mut resources = HashSet::default();
+        let Some(&(root, _)) = self.resource_tree_entities.get(&root) else {
+            // A valid entity outside the resource tree has no resources below it.
+            return self
+                .ref_tree
+                .children(root)
+                .map(|_| resources)
+                .map_err(|_| AnalyzerError::InvalidId(root));
+        };
         if !self.resource_types.contains_key(name) {
             return Ok(resources);
         }
@@ -375,7 +386,9 @@ impl SimulatorModel {
         id: Uuid,
         visible: &HashSet<Uuid>,
     ) -> AnalyzerResult<Option<ResourceTree<EntityRef>>> {
-        let entity = self.tree_entities[&id].0;
+        let Some(&(entity, _)) = self.resource_tree_entities.get(&id) else {
+            return Ok(None);
+        };
         let mut children = self
             .ref_tree
             .children(id)
@@ -429,20 +442,40 @@ impl SimulatorModel {
                 "Reference Tree must have the engine as its only root".to_owned(),
             ));
         }
-        let mut tree_entities = HashMap::default();
-        let mut ancestors = Vec::new();
+
+        // Declaration order determines the UI display order within each resource group.
+        let resource_types = IndexMap::from([
+            resource::<schema::TaskExecutorThread>(),
+            resource::<schema::HostMemory>(),
+            resource::<schema::GpuMemory>(),
+            resource::<schema::NetworkChannel>(),
+            resource::<schema::PcieChannel>(),
+            resource::<schema::StorageChannel>(),
+            resource::<schema::Storage>(),
+        ]);
+
+        let mut resource_tree_entities = HashMap::default();
+        let mut path = Vec::new();
+        let mut has_nil_id = false;
         schema::walk_tree(
             &ref_tree,
             SimulatorEntityId::Engine(Id::new(engine_id)),
             |entity, depth| {
-                ancestors.truncate(depth);
-                let id = entity.uuid();
-                tree_entities.insert(id, (entity, ancestors.last().copied()));
-                ancestors.push(id);
+                has_nil_id |= entity.uuid().is_nil();
+                path.truncate(depth);
+                path.push(entity);
+                if is_resource_group(entity) || resource_types.contains_key(entity.type_name()) {
+                    let mut parent = None;
+                    for &node in &path {
+                        let id = node.uuid();
+                        resource_tree_entities.entry(id).or_insert((node, parent));
+                        parent = Some(id);
+                    }
+                }
                 true
             },
         )?;
-        if tree_entities.contains_key(&Uuid::nil()) {
+        if has_nil_id {
             return Err(AnalyzerError::Validation(
                 "entity id cannot be nil".to_owned(),
             ));
@@ -451,22 +484,11 @@ impl SimulatorModel {
         for query in store.entities::<schema::Query>()? {
             validate_fsm(query)?;
         }
-        // Declaration order determines the UI display order within each resource group.
-        let resource_types = [
-            resource::<schema::TaskExecutorThread>(),
-            resource::<schema::HostMemory>(),
-            resource::<schema::GpuMemory>(),
-            resource::<schema::NetworkChannel>(),
-            resource::<schema::PcieChannel>(),
-            resource::<schema::StorageChannel>(),
-            resource::<schema::Storage>(),
-        ]
-        .into();
 
         let mut model = SimulatorModel {
             engine_id,
             ref_tree,
-            tree_entities,
+            resource_tree_entities,
             store,
             operator_spans: HashMap::default(),
             resource_types,
