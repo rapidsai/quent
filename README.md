@@ -53,9 +53,9 @@ and Python.
 
 ## Example
 
-Suppose your application runs things you call tasks, and you want to
-understand why they pause. This [schema](examples/readme/model.yaml) models a
-`Task` and defines three events to record at runtime.
+Suppose your application runs tasks, and you want to understand why they pause.
+This [schema](examples/readme/model.yaml) models a `Task` and defines three
+events to record at runtime.
 
 ```yaml
 quent: "0.2.0"
