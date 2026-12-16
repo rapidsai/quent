@@ -34,7 +34,6 @@ use quent_ui::{
 };
 use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 use std::collections::HashMap as StdHashMap;
-use std::sync::Arc;
 use tracing::debug;
 
 use quent_analyzer::EntityHandle;
@@ -47,7 +46,7 @@ use quent_query_engine_analyzer::{AnalyzerError, AnalyzerResult};
 use quent_resource::analysis::categorical::{CategoricalKey, CategoricalTimelineBuilder};
 use quent_resource::analysis::{
     CapacityDecl, ResourceTimeline, ResourceTimelineBuilder, ResourceTimelineByKey,
-    ResourceTimelineByKeyBuilder,
+    ResourceTimelineByKeyBuilder, UnknownCapacity,
 };
 use quent_time::{SpanNanoSec, TimeNanoSec, TimeUnixNanoSec, to_nanosecs, to_secs};
 use uuid::Uuid;
@@ -222,32 +221,9 @@ fn context_location(dir: &std::path::Path) -> quent_io::ImporterResult<(Uuid, &s
     Ok((context_id, root))
 }
 
-struct PlainBuilderSlot<'a> {
+struct BulkEntry<B> {
     entry_id: String,
-    config_idx: usize,
-    builder: ResourceTimelineBuilder<'a>,
-    resource_id_filter: Arc<HashSet<Uuid>>,
-    operator_ids: Arc<HashSet<Uuid>>,
-}
-
-struct PerStateBuilderSlot<'a> {
-    entry_id: String,
-    config_idx: usize,
-    builder: ResourceTimelineByKeyBuilder<'a, &'a str>,
-    resource_id_filter: Arc<HashSet<Uuid>>,
-    operator_ids: Arc<HashSet<Uuid>>,
-}
-
-struct PlainEntry<'a> {
-    entry_id: String,
-    builder: ResourceTimelineBuilder<'a>,
-    resource_id_filter: HashSet<Uuid>,
-    operator_ids: HashSet<Uuid>,
-}
-
-struct PerStateEntry<'a> {
-    entry_id: String,
-    builder: ResourceTimelineByKeyBuilder<'a, &'a str>,
+    builder: B,
     resource_id_filter: HashSet<Uuid>,
     operator_ids: HashSet<Uuid>,
 }
@@ -676,14 +652,8 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         let view = self.model.query_view(request.app_params.query_id.into())?;
         let epoch = view.query.earliest_timestamp();
 
-        // Prepare builders, resource id filters, and operator filters, one for
-        // each bulk entry. After populating this, we'll build a reverse index,
-        // that maps a resource_id to a list of indices in these vecs, for which
-        // that resource's usages are relevant.
-        let mut plain_builders: Vec<PlainEntry<'_>> = Vec::new();
-
-        // Prepare them also for keyed builders (building by state).
-        let mut per_state_builders: Vec<PerStateEntry<'_>> = Vec::new();
+        let mut plain_entries = Vec::new();
+        let mut per_state_entries = Vec::new();
 
         for (entry_id, entry) in request.entries {
             let entry_config = entry.config().try_into_binned_span(epoch)?;
@@ -695,7 +665,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                 long_entities_threshold,
             } = self.try_prepare_bulk_entry(entry, &view.visible_resource_tree_ids)?;
             if entity_filter.entity_type_name.is_some() {
-                per_state_builders.push(PerStateEntry {
+                per_state_entries.push(BulkEntry {
                     entry_id,
                     builder: ResourceTimelineByKeyBuilder::try_new(
                         capacities,
@@ -706,7 +676,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                     operator_ids,
                 });
             } else {
-                plain_builders.push(PlainEntry {
+                plain_entries.push(BulkEntry {
                     entry_id,
                     builder: ResourceTimelineBuilder::try_new(
                         capacities,
@@ -719,87 +689,34 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
             }
         }
 
-        // Build reverse index so given the id of an entry in the request, we
-        // can quickly look up all builders associated with the entry into which
-        // we can push a usage.
-        //
-        // This is more efficient than going over all usages for each builder,
-        // since the number of usages is typically going to be MUCH larger than
-        // the number of builders.
-        let plain_index: HashMap<Uuid, Vec<usize>> = plain_builders
-            .iter()
-            .enumerate()
-            .flat_map(|(builders_index, entry)| {
-                entry
-                    .resource_id_filter
-                    .iter()
-                    .map(move |&resource_id| (resource_id, builders_index))
-            })
-            .fold(
-                HashMap::default(),
-                |mut acc, (resource_id, builders_index)| {
-                    acc.entry(resource_id).or_default().push(builders_index);
-                    acc
-                },
-            );
-        let per_state_index: HashMap<Uuid, Vec<usize>> = per_state_builders
-            .iter()
-            .enumerate()
-            .flat_map(|(builders_index, entry)| {
-                entry
-                    .resource_id_filter
-                    .iter()
-                    .map(move |&resource_id| (resource_id, builders_index))
-            })
-            .fold(
-                HashMap::default(),
-                |mut acc, (resource_id, builders_index)| {
-                    acc.entry(resource_id).or_default().push(builders_index);
-                    acc
-                },
-            );
+        let plain_index = index_entries_by_resource(&plain_entries);
+        let per_state_index = index_entries_by_resource(&per_state_entries);
 
-        // Iterate over all usages once and push any usages of resources in our
-        // lookup table to their respective builders. For now we only have
-        // tasks.
         for task in self.model.tasks()? {
-            let task_operator_id = task.operator_id();
+            let task_id = task.id().uuid();
+            let operator_id = task.operator_id();
             for (state_name, span, claim) in task.usages() {
-                let resource_id = claim.resource_id;
-                if let Some(builder_indices) = plain_index.get(&resource_id) {
-                    for &builder_idx in builder_indices {
-                        let entry = &mut plain_builders[builder_idx];
-                        if operator_matches(&entry.operator_ids, task_operator_id) {
-                            plain_builders[builder_idx]
-                                .builder
-                                .try_push(task.id().uuid(), span, claim.capacities.iter().copied())
-                                .map_err(AnalyzerError::from_source)?;
-                        }
-                    }
-                }
-
-                if let Some(builder_indices) = per_state_index.get(&resource_id) {
-                    for &builder_idx in builder_indices {
-                        let entry = &mut per_state_builders[builder_idx];
-                        if operator_matches(&entry.operator_ids, task_operator_id) {
-                            per_state_builders[builder_idx]
-                                .builder
-                                .try_push(
-                                    state_name,
-                                    task.id().uuid(),
-                                    span,
-                                    claim.capacities.iter().copied(),
-                                )
-                                .map_err(AnalyzerError::from_source)?;
-                        }
-                    }
-                }
+                let capacities = || claim.capacities.iter().copied();
+                try_for_each_matching_entry(
+                    &mut plain_entries,
+                    &plain_index,
+                    claim.resource_id,
+                    operator_id,
+                    |builder| builder.try_push(task_id, span, capacities()),
+                )?;
+                try_for_each_matching_entry(
+                    &mut per_state_entries,
+                    &per_state_index,
+                    claim.resource_id,
+                    operator_id,
+                    |builder| builder.try_push(state_name, task_id, span, capacities()),
+                )?;
             }
         }
 
         // Collect results for all requests.
         let mut entries = std::collections::HashMap::default();
-        for entry in plain_builders {
+        for entry in plain_entries {
             let built = entry.builder.build();
             let config = built.config.try_to_secs_relative(epoch)?;
             entries.insert(
@@ -811,7 +728,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                 },
             );
         }
-        for entry in per_state_builders {
+        for entry in per_state_entries {
             let built = entry.builder.build();
             let config = built.config.try_to_secs_relative(epoch)?;
             entries.insert(
@@ -834,167 +751,112 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         let view = self.model.query_view(request.app_params.query_id.into())?;
         let epoch = view.query.earliest_timestamp();
 
-        let n_configs = request.configs.len();
+        let mut plain_entries = Vec::new();
+        let mut per_state_entries = Vec::new();
 
-        let mut plain_builders: Vec<PlainBuilderSlot<'_>> =
-            Vec::with_capacity(request.entries.len() * n_configs);
-        let mut per_state_builders: Vec<PerStateBuilderSlot<'_>> =
-            Vec::with_capacity(request.entries.len() * n_configs);
-
-        // Per-entry prep runs once; the builders for that entry's N configs all share it.
-        for (entry_id, entry) in &request.entries {
+        for (entry_id, entry) in request.entries {
             let BulkEntryPrep {
                 capacities,
                 resource_id_filter,
                 entity_filter,
                 operator_ids,
                 long_entities_threshold,
-            } = self.try_prepare_bulk_entry(entry.clone(), &view.visible_resource_tree_ids)?;
-
-            // Wrap the filters once so per-config slots share one allocation.
-            let resource_id_filter = Arc::new(resource_id_filter);
-            let operator_ids = Arc::new(operator_ids);
-
-            for (config_idx, config) in request.configs.iter().enumerate() {
-                let entry_config = config.try_into_binned_span(epoch)?;
-                if entity_filter.entity_type_name.is_some() {
-                    per_state_builders.push(PerStateBuilderSlot {
-                        entry_id: entry_id.clone(),
-                        config_idx,
-                        builder: ResourceTimelineByKeyBuilder::try_new(
-                            capacities,
-                            entry_config,
-                            long_entities_threshold,
-                        )?,
-                        resource_id_filter: Arc::clone(&resource_id_filter),
-                        operator_ids: Arc::clone(&operator_ids),
-                    });
-                } else {
-                    plain_builders.push(PlainBuilderSlot {
-                        entry_id: entry_id.clone(),
-                        config_idx,
-                        builder: ResourceTimelineBuilder::try_new(
-                            capacities,
-                            entry_config,
-                            long_entities_threshold,
-                        )?,
-                        resource_id_filter: Arc::clone(&resource_id_filter),
-                        operator_ids: Arc::clone(&operator_ids),
-                    });
+            } = self.try_prepare_bulk_entry(entry, &view.visible_resource_tree_ids)?;
+            let configs = request
+                .configs
+                .iter()
+                .map(|config| config.try_into_binned_span(epoch));
+            if entity_filter.entity_type_name.is_some() {
+                let mut builders = Vec::with_capacity(request.configs.len());
+                for config in configs {
+                    builders.push(ResourceTimelineByKeyBuilder::try_new(
+                        capacities,
+                        config?,
+                        long_entities_threshold,
+                    )?);
                 }
+                per_state_entries.push(BulkEntry {
+                    entry_id,
+                    builder: builders,
+                    resource_id_filter,
+                    operator_ids,
+                });
+            } else {
+                let mut builders = Vec::with_capacity(request.configs.len());
+                for config in configs {
+                    builders.push(ResourceTimelineBuilder::try_new(
+                        capacities,
+                        config?,
+                        long_entities_threshold,
+                    )?);
+                }
+                plain_entries.push(BulkEntry {
+                    entry_id,
+                    builder: builders,
+                    resource_id_filter,
+                    operator_ids,
+                });
             }
         }
 
-        let plain_index: HashMap<Uuid, Vec<usize>> = plain_builders
-            .iter()
-            .enumerate()
-            .flat_map(|(builder_idx, slot)| {
-                slot.resource_id_filter
-                    .iter()
-                    .map(move |&resource_id| (resource_id, builder_idx))
-            })
-            .fold(HashMap::default(), |mut acc, (resource_id, builder_idx)| {
-                acc.entry(resource_id).or_default().push(builder_idx);
-                acc
-            });
-        let per_state_index: HashMap<Uuid, Vec<usize>> = per_state_builders
-            .iter()
-            .enumerate()
-            .flat_map(|(builder_idx, slot)| {
-                slot.resource_id_filter
-                    .iter()
-                    .map(move |&resource_id| (resource_id, builder_idx))
-            })
-            .fold(HashMap::default(), |mut acc, (resource_id, builder_idx)| {
-                acc.entry(resource_id).or_default().push(builder_idx);
-                acc
-            });
+        let plain_index = index_entries_by_resource(&plain_entries);
+        let per_state_index = index_entries_by_resource(&per_state_entries);
 
-        // Single pass over all tasks/usages — the dominant cost — dispatched to
-        // every matching (entry, config) builder. Builders filter by their own
-        // span internally, so out-of-window usages are no-ops.
         for task in self.model.tasks()? {
-            let task_operator_id = task.operator_id();
+            let task_id = task.id().uuid();
+            let operator_id = task.operator_id();
             for (state_name, span, claim) in task.usages() {
-                let resource_id = claim.resource_id;
-                if let Some(builder_indices) = plain_index.get(&resource_id) {
-                    for &builder_idx in builder_indices {
-                        let slot = &plain_builders[builder_idx];
-                        if operator_matches(&slot.operator_ids, task_operator_id) {
-                            plain_builders[builder_idx]
-                                .builder
-                                .try_push(task.id().uuid(), span, claim.capacities.iter().copied())
-                                .map_err(AnalyzerError::from_source)?;
-                        }
-                    }
-                }
-                if let Some(builder_indices) = per_state_index.get(&resource_id) {
-                    for &builder_idx in builder_indices {
-                        let slot = &per_state_builders[builder_idx];
-                        if operator_matches(&slot.operator_ids, task_operator_id) {
-                            per_state_builders[builder_idx]
-                                .builder
-                                .try_push(
-                                    state_name,
-                                    task.id().uuid(),
-                                    span,
-                                    claim.capacities.iter().copied(),
-                                )
-                                .map_err(AnalyzerError::from_source)?;
-                        }
-                    }
-                }
+                let capacities = || claim.capacities.iter().copied();
+                try_for_each_matching_entry(
+                    &mut plain_entries,
+                    &plain_index,
+                    claim.resource_id,
+                    operator_id,
+                    |builders| {
+                        builders
+                            .iter_mut()
+                            .try_for_each(|builder| builder.try_push(task_id, span, capacities()))
+                    },
+                )?;
+                try_for_each_matching_entry(
+                    &mut per_state_entries,
+                    &per_state_index,
+                    claim.resource_id,
+                    operator_id,
+                    |builders| {
+                        builders.iter_mut().try_for_each(|builder| {
+                            builder.try_push(state_name, task_id, span, capacities())
+                        })
+                    },
+                )?;
             }
         }
 
-        // Reassemble per-entry Vec aligned with `request.configs` order. Slots
-        // start as `None` and must all be filled by the end — every (entry,
-        // config_idx) had a builder, and every builder produces an `Ok`.
-        let mut slots: HashMap<String, Vec<Option<BulkTimelinesResponseEntry>>> = request
-            .entries
-            .keys()
-            .map(|k| (k.clone(), (0..n_configs).map(|_| None).collect()))
-            .collect();
-
-        for slot in plain_builders {
-            let built = slot.builder.build();
-            let config = built.config.try_to_secs_relative(epoch)?;
-            let resp = BulkTimelinesResponseEntry::Ok {
-                message: String::new(),
-                config,
-                data: self.timeline_to_ui(built, epoch)?,
-            };
-            slots.get_mut(&slot.entry_id).unwrap_or_else(|| {
-                panic!("known key, instead found unknown key {}", slot.entry_id)
-            })[slot.config_idx] = Some(resp);
+        let mut entries = StdHashMap::with_capacity(plain_entries.len() + per_state_entries.len());
+        for entry in plain_entries {
+            let mut timelines = Vec::with_capacity(entry.builder.len());
+            for builder in entry.builder {
+                let built = builder.build();
+                timelines.push(BulkTimelinesResponseEntry::Ok {
+                    message: String::new(),
+                    config: built.config.try_to_secs_relative(epoch)?,
+                    data: self.timeline_to_ui(built, epoch)?,
+                });
+            }
+            entries.insert(entry.entry_id, timelines);
         }
-        for slot in per_state_builders {
-            let built = slot.builder.build();
-            let config = built.config.try_to_secs_relative(epoch)?;
-            let resp = BulkTimelinesResponseEntry::Ok {
-                message: String::new(),
-                config,
-                data: self.timeline_to_ui_keyed(built, epoch)?,
-            };
-            slots.get_mut(&slot.entry_id).unwrap_or_else(|| {
-                panic!("known key, instead found unknown key {}", slot.entry_id)
-            })[slot.config_idx] = Some(resp);
+        for entry in per_state_entries {
+            let mut timelines = Vec::with_capacity(entry.builder.len());
+            for builder in entry.builder {
+                let built = builder.build();
+                timelines.push(BulkTimelinesResponseEntry::Ok {
+                    message: String::new(),
+                    config: built.config.try_to_secs_relative(epoch)?,
+                    data: self.timeline_to_ui_keyed(built, epoch)?,
+                });
+            }
+            entries.insert(entry.entry_id, timelines);
         }
-
-        let entries = slots
-            .into_iter()
-            .map(|(k, v)| {
-                let v = v
-                    .into_iter()
-                    .map(|opt| {
-                        opt.ok_or_else(|| {
-                            SimulatorError::BrokenImpl("chunked bulk: missing builder slot").into()
-                        })
-                    })
-                    .collect::<AnalyzerResult<Vec<_>>>()?;
-                Ok((k, v))
-            })
-            .collect::<AnalyzerResult<std::collections::HashMap<_, _>>>()?;
 
         Ok(BulkChunkedTimelinesResponse { entries })
     }
@@ -1347,6 +1209,34 @@ struct BulkEntryPrep {
     entity_filter: EntityFilter,
     operator_ids: HashSet<Uuid>,
     long_entities_threshold: Option<TimeNanoSec>,
+}
+
+/// Maps each resource to the positions of all bulk entries that accept its claims.
+fn index_entries_by_resource<B>(entries: &[BulkEntry<B>]) -> HashMap<Uuid, Vec<usize>> {
+    let mut index = HashMap::<Uuid, Vec<usize>>::default();
+    for (entry_idx, entry) in entries.iter().enumerate() {
+        for &resource_id in &entry.resource_id_filter {
+            index.entry(resource_id).or_default().push(entry_idx);
+        }
+    }
+    index
+}
+
+fn try_for_each_matching_entry<B>(
+    entries: &mut [BulkEntry<B>],
+    index: &HashMap<Uuid, Vec<usize>>,
+    resource_id: Uuid,
+    operator_id: Option<Uuid>,
+    mut push: impl FnMut(&mut B) -> Result<(), UnknownCapacity>,
+) -> AnalyzerResult<()> {
+    for &idx in index.get(&resource_id).into_iter().flatten() {
+        let entry = &mut entries[idx];
+        if !operator_matches(&entry.operator_ids, operator_id) {
+            continue;
+        }
+        push(&mut entry.builder).map_err(AnalyzerError::from_source)?;
+    }
+    Ok(())
 }
 
 /// True when `operator_ids` is empty (no filter) or contains `task_operator_id`.
