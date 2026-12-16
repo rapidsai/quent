@@ -139,6 +139,24 @@ describe('matchOperatorRule', () => {
     expect(matchOperatorRule(top, shared).nodeIds).toEqual(new Set(['phys', 'log']));
   });
 
+  it('does not let a winning node select a shared operator in a losing node', () => {
+    // `p` sits in physical node P and in logical node L. P wins its plan and M wins the
+    // logical plan, so L must not be selected just because its operator also won in P.
+    const shared = [
+      op('p', 'P', 'Scan', { rows: 10 }, { plan: 'physical', nodeStats: { rows: 10 } }),
+      op(
+        'p',
+        'L',
+        'Scan',
+        { rows: 10 },
+        { plan: 'physical', nodePlan: 'logical', nodeStats: { rows: 10 } }
+      ),
+      op('q', 'M', 'Scan', { rows: 20 }, { plan: 'logical', nodeStats: { rows: 20 } }),
+    ];
+    const top = rule({ statConditions: [{ field: 'rows', mode: 'topN', value: 1 }] });
+    expect(matchOperatorRule(top, shared).nodeIds).toEqual(new Set(['P', 'M']));
+  });
+
   it('does not count a shared operator twice when taking the type median', () => {
     // Unique Scan values are [10, 20, 30] with median 20. Counting the shared 10 twice would
     // give [10, 10, 20, 30], a median of 15, and wrongly let the 20 operator through.

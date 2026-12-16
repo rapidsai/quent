@@ -167,13 +167,20 @@ function topNodesPerPlan(
   );
 }
 
+/** A condition that keeps or drops operators by their own value; Top N ranks nodes instead. */
+type FilterCondition = StatCondition & {
+  mode: Exclude<StatConditionMode, typeof STAT_CONDITION_MODE.TOP_N>;
+};
+
+const isRanking = (condition: StatCondition) => condition.mode === STAT_CONDITION_MODE.TOP_N;
+const isFilter = (condition: StatCondition): condition is FilterCondition => !isRanking(condition);
+
 /**
- * The candidate ids that satisfy one statistic condition. Top N ranks among the
- * nodes of each plan separately, so every plan gets its own top N. The type median is measured across the whole query, so
- * other filters never move what counts as a typical operator.
+ * The candidate ids that satisfy one filtering condition. The type median is measured
+ * across the whole query, so other filters never move what counts as a typical operator.
  */
 function operatorsPassingCondition(
-  condition: StatCondition,
+  condition: FilterCondition,
   candidates: readonly RuleOperator[],
   allOperators: readonly RuleOperator[]
 ): Set<string> {
@@ -184,10 +191,6 @@ function operatorsPassingCondition(
       return new Set(withValue.filter(e => e.value > condition.value).map(e => e.operator.id));
     case STAT_CONDITION_MODE.LESS_THAN:
       return new Set(withValue.filter(e => e.value < condition.value).map(e => e.operator.id));
-    case STAT_CONDITION_MODE.TOP_N: {
-      const topNodeIds = topNodesPerPlan(candidates, condition.field, condition.value);
-      return new Set(candidates.filter(e => topNodeIds.has(e.nodeId)).map(e => e.id));
-    }
     case STAT_CONDITION_MODE.ABOVE_MEDIAN: {
       // A physical operator can also sit inside a logical node, so count each one once.
       const uniqueOperators = [...new Map(allOperators.map(e => [e.id, e] as const)).values()];
@@ -221,19 +224,20 @@ export function matchOperatorRule(
   const facetMatches = operators.filter(operator => matchesFacets(rule, operator));
 
   // Filtering conditions run first, so Top N only ranks operators that passed them.
-  const isRanking = (condition: StatCondition) => condition.mode === STAT_CONDITION_MODE.TOP_N;
   const candidates = rule.statConditions
-    .filter(condition => !isRanking(condition))
+    .filter(isFilter)
     .reduce((remaining, condition) => {
       const passing = operatorsPassingCondition(condition, remaining, operators);
       return remaining.filter(operator => passing.has(operator.id));
     }, facetMatches);
-  const rankingPasses = rule.statConditions
+  // Top N winners are nodes, so a shared operator in a losing node is not selected.
+  // Each plan gets its own top N.
+  const winningNodes = rule.statConditions
     .filter(isRanking)
-    .map(condition => operatorsPassingCondition(condition, candidates, operators));
+    .map(condition => topNodesPerPlan(candidates, condition.field, condition.value));
   const nodeIds = new Set(
     candidates
-      .filter(operator => rankingPasses.every(passing => passing.has(operator.id)))
+      .filter(operator => winningNodes.every(winners => winners.has(operator.nodeId)))
       .map(operator => operator.nodeId)
   );
 
