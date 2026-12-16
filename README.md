@@ -34,6 +34,11 @@ application's events and their semantics:
 - A type-safe, low-latency instrumentation library that records events.
 - A type-safe analysis library that reads those events.
 
+The things and their events you choose to model in your schema are the only ones
+you work with when producing or analyzing a trace. [Semantic
+modules](#semantic-modules) let you give those events richer meaning and define
+rules that Quent can enforce.
+
 A single definition keeps instrumentation, analysis, and visualization aligned.
 In statically typed languages, the compiler will catch mistakes. The
 instrumentation API is available in Rust, with experimental bindings for C++ and
@@ -46,8 +51,11 @@ Python.
 </tr>
 </table>
 
-For example, this [schema](examples/readme/model.yaml) defines three events for
-one application-specific entity called `Task`.
+## Example
+
+Suppose your application runs things you call tasks, and you want to
+understand why they pause. This [schema](examples/readme/model.yaml) models a
+`Task` and defines three events to record at runtime.
 
 ```yaml
 quent: "0.2.0"
@@ -69,14 +77,18 @@ entities:
 The generated instrumentation API can record events for your task:
 
 ```rust
+// The observer provides handles for task instances.
 let mut task = context.observer::<Task>().handle();
+
 task.running()?;
+// Application-specific work goes here.
 task.paused("no input")?;
 task.running()?;
 task.finished()?;
 ```
 
-After these events are exported, the generated analysis API inspects the events:
+The analysis API generated from the same schema reads the exported events
+through typed accessors.
 
 ```rust
 for task in store.entities::<Task>()? {
@@ -87,29 +99,30 @@ for task in store.entities::<Task>()? {
     }
     if let Some(finished) = task.finished() {
         let timestamp = finished.timestamp();
-        println!("Finished at {timestamp}");
+        println!("Finished: {timestamp}");
     } else {
         println!("Never finished");
     }
 }
 
-// Example output (UUID and timestamp vary):
+// Example output. The timestamp is in nanoseconds since the Unix epoch.
 // Task: 01a27936-0a5e-7ac1-a204-660d63848d96
 // Times run: 2
 // Paused: no input
-// Finished at 1797329914462864583 (ns since Unix epoch)
+// Finished: 1797329914462864583
 ```
 
 ## Semantic Modules
 
-Semantic modules are a distinctive feature of Quent. They are opt-in, composable
-vertical slices of the performance analysis stack. They can add rules about
-events, shape the instrumentation API, influence how events are exported and
-analyzed, and provide well-curated UI, CLI, or MCP components.
+Recording named events with type-safe fields might resemble structured logging,
+but Quent goes beyond that through the concept of _semantic modules_. These are
+opt-in, composable, well-curated vertical slices of the performance analysis
+stack. They can add rules about events, shape the instrumentation API, influence
+how events are exported and analyzed, and provide UI, CLI, or MCP components.
 
-Here's an example of a semantic module for declaring that events of some entity
-must follow a sequence declared by a Finite-State-Machine. It augments three
-layers:
+For example, the finite-state machine module lets you declare that an entity's
+events represent state transitions. The machine defines which transitions are
+valid from each state. The module augments three layers of the stack:
 
 1. It adds YAML keys such as `fsms`, `initial`, and `to` for declaring
    an FSM.
@@ -138,6 +151,7 @@ layers:
    let paused = running.paused("no input"); // FsmHandle<TaskFsm, Paused>
    let running = paused.running();
    let _finished = running.finished(); // FsmHandle<TaskFsm, Finished>
+   // Finished is a terminal state.
    ```
 
 3. It lets the analysis API interpret recorded events as transitions. The time
@@ -181,7 +195,7 @@ may become a feature in the future.
 ## Status
 
 Quent is experimental and in early beta. We allow and encourage making as many
-breaking change now rather than later (after v1.0). For now, it is distributed
+breaking changes now rather than later (after v1.0). For now, it is distributed
 as a source-only Git tag. Also see our
 [versioning policy](CONTRIBUTING.md#versioning) and
 [schema source compatibility](crates/yaml/README.md#compatibility-and-versioning-of-application-event-models-as-yaml-sources).
@@ -190,9 +204,9 @@ as a source-only Git tag. Also see our
 
 Quent is used in data processing engines such as the GPU-accelerated
 [SiriusDB](https://www.sirius-db.com/) and [cuDF
-Polars](https://docs.rapids.ai/api/cudf/stable/cudf_polars/). These types of
-accelerated data-processing engines are the main use case of Quent around which
-it is being devleoped for now.
+Polars](https://docs.rapids.ai/api/cudf/stable/cudf_polars/). Accelerated and
+distributed data-processing engines are the main use case guiding Quent's
+development.
 
 Continuous benchmarks of these systems can cover thousands of queries and system
 configurations per commit. Developers can leverage application-specific tools
