@@ -21,42 +21,41 @@
   <a href="https://rapidsai.github.io/quent/tutorial/">Tutorial</a>
 </p>
 
-Quent helps build dedicated performance analysis tools tailored to your
-application in order to reduce the time it takes you to arrive to conclusions
-about performance.
+<table>
+<tr>
+<td valign="middle">
 
-You first define a _schema_ of _events_ and their _attributes_ describing the
-things you want to observe (called _entities_) at runtime.
+Quent helps you build application-specific analysis tools that work at the level
+of abstraction you choose.
 
-Quent then turns the _schema_ into a dedicated low-latency _instrumentation
-library_. This instrumentation library has a type-safe API and a statically
-typed export path for maximum performance.
+At its core, Quent generates two libraries from one schema that defines your
+application's events and their semantics:
 
-Quent also generates a type-safe analysis library for reading stored events.
+- A type-safe, low-latency instrumentation library that records events.
+- A type-safe analysis library for loading recorded events and querying them
+  through typed accessors.
 
-Quent's schema-centric approach aims to ensure that across the entire
-performance analysis stack, all the way from the instrumentation side down to
-analysis and visualization, everything stays in sync. This provides extensive
-guardrails for humans and agents to build application-specific performance
-analysis tools. No more event definitions drifting between producers and
-consumers. No more instrumentation changes silently breaking analysis. No more
-tools interpreting the same events differently.
+The entities and their events you choose to model in your schema are the only
+ones you work with when producing or analyzing Quent data. [Semantic
+modules](#semantic-modules) let you give those events richer meaning and define
+rules that Quent can enforce.
 
-<p align="center">
-<img src="docs/figures/overview.svg" alt="Quent schema-driven instrumentation and analysis architecture" width="512">
-</p>
+A single definition keeps instrumentation and analysis aligned.
+The instrumentation API is available in Rust, with experimental bindings for C++
+and Python.
 
-[Semantic modules](#semantic-modules) are curated vertical slices of Quent’s
-stack. Each semantic module can contribute semantics around basic schema
-elements (i.e. entities, events, and their attributes), and potentially add
-additional support for those semantics in instrumentation or analysis code
-generation. This helps provide more guardrails during instrumentation or
-analysis. Semantic modules can also include visualizations for user interfaces,
-querying events through CLIs or MCP endpoints to support agent-in-the-loop
-optimization efforts, and more.
+</td>
+<td align="center" valign="middle" width="45%">
+<img src="docs/figures/overview.svg" alt="Quent schema-driven instrumentation and analysis architecture" width="100%">
+</td>
+</tr>
+</table>
 
-For example, this [schema](examples/readme/model.yaml) defines three events for
-one application-specific entity called `Task`.
+## Example
+
+Suppose your application runs tasks, and you want to understand why they pause.
+This [schema](examples/readme/model.yaml) models a `Task` and defines three
+events to record at runtime.
 
 ```yaml
 quent: "0.2.0"
@@ -78,14 +77,18 @@ entities:
 The generated instrumentation API can record events for your task:
 
 ```rust
+// The observer provides handles for task instances.
 let mut task = context.observer::<Task>().handle();
+
 task.running()?;
+// Application-specific work goes here.
 task.paused("no input")?;
 task.running()?;
 task.finished()?;
 ```
 
-After these events are exported, the generated analysis API inspects the events:
+The analysis API generated from the same schema reads the exported events
+through typed accessors.
 
 ```rust
 for task in store.entities::<Task>()? {
@@ -96,29 +99,30 @@ for task in store.entities::<Task>()? {
     }
     if let Some(finished) = task.finished() {
         let timestamp = finished.timestamp();
-        println!("Finished at {timestamp}");
+        println!("Finished: {timestamp}");
     } else {
         println!("Never finished");
     }
 }
 
-// Example output (UUID and timestamp vary):
+// Example output. The timestamp is in nanoseconds since the Unix epoch.
 // Task: 01a27936-0a5e-7ac1-a204-660d63848d96
 // Times run: 2
 // Paused: no input
-// Finished at 1797329914462864583 (ns since Unix epoch)
+// Finished: 1797329914462864583
 ```
 
 ## Semantic Modules
 
-Semantic modules are a distinctive feature of Quent. They are opt-in, composable
-vertical slices of the performance analysis stack. They can add rules about
-events, shape the instrumentation API, influence how events are exported and
-analyzed, and provide well-curated UI, CLI, or MCP components.
+Recording named events with type-safe fields might resemble structured logging,
+but Quent goes beyond that through the concept of _semantic modules_. These are
+opt-in, composable, well-curated vertical slices of the analysis stack. They can
+add rules about events, shape the instrumentation API, influence how events are
+exported and analyzed, and provide UI, CLI, or MCP components.
 
-Here's an example of a semantic module for declaring that events of some entity
-must follow a sequence declared by a Finite-State-Machine. It augments three
-layers:
+For example, the finite-state machine module lets you declare that an entity's
+events represent state transitions. The machine defines which transitions are
+valid from each state. The module augments three layers of the stack:
 
 1. It adds YAML keys such as `fsms`, `initial`, and `to` for declaring
    an FSM.
@@ -147,6 +151,7 @@ layers:
    let paused = running.paused("no input"); // FsmHandle<TaskFsm, Paused>
    let running = paused.running();
    let _finished = running.finished(); // FsmHandle<TaskFsm, Finished>
+   // Finished is a terminal state.
    ```
 
 3. It lets the analysis API interpret recorded events as transitions. The time
@@ -160,90 +165,58 @@ layers:
    }
    ```
 
-Here is a current list of semantic modules that you can mix and match for your
-application:
+You can mix and match these semantic modules for your application.
 
-- [`quent-fsm`](crates/fsm/): models valid event sequences as finite-state
-  machines, supporting compile-time transition checks and analysis-time
-  validation.
-- [`quent-resource`](crates/resource/): models resources such as memories,
-  channels, and processing elements, and their usage by entities. Supports
-  utilization timelines and checks for saturation above a threshold for a
-  specified duration.
-- [`quent-log`](crates/log/): defines entity-scoped logging sinks with ordered
-  severity levels and arbitrary event attributes.
-- [`quent-metric`](crates/metric/): defines numeric time series from timestamped
-  sample events, with an optional unit shared by all samples.
-- [`quent-dag`](crates/dag/): defines directed acyclic graphs using entity types
-  for graphs, vertices, and edges, with typed references for graph membership
-  and edge endpoints.
-- [`quent-ref-target`](crates/ref-target/): restricts entity references to a
-  specified entity type.
-- [`quent-ref-tree`](crates/ref-tree/): defines entity hierarchies that provide
-  a canonical path for exploring related events.
-- [`quent-os`](crates/os/): identifies entities as operating-system processes
-  and threads for correlation with external event streams.
+- [`quent-fsm`](crates/fsm/) defines states and allowed transitions.
+- [`quent-resource`](crates/resource/) lets you model resources such as
+  channels, threads, and memory, and let other entities use them.
+- [`quent-log`](crates/log/) adds semantics for traditional logs.
+- [`quent-metric`](crates/metric/) models numeric time series.
+- [`quent-dag`](crates/dag/) lets you model directed acyclic graphs.
+- [`quent-ref-target`](crates/ref-target/) sets what kind of entity a reference
+  can point to.
+- [`quent-ref-tree`](crates/ref-tree/) groups entities into parent-child trees.
+- [`quent-os`](crates/os/) models process and thread identities.
 
 Quent does not currently support third-party semantic module plugins, but this
 may become a feature in the future.
 
-Quent is currently developed around the use case of accelerated data-processing
-engines. An elaborate example of how Quent is used to produce a domain-specific
-analysis toolchain with a user interface in this domain is shown below:
+## Status
+
+Quent is experimental and in early beta. We expect many breaking changes. For
+now, Quent is distributed as a source-only Git tag. Also see our
+[versioning policy](CONTRIBUTING.md#versioning) and
+[schema source compatibility](crates/yaml/README.md#compatibility-and-versioning-of-application-event-models-as-yaml-sources).
+
+## Use case
+
+Quent is used in data processing engines such as the GPU-accelerated
+[SiriusDB](https://www.sirius-db.com/) and [cuDF
+Polars](https://docs.rapids.ai/api/cudf/stable/cudf_polars/). Accelerated and
+distributed data-processing engines are the main use case guiding Quent's
+development.
+
+Continuous benchmarks of these systems can cover thousands of queries and system
+configurations per commit. Developers can leverage application-specific tools
+built with Quent to very quickly narrow the scope of performance investigations
+in terms of their application's own abstractions. Very often, performance
+regressions or improvements can already be explained at that level. If not, they
+can then spend more time with a traditional general-purpose profiler for a
+closer look.
+
+### Demo
 
 ![Quent overview demo](ui/docs/screenshots/demo.gif)
 
-## Try it
+[_Try it_](https://rapidsai.github.io/quent/simulator/#/profile/engine/01a07b4c-86ab-7971-97c1-24879c41910e/query/01a07b4c-86ab-7971-97c1-28ffb10dde0d/timeline)
+without installing anything.
 
-To quickly get an idea of what the framework can do, open the
-[live query-engine performance analysis UI](https://rapidsai.github.io/quent/simulator/#/profile/engine/01a07b4c-86ab-7971-97c1-24879c41910e/query/01a07b4c-86ab-7971-97c1-28ffb10dde0d/timeline).
-It runs a simulated query-engine workload entirely in your browser and requires
-no installation.
+The demo uses a simulated query engine's own abstractions for operators, tasks,
+and resources, all defined in its Quent schema. The execution plan appears as a
+directed acyclic graph. The timeline can be filtered by operator to show its
+tasks and the resources they use.
 
-This simulator is one example of a performance-analysis application built with
-Quent; it targets the query-engine domain. To run it locally, install
-[Docker](https://docs.docker.com/compose/install/) with the Compose plugin, then
-start the complete example from the repository root:
-
-```bash
-docker compose -f experimental/vibe/simulator/docker-compose.yml up --build
-```
-
-Open the
-[simulated query timeline](http://localhost:8080/profile/engine/01a07b4c-86ab-7971-97c1-24879c41910e/query/01a07b4c-86ab-7971-97c1-28ffb10dde0d/timeline)
-after the services start. Docker Compose serves the UI and analysis API, and
-runs the simulator once to generate a sample query-engine dataset. The same
-server exposes the agent-facing streamable-HTTP MCP endpoint at
-<http://localhost:8080/mcp>. Press `Ctrl+C` to stop the stack.
-
-For frontend development with Vite and hot reload, see the
-[development guide](DEVELOPMENT.md#run-the-ui-development-server).
-
-### Explore the modeling approach
-
-The hosted
-[Quent Schema Explorer](https://rapidsai.github.io/quent/schema/)
-is a browser-based YAML schema editor and visualization tool. Use it to edit
-example schemas and explore how Quent models entities, events, finite-state
-machines, resources, and their relationships without installing anything.
-
-## Status
-
-Quent is still experimental and in early beta. Functionality remains incomplete
-and bugs are expected. For now, it is distributed as a source-only Git tag. Also
-see our [versioning policy](CONTRIBUTING.md#versioning) and
-[model source compatibility](crates/yaml/README.md#compatibility-and-versioning-of-application-event-models-as-yaml-sources).
-
-At the same time, Quent is already used or being evaluated in pioneering engines
-such as the GPU-accelerated [SiriusDB](https://www.sirius-db.com/) and [cuDF
-Polars](https://docs.rapids.ai/api/cudf/stable/cudf_polars/).
-
-## Integrations
-
-The [NVTX integration](integrations/nvtx/) captures NVTX annotations as Quent
-events and provides analysis and visualization for recorded ranges.
-
-## Cross-language integration
+## Language support
 
 Quent generates one canonical Rust instrumentation library. When needed,
 additional code generators can provide bindings over that implementation. This
@@ -255,6 +228,39 @@ generators currently support C++ and Python:
   bindings with CXX.
 - [`quent-schema-codegen-python`](experimental/vibe/codegen/python/) generates
   Python bindings and type stubs with PyO3.
+
+Quent does not generate cross-language bindings for analysis.
+
+## Exporters
+
+- File
+  - [NDJSON](crates/io/ndjson/) (newline-delimited JSON)
+  - [MessagePack](crates/io/msgpack/)
+  - [Postcard](crates/io/postcard/)
+- Network
+  - [gRPC streaming to a collector](crates/io/collector/)
+- [Callback](crates/io/callback/)
+- Planned:
+  - Parquet file export using [`narrow`](https://github.com/mbrobbel/narrow)
+
+## Integrations
+
+The [NVTX integration](integrations/nvtx/) captures NVTX annotations as Quent
+events for analysis and visualization. We plan to let Quent instrumentation also
+emit NVTX ranges so they can be viewed in NVIDIA Nsight Systems.
+
+## Tutorial
+
+The [tutorial](https://rapidsai.github.io/quent/tutorial/) explores Quent in
+more depth. It walks through schema design, the instrumentation API, and
+semantic modules with examples in Rust, C++, and Python.
+
+### Explore the modeling approach
+
+The [Quent Schema Explorer](https://rapidsai.github.io/quent/schema/)
+is a browser-based YAML schema editor and visualization tool. Use it to edit
+example schemas and explore how Quent models entities, events, finite-state
+machines, resources, and their relationships without installing anything.
 
 ## More information
 

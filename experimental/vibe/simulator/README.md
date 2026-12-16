@@ -37,14 +37,22 @@ The simulator uses the same workspace package names and commands as the
 upstream simulator. For the frontend development and bundled-UI workflows, see
 [`DEVELOPMENT.md`](../../../DEVELOPMENT.md).
 
-The complete Docker example can be started from the repository root:
+### Run the complete demo with Docker
+
+Install
+[Docker with the Compose plugin](https://docs.docker.com/compose/install/)
+and run this command from the repository root:
 
 ```bash
 docker compose -f experimental/vibe/simulator/docker-compose.yml up --build
 ```
 
-This starts the analyzer API and MCP endpoint on `http://localhost:8080` and
-generates one simulated query group.
+After startup, open the
+[simulated query timeline](http://localhost:8080/profile/engine/01a07b4c-86ab-7971-97c1-24879c41910e/query/01a07b4c-86ab-7971-97c1-28ffb10dde0d/timeline).
+Compose serves the bundled UI and analysis API and runs the simulator once to
+generate a dataset. The MCP endpoint is available at
+<http://localhost:8080/mcp>.
+Press `Ctrl+C` to stop the stack.
 
 ## Verify
 
