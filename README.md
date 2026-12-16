@@ -35,8 +35,8 @@ application's events and their semantics:
 - A type-safe analysis library for loading recorded events and querying them
   through typed accessors.
 
-The things and their events you choose to model in your schema are the only ones
-you work with when producing or analyzing a trace. [Semantic
+The entities and their events you choose to model in your schema are the only
+ones you work with when producing or analyzing a trace. [Semantic
 modules](#semantic-modules) let you give those events richer meaning and define
 rules that Quent can enforce.
 
