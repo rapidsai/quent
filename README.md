@@ -165,8 +165,7 @@ valid from each state. The module augments three layers of the stack:
    }
    ```
 
-Here is a current list of semantic modules that you can mix and match for your
-application:
+You can mix and match these semantic modules for your application.
 
 - [`quent-fsm`](crates/fsm/): models valid event sequences as finite-state
   machines, supporting compile-time transition checks and analysis-time
