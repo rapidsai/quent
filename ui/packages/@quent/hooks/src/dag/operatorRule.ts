@@ -224,12 +224,10 @@ export function matchOperatorRule(
   const facetMatches = operators.filter(operator => matchesFacets(rule, operator));
 
   // Filtering conditions run first, so Top N only ranks operators that passed them.
-  const candidates = rule.statConditions
-    .filter(isFilter)
-    .reduce((remaining, condition) => {
-      const passing = operatorsPassingCondition(condition, remaining, operators);
-      return remaining.filter(operator => passing.has(operator.id));
-    }, facetMatches);
+  const candidates = rule.statConditions.filter(isFilter).reduce((remaining, condition) => {
+    const passing = operatorsPassingCondition(condition, remaining, operators);
+    return remaining.filter(operator => passing.has(operator.id));
+  }, facetMatches);
   // Top N winners are nodes, so a shared operator in a losing node is not selected.
   // Each plan gets its own top N.
   const winningNodes = rule.statConditions
