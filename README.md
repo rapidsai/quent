@@ -25,8 +25,8 @@
 <tr>
 <td valign="middle">
 
-Quent helps you build application-specific performance analysis tools that work
-at the level of abstraction you choose.
+Quent helps you build application-specific analysis tools that work at the level
+of abstraction you choose.
 
 At its core, Quent generates two libraries from one schema that defines your
 application's events and their semantics:
