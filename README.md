@@ -167,26 +167,16 @@ valid from each state. The module augments three layers of the stack:
 
 You can mix and match these semantic modules for your application.
 
-- [`quent-fsm`](crates/fsm/): models valid event sequences as finite-state
-  machines, supporting compile-time transition checks and analysis-time
-  validation.
-- [`quent-resource`](crates/resource/): models resources such as memories,
-  channels, and processing elements, and their usage by entities. Supports
-  utilization timelines and checks for saturation above a threshold for a
-  specified duration.
-- [`quent-log`](crates/log/): defines entity-scoped logging sinks with ordered
-  severity levels and arbitrary event attributes.
-- [`quent-metric`](crates/metric/): defines numeric time series from timestamped
-  sample events, with an optional unit shared by all samples.
-- [`quent-dag`](crates/dag/): defines directed acyclic graphs using entity types
-  for graphs, vertices, and edges, with typed references for graph membership
-  and edge endpoints.
-- [`quent-ref-target`](crates/ref-target/): restricts entity references to a
-  specified entity type.
-- [`quent-ref-tree`](crates/ref-tree/): defines entity hierarchies that provide
-  a canonical path for exploring related events.
-- [`quent-os`](crates/os/): identifies entities as operating-system processes
-  and threads for correlation with external event streams.
+- [`quent-fsm`](crates/fsm/) defines states and allowed transitions.
+- [`quent-resource`](crates/resource/) lets you model resources such as
+  channels, threads, and memory, and let other entities use them.
+- [`quent-log`](crates/log/) adds semantics for traditional logs.
+- [`quent-metric`](crates/metric/) models numeric time series.
+- [`quent-dag`](crates/dag/) lets you model directed acyclic graphs.
+- [`quent-ref-target`](crates/ref-target/) sets what kind of entity a reference
+  can point to.
+- [`quent-ref-tree`](crates/ref-tree/) groups entities into parent-child trees.
+- [`quent-os`](crates/os/) models process and thread identities.
 
 Quent does not currently support third-party semantic module plugins, but this
 may become a feature in the future.
