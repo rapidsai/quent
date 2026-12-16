@@ -16,6 +16,57 @@ export interface OperatorTypeTime {
   operators: number;
 }
 
+export interface OperatorSample {
+  operator: Operator;
+  value: number | bigint;
+}
+
+export function operatorTypeShareBreakdown(samples: readonly OperatorSample[]) {
+  const magnitudes = samples.map(({ operator, value }) => ({
+    type: operator.operator_type_name,
+    value: value < 0 ? -value : value,
+    magnitude: Math.abs(Number(value)),
+    negative: value < 0,
+  }));
+  const largest = magnitudes.reduce(
+    (max, { magnitude }) => (Number.isFinite(magnitude) ? Math.max(max, magnitude) : max),
+    0
+  );
+  const byType = new Map<
+    Operator['operator_type_name'],
+    { value: number | bigint; weight: number }
+  >();
+  let totalWeight = 0;
+  let signed = false;
+  for (const { type, value, magnitude, negative } of magnitudes) {
+    if (!Number.isFinite(magnitude) || magnitude === 0) {
+      continue;
+    }
+    const weight = magnitude / largest;
+    totalWeight += weight;
+    signed ||= negative;
+    const group = byType.get(type);
+    if (group) {
+      group.value =
+        typeof group.value === 'bigint' && typeof value === 'bigint'
+          ? group.value + value
+          : Number(group.value) + magnitude;
+      group.weight += weight;
+    } else {
+      byType.set(type, { value, weight });
+    }
+  }
+  return {
+    total: largest * totalWeight,
+    signed,
+    slices: [...byType]
+      .sort(
+        ([a, left], [b, right]) => right.weight - left.weight || (a ?? '').localeCompare(b ?? '')
+      )
+      .map(([type, { value, weight }]) => ({ type, value, share: weight / totalWeight })),
+  };
+}
+
 export interface OperatorStatisticLeader {
   key: string;
   label: string;
@@ -27,10 +78,12 @@ export interface OperatorStatisticLeader {
   minimum: number | bigint;
   mean: number;
   numericCount: number;
+  samples: OperatorSample[];
 }
 
 export function rankOperatorStatistics(operators: Iterable<Operator>) {
   const times = new Map<string, OperatorTypeTime>();
+  const operatorTimes: OperatorSample[] = [];
   const leaders = new Map<string, OperatorStatisticLeader>();
 
   for (const operator of operators) {
@@ -39,6 +92,7 @@ export function rankOperatorStatistics(operators: Iterable<Operator>) {
     if (span) {
       const seconds = span.end - span.start;
       if (Number.isFinite(seconds) && seconds >= 0) {
+        operatorTimes.push({ operator, value: seconds });
         const current = times.get(type);
         if (current) {
           current.seconds += seconds;
@@ -69,10 +123,12 @@ export function rankOperatorStatistics(operators: Iterable<Operator>) {
           minimum: value,
           mean: number,
           numericCount: 1,
+          samples: [{ operator, value }],
         });
         continue;
       }
       current.numericCount++;
+      current.samples.push({ operator, value });
       const delta = number - current.mean;
       current.mean = Number.isFinite(delta)
         ? current.mean + delta / current.numericCount
@@ -95,6 +151,7 @@ export function rankOperatorStatistics(operators: Iterable<Operator>) {
   }
 
   return {
+    operatorTimes,
     typeTimes: [...times.values()].sort(
       (a, b) => b.seconds - a.seconds || a.type.localeCompare(b.type)
     ),

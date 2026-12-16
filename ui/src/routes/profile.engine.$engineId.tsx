@@ -192,9 +192,18 @@ function ProfileLayout() {
             minSize="20%"
             collapsible
             collapsedSize="0%"
-            className="min-w-0 overflow-x-hidden overflow-y-auto"
+            className={
+              summaryMatch ? 'relative min-w-0' : 'min-w-0 overflow-x-hidden overflow-y-auto'
+            }
+            style={summaryMatch ? { height: '100%', overflow: 'hidden' } : undefined}
           >
-            <Outlet />
+            {summaryMatch ? (
+              <div className="absolute inset-0 overflow-hidden">
+                <Outlet />
+              </div>
+            ) : (
+              <Outlet />
+            )}
           </ResizablePanel>
         </ResizablePanelGroup>
       </div>

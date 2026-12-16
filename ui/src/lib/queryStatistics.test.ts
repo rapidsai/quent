@@ -3,7 +3,7 @@
 
 import type { Operator } from '@quent/utils';
 import { describe, expect, it } from 'vite-plus/test';
-import { rankOperatorStatistics } from './queryStatistics';
+import { operatorTypeShareBreakdown, rankOperatorStatistics } from './queryStatistics';
 
 function operator(id: string, fields: Partial<Operator> = {}): Operator {
   return {
@@ -18,6 +18,51 @@ function operator(id: string, fields: Partial<Operator> = {}): Operator {
     ...fields,
   };
 }
+
+describe('operatorTypeShareBreakdown', () => {
+  it('combines operators of the same type and includes untyped operators', () => {
+    const { operatorTimes } = rankOperatorStatistics([
+      operator('small', { active_span: { start: 0, end: 1 } }),
+      operator('medium', { active_span: { start: 0, end: 2 } }),
+      operator('large', { operator_type_name: 'Join', active_span: { start: 0, end: 4 } }),
+      operator('untyped', { operator_type_name: null, active_span: { start: 0, end: 1 } }),
+      operator('zero', { active_span: { start: 0, end: 0 } }),
+      operator('unrecorded'),
+    ]);
+    const { total, slices } = operatorTypeShareBreakdown(operatorTimes);
+
+    expect(total).toBe(8);
+    expect(slices).toEqual([
+      { type: 'Join', value: 4, share: 0.5 },
+      { type: 'Scan', value: 3, share: 0.375 },
+      { type: null, value: 1, share: 0.125 },
+    ]);
+  });
+
+  it('sums signed magnitudes within a type and keeps shares finite if totals overflow', () => {
+    const { slices, signed } = operatorTypeShareBreakdown([
+      { operator: operator('negative'), value: -Number.MAX_VALUE },
+      { operator: operator('positive'), value: Number.MAX_VALUE },
+      { operator: operator('join', { operator_type_name: 'Join' }), value: Number.MAX_VALUE },
+    ]);
+    expect(signed).toBe(true);
+    expect(slices).toEqual([
+      { type: 'Scan', value: Infinity, share: 2 / 3 },
+      { type: 'Join', value: Number.MAX_VALUE, share: 1 / 3 },
+    ]);
+    expect(operatorTypeShareBreakdown([{ operator: operator('zero'), value: 0 }]).slices).toEqual(
+      []
+    );
+  });
+
+  it('preserves exact integer totals for bigint reports', () => {
+    const { slices } = operatorTypeShareBreakdown([
+      { operator: operator('a'), value: 9_007_199_254_740_993n },
+      { operator: operator('b'), value: 2n },
+    ]);
+    expect(slices).toEqual([{ type: 'Scan', value: 9_007_199_254_740_995n, share: 1 }]);
+  });
+});
 
 describe('rankOperatorStatistics', () => {
   it('sums recorded active spans by operator type, including overlapping spans', () => {
@@ -79,6 +124,11 @@ describe('rankOperatorStatistics', () => {
       { minimum: Number(big), numericCount: 3 },
       { minimum: 42, mean: 42, numericCount: 1 },
       { minimum: 100, mean: 100, numericCount: 2 },
+    ]);
+    expect(ranking.leaders.map(field => field.samples.map(sample => sample.operator.id))).toEqual([
+      ['rounded', 'z', 'a'],
+      ['rounded'],
+      ['z', 'a'],
     ]);
   });
 

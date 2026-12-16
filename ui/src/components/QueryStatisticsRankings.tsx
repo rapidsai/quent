@@ -1,14 +1,15 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useId, useMemo, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { entityListQueryOptions } from '@quent/client';
-import { ThinScroll } from '@quent/components';
+import { Button, Popover, PopoverContent, PopoverTrigger, ThinScroll } from '@quent/components';
 import { COLOR_REGISTRY_KEYS, useColorResolver, useSelectedOperatorIds } from '@quent/hooks';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Info } from 'lucide-react';
 import {
+  cn,
   formatDuration,
   formatStatWithQuantity,
   operatorLocationDescription,
@@ -16,6 +17,8 @@ import {
 } from '@quent/utils';
 import { encodeViewState } from '@/features/view-state/viewState.codec';
 import { rankOperatorStatistics } from '@/lib/queryStatistics';
+import { EntityStatePreview } from './entities-table/EntityStatePreview';
+import { OperatorShareDonut } from './OperatorShareDonut';
 
 const ENTITIES_ROUTE = '/profile/engine/$engineId/query/$queryId/entities';
 const TOP_ENTITIES = 5;
@@ -30,28 +33,59 @@ function RankingCard({
   title,
   description,
   children,
+  className,
+  controls,
 }: {
   title: string;
   description: string;
   children: ReactNode;
+  className?: string;
+  controls?: ReactNode;
 }) {
   const titleId = useId();
+  const descriptionId = useId();
   return (
     <section
       aria-labelledby={titleId}
-      className="row-span-2 grid min-w-0 grid-rows-subgrid gap-y-0 overflow-hidden rounded-lg border bg-card"
+      className={cn(
+        'row-span-2 grid min-h-0 min-w-0 grid-rows-subgrid gap-y-0 overflow-hidden rounded-lg border bg-card',
+        className
+      )}
     >
-      <div className="min-h-20 space-y-1 border-b bg-muted/35 px-4 py-3">
-        <h2 id={titleId} className="text-sm font-semibold">
-          {title}
-        </h2>
-        <p className="text-xs text-muted-foreground">{description}</p>
+      <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b bg-muted/35 px-4 py-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <h2 id={titleId} className="text-sm font-semibold">
+            {title}
+          </h2>
+          <Popover key={title}>
+            <PopoverTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                className="shrink-0 text-muted-foreground"
+                aria-label={`About ${title}`}
+              >
+                <Info aria-hidden="true" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent
+              aria-labelledby={titleId}
+              aria-describedby={descriptionId}
+              className="w-64 p-3 text-xs"
+            >
+              <p id={descriptionId}>{description}</p>
+            </PopoverContent>
+          </Popover>
+        </div>
+        {controls}
       </div>
       <ThinScroll
+        key={title}
         role="group"
         aria-label={`${title} results`}
         tabIndex={0}
-        className="h-[clamp(14rem,38dvh,21rem)] min-w-0 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
+        className="min-h-0 min-w-0 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
       >
         {children}
       </ThinScroll>
@@ -153,7 +187,6 @@ function EntityRanking({
   operatorIds: string[];
 }) {
   const hasWindow = Number.isFinite(duration) && duration > 0;
-  const resolveEntityColor = useColorResolver(COLOR_REGISTRY_KEYS.FSM_TYPES);
   const entities = useQuery(
     entityListQueryOptions(
       {
@@ -183,7 +216,7 @@ function EntityRanking({
   return (
     <RankingCard
       title="Longest-running entities"
-      description="Longest single resource use. Bars compare with the top entity."
+      description="Bar length compares each entity’s longest single resource use with the top entity. Colors show the share of measured time spent in each state."
     >
       {rows.length > 0 ? (
         <ol className="divide-y text-xs">
@@ -192,26 +225,32 @@ function EntityRanking({
               key={entity.id}
               rank={index + 1}
               label={
-                <Link
-                  to={ENTITIES_ROUTE}
-                  params={params}
-                  search={search}
-                  className="focus-ring inline-flex items-baseline gap-1 rounded-sm underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-current"
-                >
-                  <span>{entity.instance_name || entity.id}</span>
-                  <ArrowUpRight
-                    aria-hidden="true"
-                    className="size-3 shrink-0 self-center text-muted-foreground"
-                  />
-                </Link>
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <Link
+                    to={ENTITIES_ROUTE}
+                    params={params}
+                    search={search}
+                    className="focus-ring inline-flex min-w-0 items-baseline gap-1 rounded-sm underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-current"
+                  >
+                    <span>{entity.instance_name || entity.id}</span>
+                    <ArrowUpRight
+                      aria-hidden="true"
+                      className="size-3 shrink-0 self-center text-muted-foreground"
+                    />
+                  </Link>
+                  <span className="rounded-sm bg-muted px-1.5 py-0.5 text-muted-foreground">
+                    {entity.type_name}
+                  </span>
+                </div>
               }
-              detail={entity.type_name}
               value={formatDuration(usage_duration_s * 1000)}
-              bar={{
-                amount: usage_duration_s,
-                max: rows[0].usage_duration_s,
-                color: resolveEntityColor(entity.type_name),
-              }}
+              breakdown={
+                <EntityStatePreview
+                  transitions={entity.transitions}
+                  usageDuration={usage_duration_s}
+                  maxUsageDuration={rows[0].usage_duration_s}
+                />
+              }
             />
           ))}
         </ol>
@@ -236,10 +275,11 @@ export function QueryStatisticsRankings({
   params: QueryParams;
 }) {
   const { operators, plans, workers } = bundle.entities;
+  const [operatorView, setOperatorView] = useState<'shares' | 'leaders'>('shares');
   const selectedOperatorIds = useSelectedOperatorIds();
   const operatorIds = useMemo(() => [...selectedOperatorIds].sort(), [selectedOperatorIds]);
   const resolveOperatorColor = useColorResolver(COLOR_REGISTRY_KEYS.OPERATOR_TYPES);
-  const { typeTimes, leaders } = useMemo(() => {
+  const { typeTimes, operatorTimes, leaders } = useMemo(() => {
     const queryOperators = Object.values(operators);
     return rankOperatorStatistics(
       selectedOperatorIds.size
@@ -249,7 +289,7 @@ export function QueryStatisticsRankings({
   }, [operators, selectedOperatorIds]);
 
   return (
-    <div className="grid gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3">
+    <div className="grid min-h-0 auto-rows-[auto_minmax(6rem,1fr)] gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3">
       <RankingCard
         title="Active time by operator type"
         description="Sum of recorded spans, which can overlap. Bars compare with the top type."
@@ -277,10 +317,60 @@ export function QueryStatisticsRankings({
       </RankingCard>
       <EntityRanking params={params} duration={bundle.duration_s} operatorIds={operatorIds} />
       <RankingCard
-        title="Top operator per statistic"
-        description="Highest value, plus a breakdown across operators reporting each field and unit."
+        title={
+          operatorView === 'shares' ? 'Statistics by operator type' : 'Top operator per statistic'
+        }
+        description={
+          operatorView === 'shares'
+            ? 'One chart per numeric statistic. Each slice combines the reported values from operators of the same type.'
+            : 'Highest value, plus a breakdown across operators reporting each field and unit.'
+        }
+        className="@2xl:col-span-2 @5xl:col-span-1"
+        controls={
+          <div role="group" aria-label="Operator breakdown view" className="flex flex-wrap gap-1">
+            <Button
+              type="button"
+              variant={operatorView === 'shares' ? 'secondary' : 'ghost'}
+              size="xs"
+              aria-pressed={operatorView === 'shares'}
+              onClick={() => setOperatorView('shares')}
+            >
+              By operator type
+            </Button>
+            <Button
+              type="button"
+              variant={operatorView === 'leaders' ? 'secondary' : 'ghost'}
+              size="xs"
+              aria-pressed={operatorView === 'leaders'}
+              onClick={() => setOperatorView('leaders')}
+            >
+              Top per statistic
+            </Button>
+          </div>
+        }
       >
-        {leaders.length > 0 ? (
+        {operatorView === 'shares' ? (
+          <div className="@container p-3">
+            <div className="grid items-start gap-2 @xl:grid-cols-2">
+              <OperatorShareDonut
+                title="Active time"
+                samples={operatorTimes}
+                formatValue={value => formatDuration(Number(value) * 1000)}
+              />
+              {leaders.map(({ key, label, fieldName, quantity, samples }) => {
+                const spec = quantity ? bundle.quantity_specs[quantity] : undefined;
+                return (
+                  <OperatorShareDonut
+                    key={key}
+                    title={quantity ? `${label} (${spec?.symbol || quantity})` : label}
+                    samples={samples}
+                    formatValue={value => formatStatWithQuantity(value, fieldName, spec)}
+                  />
+                );
+              })}
+            </div>
+          </div>
+        ) : leaders.length > 0 ? (
           <ul className="divide-y text-xs">
             {leaders.map(
               ({

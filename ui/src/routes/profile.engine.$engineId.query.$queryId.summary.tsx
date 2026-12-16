@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { createFileRoute } from '@tanstack/react-router';
+import { thinScrollbarClass } from '@quent/components';
+import { cn } from '@quent/utils';
 import { QueryStatisticsRankings } from '@/components/QueryStatisticsRankings';
 import { QuerySummaryMetrics } from '@/components/QuerySummaryMetrics';
 import { Route as QueryRoute } from './profile.engine.$engineId.query.$queryId';
@@ -15,7 +17,13 @@ function SummaryTab() {
   const { bundle } = QueryRoute.useLoaderData();
 
   return (
-    <section aria-label="Query summary" className="@container space-y-5 p-4">
+    <section
+      aria-label="Query summary"
+      className={cn(
+        '@container grid h-full min-h-0 grid-rows-[auto_minmax(0,1fr)] gap-5 overflow-y-auto p-4',
+        thinScrollbarClass
+      )}
+    >
       <QuerySummaryMetrics bundle={bundle} />
       <QueryStatisticsRankings bundle={bundle} params={params} />
     </section>

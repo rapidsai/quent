@@ -64,7 +64,12 @@ const queryBundle = {
         parent_operator_ids: [],
         custom_attributes: [],
         active_span: { start: 2, end: 5 },
-        statistics: { custom_statistics: [{ value: { key: 'rows', value: 150 }, quantity: null }] },
+        statistics: {
+          custom_statistics: [
+            { value: { key: 'rows', value: 150 }, quantity: null },
+            { value: { key: 'score', value: -5 }, quantity: null },
+          ],
+        },
       },
       scan: {
         id: 'scan',
@@ -75,6 +80,16 @@ const queryBundle = {
         custom_attributes: [],
         active_span: { start: 1, end: 7 },
         statistics: { custom_statistics: [{ value: { key: 'rows', value: 200 }, quantity: null }] },
+      },
+      scan2: {
+        id: 'scan2',
+        instance_name: 'Scan partition 2',
+        operator_type_name: 'Scan',
+        plan_id: null,
+        parent_operator_ids: [],
+        custom_attributes: [],
+        active_span: { start: 2, end: 4 },
+        statistics: { custom_statistics: [{ value: { key: 'rows', value: 50 }, quantity: null }] },
       },
     },
     workers: {},
@@ -107,7 +122,11 @@ const result = {
         id: 'entity-stats',
         instance_name: 'Task Alpha',
         type_name: 'Task',
-        transitions: [],
+        transitions: [
+          { name: 'Ready', timestamp: 1, usages: [], attributes: [], derived_attributes: [] },
+          { name: 'Running', timestamp: 2, usages: [], attributes: [], derived_attributes: [] },
+          { name: 'Done', timestamp: 6, usages: [], attributes: [], derived_attributes: [] },
+        ],
         operator_id: 'scan',
       },
       usage_duration_s: 4,
@@ -161,20 +180,88 @@ describe('query statistics navigation', () => {
       '/profile/engine/engine-stats/query/query-stats/summary'
     );
     const activeTime = within(screen.getByRole('region', { name: 'Active time by operator type' }));
+    const spanDescription =
+      'Sum of recorded spans, which can overlap. Bars compare with the top type.';
+    expect(screen.queryByText(spanDescription)).not.toBeInTheDocument();
+    const activeTimeInfo = activeTime.getByRole('button', {
+      name: 'About Active time by operator type',
+    });
+    activeTimeInfo.focus();
+    await user.keyboard('{Enter}');
+    const spanInfo = screen.getByRole('dialog', { name: 'Active time by operator type' });
+    expect(spanInfo).toHaveAccessibleDescription(spanDescription);
+    await user.keyboard('{Escape}');
+    expect(spanInfo).not.toBeInTheDocument();
+    expect(activeTimeInfo).toHaveFocus();
+
+    for (const [title, description] of [
+      ['Longest-running entities', /longest single resource use.*time spent in each state/],
+      ['Statistics by operator type', /operators of the same type/],
+    ] as const) {
+      await user.click(screen.getByRole('button', { name: `About ${title}` }));
+      expect(screen.getByRole('dialog', { name: title })).toHaveAccessibleDescription(description);
+      await user.keyboard('{Escape}');
+    }
     const [first, second] = activeTime.getAllByRole('listitem');
-    expect(first).toHaveTextContent(/Scan.*6\.00s/);
+    expect(first).toHaveTextContent(/Scan.*8\.00s/);
     expect(second).toHaveTextContent(/Join.*3\.00s/);
+    const chart = within(screen.getByRole('group', { name: 'Active time shares' }));
+    expect(chart.getAllByRole('img')).toHaveLength(2);
+    expect(screen.queryByRole('list', { name: 'Active time shares' })).not.toBeInTheDocument();
+    const scanTime = chart.getByRole('img', { name: 'Scan: 8.00s (72.7%)' });
+    const joinTime = chart.getByRole('img', { name: 'Join: 3.00s (27.3%)' });
+    expect(scanTime.getAttribute('stroke')).not.toBe(joinTime.getAttribute('stroke'));
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    await user.hover(scanTime);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Scan: 8.00s (72.7%)');
+    expect(joinTime).toHaveAttribute('opacity', '0.45');
+    await user.unhover(scanTime);
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    act(() => joinTime.focus());
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Join: 3.00s (27.3%)');
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    const rowsChart = within(screen.getByRole('group', { name: 'rows shares' }));
+    expect(rowsChart.getAllByRole('img')).toHaveLength(2);
+    expect(rowsChart.getByRole('img', { name: 'Scan: 250.00 (62.5%)' })).toHaveAttribute(
+      'stroke',
+      scanTime.getAttribute('stroke')
+    );
+    const scoreChart = within(screen.getByRole('figure', { name: 'score' }));
+    expect(scoreChart.getByText('Slices sum absolute values by type.')).toBeInTheDocument();
+    expect(scoreChart.getByRole('img', { name: 'Join: 5 (100%)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'By operator type' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    await user.click(screen.getByRole('button', { name: 'Top per statistic' }));
+    expect(screen.queryByRole('group', { name: 'Active time shares' })).not.toBeInTheDocument();
     const leaders = within(screen.getByRole('region', { name: 'Top operator per statistic' }));
+    await user.click(leaders.getByRole('button', { name: 'About Top operator per statistic' }));
+    expect(
+      screen.getByRole('dialog', { name: 'Top operator per statistic' })
+    ).toHaveAccessibleDescription(/Highest value, plus a breakdown/);
+    await user.keyboard('{Escape}');
     expect(leaders.getByText('Scan partition 1')).toBeInTheDocument();
-    expect(leaders.getByText('Minimum').nextElementSibling).toHaveTextContent('150');
-    expect(leaders.getByText('Average').nextElementSibling).toHaveTextContent('175');
-    expect(leaders.getByText('Reported by').nextElementSibling).toHaveTextContent('2');
+    const rowLeader = within(leaders.getByText('rows').closest('li')!);
+    expect(rowLeader.getByText('Minimum').nextElementSibling).toHaveTextContent('50');
+    expect(rowLeader.getByText('Average').nextElementSibling).toHaveTextContent('133');
+    expect(rowLeader.getByText('Reported by').nextElementSibling).toHaveTextContent('3');
     const leaderResults = leaders.getByRole('group', {
       name: 'Top operator per statistic results',
     });
     leaderResults.focus();
     expect(leaderResults).toHaveFocus();
-    await screen.findByRole('link', { name: 'Task Alpha' });
+    const taskLink = await screen.findByRole('link', { name: 'Task Alpha' });
+    const entityRow = within(taskLink.closest('li')!);
+    expect(entityRow.getByText('Task').parentElement).toBe(taskLink.parentElement);
+    expect(entityRow.getByText('4.00s')).toBeInTheDocument();
+    const states = within(entityRow.getByRole('group', { name: 'FSM state breakdown' }));
+    expect(states.getByRole('img', { name: 'Running: 4.00s (80%)' }).parentElement).toHaveStyle({
+      width: '100%',
+    });
+    expect(states.getByRole('img', { name: 'Ready: 1.00s (20%)' })).toBeInTheDocument();
+    expect(states.getByText('Running').parentElement).toHaveTextContent(/Running.*80%/);
     expect(rankedRequest).toHaveBeenCalledWith(
       expect.objectContaining({
         app_params: { query_id: 'query-stats' },
@@ -188,7 +275,12 @@ describe('query statistics navigation', () => {
 
     await user.click(screen.getByRole('button', { name: 'Select Scan in plan' }));
     expect(activeTime.getAllByRole('listitem')).toHaveLength(1);
-    expect(leaders.getByText('Reported by').nextElementSibling).toHaveTextContent('1');
+    expect(rowLeader.getByText('Reported by').nextElementSibling).toHaveTextContent('1');
+    await user.click(screen.getByRole('button', { name: 'By operator type' }));
+    const filteredChart = within(screen.getByRole('group', { name: 'Active time shares' }));
+    expect(filteredChart.getAllByRole('img')).toHaveLength(1);
+    expect(filteredChart.getByRole('img', { name: 'Scan: 6.00s (100%)' })).toBeInTheDocument();
+    expect(screen.queryByRole('figure', { name: 'score' })).not.toBeInTheDocument();
     await waitFor(() =>
       expect(rankedRequest).toHaveBeenCalledWith(
         expect.objectContaining({
