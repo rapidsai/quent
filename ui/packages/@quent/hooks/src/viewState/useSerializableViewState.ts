@@ -193,7 +193,10 @@ export function useSerializableViewState({
         store.set(selectedPlanIdAtom, state.selection.planId);
       }
       const { operatorNodeIds, rule, ruleNodeIds } = state.selection ?? {};
-      if (operatorNodeIds !== undefined || rule !== undefined) {
+      // A link with a selection section is a full restore, and capture leaves out an empty
+      // selection and rule, so anything it omits must be cleared. Callers with no selection
+      // section are partial updates and leave the current selection alone.
+      if (state.selection !== undefined) {
         store.set(operatorSelectionActionAtom, {
           type: 'replace',
           selections: resolveSelectedOperatorSelections(operators, operatorNodeIds ?? []),

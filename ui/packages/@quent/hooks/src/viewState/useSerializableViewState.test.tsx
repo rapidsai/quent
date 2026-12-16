@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vite-plus/test';
 import type { Operator } from '@quent/utils';
 import { operatorRuleAtom, ruleSelectedNodeIdsAtom } from '../atoms/operatorRule';
 import { EMPTY_OPERATOR_RULE, STAT_CONDITION_MODE, type OperatorRule } from '../dag/operatorRule';
+import { LONG_ENTITY_DENSITY_DEFAULT } from '../atoms/timeline';
 import { useSerializableViewState } from './useSerializableViewState';
 
 const operators = [
@@ -85,5 +86,25 @@ describe('useSerializableViewState selection rule', () => {
 
     expect(store.get(operatorRuleAtom)).toEqual(EMPTY_OPERATOR_RULE);
     expect(store.get(ruleSelectedNodeIdsAtom).size).toBe(0);
+  });
+
+  it('clears a leftover rule when the link has a selection with no operators', () => {
+    const { store, view } = setup();
+    store.set(operatorRuleAtom, rule);
+    store.set(ruleSelectedNodeIdsAtom, new Set(['op-a']));
+
+    view.hydrate({ selection: { planId: 'plan-1' } });
+
+    expect(store.get(operatorRuleAtom)).toEqual(EMPTY_OPERATOR_RULE);
+    expect(store.get(ruleSelectedNodeIdsAtom).size).toBe(0);
+  });
+
+  it('leaves the rule alone when only other controls are hydrated', () => {
+    const { store, view } = setup();
+    store.set(operatorRuleAtom, rule);
+
+    view.hydrate({ timeline: { longEntityDensity: LONG_ENTITY_DENSITY_DEFAULT } });
+
+    expect(store.get(operatorRuleAtom)).toEqual(rule);
   });
 });

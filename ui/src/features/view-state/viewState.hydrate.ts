@@ -107,7 +107,8 @@ export function hydrateResources(store: JotaiStore, resources: ViewStateFields['
 export function toHydratableViewState(fields: ViewStateFields): HydratableViewState {
   const { dataFlow } = fields;
   return {
-    selection: fields.selection,
+    // A restored link always owns the selection, even when it captured none.
+    selection: fields.selection ?? {},
     dag: fields.dag,
     dataFlow: dataFlow
       ? {
