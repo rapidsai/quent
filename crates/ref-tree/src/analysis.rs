@@ -341,7 +341,7 @@ impl<'a, E: RefTreeEntityMarker> RefTreeNode<'a, E> {
     /// Borrows direct children of type `C` without allocating.
     ///
     /// Examines all direct children; instance order is unspecified.
-    pub fn children<C: RefTreeChildOf<E>>(&self) -> impl Iterator<Item = RefTreeNode<'a, C>> + 'a {
+    pub fn children<C: RefTreeChildOf<E>>(self) -> impl Iterator<Item = RefTreeNode<'a, C>> + 'a {
         let index = self.index;
         index
             .child_positions(self.position)
