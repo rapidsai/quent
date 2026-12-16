@@ -142,10 +142,10 @@ impl<'a> Task<'a> {
 
 pub(crate) struct Claim {
     pub(crate) resource_id: Uuid,
-    pub(crate) capacities: SmallVec<[CapacityValue; 3]>,
+    pub(crate) capacities: SmallVec<[CapacityValue; 1]>,
 }
 
-pub(crate) fn claims(transition: &TaskTransitionHandle<'_>) -> SmallVec<[Claim; 1]> {
+pub(crate) fn claims(transition: &TaskTransitionHandle<'_>) -> SmallVec<[Claim; 3]> {
     fn claims<'a, R>(transition: &'a impl ResourceClaims<R>) -> impl Iterator<Item = Claim> + 'a
     where
         R: EntityMarker + 'a,
