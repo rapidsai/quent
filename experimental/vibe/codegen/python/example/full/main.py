@@ -104,7 +104,6 @@ def main() -> None:
         log.info(message="ready to operate")
 
         file_stats = context.file_stats_observer().handle()
-        file_stats.scheduled()
         file_stats.checksum(
             details={"algorithm": "sha256", "value": "abc123def456"},
             worker=worker,
@@ -135,7 +134,9 @@ def main() -> None:
         idle_thread = active_thread.idle(worker=worker)
         idle_thread.exit()
 
-    detached_cluster = cluster_observer.handle()
+    with quent.Context() as detached_context:
+        detached_observer = detached_context.cluster_observer()
+    detached_cluster = detached_observer.handle()
     detached_cluster.declaration(instance_name="detached_cluster")
     print(context_id)
 

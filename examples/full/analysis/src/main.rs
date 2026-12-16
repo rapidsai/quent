@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-//! Analyzes a worker cluster trace exported by the C++ or Python example.
+//! Analyzes a worker cluster trace exported by the Full example.
 
 use std::{env, path::Path};
 

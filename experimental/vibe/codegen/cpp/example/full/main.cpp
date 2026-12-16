@@ -206,7 +206,6 @@ int run_example() {
   log.info(quent::worker_log::Info{.message = "ready to operate"});
 
   auto file_stats = context.file_stats_observer()->handle();
-  file_stats.scheduled();
   file_stats.checksum(quent::file_stats::Checksum{
       .details =
           quent::records::Checksum{

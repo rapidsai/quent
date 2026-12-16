@@ -30,6 +30,19 @@ pixi run cargo run --manifest-path examples/Cargo.toml \
   -p quent-simple-analysis -- events "$context_id"
 ```
 
+To record and analyze a Full trace with Rust, run these commands from the
+repository root:
+
+```sh
+context_id=$(pixi run cargo run --manifest-path examples/Cargo.toml \
+  -p quent-full-instrumentation)
+pixi run cargo run --manifest-path examples/Cargo.toml \
+  -p quent-full-analysis -- events "$context_id"
+```
+
+The Full C++ and Python programs also write traces to `./events` and print a
+context UUID for the same analyzer.
+
 The examples under `cpp/example/tutorial` and `python/example/tutorial` mirror
 every tutorial in `crates/yaml/examples`. Each tutorial is independently
 buildable and reads its canonical `model.yaml` from the YAML crate; schemas are
