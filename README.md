@@ -193,9 +193,8 @@ may become a feature in the future.
 
 ## Status
 
-Quent is experimental and in early beta. We allow and encourage making as many
-breaking changes now rather than later (after v1.0). For now, it is distributed
-as a source-only Git tag. Also see our
+Quent is experimental and in early beta. We expect many breaking changes. For
+now, Quent is distributed as a source-only Git tag. Also see our
 [versioning policy](CONTRIBUTING.md#versioning) and
 [schema source compatibility](crates/yaml/README.md#compatibility-and-versioning-of-application-event-models-as-yaml-sources).
 
