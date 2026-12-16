@@ -74,8 +74,20 @@ impl<T: Send + 'static> ObserverInner<T> {
 
     /// Calls `make_event` once and sends the result unless this observer is a no-op.
     pub fn send_with<P>(&self, payload: P, make_event: impl FnOnce(P) -> Event<T>) {
-        if let Some(tx) = &self.tx
-            && tx.send(make_event(payload)).is_err()
+        if let Some(tx) = &self.tx {
+            self.send_active(tx, payload, make_event);
+        }
+    }
+
+    // Keep register saves and stack setup for channel submission off the no-op path.
+    #[inline(never)]
+    fn send_active<P>(
+        &self,
+        tx: &TransportSender<T>,
+        payload: P,
+        make_event: impl FnOnce(P) -> Event<T>,
+    ) {
+        if tx.send(make_event(payload)).is_err()
             && !self.disable_error_log.swap(true, Ordering::Relaxed)
         {
             tracing::error!("unable to send event, suppressing further errors");
