@@ -8,8 +8,55 @@
 #endif
 #include QUENT_CPP_BRIDGE_HEADER
 
+#include <cerrno>
+#include <cstdint>
 #include <iostream>
+#include <system_error>
 #include <type_traits>
+
+#if defined(_WIN32)
+#include <windows.h>
+#elif defined(__APPLE__)
+#include <pthread.h>
+#include <unistd.h>
+#elif defined(__linux__)
+#include <sys/syscall.h>
+#include <unistd.h>
+#else
+#error "This example requires Linux, macOS, or Windows"
+#endif
+
+namespace {
+
+std::uint32_t native_process_id() {
+#if defined(_WIN32)
+  return static_cast<std::uint32_t>(GetCurrentProcessId());
+#else
+  return static_cast<std::uint32_t>(getpid());
+#endif
+}
+
+std::uint64_t native_thread_id() {
+#if defined(_WIN32)
+  return static_cast<std::uint64_t>(GetCurrentThreadId());
+#elif defined(__APPLE__)
+  std::uint64_t native_id = 0;
+  const int error = pthread_threadid_np(nullptr, &native_id);
+  if (error != 0) {
+    throw std::system_error(error, std::generic_category(),
+                            "pthread_threadid_np");
+  }
+  return native_id;
+#else
+  const long native_id = syscall(SYS_gettid);
+  if (native_id == -1) {
+    throw std::system_error(errno, std::generic_category(), "gettid");
+  }
+  return static_cast<std::uint64_t>(native_id);
+#endif
+}
+
+} // namespace
 
 static_assert(
     !std::is_same_v<quent::cluster::ClusterId, quent::worker::WorkerId>);
@@ -107,12 +154,37 @@ int run_example() {
               .custom = std::move(custom),
           },
   });
+  worker.os_identified(quent::worker::OsIdentified{
+      .process =
+          quent::records::QuentOsProcess{.native_id = native_process_id()},
+      .thread = quent::records::QuentOsThread{.native_id = native_thread_id()},
+  });
 
   auto queue = context.queue_observer()->handle();
   queue.declaration(quent::queue::Declaration{
       .instance_name = "my_queue",
       .worker = worker.id(),
   });
+
+  auto depth = context.queue_depth_observer()->handle();
+  depth.initialized(quent::queue_depth::Initialized{.queue = queue.id()});
+  depth.observed(quent::queue_depth::Observed{.value = 1});
+  depth.observed(quent::queue_depth::Observed{.value = 0});
+
+  auto pipeline = context.pipeline_observer()->handle();
+  pipeline.created(quent::pipeline::Created{.worker = worker.id()});
+  auto checksum = context.stage_observer()->handle();
+  checksum.declared(
+      quent::stage::Declared{.pipeline = pipeline.id(), .name = "checksum"});
+  auto decompress = context.stage_observer()->handle();
+  decompress.declared(
+      quent::stage::Declared{.pipeline = pipeline.id(), .name = "decompress"});
+  context.stage_edge_observer()->handle().connected(
+      quent::stage_edge::Connected{
+          .pipeline = pipeline.id(),
+          .source = checksum.id(),
+          .target = decompress.id(),
+      });
 
   auto memory = context.memory_pool_observer()->handle();
   memory.declaration(quent::memory_pool::Declaration{

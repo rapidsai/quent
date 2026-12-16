@@ -104,6 +104,10 @@ jobs:
       - run: pixi run cargo run --manifest-path examples/Cargo.toml -p quent-simple-analysis --locked
       - run: pixi run cargo run --manifest-path examples/Cargo.toml -p quent-readme-instrumentation --locked
       - run: pixi run cargo run --manifest-path examples/Cargo.toml -p quent-readme-analysis --locked
+      - name: Analyze the Rust Full example
+        run: |
+          context_id="$(pixi run cargo run --manifest-path examples/Cargo.toml -p quent-full-instrumentation --locked)"
+          pixi run cargo run --manifest-path examples/Cargo.toml -p quent-full-analysis --locked -- events "$context_id"
       - run: pixi run cargo fmt --manifest-path crates/instrumentation-build/tests/instrumentation/Cargo.toml -- --check
       - run: pixi run cargo clippy --manifest-path crates/instrumentation-build/tests/instrumentation/Cargo.toml --all-targets --locked -- -D warnings
       - run: pixi run cargo test --manifest-path crates/instrumentation-build/tests/instrumentation/Cargo.toml --locked

@@ -1371,10 +1371,12 @@ dependencies = [
 name = "quent-full-instrumentation"
 version = "0.2.0"
 dependencies = [
+ "libc",
  "quent-instrumentation",
  "quent-instrumentation-build",
  "quent-yaml",
  "serde",
+ "windows-sys",
 ]
 
 [[package]]
