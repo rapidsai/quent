@@ -101,8 +101,12 @@ impl<T> EventSender<T> {
     }
 
     pub fn send(&self, event: Event<T>) {
+        self.send_with(event, std::convert::identity);
+    }
+
+    fn send_with<P>(&self, payload: P, make_event: impl FnOnce(P) -> Event<T>) {
         if let Some(tx) = &self.tx
-            && tx.send(event).is_err()
+            && tx.send(make_event(payload)).is_err()
             && !self.disable_error_log.swap(true, Ordering::Relaxed)
         {
             tracing::error!("unable to send event, suppressing further errors");
@@ -111,7 +115,8 @@ impl<T> EventSender<T> {
 
     /// Emit an event, converting it into the target type via `Into`.
     pub fn emit(&self, id: Uuid, event: impl Into<T>) {
-        self.emit_with_timestamp(id, None, event);
+        let event = event.into();
+        self.send_with(event, |event| Event::new_now(id, event));
     }
 
     /// Emit an event with a caller-supplied timestamp, converting it into the
@@ -120,21 +125,8 @@ impl<T> EventSender<T> {
     /// The timestamp is stored unchanged and must satisfy the
     /// [`TimeUnixNanoSec`] caller contract.
     pub fn emit_at(&self, id: Uuid, timestamp: TimeUnixNanoSec, event: impl Into<T>) {
-        self.emit_with_timestamp(id, Some(timestamp), event);
-    }
-
-    fn emit_with_timestamp(
-        &self,
-        id: Uuid,
-        timestamp: Option<TimeUnixNanoSec>,
-        event: impl Into<T>,
-    ) {
         let event = event.into();
-        let event = match timestamp {
-            Some(timestamp) => Event::new(id, timestamp, event),
-            None => Event::new_now(id, event),
-        };
-        self.send(event);
+        self.send_with(event, |event| Event::new(id, timestamp, event));
     }
 }
 
@@ -179,27 +171,9 @@ impl<T> ObserverInner<T> {
         self.events_sender.send(event);
     }
 
-    /// Emit an event for entity `id`, converting it into the stream type.
-    pub fn emit(&self, id: Uuid, event: impl Into<T>) {
-        self.emit_with_timestamp(id, None, event);
-    }
-
-    /// Emit an event for entity `id` at a caller-supplied timestamp, converting
-    /// it into the stream type.
-    ///
-    /// The timestamp is stored unchanged and must satisfy the
-    /// [`TimeUnixNanoSec`] caller contract.
-    pub fn emit_at(&self, id: Uuid, timestamp: TimeUnixNanoSec, event: impl Into<T>) {
-        self.emit_with_timestamp(id, Some(timestamp), event);
-    }
-
-    pub(crate) fn emit_with_timestamp(
-        &self,
-        id: Uuid,
-        timestamp: Option<TimeUnixNanoSec>,
-        event: impl Into<T>,
-    ) {
-        self.events_sender.emit_with_timestamp(id, timestamp, event);
+    /// Calls `make_event` once and sends the result unless this observer is a no-op.
+    pub fn send_with<P>(&self, payload: P, make_event: impl FnOnce(P) -> Event<T>) {
+        self.events_sender.send_with(payload, make_event);
     }
 
     /// A cloned [`EventSender`] feeding this pipeline.
@@ -388,8 +362,7 @@ mod tests {
     fn noop_observer_holds_no_sender_and_discards_events() {
         let observer = ObserverInner::<TestEvent>::noop();
         assert!(observer.events_sender.tx.is_none());
-        // Emitting is a silent no-op.
-        observer.emit(Uuid::now_v7(), TestEvent);
+        observer.send_with(TestEvent, |_| panic!("no-op observer constructed an event"));
     }
 
     struct SequenceEvent(usize);
@@ -459,7 +432,9 @@ mod tests {
             .block_on(async { context.observer::<TestEvent>(&provider).await })
             .unwrap();
 
-        observer.emit_at(Uuid::now_v7(), 123_456_789, TestEvent);
+        observer
+            .sender()
+            .emit_at(Uuid::now_v7(), 123_456_789, TestEvent);
         drop(observer);
 
         assert_eq!(*recorded.lock().unwrap(), vec![123_456_789]);

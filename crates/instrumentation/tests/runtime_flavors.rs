@@ -8,7 +8,7 @@ mod common;
 use std::path::Path;
 
 use common::TestEvent;
-use quent_instrumentation::{ContextInner, ObserverInner};
+use quent_instrumentation::{ContextInner, Event, ObserverInner};
 use quent_io::ExporterOptions;
 use quent_io::filesystem::{self, Format};
 use uuid::Uuid;
@@ -61,7 +61,7 @@ fn plain_sync_app() {
     let (ctx, exporter_opts, id) = active(dir.path());
     {
         let observer = build(&ctx, &exporter_opts);
-        observer.emit(Uuid::now_v7(), TestEvent);
+        observer.send_with(TestEvent, |event| Event::new_now(Uuid::now_v7(), event));
     }
     assert_flushed(dir.path(), id);
 }
@@ -73,7 +73,7 @@ async fn tokio_main_multi_thread() {
     let (ctx, exporter_opts, id) = active(dir.path());
     {
         let observer = build(&ctx, &exporter_opts);
-        observer.emit(Uuid::now_v7(), TestEvent);
+        observer.send_with(TestEvent, |event| Event::new_now(Uuid::now_v7(), event));
     }
     assert_flushed(dir.path(), id);
 }
@@ -93,7 +93,7 @@ fn owned_runtime_observer_dropped_in_another_runtime() {
     let dir = tempfile::tempdir().unwrap();
     let (ctx, exporter_opts, id) = active(dir.path());
     let observer = build(&ctx, &exporter_opts);
-    observer.emit(Uuid::now_v7(), TestEvent);
+    observer.send_with(TestEvent, |event| Event::new_now(Uuid::now_v7(), event));
     // The observer is now the final owner of its runtime.
     drop(ctx);
 
@@ -126,7 +126,7 @@ fn observer_outlives_ambient_runtime_and_context() {
     });
     drop(rt);
     drop(ctx);
-    observer.emit(Uuid::now_v7(), TestEvent);
+    observer.send_with(TestEvent, |event| Event::new_now(Uuid::now_v7(), event));
     drop(observer);
     assert_flushed(dir.path(), id);
 }

@@ -88,7 +88,7 @@ fn collector_client_flushes_all_events_on_drop() {
             .block_on(async { ctx.observer::<TestEvent>(&options).await })
             .unwrap();
         for _ in 0..EVENTS {
-            observer.emit(Uuid::now_v7(), TestEvent);
+            observer.send_with(TestEvent, |event| Event::new_now(Uuid::now_v7(), event));
         }
         // Dropping the observer shuts down the collector client and tears down
         // its tasks — this is what must not panic.

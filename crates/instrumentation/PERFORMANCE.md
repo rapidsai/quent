@@ -87,9 +87,10 @@ It also means that each thread needs memory for its queue, including segments
 kept for reuse after a burst, so if that is not an objection, you can consider
 using this channel.
 
-Quent also reads a clock to timestamp every event. By default, it uses Rust's
-`std::time::Instant`. You can enable `clock-quanta` to use Quanta's clock
-instead, which may make timestamp reads faster on your system.
+Generated instrumentation calls read the clock unless you supply a timestamp
+or use the no-op exporter. By default, Quent uses Rust's `std::time::Instant`.
+You can enable `clock-quanta` to use Quanta's clock instead, which may make
+timestamp reads faster on your system.
 
 ## What happens when I stop instrumentation?
 
