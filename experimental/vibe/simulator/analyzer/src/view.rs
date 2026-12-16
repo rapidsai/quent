@@ -36,22 +36,35 @@ impl<'a> SimulatorModelQueryView<'a> {
         let plan_tree = model.plan_tree(query_id)?;
         let mut plans = HashMap::default();
         let mut workers = HashMap::default();
+        let mut operators = HashMap::default();
+        let mut ports = HashMap::default();
+        let mut task_ids = HashSet::default();
         for node in plan_tree.iter() {
-            plans.insert(node.id, model.lookup::<schema::Plan>(node.id)?);
+            let plan = model.lookup::<schema::Plan>(node.id)?;
+            plans.insert(node.id, plan);
             if let Some(id) = node.worker
                 && let Ok(worker) = model.lookup::<schema::Worker>(id)
             {
                 workers.insert(id, worker);
             }
+
+            let plan_node = model
+                .ref_tree
+                .ref_tree(plan.id())
+                .map_err(quent_analyzer::Error::from)?;
+            for operator in plan_node.children::<schema::Operator>() {
+                let id = operator.entity_id();
+                operators.insert(id.uuid(), model.lookup::<schema::Operator>(id)?);
+                for port in operator.children::<schema::Port>() {
+                    let id = port.entity_id();
+                    ports.insert(id.uuid(), model.lookup::<schema::Port>(id)?);
+                }
+                for task in operator.children::<schema::Task>() {
+                    task_ids.insert(task.entity_id().uuid());
+                }
+            }
         }
-        let operators: HashMap<Uuid, OperatorView<'a>> = model
-            .plans_operators(plans.values().copied())?
-            .map(|entity| (entity.id().uuid(), entity))
-            .collect();
-        let ports: HashMap<Uuid, Port<'a>> = model
-            .operators_ports(operators.values().copied())?
-            .map(|entity| (entity.id().uuid(), entity))
-            .collect();
+
         let query_engine_group_ids: HashSet<Uuid> = std::iter::once(engine.id().uuid())
             .chain(std::iter::once(query.id().uuid()))
             .chain(workers.keys().copied())
@@ -74,22 +87,12 @@ impl<'a> SimulatorModelQueryView<'a> {
                 query_engine_group_ids.contains(&parent) || resource_group_ids.contains(&parent)
             })
         });
-        let tasks = model
-            .tasks()?
-            .filter(|task| {
-                task.operator_id()
-                    .is_some_and(|id| operators.contains_key(&id))
-            })
-            .map(|task| task.id().uuid());
-        let mut tasks = tasks.peekable();
-        let has_tasks = tasks.peek().is_some();
-        let visible = query_engine_group_ids
-            .iter()
-            .copied()
-            .chain(resource_group_ids.iter().copied())
-            .chain(resources)
-            .chain(tasks)
-            .collect();
+
+        let has_tasks = !task_ids.is_empty();
+        let mut visible = task_ids;
+        visible.extend(resources);
+        visible.extend(resource_group_ids);
+        visible.extend(query_engine_group_ids);
 
         Ok(Self {
             engine,

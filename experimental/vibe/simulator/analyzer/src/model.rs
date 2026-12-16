@@ -159,7 +159,7 @@ pub(crate) type OperatorView<'a> = Operator<&'a NativeEntity<schema::Operator>>;
 pub struct SimulatorModel {
     engine_id: Uuid,
     pub(crate) store: SimulatorStore,
-    ref_tree: RefTreeIndex,
+    pub(crate) ref_tree: RefTreeIndex,
     tree_entities: HashMap<Uuid, (SimulatorEntityId, Option<Uuid>)>,
     operator_spans: HashMap<Uuid, SpanUnixNanoSec>,
     pub(crate) resource_types: HashMap<&'static str, ResourceType>,
