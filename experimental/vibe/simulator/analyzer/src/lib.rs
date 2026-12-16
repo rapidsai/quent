@@ -223,7 +223,7 @@ fn context_location(dir: &std::path::Path) -> quent_io::ImporterResult<(Uuid, &s
 
 struct BulkEntry<B> {
     entry_id: String,
-    builder: B,
+    builders: B,
     resource_id_filter: HashSet<Uuid>,
     operator_ids: HashSet<Uuid>,
 }
@@ -667,57 +667,35 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
             if entity_filter.entity_type_name.is_some() {
                 per_state_entries.push(BulkEntry {
                     entry_id,
-                    builder: ResourceTimelineByKeyBuilder::try_new(
+                    builders: [ResourceTimelineByKeyBuilder::try_new(
                         capacities,
                         entry_config,
                         long_entities_threshold,
-                    )?,
+                    )?],
                     resource_id_filter,
                     operator_ids,
                 });
             } else {
                 plain_entries.push(BulkEntry {
                     entry_id,
-                    builder: ResourceTimelineBuilder::try_new(
+                    builders: [ResourceTimelineBuilder::try_new(
                         capacities,
                         entry_config,
                         long_entities_threshold,
-                    )?,
+                    )?],
                     resource_id_filter,
                     operator_ids,
                 });
             }
         }
 
-        let plain_index = index_entries_by_resource(&plain_entries);
-        let per_state_index = index_entries_by_resource(&per_state_entries);
-
-        for task in self.model.tasks()? {
-            let task_id = task.id().uuid();
-            let operator_id = task.operator_id();
-            for (state_name, span, claim) in task.usages() {
-                let capacities = || claim.capacities.iter().copied();
-                try_for_each_matching_entry(
-                    &mut plain_entries,
-                    &plain_index,
-                    claim.resource_id,
-                    operator_id,
-                    |builder| builder.try_push(task_id, span, capacities()),
-                )?;
-                try_for_each_matching_entry(
-                    &mut per_state_entries,
-                    &per_state_index,
-                    claim.resource_id,
-                    operator_id,
-                    |builder| builder.try_push(state_name, task_id, span, capacities()),
-                )?;
-            }
-        }
+        self.populate_bulk_entries(&mut plain_entries, &mut per_state_entries)?;
 
         // Collect results for all requests.
         let mut entries = std::collections::HashMap::default();
         for entry in plain_entries {
-            let built = entry.builder.build();
+            let [builder] = entry.builders;
+            let built = builder.build();
             let config = built.config.try_to_secs_relative(epoch)?;
             entries.insert(
                 entry.entry_id,
@@ -729,7 +707,8 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
             );
         }
         for entry in per_state_entries {
-            let built = entry.builder.build();
+            let [builder] = entry.builders;
+            let built = builder.build();
             let config = built.config.try_to_secs_relative(epoch)?;
             entries.insert(
                 entry.entry_id,
@@ -777,7 +756,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                 }
                 per_state_entries.push(BulkEntry {
                     entry_id,
-                    builder: builders,
+                    builders,
                     resource_id_filter,
                     operator_ids,
                 });
@@ -792,50 +771,19 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                 }
                 plain_entries.push(BulkEntry {
                     entry_id,
-                    builder: builders,
+                    builders,
                     resource_id_filter,
                     operator_ids,
                 });
             }
         }
 
-        let plain_index = index_entries_by_resource(&plain_entries);
-        let per_state_index = index_entries_by_resource(&per_state_entries);
-
-        for task in self.model.tasks()? {
-            let task_id = task.id().uuid();
-            let operator_id = task.operator_id();
-            for (state_name, span, claim) in task.usages() {
-                let capacities = || claim.capacities.iter().copied();
-                try_for_each_matching_entry(
-                    &mut plain_entries,
-                    &plain_index,
-                    claim.resource_id,
-                    operator_id,
-                    |builders| {
-                        builders
-                            .iter_mut()
-                            .try_for_each(|builder| builder.try_push(task_id, span, capacities()))
-                    },
-                )?;
-                try_for_each_matching_entry(
-                    &mut per_state_entries,
-                    &per_state_index,
-                    claim.resource_id,
-                    operator_id,
-                    |builders| {
-                        builders.iter_mut().try_for_each(|builder| {
-                            builder.try_push(state_name, task_id, span, capacities())
-                        })
-                    },
-                )?;
-            }
-        }
+        self.populate_bulk_entries(&mut plain_entries, &mut per_state_entries)?;
 
         let mut entries = StdHashMap::with_capacity(plain_entries.len() + per_state_entries.len());
         for entry in plain_entries {
-            let mut timelines = Vec::with_capacity(entry.builder.len());
-            for builder in entry.builder {
+            let mut timelines = Vec::with_capacity(entry.builders.len());
+            for builder in entry.builders {
                 let built = builder.build();
                 timelines.push(BulkTimelinesResponseEntry::Ok {
                     message: String::new(),
@@ -846,8 +794,8 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
             entries.insert(entry.entry_id, timelines);
         }
         for entry in per_state_entries {
-            let mut timelines = Vec::with_capacity(entry.builder.len());
-            for builder in entry.builder {
+            let mut timelines = Vec::with_capacity(entry.builders.len());
+            for builder in entry.builders {
                 let built = builder.build();
                 timelines.push(BulkTimelinesResponseEntry::Ok {
                     message: String::new(),
@@ -1118,6 +1066,42 @@ impl SimulatorUiAnalyzer {
         })
     }
 
+    fn populate_bulk_entries<'a, Plain, PerState>(
+        &self,
+        plain_entries: &mut [BulkEntry<Plain>],
+        per_state_entries: &mut [BulkEntry<PerState>],
+    ) -> AnalyzerResult<()>
+    where
+        Plain: AsMut<[ResourceTimelineBuilder<'a>]>,
+        PerState: AsMut<[ResourceTimelineByKeyBuilder<'a, &'a str>]>,
+    {
+        let plain_index = index_entries_by_resource(plain_entries);
+        let per_state_index = index_entries_by_resource(per_state_entries);
+
+        for task in self.model.tasks()? {
+            let task_id = task.id().uuid();
+            let operator_id = task.operator_id();
+            for (state_name, span, claim) in task.usages() {
+                let capacities = || claim.capacities.iter().copied();
+                try_for_each_matching_builder(
+                    plain_entries,
+                    &plain_index,
+                    claim.resource_id,
+                    operator_id,
+                    |builder| builder.try_push(task_id, span, capacities()),
+                )?;
+                try_for_each_matching_builder(
+                    per_state_entries,
+                    &per_state_index,
+                    claim.resource_id,
+                    operator_id,
+                    |builder| builder.try_push(state_name, task_id, span, capacities()),
+                )?;
+            }
+        }
+        Ok(())
+    }
+
     /// Populate a keyed resource timeline builder with tasks.
     fn populate_keyed_builder<'a, 'task>(
         &self,
@@ -1222,8 +1206,8 @@ fn index_entries_by_resource<B>(entries: &[BulkEntry<B>]) -> HashMap<Uuid, Vec<u
     index
 }
 
-fn try_for_each_matching_entry<B>(
-    entries: &mut [BulkEntry<B>],
+fn try_for_each_matching_builder<B>(
+    entries: &mut [BulkEntry<impl AsMut<[B]>>],
     index: &HashMap<Uuid, Vec<usize>>,
     resource_id: Uuid,
     operator_id: Option<Uuid>,
@@ -1234,7 +1218,12 @@ fn try_for_each_matching_entry<B>(
         if !operator_matches(&entry.operator_ids, operator_id) {
             continue;
         }
-        push(&mut entry.builder).map_err(AnalyzerError::from_source)?;
+        entry
+            .builders
+            .as_mut()
+            .iter_mut()
+            .try_for_each(&mut push)
+            .map_err(AnalyzerError::from_source)?;
     }
     Ok(())
 }
