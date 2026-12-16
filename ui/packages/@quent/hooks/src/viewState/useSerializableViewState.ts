@@ -204,11 +204,15 @@ export function useSerializableViewState({
         });
         // The restored selection replaces the old one, so a rule the link omits must not linger.
         store.set(operatorRuleAtom, rule ?? EMPTY_OPERATOR_RULE);
-        // Only nodes still selected can stay rule-managed; the rest were picked by hand.
+        // Keep every owned node that still exists, selected or not: an unselected one is a node
+        // the user turned off, and dropping it would let the rule select it again.
         const restored = store.get(operatorSelectionAtom).selections;
+        const knownIds = new Set(operators.map(operator => operator.id));
         store.set(
           ruleSelectedNodeIdsAtom,
-          new Set((ruleNodeIds ?? []).filter(nodeId => restored.has(nodeId)))
+          new Set(
+            (ruleNodeIds ?? []).filter(nodeId => restored.has(nodeId) || knownIds.has(nodeId))
+          )
         );
       }
 

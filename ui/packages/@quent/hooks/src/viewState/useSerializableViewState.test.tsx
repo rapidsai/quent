@@ -77,6 +77,14 @@ describe('useSerializableViewState selection rule', () => {
     expect(store.get(ruleSelectedNodeIdsAtom)).toEqual(new Set(['op-a']));
   });
 
+  it('keeps a node the user deselected owned so the rule does not select it again', () => {
+    const { store, view } = setup();
+    // op-b matches the rule but was turned off by hand, so it is owned yet not selected.
+    view.hydrate({ selection: { operatorNodeIds: ['op-a'], rule, ruleNodeIds: ['op-a', 'op-b'] } });
+
+    expect(store.get(ruleSelectedNodeIdsAtom)).toEqual(new Set(['op-a', 'op-b']));
+  });
+
   it('clears a rule left over in the session when the link has none', () => {
     const { store, view } = setup();
     store.set(operatorRuleAtom, rule);
