@@ -40,7 +40,7 @@ ones you work with when producing or analyzing Quent data. [Semantic
 modules](#semantic-modules) let you give those events richer meaning and define
 rules that Quent can enforce.
 
-A single definition keeps instrumentation, analysis, and visualization aligned.
+A single definition keeps instrumentation and analysis aligned.
 In statically typed languages, the compiler will catch mistakes. The
 instrumentation API is available in Rust, with experimental bindings for C++ and
 Python.
