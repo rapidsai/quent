@@ -35,7 +35,7 @@ import type {
   QueryEntities,
   EntityRef,
   ResourceTree,
-  ResourceTypeDecl,
+  ResourceTypePresentation,
   TimelineRequest,
 } from '@quent/utils';
 
@@ -64,9 +64,9 @@ const baseConfig = { start: 0, end: 10, num_bins: 10 };
 const baseFilter = { entity_type_name: null };
 
 describe('buildBulkParamsForItem FSM selection', () => {
-  const resourceType: ResourceTypeDecl = {
-    name: 'thread',
-    capacities: [],
+  const resourceType: ResourceTypePresentation = {
+    schema_path: 'Thread',
+    capacity_quantities: {},
     display_order: [{ Type: 'task' }, { Type: 'worker' }],
   };
   const entities = {
@@ -229,8 +229,8 @@ describe('transformResourceTree declaration order', () => {
         ...queryEntities,
         resource_types: {
           GPU: {
-            name: 'GPU',
-            capacities: [],
+            schema_path: 'Gpu',
+            capacity_quantities: {},
             display_order: [{ Type: 'worker' }, { Type: 'task' }],
           },
         },
@@ -375,11 +375,7 @@ describe('getTimelineXAxisIntervalMs', () => {
 
 describe('deriveCapacityLabel', () => {
   it('omits the unit suffix when the quantity has no symbol', () => {
-    const resourceType: ResourceTypeDecl = {
-      name: 'queue',
-      capacities: [{ name: 'capacity_entries', kind: 'Occupancy', quantity: 'unit' }],
-      display_order: [],
-    };
+    const capacities = [{ name: 'capacity_entries', kind: 'Occupancy', quantity: 'unit' }] as const;
     const unitSpec: QuantitySpec = {
       symbol: '',
       singular: 'unit',
@@ -388,7 +384,7 @@ describe('deriveCapacityLabel', () => {
       rate_prefix: 'None',
     };
 
-    expect(deriveCapacityLabel(resourceType, { unit: unitSpec })).toBe('capacity_entries');
+    expect(deriveCapacityLabel(capacities, { unit: unitSpec })).toBe('capacity_entries');
   });
 });
 

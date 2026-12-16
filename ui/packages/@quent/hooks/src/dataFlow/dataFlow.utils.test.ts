@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, it, expect } from 'vite-plus/test';
-import type { DataFlowTimelineBinned, FsmTypeDecl, QuantitySpec } from '@quent/utils';
+import type { DataFlowTimelineBinned, QuantitySpec } from '@quent/utils';
 import {
   aggregateDataFlowOperatorFrames,
   buildDataFlowMeta,
@@ -128,15 +128,7 @@ const OPERATORS: DataFlowTimelineBinned['operators'] = {
   },
 };
 
-const FSM_TYPE: FsmTypeDecl = {
-  name: 'Task',
-  states: [
-    { name: 'queueing', usages: [] },
-    { name: 'allocating', usages: [] },
-    { name: 'computing', usages: [] },
-  ],
-  transitions: [],
-};
+const FSM_STATES = ['queueing', 'allocating', 'computing'];
 
 const UNIT_SPEC: QuantitySpec = {
   symbol: '',
@@ -234,14 +226,14 @@ describe('extractBinConfig', () => {
 describe('resolveDataFlowStates', () => {
   it('orders states per the FSM declaration, filtered to states present', () => {
     // Declared order: queueing, allocating, computing — allocating absent from data.
-    expect(resolveDataFlowStates(makeBinned(OPERATORS), FSM_TYPE)).toEqual([
+    expect(resolveDataFlowStates(makeBinned(OPERATORS), FSM_STATES)).toEqual([
       'queueing',
       'computing',
     ]);
   });
 
   it('falls back to sorted data keys when the declaration is missing', () => {
-    expect(resolveDataFlowStates(makeBinned(OPERATORS), null)).toEqual(['computing', 'queueing']);
+    expect(resolveDataFlowStates(makeBinned(OPERATORS))).toEqual(['computing', 'queueing']);
   });
 
   it('appends undeclared data states after the declared ones, sorted', () => {
@@ -255,7 +247,7 @@ describe('resolveDataFlowStates', () => {
         },
       },
     });
-    expect(resolveDataFlowStates(withExtra, FSM_TYPE)).toEqual(['queueing', 'zz_custom']);
+    expect(resolveDataFlowStates(withExtra, FSM_STATES)).toEqual(['queueing', 'zz_custom']);
   });
 });
 
@@ -494,8 +486,9 @@ describe('extractDataFlowFrame', () => {
 
 describe('buildDataFlowMeta', () => {
   it('builds decl-driven meta with per-measure window max', () => {
-    const meta = buildDataFlowMeta(makeBinned(OPERATORS), { Task: FSM_TYPE }, { unit: UNIT_SPEC });
-    expect(meta.fsmType).toBe(FSM_TYPE);
+    const meta = buildDataFlowMeta(makeBinned(OPERATORS), FSM_STATES, {
+      unit: UNIT_SPEC,
+    });
     expect(meta.stateNames).toEqual(['queueing', 'computing']);
     expect(meta.bin.numBins).toBe(NUM_BINS);
     expect(meta.windowMax).toEqual({ tasks: 5, bytes: 100 });
@@ -504,15 +497,14 @@ describe('buildDataFlowMeta', () => {
   });
 
   it('tolerates a missing FSM declaration', () => {
-    const meta = buildDataFlowMeta(makeBinned(OPERATORS), {}, undefined);
-    expect(meta.fsmType).toBeNull();
+    const meta = buildDataFlowMeta(makeBinned(OPERATORS), undefined, undefined);
     expect(meta.stateNames).toEqual(['computing', 'queueing']);
   });
 
   it('recomputes windowMax over the dimension selection', () => {
     const meta = buildDataFlowMeta(
       makeBinned(OPERATORS),
-      { Task: FSM_TYPE },
+      FSM_STATES,
       { unit: UNIT_SPEC },
       new Set(['filesystem'])
     );
@@ -576,7 +568,9 @@ describe('resolveDataFlowLabelMeasure', () => {
 });
 
 describe('formatDataFlowValue', () => {
-  const meta = buildDataFlowMeta(makeBinned(OPERATORS), { Task: FSM_TYPE }, { unit: UNIT_SPEC });
+  const meta = buildDataFlowMeta(makeBinned(OPERATORS), FSM_STATES, {
+    unit: UNIT_SPEC,
+  });
 
   it('formats via the measure quantity spec with ~1 decimal', () => {
     expect(formatDataFlowValue(2.5, 'tasks', meta)).toBe('2.5');
@@ -589,11 +583,10 @@ describe('formatDataFlowValue', () => {
 });
 
 describe('formatDataFlowValueCompact', () => {
-  const meta = buildDataFlowMeta(
-    makeBinned(OPERATORS),
-    { Task: FSM_TYPE },
-    { unit: UNIT_SPEC, capacity_bytes: BYTES_SPEC }
-  );
+  const meta = buildDataFlowMeta(makeBinned(OPERATORS), FSM_STATES, {
+    unit: UNIT_SPEC,
+    capacity_bytes: BYTES_SPEC,
+  });
 
   it('keeps one decimal below 10 and drops trailing .0', () => {
     expect(formatDataFlowValueCompact(3.2, 'tasks', meta)).toBe('3.2');
@@ -617,11 +610,10 @@ describe('formatDataFlowValueCompact', () => {
 });
 
 describe('fitDataFlowSegmentLabel', () => {
-  const meta = buildDataFlowMeta(
-    makeBinned(OPERATORS),
-    { Task: FSM_TYPE },
-    { unit: UNIT_SPEC, capacity_bytes: BYTES_SPEC }
-  );
+  const meta = buildDataFlowMeta(makeBinned(OPERATORS), FSM_STATES, {
+    unit: UNIT_SPEC,
+    capacity_bytes: BYTES_SPEC,
+  });
   const TRACK = 168;
 
   it('returns the compact label when the segment is wide enough', () => {

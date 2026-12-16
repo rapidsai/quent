@@ -238,9 +238,8 @@ fn build_dir(spec: &ViewerSpec) -> Result<PathBuf> {
 /// `CARGO_TARGET_DIR`/`build.target-dir` can't collide one viewer's binary with
 /// another's.
 ///
-/// The first build fetches the pinned git sources and compiles the embedded UI,
-/// which invokes `pnpm`/`node`; both must be on `PATH`. Subsequent builds reuse
-/// the cached `crate_dir`.
+/// See the crate docs for pinned viewer build prerequisites. Subsequent builds
+/// reuse the cached `crate_dir`.
 async fn cargo_build(crate_dir: &Path) -> Result<PathBuf> {
     let log_path = crate_dir.join("build.log");
     let log = std::fs::File::create(&log_path)?;

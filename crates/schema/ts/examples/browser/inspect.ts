@@ -8,9 +8,7 @@ import demoYaml from '../../../../instrumentation-build/example/model.yaml?raw';
 function describe(schema: SchemaInspector): string {
   const lines = [schema.name];
   for (const entity of schema.entities) {
-    // The API exposes separate path segments. Join them for display.
-    const path = entity.path;
-    lines.push([...path.namespace, path.name].join('::'));
+    lines.push(entity.path.toString());
     for (const event of entity.events) {
       lines.push(`  ${event.name}(${event.fields.map(field => field.name).join(', ')})`);
     }

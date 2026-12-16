@@ -11,6 +11,18 @@
 //! The first viewer build fetches git sources and compiles the embedded UI.
 //! `git`, `pnpm`, and `node` must be on `PATH`.
 //!
+//! # Viewer build prerequisites
+//!
+//! Pinned Quent revisions that build the schema inspector for the UI also
+//! require the `wasm32-unknown-unknown` Rust target and a `wasm-bindgen` CLI
+//! matching the exact version in that revision's `crates/schema/wasm/Cargo.toml`.
+//! Older revisions that don't build the inspector don't need these tools.
+//!
+//! The pinned Quent revision's Pixi environment provides both. With a rustup
+//! toolchain instead, run `rustup target add wasm32-unknown-unknown` and
+//! `cargo install wasm-bindgen-cli --version <version> --locked --force`.
+//! Make sure the installed `wasm-bindgen` is on `PATH`.
+//!
 //! # Library: custom loaders
 //!
 //! The `quent-open` binary opens artifacts on the local filesystem. To open

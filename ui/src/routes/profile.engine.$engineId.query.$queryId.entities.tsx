@@ -3,6 +3,7 @@
 
 import { createFileRoute } from '@tanstack/react-router';
 import { EntitiesTable } from '@/components/entities-table/EntitiesTable';
+import { QuerySchemaGate } from '@/contexts/QuerySchemaGate';
 import { Route as QueryRoute } from './profile.engine.$engineId.query.$queryId';
 
 export const Route = createFileRoute('/profile/engine/$engineId/query/$queryId/entities')({
@@ -12,5 +13,9 @@ export const Route = createFileRoute('/profile/engine/$engineId/query/$queryId/e
 function EntitiesTab() {
   const { engineId, queryId } = Route.useParams();
   const queryBundle = QueryRoute.useLoaderData();
-  return <EntitiesTable engineId={engineId} queryId={queryId} queryBundle={queryBundle} />;
+  return (
+    <QuerySchemaGate label="Loading schema…">
+      <EntitiesTable engineId={engineId} queryId={queryId} queryBundle={queryBundle} />
+    </QuerySchemaGate>
+  );
 }

@@ -115,7 +115,7 @@ function bundle(suffix = 'a', reverse = false): QueryBundle<EntityRef> {
       resource_group_types: {},
       resources: {},
       resource_groups: {},
-      fsm_types: {},
+      recorded_fsm_paths: [],
     },
     plan_tree: {
       id: rootPlanId,

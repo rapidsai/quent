@@ -82,7 +82,13 @@ fn declares_states_dimensions_and_measures() {
     let analyzer = fixed_analyzer();
     let result = analyzer.data_flow_timeline(request(&[])).unwrap();
 
-    assert_eq!(result.decl.entity_type_name, "task");
+    let bundle = analyzer.query_bundle(fixed::QUERY).unwrap();
+    assert_eq!(bundle.entities.recorded_fsm_paths, ["Task"]);
+    assert_eq!(
+        bundle.entities.resource_types["host_memory"].schema_path,
+        "HostMemory"
+    );
+    assert_eq!(result.decl.entity_type_name, "Task");
     assert_eq!(result.decl.dimension_name, "Data location");
     // Both workers' memory resources share the instance name "memory"; the
     // no-memory key comes last.

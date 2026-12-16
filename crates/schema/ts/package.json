@@ -15,11 +15,12 @@
   "scripts": {
     "build": "pnpm run build:wasm && tsc -p tsconfig.json",
     "build:wasm": "node build-wasm.mjs",
+    "test": "node --test wasm-freshness.test.mjs",
     "build:ci": "pnpm run build",
     "prepack": "pnpm run build",
     "example:browser": "pnpm run build && vp dev --open /examples/browser/",
-    "lint": "VP_LINT_ONLY=1 vp lint src examples build-wasm.mjs vite.config.ts",
-    "format": "vp fmt src examples build-wasm.mjs vite.config.ts tsconfig.json package.json",
+    "lint": "VP_LINT_ONLY=1 vp lint src examples build-wasm.mjs wasm-freshness.mjs wasm-freshness.test.mjs vite.config.ts",
+    "format": "vp fmt src examples build-wasm.mjs wasm-freshness.mjs wasm-freshness.test.mjs vite.config.ts tsconfig.json package.json",
     "format:check": "pnpm run format --check"
   },
   "devDependencies": {

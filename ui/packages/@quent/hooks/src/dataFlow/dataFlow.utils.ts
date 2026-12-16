@@ -3,14 +3,12 @@
 
 // Pure helpers for the DAG data-flow overlay. All response parsing is isolated
 // here so the rest of the UI works with normalized, pre-indexed structures.
-// Everything is server-declared: state names/order come from the query
-// bundle's FSM type declarations, dimension keys and measures from the
+// State names and order come from the schema. Dimension keys and measures come from the
 // response's `CategoricalDecl` — no hardcoded semantics.
 
 import type {
   CategoricalDecl,
   DataFlowTimelineBinned,
-  FsmTypeDecl,
   QuantitySpec,
   ZoomRange,
 } from '@quent/utils';
@@ -29,12 +27,6 @@ export interface DataFlowBinConfig {
  */
 export interface DataFlowMeta {
   decl: CategoricalDecl;
-  /**
-   * FSM type declaration referenced by `decl.entity_type_name` (from the
-   * query bundle), when present. Drives state colors so they match the
-   * timeline view.
-   */
-  fsmType: FsmTypeDecl | null;
   /**
    * Ordered state names: FSM declaration order, filtered to states present in
    * the data. Falls back to sorted data keys when the declaration is missing.
@@ -225,7 +217,7 @@ export function extractBinConfig(binned: DataFlowTimelineBinned): DataFlowBinCon
  */
 export function resolveDataFlowStates(
   binned: DataFlowTimelineBinned,
-  fsmType: FsmTypeDecl | null | undefined
+  declaredStateNames: readonly string[] = []
 ): string[] {
   const present = new Set<string>();
   for (const series of Object.values(binned.operators)) {
@@ -235,8 +227,7 @@ export function resolveDataFlowStates(
       }
     }
   }
-  const declared = fsmType?.states.map(s => s.name) ?? [];
-  const ordered = declared.filter(name => present.has(name));
+  const ordered = declaredStateNames.filter(name => present.has(name));
   const orderedSet = new Set(ordered);
   const extras = [...present].filter(s => !orderedSet.has(s)).sort();
   return [...ordered, ...extras];
@@ -473,11 +464,10 @@ export function extractDataFlowFrame(
  */
 export function buildDataFlowMeta(
   binned: DataFlowTimelineBinned,
-  fsmTypes: { [key in string]?: FsmTypeDecl } | undefined,
+  declaredStateNames: readonly string[] | undefined,
   quantitySpecs: { [key in string]?: QuantitySpec } | undefined,
   selectedDimensions?: ReadonlySet<string> | null
 ): DataFlowMeta {
-  const fsmType = fsmTypes?.[binned.decl.entity_type_name] ?? null;
   const dimensionSelection = resolveDataFlowDimensions(
     selectedDimensions,
     binned.decl.dimension_keys.map(k => k.key)
@@ -488,8 +478,7 @@ export function buildDataFlowMeta(
   }
   return {
     decl: binned.decl,
-    fsmType,
-    stateNames: resolveDataFlowStates(binned, fsmType),
+    stateNames: resolveDataFlowStates(binned, declaredStateNames),
     bin: extractBinConfig(binned),
     windowMax,
     dimensionSelection,
