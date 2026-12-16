@@ -16,7 +16,7 @@ quent-instrumentation = {
     features = ["serde", "io-ndjson"],
 }
 quent-io = { path = "../../../../../../../crates/io", default-features = false, features = ["ndjson"] }
-quent-readme-instrumentation = { path = "../../../../../../../examples/readme/instrumentation" }
+quent-readme-instrumentation.workspace = true
 
 [build-dependencies]
 cxx-build = "1"
