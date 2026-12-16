@@ -41,9 +41,8 @@ modules](#semantic-modules) let you give those events richer meaning and define
 rules that Quent can enforce.
 
 A single definition keeps instrumentation and analysis aligned.
-In statically typed languages, the compiler will catch mistakes. The
-instrumentation API is available in Rust, with experimental bindings for C++ and
-Python.
+The instrumentation API is available in Rust, with experimental bindings for C++
+and Python.
 
 </td>
 <td align="center" valign="middle" width="45%">
