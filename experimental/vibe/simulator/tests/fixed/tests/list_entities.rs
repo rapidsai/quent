@@ -182,6 +182,17 @@ fn no_scope_lists_every_entity() {
 }
 
 #[test]
+fn filters_by_entity_type_name() {
+    let analyzer = fixed_analyzer();
+    for (name, expected) in [("Task", 12), ("Query", 0)] {
+        let mut request = request_scoped(None, None, None);
+        request.entry.filter.entity_type_name = Some(name.to_owned());
+        let response = analyzer.list_entities(request).unwrap();
+        assert_eq!(response.total, expected, "{name}");
+    }
+}
+
+#[test]
 fn scope_restricts_to_the_resources_tasks() {
     let analyzer = fixed_analyzer();
     let resp = analyzer

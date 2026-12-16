@@ -27,30 +27,32 @@ pub struct ListQuery<'a> {
 
 /// List the FSMs matching the scope, window, and filters, ranked and paged.
 ///
+/// The entity type filter matches [`EntityHandle::type_name`] exactly.
 /// When scoped, ranks by the longest matching usage in the window. Otherwise,
 /// entities whose lifetimes intersect the window are included even without a usage.
-pub fn list_entities<'a, F, I>(
-    fsms: impl Iterator<Item = &'a F>,
-    entity_type: &str,
-    usage_spans: impl Fn(&'a F) -> I,
+pub fn list_entities<F, I>(
+    fsms: impl Iterator<Item = F>,
+    usage_spans: impl Fn(&F) -> I,
     operator_id: impl Fn(&F) -> Option<Uuid>,
     to_ui: impl Fn(&F, TimeUnixNanoSec) -> AnalyzerResult<FiniteStateMachine>,
     query: ListQuery<'_>,
 ) -> AnalyzerResult<EntityListResponse>
 where
-    F: EntityHandle + 'a,
+    F: EntityHandle,
     I: Iterator<Item = (Uuid, SpanUnixNanoSec)>,
 {
+    if let Some(name) = query.filter.entity_type_name.as_deref()
+        && name != F::type_name()
+    {
+        return Ok(EntityListResponse {
+            items: Vec::new(),
+            total: 0,
+        });
+    }
+
     let ranked = fsms
-        .filter(|_| {
-            query
-                .filter
-                .entity_type_name
-                .as_deref()
-                .is_none_or(|name| name == entity_type)
-        })
         .filter_map(|fsm| {
-            let longest = usage_spans(fsm)
+            let longest = usage_spans(&fsm)
                 .filter(|(id, _)| query.scope.is_none_or(|scope| scope.contains(id)))
                 .filter_map(|(_, span)| span.intersection(&query.window))
                 .map(|span| span.duration())
@@ -85,7 +87,7 @@ where
 
 /// Sort the scored candidates, slice the page, and convert to UI FSMs.
 fn finalize<F, O, C>(
-    mut ranked: Vec<(&F, TimeNanoSec)>,
+    mut ranked: Vec<(F, TimeNanoSec)>,
     sort: Sort,
     page: Option<PageParams>,
     epoch: TimeUnixNanoSec,
@@ -110,25 +112,22 @@ where
 
     let total = ranked.len() as u32;
 
-    let page_iter: Box<dyn Iterator<Item = (&F, TimeNanoSec)>> = match page {
-        Some(p) => Box::new(
-            ranked
-                .into_iter()
-                // Saturate so an out-of-range page skips everything (empty page)
-                // instead of overflowing usize on a 32-bit target.
-                .skip(p.page.saturating_mul(p.max) as usize)
-                .take(p.max as usize),
-        ),
-        None => Box::new(ranked.into_iter()),
+    let (offset, limit) = match page {
+        // Saturate so an out-of-range page skips everything on 32-bit targets.
+        Some(p) => (p.page.saturating_mul(p.max) as usize, p.max as usize),
+        None => (0, ranked.len()),
     };
 
-    let items = page_iter
+    let items = ranked
+        .into_iter()
+        .skip(offset)
+        .take(limit)
         .map(|(f, usage_duration)| {
-            to_ui(f, epoch).map(|fsm| EntityListItem {
+            to_ui(&f, epoch).map(|fsm| EntityListItem {
                 usage_duration_s: to_secs(usage_duration),
                 entity: QueryEngineFsm {
                     fsm,
-                    operator_id: operator_id(f),
+                    operator_id: operator_id(&f),
                 },
             })
         })

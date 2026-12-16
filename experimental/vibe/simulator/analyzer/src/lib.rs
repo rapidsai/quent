@@ -550,23 +550,17 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         let query_operators = self.model.query_view(query_id)?.operators;
 
         entities::list_entities(
-            self.model
-                .store
-                .entities::<schema::Task>()?
-                .filter(|entity| {
-                    Task::new(entity).operator_id().is_some_and(|op| {
-                        query_operators.contains_key(&op)
-                            && operator_matches(&operator_ids, Some(op))
-                    })
-                }),
-            Task::TYPE_NAME,
-            |entity| {
-                Task::new(entity)
-                    .usages()
+            self.model.tasks()?.filter(|task| {
+                task.operator_id().is_some_and(|op| {
+                    query_operators.contains_key(&op) && operator_matches(&operator_ids, Some(op))
+                })
+            }),
+            |task| {
+                task.usages()
                     .map(|(_, span, claim)| (claim.resource_id, span))
             },
-            |entity| Task::new(entity).operator_id(),
-            |entity, epoch| Task::new(entity).try_to_ui_fsm(epoch),
+            Task::operator_id,
+            Task::try_to_ui_fsm,
             entities::ListQuery {
                 scope: scope.as_ref(),
                 window,
