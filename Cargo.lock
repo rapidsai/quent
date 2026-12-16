@@ -2667,15 +2667,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "quent-instrumentation-build-example"
-version = "0.2.0"
-dependencies = [
- "quent-instrumentation",
- "quent-instrumentation-build",
- "quent-yaml",
-]
-
-[[package]]
 name = "quent-io"
 version = "0.2.0"
 dependencies = [
@@ -3014,16 +3005,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "quent-readme-example"
-version = "0.2.0"
-dependencies = [
- "quent-instrumentation",
- "quent-instrumentation-build",
- "quent-yaml",
- "serde",
-]
-
-[[package]]
 name = "quent-ref-target"
 version = "0.2.0"
 dependencies = [
@@ -3292,17 +3273,6 @@ dependencies = [
  "syn 3.0.10",
  "tempfile",
  "thiserror",
-]
-
-[[package]]
-name = "quent-store-build-example"
-version = "0.2.0"
-dependencies = [
- "quent-instrumentation-build-example",
- "quent-store",
- "quent-store-build",
- "quent-yaml",
- "tempfile",
 ]
 
 [[package]]

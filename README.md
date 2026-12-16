@@ -193,7 +193,7 @@ entities:
 ### Generating an instrumentation library
 
 After you finish modeling your application's events, a
-[Cargo build script](crates/instrumentation-build/example/build.rs) can use
+[Cargo build script](examples/simple/instrumentation/build.rs) can use
 `quent-yaml` to parse and validate a YAML source before
 `quent-instrumentation-build` generates a typed Rust instrumentation library in
 Cargo's `OUT_DIR`.
@@ -267,6 +267,6 @@ generators currently support C++ and Python:
 
 ## More information
 
-- [Complete schema-based instrumentation example](crates/instrumentation-build/example/)
+- [Complete schema-based instrumentation example](examples/simple/)
 - [Development guide](DEVELOPMENT.md)
 - [Contributing guide](CONTRIBUTING.md)

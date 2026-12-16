@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { openSchema, openSchemaFromYaml, type SchemaInspector } from '@quent/schema';
-import demoYaml from '../../../../instrumentation-build/example/model.yaml?raw';
+import demoYaml from '../../../../../examples/simple/model.yaml?raw';
 
 // Lists the model's entities, events, and payload fields in schema order.
 function describe(schema: SchemaInspector): string {

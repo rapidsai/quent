@@ -1,12 +1,12 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use quent_instrumentation::{ExporterOptions, FileSystemExporterOptions, FileSystemFormat};
-use quent_readme_example::{
+use quent_full_instrumentation::{
     App, Checksum, Cluster, Context, Decompressed, Details, DynamicAttributes, FileStats, Info,
     MemoryPool, MemoryPoolBounds, MemoryPoolUsage, Queue, QueueUsage, Task, Thread, ThreadUsage,
     Worker,
 };
+use quent_instrumentation::{ExporterOptions, FileSystemExporterOptions, FileSystemFormat};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let root = std::path::PathBuf::from("./events");

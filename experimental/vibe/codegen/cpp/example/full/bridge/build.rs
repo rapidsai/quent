@@ -3,12 +3,12 @@
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let model = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../../../../../examples/readme/model.yaml");
+        .join("../../../../../../../examples/full/model.yaml");
     println!("cargo:rerun-if-changed={}", model.display());
     let schema = quent_yaml::parse_from_file(model)?.schema;
     let options = quent_schema_codegen_cpp::Options {
         crate_name: "quent-demo-cpp-bridge".to_owned(),
-        instrumentation_path: "quent_readme_example".to_owned(),
+        instrumentation_path: "quent_full_instrumentation".to_owned(),
         nvtx: if cfg!(feature = "nvtx") {
             quent_schema_codegen_cpp::NvtxSupport::Enabled
         } else {

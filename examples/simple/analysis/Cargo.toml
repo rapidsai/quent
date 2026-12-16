@@ -1,0 +1,14 @@
+[package]
+name = "quent-simple-analysis"
+version = "0.2.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+quent-simple-instrumentation = { path = "../instrumentation" }
+quent-store = { path = "../../../crates/store", features = ["serde"] }
+tempfile = "3"
+
+[build-dependencies]
+quent-store-build = { path = "../../../crates/store-build" }
+quent-yaml = { path = "../../../crates/yaml" }

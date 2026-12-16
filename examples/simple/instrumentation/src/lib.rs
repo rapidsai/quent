@@ -15,7 +15,7 @@ use demo::{
 };
 
 #[allow(unused)]
-mod demo {
+pub mod demo {
     include!(concat!(env!("OUT_DIR"), "/demo.rs"));
 }
 
@@ -97,7 +97,7 @@ fn emit_events(context: Context<Demo>) -> Result<Uuid, Box<dyn std::error::Error
     let query = context
         .observer::<Query>()
         .handle()
-        .submitted("select 1".to_owned(), conn.as_entity_ref())
+        .submitted("select 1", conn.as_entity_ref())
         .running(
             10,
             thread.as_entity_ref_with(ThreadUsage),

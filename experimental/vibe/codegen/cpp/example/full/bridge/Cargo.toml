@@ -15,7 +15,7 @@ quent-instrumentation = {
     features = ["serde", "io-ndjson"],
 }
 quent-io = { path = "../../../../../../../crates/io", default-features = false, features = ["ndjson"] }
-quent-readme-example = { path = "../../../../../../../examples/readme" }
+quent-full-instrumentation = { path = "../../../../../../../examples/full/instrumentation" }
 
 [features]
 nvtx = ["dep:quent-nvtx-bridge", "dep:quent-nvtx-events", "dep:nvtx-injection"]

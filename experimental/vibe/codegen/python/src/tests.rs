@@ -7,11 +7,11 @@ use quent_yaml::parse_from_str;
 
 use crate::{Exporters, GenerateError, Options, emit, emit_stubs};
 
-const DEMO: &str = include_str!("../../../../../examples/readme/model.yaml");
+const FULL_MODEL: &str = include_str!("../../../../../examples/full/model.yaml");
 
 #[test]
 fn generates_browser_bundle_writer_when_enabled() {
-    let schema = parse_from_str(DEMO, None).unwrap().schema;
+    let schema = parse_from_str(FULL_MODEL, None).unwrap().schema;
     let options = Options {
         browser_bundle_writer: Some("browser::generate_bundle".to_owned()),
         ..Options::default()
@@ -66,7 +66,7 @@ entities:
 
 #[test]
 fn generates_collector_server_factory_when_enabled() {
-    let schema = parse_from_str(DEMO, None).unwrap().schema;
+    let schema = parse_from_str(FULL_MODEL, None).unwrap().schema;
     let options = Options {
         exporters: Exporters {
             ndjson: true,
@@ -85,7 +85,7 @@ fn generates_collector_server_factory_when_enabled() {
 
 #[test]
 fn rejects_collector_server_without_filesystem_exporter() {
-    let schema = parse_from_str(DEMO, None).unwrap().schema;
+    let schema = parse_from_str(FULL_MODEL, None).unwrap().schema;
     let options = Options {
         collector_server: true,
         ..Options::default()
@@ -101,10 +101,10 @@ fn rejects_collector_server_without_filesystem_exporter() {
 
 #[test]
 fn generates_schema_driven_bridge_and_stubs() {
-    let schema = parse_from_str(DEMO, None).unwrap().schema;
+    let schema = parse_from_str(FULL_MODEL, None).unwrap().schema;
     let options = Options {
         module_name: "quent_demo".to_owned(),
-        instrumentation_path: "quent_readme_example".to_owned(),
+        instrumentation_path: "quent_full_instrumentation".to_owned(),
         exporters: Exporters::all(),
         timestamped_methods: true,
         ..Options::default()
@@ -312,7 +312,7 @@ fn class_body<'a>(stubs: &'a str, name: &str) -> &'a str {
 
 #[test]
 fn defaults_to_noop_exporter_only() {
-    let schema = parse_from_str(DEMO, None).unwrap().schema;
+    let schema = parse_from_str(FULL_MODEL, None).unwrap().schema;
     let bridge = emit(&schema, &Options::default()).unwrap().remove(0);
     let stubs = emit_stubs(&schema, &Options::default()).unwrap();
     assert!(!bridge.content.contains("quent_io::"));
@@ -431,7 +431,7 @@ fn timestamped() -> Options {
 
 #[test]
 fn timestamped_methods_are_opt_in() {
-    let schema = parse_from_str(DEMO, None).unwrap().schema;
+    let schema = parse_from_str(FULL_MODEL, None).unwrap().schema;
     let bridge = emit(&schema, &Options::default()).unwrap().remove(0);
     syn::parse_file(&bridge.content).unwrap();
     assert!(bridge.content.contains("pub fn declaration("));
@@ -487,7 +487,7 @@ fsms:
 
 #[test]
 fn event_methods_and_timestamped_counterparts_share_one_helper() {
-    let schema = parse_from_str(DEMO, None).unwrap().schema;
+    let schema = parse_from_str(FULL_MODEL, None).unwrap().schema;
     let bridge = emit(&schema, &timestamped()).unwrap().remove(0);
     let content = bridge.content.split_whitespace().collect::<String>();
     for (method, helper, args) in [
@@ -519,7 +519,7 @@ fn event_methods_and_timestamped_counterparts_share_one_helper() {
 
 #[test]
 fn rejects_invalid_module_names() {
-    let schema = parse_from_str(DEMO, None).unwrap().schema;
+    let schema = parse_from_str(FULL_MODEL, None).unwrap().schema;
     for module_name in ["", "bad-name", "package.class"] {
         assert!(matches!(
             emit(
