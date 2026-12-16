@@ -13,7 +13,12 @@ export {
 export { parseJsonWithBigInt } from './parseJsonWithBigInt';
 export { getFsmTypeName, getResourceTypeName } from './timeline';
 export { workerDisplayName } from './worker';
-export { ALL_FSMS, resolveResourceFsmType, resourceFsmChoices } from './resource';
+export {
+  ALL_FSMS,
+  resolveResourceFsmType,
+  resourceFsmChoices,
+  type CapacityDecl,
+} from './resource';
 
 // Color utilities
 export {

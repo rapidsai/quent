@@ -7,12 +7,11 @@
   import {
     DEFAULT_ENTITY_GRAPH_CONFIG,
     parseFsm,
-    parseResource,
     samePath,
     type EntityGraphView,
     type EntityGraphViewChange,
     type ResolvedEntityGraphConfig,
-    type Schema,
+    type SchemaInspector,
     type SchemaPath,
     type SchemaSelection,
   } from '@quent/schema-viewer';
@@ -31,10 +30,7 @@
     yamlExampleModels,
     type ExampleModelId,
   } from './yaml-models';
-  import {
-    parseYamlSchema,
-    parserErrorMessage,
-  } from './yaml-schema';
+  import { openSchemaFromYaml } from '@quent/schema';
   import {
     observeTheme,
     readThemePreference,
@@ -64,7 +60,7 @@
   let loadedFileName = $state<string | null>(null);
   let yamlFileInput = $state<HTMLInputElement | null>(null);
   let yamlSource = $state(initialModel.source);
-  let schema = $state<Schema | null>(null);
+  let schema = $state<SchemaInspector | null>(null);
   let parserStatus = $state<'parsing' | 'valid' | 'invalid'>('parsing');
   let parserError = $state<string | null>(null);
   let selection = $state<SchemaSelection | null>(null);
@@ -96,10 +92,7 @@
       detailPath && samePath(value.path, detailPath),
     );
     if (entity && parseFsm(entity)) return 'fsm';
-    if (
-      entity &&
-      parseResource(entity.annotations)?.kind === 'definition'
-    ) return 'resource';
+    if (entity?.resource) return 'resource';
     return entity ? 'events' : 'empty';
   });
   let selectedEntityKind = $derived<'Entity' | 'FSM'>(
@@ -133,7 +126,7 @@
     parserStatus = 'parsing';
     parserError = null;
     const timeout = setTimeout(() => {
-      void parseYamlSchema(source)
+      void openSchemaFromYaml(source)
         .then((parsed) => {
           if (!active) return;
           schema = parsed;
@@ -146,7 +139,7 @@
         .catch((error: unknown) => {
           if (!active) return;
           parserStatus = 'invalid';
-          parserError = parserErrorMessage(error);
+          parserError = error instanceof Error ? error.message : String(error);
         });
     }, 180);
     return () => {

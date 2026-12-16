@@ -337,6 +337,143 @@ describe('query bundle diff', () => {
     );
   });
 
+  it('preserves precision when safe integers and bigints share a metric', () => {
+    const large = 9_007_199_254_740_993n;
+    const baseline = bundle('baseline', 1, [
+      operator('first', 'physical', 'Scan', null, {
+        output_rows: { value: large, quantity: 'rows' },
+      }),
+      operator('second', 'physical', 'Scan', null, {
+        output_rows: { value: 7, quantity: 'rows' },
+      }),
+    ]);
+    const candidate = bundle('candidate', 1, [
+      operator('first', 'physical', 'Scan', null, {
+        output_rows: { value: large + 2n, quantity: 'rows' },
+      }),
+      operator('second', 'physical', 'Scan', null, {
+        output_rows: { value: 7, quantity: 'rows' },
+      }),
+    ]);
+
+    const result = diffQueryBundles({ bundle: baseline }, [{ bundle: candidate }]);
+    const row = result.comparisons[0]!.rows.find(
+      item =>
+        item.scope === 'physical' && item.operatorType === 'Scan' && item.metric === 'output_rows'
+    );
+
+    expect(row).toMatchObject({
+      baseline: '9007199254741000',
+      candidate: '9007199254741002',
+      delta: '2',
+    });
+    expect(row?.deltaPercent).toBeGreaterThan(0);
+  });
+
+  it('keeps mixed safe-integer and bigint sums exact regardless of contribution order', () => {
+    const orders: Array<Array<[string, number | bigint]>> = [
+      [
+        ['a', Number.MAX_SAFE_INTEGER],
+        ['b', 1],
+        ['c', 1n],
+      ],
+      [
+        ['a', 1n],
+        ['b', Number.MAX_SAFE_INTEGER],
+        ['c', 1],
+      ],
+      [
+        ['a', 1],
+        ['b', Number.MAX_SAFE_INTEGER],
+        ['c', 1n],
+      ],
+    ];
+
+    for (const contributions of orders) {
+      const baseline = bundle(
+        'baseline',
+        1,
+        contributions.map(([id, value]) =>
+          operator(id, 'physical', 'Scan', null, {
+            output_rows: { value, quantity: 'rows' },
+          })
+        )
+      );
+      const result = diffQueryBundles({ bundle: baseline }, [
+        { bundle: bundle('candidate', 1, []) },
+      ]);
+      const row = result.comparisons[0]!.rows.find(
+        item =>
+          item.scope === 'physical' && item.operatorType === 'Scan' && item.metric === 'output_rows'
+      );
+      expect(row?.baseline).toBe('9007199254740993');
+    }
+  });
+
+  it('skips incompatible mixed bigint and fractional metrics and records them in limitations', () => {
+    const baseline = bundle('baseline', 1, [
+      operator('integer', 'physical', 'Scan', null, {
+        mixed_stat: { value: 10n, quantity: null },
+        output_rows: { value: 100n, quantity: 'rows' },
+      }),
+      operator('fraction', 'physical', 'Scan', null, {
+        mixed_stat: { value: 0.5, quantity: null },
+      }),
+    ]);
+    const candidate = bundle('candidate', 1, [
+      operator('candidate-scan', 'physical', 'Scan', null, {
+        mixed_stat: { value: 1n, quantity: null },
+        output_rows: { value: 120n, quantity: 'rows' },
+      }),
+    ]);
+
+    expect(commonQueryMetrics([baseline, candidate])).toEqual(['mixed_stat', 'output_rows']);
+    const result = diffQueryBundles({ bundle: baseline }, [{ bundle: candidate }]);
+
+    expect(result.metrics).toEqual(['output_rows']);
+    expect(result.comparisons[0]!.rows.some(row => row.metric === 'mixed_stat')).toBe(false);
+    expect(result.comparisons[0]!.summary.some(row => row.metric === 'mixed_stat')).toBe(false);
+    expect(result.comparisons[0]!.rows.find(row => row.metric === 'output_rows')).toMatchObject({
+      baseline: '100',
+      candidate: '120',
+      delta: '20',
+    });
+    expect(result.limitations).toContain(
+      'Skipped metric "mixed_stat" because it combines bigint values with fractional or unsafe numbers.'
+    );
+  });
+
+  it('ignores incompatible unselected metrics without adding a limitation', () => {
+    const baseline = bundle('baseline', 1, [
+      operator('scan', 'physical', 'Scan', null, {
+        output_rows: { value: 100n, quantity: 'rows' },
+        skewed_stat: { value: 10n, quantity: null },
+      }),
+    ]);
+    const candidate = bundle('candidate', 1, [
+      operator('scan', 'physical', 'Scan', null, {
+        output_rows: { value: 150n, quantity: 'rows' },
+        skewed_stat: { value: 0.5, quantity: null },
+      }),
+    ]);
+
+    const filtered = diffQueryBundles({ bundle: baseline }, [{ bundle: candidate }], {
+      metrics: ['output_rows'],
+    });
+    expect(filtered.metrics).toEqual(['output_rows']);
+    expect(filtered.limitations.some(note => note.includes('skewed_stat'))).toBe(false);
+
+    const unfiltered = diffQueryBundles({ bundle: baseline }, [{ bundle: candidate }]);
+    expect(unfiltered.metrics).toEqual(['output_rows']);
+    expect(unfiltered.comparisons[0]!.rows.some(row => row.metric === 'skewed_stat')).toBe(false);
+    expect(unfiltered.comparisons[0]!.summary.some(row => row.metric === 'skewed_stat')).toBe(
+      false
+    );
+    expect(unfiltered.limitations).toContain(
+      'Skipped metric "skewed_stat" because it combines bigint values with fractional or unsafe numbers.'
+    );
+  });
+
   it('compares any number of candidates against one baseline', () => {
     const result = diffQueryBundles(
       { engineId: 'baseline-engine', bundle: bundle('baseline', 1, []) },

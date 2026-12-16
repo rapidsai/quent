@@ -32,27 +32,6 @@ pub enum CapacityKind {
     Rate,
 }
 
-/// A capacity declaration for a resource type, as exposed to the UI.
-#[derive(TS, Serialize, Clone, Debug)]
-pub struct CapacityDecl {
-    /// The name of this capacity.
-    pub name: String,
-    /// The kind of capacity.
-    pub kind: CapacityKind,
-    /// The name of the quantity spec (key into the quantity_specs map).
-    pub quantity: String,
-}
-
-impl Default for CapacityDecl {
-    fn default() -> Self {
-        Self {
-            name: String::new(),
-            kind: CapacityKind::default(),
-            quantity: "unit".into(),
-        }
-    }
-}
-
 /// Specification of how to display a quantity with units.
 #[derive(TS, Serialize, Clone, Debug)]
 pub struct QuantitySpec {

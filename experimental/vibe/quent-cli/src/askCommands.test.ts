@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'vite-plus/test';
 import { askCommandRegistry, askUsage, getAskCommand } from './askCommands';
 
 describe('ask command dispatcher', () => {
@@ -32,6 +32,27 @@ describe('ask command dispatcher', () => {
       'pnpm ask operator-statistics-summary'
     );
     expect(getAskCommand('query-diff').usage).toContain('pnpm ask query-diff');
+  });
+
+  it('supports database-backed sources in every command', () => {
+    for (const command of askCommandRegistry.values()) {
+      expect(command.usage).toContain('--db-run');
+      expect(command.usage).toContain(
+        '--db-api-base-url URL   Benchmarking API used to resolve --db-run'
+      );
+      expect(command.usage).toContain('--api-base URL          Local Quent REST API');
+      expect(command.usage).toContain('--db-token');
+    }
+    for (const id of [
+      'engines',
+      'queries',
+      'query-lifecycle',
+      'query-structure',
+      'operator-facts',
+      'operator-statistics-summary',
+    ]) {
+      expect(getAskCommand(id).usage).toContain('--source');
+    }
   });
 
   it('allows interactive selection with JSON output', () => {

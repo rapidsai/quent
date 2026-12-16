@@ -1,0 +1,2231 @@
+{
+  "name": "SchemaViewerStress",
+  "annotations": {
+    "docs": "Large schema covering schema and built-in constraint features.",
+    "constraints": [{"name": "quent.example.schema-version.v0.1.0", "data": "\"2026.07\""}],
+    "metadata": [
+      {"name": "quent.example.purpose", "data": "schema-viewer-stress-test"},
+      {"name": "quent.example.owner", "data": "quent"}
+    ]
+  },
+  "entities": [
+    {
+      "path": {"namespace": [], "name": "Platform"},
+      "events": [
+        {
+          "name": "bootstrapped",
+          "cardinality": "Once",
+          "payload": [
+            {
+              "name": "version",
+              "ty": "String",
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "schema_snapshot",
+              "ty": {"Record": {"namespace": ["Common"], "name": "NestedEnvelope"}},
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        },
+        {
+          "name": "configuration_changed",
+          "cardinality": "Multi",
+          "payload": [
+            {
+              "name": "configuration",
+              "ty": "DynamicRecord",
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {
+        "docs": "Root of the stress-test entity hierarchy.",
+        "constraints": [{"name": "quent.example.singleton.v0.1.0", "data": null}],
+        "metadata": [
+          {"name": "quent.example.environment", "data": "stress"},
+          {"name": "quent.example.scale", "data": "large"}
+        ]
+      }
+    },
+    {
+      "path": {"namespace": ["Infrastructure"], "name": "Region"},
+      "events": [
+        {
+          "name": "created",
+          "cardinality": "Once",
+          "payload": [
+            {
+              "name": "parent",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": null,
+                    "constraints": [
+                      {"name": "quent.ref-target.v0.1.0", "data": "Platform"},
+                      {"name": "quent.ref-tree.v0.1.0", "data": null}
+                    ],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {"name": "code", "ty": "String", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+            {
+              "name": "coordinates",
+              "ty": {"Record": {"namespace": ["Common"], "name": "Coordinates"}},
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": "Creates a Infrastructure::Region entity.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "degraded",
+          "cardinality": "Multi",
+          "payload": [
+            {
+              "name": "reason",
+              "ty": "String",
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        },
+        {
+          "name": "recovered",
+          "cardinality": "Multi",
+          "payload": [],
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {"docs": "Infrastructure::Region declaration.", "constraints": [], "metadata": []}
+    },
+    {
+      "path": {"namespace": ["Infrastructure"], "name": "Cluster"},
+      "events": [
+        {
+          "name": "created",
+          "cardinality": "Once",
+          "payload": [
+            {
+              "name": "parent",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": null,
+                    "constraints": [
+                      {"name": "quent.ref-target.v0.1.0", "data": "Infrastructure::Region"},
+                      {"name": "quent.ref-tree.v0.1.0", "data": null}
+                    ],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {"name": "name", "ty": "String", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+            {
+              "name": "labels",
+              "ty": {"List": "String"},
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": "Creates a Infrastructure::Cluster entity.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "autoscaled",
+          "cardinality": "Multi",
+          "payload": [
+            {
+              "name": "previous_size",
+              "ty": "U32",
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "new_size",
+              "ty": "U32",
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {"docs": "Infrastructure::Cluster declaration.", "constraints": [], "metadata": []}
+    },
+    {
+      "path": {"namespace": ["Infrastructure"], "name": "Node"},
+      "events": [
+        {
+          "name": "created",
+          "cardinality": "Once",
+          "payload": [
+            {
+              "name": "parent",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": null,
+                    "constraints": [
+                      {"name": "quent.ref-target.v0.1.0", "data": "Infrastructure::Cluster"},
+                      {"name": "quent.ref-tree.v0.1.0", "data": null}
+                    ],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "hostname",
+              "ty": "String",
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "architecture",
+              "ty": "String",
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "inventory",
+              "ty": {"Record": {"namespace": ["Common"], "name": "AllScalars"}},
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": "Creates a Infrastructure::Node entity.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "heartbeat",
+          "cardinality": "Multi",
+          "payload": [
+            {
+              "name": "telemetry",
+              "ty": "DynamicRecord",
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        },
+        {
+          "name": "cordoned",
+          "cardinality": "Multi",
+          "payload": [
+            {
+              "name": "reason",
+              "ty": {"Option": "String"},
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {"docs": "Infrastructure::Node declaration.", "constraints": [], "metadata": []}
+    },
+    {
+      "path": {"namespace": ["Resource"], "name": "Cpu"},
+      "events": [
+        {
+          "name": "created",
+          "cardinality": "Once",
+          "payload": [
+            {
+              "name": "parent",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": "Tree parent of this entity.",
+                    "constraints": [
+                      {"name": "quent.ref-target.v0.1.0", "data": "Infrastructure::Node"},
+                      {"name": "quent.ref-tree.v0.1.0", "data": null}
+                    ],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "resource_id",
+              "ty": "Uuid",
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        },
+        {
+          "name": "bounds_changed",
+          "cardinality": "Multi",
+          "payload": [
+            {
+              "name": "bounds",
+              "ty": {"Option": {"Record": {"namespace": ["ResourceData"], "name": "CpuBounds"}}},
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {
+        "docs": "Resource::Cpu resource definition.",
+        "constraints": [
+          {
+            "name": "quent.resource.v0.1.0",
+            "data": "{\"definition\":{\"cores\":{\"kind\":\"occupancy\",\"bounded\":true},\"instructions\":{\"kind\":\"rate\",\"bounded\":false}}}"
+          }
+        ],
+        "metadata": [{"name": "quent.example.tier", "data": "infrastructure"}]
+      }
+    },
+    {
+      "path": {"namespace": ["Resource"], "name": "Memory"},
+      "events": [
+        {
+          "name": "created",
+          "cardinality": "Once",
+          "payload": [
+            {
+              "name": "parent",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": "Tree parent of this entity.",
+                    "constraints": [
+                      {"name": "quent.ref-target.v0.1.0", "data": "Infrastructure::Node"},
+                      {"name": "quent.ref-tree.v0.1.0", "data": null}
+                    ],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "resource_id",
+              "ty": "Uuid",
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        },
+        {
+          "name": "bounds_changed",
+          "cardinality": "Multi",
+          "payload": [
+            {
+              "name": "bounds",
+              "ty": {"Option": {"Record": {"namespace": ["ResourceData"], "name": "MemoryBounds"}}},
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {
+        "docs": "Resource::Memory resource definition.",
+        "constraints": [
+          {
+            "name": "quent.resource.v0.1.0",
+            "data": "{\"definition\":{\"bytes\":{\"kind\":\"occupancy\",\"bounded\":true},\"bandwidth\":{\"kind\":\"rate\",\"bounded\":true}}}"
+          }
+        ],
+        "metadata": [{"name": "quent.example.tier", "data": "infrastructure"}]
+      }
+    },
+    {
+      "path": {"namespace": ["Resource"], "name": "Gpu"},
+      "events": [
+        {
+          "name": "created",
+          "cardinality": "Once",
+          "payload": [
+            {
+              "name": "parent",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": "Tree parent of this entity.",
+                    "constraints": [
+                      {"name": "quent.ref-target.v0.1.0", "data": "Infrastructure::Node"},
+                      {"name": "quent.ref-tree.v0.1.0", "data": null}
+                    ],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "resource_id",
+              "ty": "Uuid",
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        },
+        {
+          "name": "bounds_changed",
+          "cardinality": "Multi",
+          "payload": [
+            {
+              "name": "bounds",
+              "ty": {"Option": {"Record": {"namespace": ["ResourceData"], "name": "GpuBounds"}}},
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {
+        "docs": "Resource::Gpu resource definition.",
+        "constraints": [
+          {
+            "name": "quent.resource.v0.1.0",
+            "data": "{\"definition\":{\"slices\":{\"kind\":\"occupancy\",\"bounded\":true},\"flops\":{\"kind\":\"rate\",\"bounded\":false}}}"
+          }
+        ],
+        "metadata": [{"name": "quent.example.tier", "data": "infrastructure"}]
+      }
+    },
+    {
+      "path": {"namespace": ["Resource"], "name": "Disk"},
+      "events": [
+        {
+          "name": "created",
+          "cardinality": "Once",
+          "payload": [
+            {
+              "name": "parent",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": "Tree parent of this entity.",
+                    "constraints": [
+                      {"name": "quent.ref-target.v0.1.0", "data": "Infrastructure::Node"},
+                      {"name": "quent.ref-tree.v0.1.0", "data": null}
+                    ],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "resource_id",
+              "ty": "Uuid",
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        },
+        {
+          "name": "bounds_changed",
+          "cardinality": "Multi",
+          "payload": [
+            {
+              "name": "bounds",
+              "ty": {"Option": {"Record": {"namespace": ["ResourceData"], "name": "DiskBounds"}}},
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {
+        "docs": "Resource::Disk resource definition.",
+        "constraints": [
+          {
+            "name": "quent.resource.v0.1.0",
+            "data": "{\"definition\":{\"bytes\":{\"kind\":\"occupancy\",\"bounded\":true},\"throughput\":{\"kind\":\"rate\",\"bounded\":true}}}"
+          }
+        ],
+        "metadata": [{"name": "quent.example.tier", "data": "infrastructure"}]
+      }
+    },
+    {
+      "path": {"namespace": ["Resource"], "name": "NetworkLink"},
+      "events": [
+        {
+          "name": "created",
+          "cardinality": "Once",
+          "payload": [
+            {
+              "name": "parent",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": "Tree parent of this entity.",
+                    "constraints": [
+                      {"name": "quent.ref-target.v0.1.0", "data": "Infrastructure::Cluster"},
+                      {"name": "quent.ref-tree.v0.1.0", "data": null}
+                    ],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "resource_id",
+              "ty": "Uuid",
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        },
+        {
+          "name": "bounds_changed",
+          "cardinality": "Multi",
+          "payload": [
+            {
+              "name": "bounds",
+              "ty": {"Option": {"Record": {"namespace": ["ResourceData"], "name": "NetworkBounds"}}},
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {
+        "docs": "Resource::NetworkLink resource definition.",
+        "constraints": [
+          {
+            "name": "quent.resource.v0.1.0",
+            "data": "{\"definition\":{\"bandwidth\":{\"kind\":\"rate\",\"bounded\":true}}}"
+          }
+        ],
+        "metadata": [{"name": "quent.example.tier", "data": "infrastructure"}]
+      }
+    },
+    {
+      "path": {"namespace": ["Resource"], "name": "ExecutionSlot"},
+      "events": [
+        {
+          "name": "created",
+          "cardinality": "Once",
+          "payload": [
+            {
+              "name": "parent",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": "Tree parent of this entity.",
+                    "constraints": [
+                      {"name": "quent.ref-target.v0.1.0", "data": "Infrastructure::Cluster"},
+                      {"name": "quent.ref-tree.v0.1.0", "data": null}
+                    ],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "resource_id",
+              "ty": "Uuid",
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {
+        "docs": "Resource::ExecutionSlot resource definition.",
+        "constraints": [{"name": "quent.resource.v0.1.0", "data": "{\"definition\":{}}"}],
+        "metadata": [{"name": "quent.example.tier", "data": "infrastructure"}]
+      }
+    },
+    {
+      "path": {"namespace": ["Workload"], "name": "Tenant"},
+      "events": [
+        {
+          "name": "created",
+          "cardinality": "Once",
+          "payload": [
+            {
+              "name": "parent",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": null,
+                    "constraints": [
+                      {"name": "quent.ref-target.v0.1.0", "data": "Platform"},
+                      {"name": "quent.ref-tree.v0.1.0", "data": null}
+                    ],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "tenant_id",
+              "ty": "Uuid",
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "display_name",
+              "ty": "String",
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": "Creates a Workload::Tenant entity.", "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {"docs": "Workload::Tenant declaration.", "constraints": [], "metadata": []}
+    },
+    {
+      "path": {"namespace": ["Workload"], "name": "Project"},
+      "events": [
+        {
+          "name": "created",
+          "cardinality": "Once",
+          "payload": [
+            {
+              "name": "parent",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": null,
+                    "constraints": [
+                      {"name": "quent.ref-target.v0.1.0", "data": "Workload::Tenant"},
+                      {"name": "quent.ref-tree.v0.1.0", "data": null}
+                    ],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "project_id",
+              "ty": "Uuid",
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "labels",
+              "ty": {"List": "String"},
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": "Creates a Workload::Project entity.", "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {"docs": "Workload::Project declaration.", "constraints": [], "metadata": []}
+    },
+    {
+      "path": {"namespace": ["Workload"], "name": "Dataset"},
+      "events": [
+        {
+          "name": "created",
+          "cardinality": "Once",
+          "payload": [
+            {
+              "name": "parent",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": null,
+                    "constraints": [
+                      {"name": "quent.ref-target.v0.1.0", "data": "Workload::Project"},
+                      {"name": "quent.ref-tree.v0.1.0", "data": null}
+                    ],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {"name": "uri", "ty": "String", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+            {
+              "name": "schema",
+              "ty": "DynamicRecord",
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": "Creates a Workload::Dataset entity.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "discovered",
+          "cardinality": "Once",
+          "payload": [
+            {
+              "name": "parent",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": "Tree parent of this entity.",
+                    "constraints": [
+                      {"name": "quent.ref-target.v0.1.0", "data": "Workload::Project"},
+                      {"name": "quent.ref-tree.v0.1.0", "data": null}
+                    ],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "source",
+              "ty": "String",
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        },
+        {
+          "name": "snapshot_created",
+          "cardinality": "Multi",
+          "payload": [
+            {
+              "name": "snapshot_id",
+              "ty": "Uuid",
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "upstream",
+              "ty": {
+                "List": {
+                  "EntityRef": {
+                    "data": "String",
+                    "annotations": {
+                      "docs": null,
+                      "constraints": [{"name": "quent.ref-target.v0.1.0", "data": "Workload::Dataset"}],
+                      "metadata": []
+                    }
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {"docs": "Workload::Dataset declaration.", "constraints": [], "metadata": []}
+    },
+    {
+      "path": {"namespace": ["Workload"], "name": "Job"},
+      "events": [
+        {
+          "name": "submitted",
+          "cardinality": "Once",
+          "payload": [
+            {
+              "name": "parent",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": "Tree parent declared by the initial state.",
+                    "constraints": [
+                      {"name": "quent.ref-target.v0.1.0", "data": "Workload::Project"},
+                      {"name": "quent.ref-tree.v0.1.0", "data": null}
+                    ],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {"name": "job_id", "ty": "Uuid", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+            {
+              "name": "request",
+              "ty": {"Record": {"namespace": ["Common"], "name": "Envelope"}},
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}
+          ],
+          "annotations": {"docs": "Workload::Job enters the submitted state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "queued",
+          "cardinality": "Multi",
+          "payload": [{"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}],
+          "annotations": {"docs": "Workload::Job enters the queued state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "running",
+          "cardinality": "Multi",
+          "payload": [
+            {
+              "name": "cpu",
+              "ty": {
+                "EntityRef": {
+                  "data": {"Record": {"namespace": ["ResourceData"], "name": "CpuUsage"}},
+                  "annotations": {
+                    "docs": "Carries a ResourceData::CpuUsage claim.",
+                    "constraints": [{"name": "quent.ref-target.v0.1.0", "data": "Resource::Cpu"}],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "scheduler",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": null,
+                    "constraints": [{"name": "quent.ref-target.v0.1.0", "data": "Service::Scheduler"}],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "dataset",
+              "ty": {
+                "Option": {
+                  "EntityRef": {
+                    "data": "String",
+                    "annotations": {
+                      "docs": null,
+                      "constraints": [{"name": "quent.ref-target.v0.1.0", "data": "Workload::Dataset"}],
+                      "metadata": []
+                    }
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}
+          ],
+          "annotations": {"docs": "Workload::Job enters the running state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "completed",
+          "cardinality": "Once",
+          "payload": [
+            {
+              "name": "result",
+              "ty": "DynamicRecord",
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}
+          ],
+          "annotations": {"docs": "Workload::Job enters the completed state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "failed",
+          "cardinality": "Once",
+          "payload": [
+            {
+              "name": "error",
+              "ty": "String",
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}
+          ],
+          "annotations": {"docs": "Workload::Job enters the failed state.", "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {
+        "docs": "Workload::Job lifecycle.",
+        "constraints": [
+          {
+            "name": "quent.fsm.v0.1.0",
+            "data": "{\"initial_state\":\"submitted\",\"transitions\":[{\"source\":\"submitted\",\"target\":\"queued\"},{\"source\":\"queued\",\"target\":\"running\"},{\"source\":\"running\",\"target\":\"queued\"},{\"source\":\"running\",\"target\":\"completed\"},{\"source\":\"running\",\"target\":\"failed\"}],\"exit_from_states\":{\"state\":\"completed\",\"others\":[\"failed\"]}}"
+          }
+        ],
+        "metadata": []
+      }
+    },
+    {
+      "path": {"namespace": ["Workload"], "name": "Task"},
+      "events": [
+        {
+          "name": "created",
+          "cardinality": "Once",
+          "payload": [
+            {
+              "name": "parent",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": "Tree parent declared by the initial state.",
+                    "constraints": [
+                      {"name": "quent.ref-target.v0.1.0", "data": "Workload::Job"},
+                      {"name": "quent.ref-tree.v0.1.0", "data": null}
+                    ],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "task_id",
+              "ty": "Uuid",
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}
+          ],
+          "annotations": {"docs": "Workload::Task enters the created state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "scheduled",
+          "cardinality": "Multi",
+          "payload": [{"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}],
+          "annotations": {"docs": "Workload::Task enters the scheduled state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "executing",
+          "cardinality": "Multi",
+          "payload": [
+            {
+              "name": "cpu",
+              "ty": {
+                "EntityRef": {
+                  "data": {"Record": {"namespace": ["ResourceData"], "name": "CpuUsage"}},
+                  "annotations": {
+                    "docs": "Carries a ResourceData::CpuUsage claim.",
+                    "constraints": [{"name": "quent.ref-target.v0.1.0", "data": "Resource::Cpu"}],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "memory",
+              "ty": {
+                "EntityRef": {
+                  "data": {"Record": {"namespace": ["ResourceData"], "name": "MemoryUsage"}},
+                  "annotations": {
+                    "docs": "Carries a ResourceData::MemoryUsage claim.",
+                    "constraints": [{"name": "quent.ref-target.v0.1.0", "data": "Resource::Memory"}],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "gpu",
+              "ty": {
+                "Option": {
+                  "EntityRef": {
+                    "data": {"Record": {"namespace": ["ResourceData"], "name": "GpuUsage"}},
+                    "annotations": {
+                      "docs": "Carries a ResourceData::GpuUsage claim.",
+                      "constraints": [{"name": "quent.ref-target.v0.1.0", "data": "Resource::Gpu"}],
+                      "metadata": []
+                    }
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}
+          ],
+          "annotations": {"docs": "Workload::Task enters the executing state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "succeeded",
+          "cardinality": "Once",
+          "payload": [{"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}],
+          "annotations": {"docs": "Workload::Task enters the succeeded state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "failed",
+          "cardinality": "Once",
+          "payload": [{"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}],
+          "annotations": {"docs": "Workload::Task enters the failed state.", "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {
+        "docs": "Workload::Task lifecycle.",
+        "constraints": [
+          {
+            "name": "quent.fsm.v0.1.0",
+            "data": "{\"initial_state\":\"created\",\"transitions\":[{\"source\":\"created\",\"target\":\"scheduled\"},{\"source\":\"scheduled\",\"target\":\"executing\"},{\"source\":\"executing\",\"target\":\"executing\"},{\"source\":\"executing\",\"target\":\"scheduled\"},{\"source\":\"executing\",\"target\":\"succeeded\"},{\"source\":\"executing\",\"target\":\"failed\"}],\"exit_from_states\":{\"state\":\"succeeded\",\"others\":[\"failed\"]}}"
+          }
+        ],
+        "metadata": []
+      }
+    },
+    {
+      "path": {"namespace": ["Workload"], "name": "Attempt"},
+      "events": [
+        {
+          "name": "allocated",
+          "cardinality": "Once",
+          "payload": [
+            {
+              "name": "parent",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": "Tree parent declared by the initial state.",
+                    "constraints": [
+                      {"name": "quent.ref-target.v0.1.0", "data": "Workload::Task"},
+                      {"name": "quent.ref-tree.v0.1.0", "data": null}
+                    ],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "slot",
+              "ty": {
+                "EntityRef": {
+                  "data": {"Record": {"namespace": ["ResourceData"], "name": "SlotUsage"}},
+                  "annotations": {
+                    "docs": "Carries a ResourceData::SlotUsage claim.",
+                    "constraints": [{"name": "quent.ref-target.v0.1.0", "data": "Resource::ExecutionSlot"}],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}
+          ],
+          "annotations": {"docs": "Workload::Attempt enters the allocated state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "running",
+          "cardinality": "Multi",
+          "payload": [{"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}],
+          "annotations": {"docs": "Workload::Attempt enters the running state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "retrying",
+          "cardinality": "Multi",
+          "payload": [
+            {
+              "name": "attempt_number",
+              "ty": "U16",
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}
+          ],
+          "annotations": {"docs": "Workload::Attempt enters the retrying state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "finished",
+          "cardinality": "Once",
+          "payload": [{"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}],
+          "annotations": {"docs": "Workload::Attempt enters the finished state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "aborted",
+          "cardinality": "Once",
+          "payload": [{"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}],
+          "annotations": {"docs": "Workload::Attempt enters the aborted state.", "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {
+        "docs": "Workload::Attempt lifecycle.",
+        "constraints": [
+          {
+            "name": "quent.fsm.v0.1.0",
+            "data": "{\"initial_state\":\"allocated\",\"transitions\":[{\"source\":\"allocated\",\"target\":\"running\"},{\"source\":\"running\",\"target\":\"retrying\"},{\"source\":\"retrying\",\"target\":\"running\"},{\"source\":\"running\",\"target\":\"finished\"},{\"source\":\"running\",\"target\":\"aborted\"}],\"exit_from_states\":{\"state\":\"finished\",\"others\":[\"aborted\"]}}"
+          }
+        ],
+        "metadata": []
+      }
+    },
+    {
+      "path": {"namespace": ["Workload"], "name": "Artifact"},
+      "events": [
+        {
+          "name": "created",
+          "cardinality": "Once",
+          "payload": [
+            {
+              "name": "parent",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": null,
+                    "constraints": [
+                      {"name": "quent.ref-target.v0.1.0", "data": "Workload::Job"},
+                      {"name": "quent.ref-tree.v0.1.0", "data": null}
+                    ],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "info",
+              "ty": {"Record": {"namespace": ["WorkloadData"], "name": "ArtifactInfo"}},
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "producer",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": null,
+                    "constraints": [{"name": "quent.ref-target.v0.1.0", "data": "Workload::Attempt"}],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": "Creates a Workload::Artifact entity.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "replicated",
+          "cardinality": "Multi",
+          "payload": [
+            {
+              "name": "destinations",
+              "ty": {"List": "String"},
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {"docs": "Workload::Artifact declaration.", "constraints": [], "metadata": []}
+    },
+    {
+      "path": {"namespace": ["Service"], "name": "Scheduler"},
+      "events": [
+        {
+          "name": "starting",
+          "cardinality": "Once",
+          "payload": [
+            {
+              "name": "parent",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": "Tree parent declared by the initial state.",
+                    "constraints": [
+                      {"name": "quent.ref-target.v0.1.0", "data": "Infrastructure::Cluster"},
+                      {"name": "quent.ref-tree.v0.1.0", "data": null}
+                    ],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}
+          ],
+          "annotations": {"docs": "Service::Scheduler enters the starting state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "idle",
+          "cardinality": "Multi",
+          "payload": [{"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}],
+          "annotations": {"docs": "Service::Scheduler enters the idle state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "scheduling",
+          "cardinality": "Multi",
+          "payload": [
+            {
+              "name": "cpu",
+              "ty": {
+                "EntityRef": {
+                  "data": {"Record": {"namespace": ["ResourceData"], "name": "CpuUsage"}},
+                  "annotations": {
+                    "docs": "Carries a ResourceData::CpuUsage claim.",
+                    "constraints": [{"name": "quent.ref-target.v0.1.0", "data": "Resource::Cpu"}],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "job",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": null,
+                    "constraints": [{"name": "quent.ref-target.v0.1.0", "data": "Workload::Job"}],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}
+          ],
+          "annotations": {"docs": "Service::Scheduler enters the scheduling state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "stopped",
+          "cardinality": "Once",
+          "payload": [{"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}],
+          "annotations": {"docs": "Service::Scheduler enters the stopped state.", "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {
+        "docs": "Service::Scheduler lifecycle.",
+        "constraints": [
+          {
+            "name": "quent.fsm.v0.1.0",
+            "data": "{\"initial_state\":\"starting\",\"transitions\":[{\"source\":\"starting\",\"target\":\"idle\"},{\"source\":\"idle\",\"target\":\"scheduling\"},{\"source\":\"scheduling\",\"target\":\"idle\"},{\"source\":\"idle\",\"target\":\"stopped\"}],\"exit_from_states\":{\"state\":\"stopped\",\"others\":[]}}"
+          }
+        ],
+        "metadata": []
+      }
+    },
+    {
+      "path": {"namespace": ["Service"], "name": "Worker"},
+      "events": [
+        {
+          "name": "starting",
+          "cardinality": "Once",
+          "payload": [
+            {
+              "name": "parent",
+              "ty": {"Record": {"namespace": ["Relations"], "name": "NodeParent"}},
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "config",
+              "ty": {"Record": {"namespace": ["Config"], "name": "Worker"}},
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}
+          ],
+          "annotations": {"docs": "Service::Worker enters the starting state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "idle",
+          "cardinality": "Multi",
+          "payload": [{"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}],
+          "annotations": {"docs": "Service::Worker enters the idle state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "busy",
+          "cardinality": "Multi",
+          "payload": [
+            {
+              "name": "cpu",
+              "ty": {
+                "EntityRef": {
+                  "data": {"Record": {"namespace": ["ResourceData"], "name": "CpuUsage"}},
+                  "annotations": {
+                    "docs": "Carries a ResourceData::CpuUsage claim.",
+                    "constraints": [{"name": "quent.ref-target.v0.1.0", "data": "Resource::Cpu"}],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "memory",
+              "ty": {
+                "EntityRef": {
+                  "data": {"Record": {"namespace": ["ResourceData"], "name": "MemoryUsage"}},
+                  "annotations": {
+                    "docs": "Carries a ResourceData::MemoryUsage claim.",
+                    "constraints": [{"name": "quent.ref-target.v0.1.0", "data": "Resource::Memory"}],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "network",
+              "ty": {
+                "EntityRef": {
+                  "data": {"Record": {"namespace": ["ResourceData"], "name": "NetworkUsage"}},
+                  "annotations": {
+                    "docs": "Carries a ResourceData::NetworkUsage claim.",
+                    "constraints": [{"name": "quent.ref-target.v0.1.0", "data": "Resource::NetworkLink"}],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "attempt",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": null,
+                    "constraints": [{"name": "quent.ref-target.v0.1.0", "data": "Workload::Attempt"}],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}
+          ],
+          "annotations": {"docs": "Service::Worker enters the busy state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "draining",
+          "cardinality": "Once",
+          "payload": [{"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}],
+          "annotations": {"docs": "Service::Worker enters the draining state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "stopped",
+          "cardinality": "Once",
+          "payload": [{"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}],
+          "annotations": {"docs": "Service::Worker enters the stopped state.", "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {
+        "docs": "Service::Worker lifecycle.",
+        "constraints": [
+          {
+            "name": "quent.fsm.v0.1.0",
+            "data": "{\"initial_state\":\"starting\",\"transitions\":[{\"source\":\"starting\",\"target\":\"idle\"},{\"source\":\"idle\",\"target\":\"busy\"},{\"source\":\"busy\",\"target\":\"idle\"},{\"source\":\"idle\",\"target\":\"draining\"},{\"source\":\"draining\",\"target\":\"stopped\"}],\"exit_from_states\":{\"state\":\"stopped\",\"others\":[]}}"
+          }
+        ],
+        "metadata": []
+      }
+    },
+    {
+      "path": {"namespace": ["Service"], "name": "Database"},
+      "events": [
+        {
+          "name": "provisioning",
+          "cardinality": "Once",
+          "payload": [
+            {
+              "name": "parent",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": "Tree parent declared by the initial state.",
+                    "constraints": [
+                      {"name": "quent.ref-target.v0.1.0", "data": "Infrastructure::Cluster"},
+                      {"name": "quent.ref-tree.v0.1.0", "data": null}
+                    ],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "config",
+              "ty": {"Record": {"namespace": ["Config"], "name": "Database"}},
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}
+          ],
+          "annotations": {"docs": "Service::Database enters the provisioning state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "serving",
+          "cardinality": "Multi",
+          "payload": [
+            {
+              "name": "memory",
+              "ty": {
+                "EntityRef": {
+                  "data": {"Record": {"namespace": ["ResourceData"], "name": "MemoryUsage"}},
+                  "annotations": {
+                    "docs": "Carries a ResourceData::MemoryUsage claim.",
+                    "constraints": [{"name": "quent.ref-target.v0.1.0", "data": "Resource::Memory"}],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "disk",
+              "ty": {
+                "EntityRef": {
+                  "data": {"Record": {"namespace": ["ResourceData"], "name": "DiskUsage"}},
+                  "annotations": {
+                    "docs": "Carries a ResourceData::DiskUsage claim.",
+                    "constraints": [{"name": "quent.ref-target.v0.1.0", "data": "Resource::Disk"}],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "gateway",
+              "ty": {
+                "Option": {
+                  "EntityRef": {
+                    "data": null,
+                    "annotations": {
+                      "docs": null,
+                      "constraints": [{"name": "quent.ref-target.v0.1.0", "data": "Service::Gateway"}],
+                      "metadata": []
+                    }
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}
+          ],
+          "annotations": {"docs": "Service::Database enters the serving state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "degraded",
+          "cardinality": "Multi",
+          "payload": [{"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}],
+          "annotations": {"docs": "Service::Database enters the degraded state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "shutdown",
+          "cardinality": "Once",
+          "payload": [{"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}],
+          "annotations": {"docs": "Service::Database enters the shutdown state.", "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {
+        "docs": "Service::Database lifecycle.",
+        "constraints": [
+          {
+            "name": "quent.fsm.v0.1.0",
+            "data": "{\"initial_state\":\"provisioning\",\"transitions\":[{\"source\":\"provisioning\",\"target\":\"serving\"},{\"source\":\"serving\",\"target\":\"serving\"},{\"source\":\"serving\",\"target\":\"degraded\"},{\"source\":\"degraded\",\"target\":\"serving\"},{\"source\":\"serving\",\"target\":\"shutdown\"},{\"source\":\"degraded\",\"target\":\"shutdown\"}],\"exit_from_states\":{\"state\":\"shutdown\",\"others\":[]}}"
+          }
+        ],
+        "metadata": []
+      }
+    },
+    {
+      "path": {"namespace": ["Service"], "name": "Cache"},
+      "events": [
+        {
+          "name": "warming",
+          "cardinality": "Once",
+          "payload": [
+            {
+              "name": "parent",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": "Tree parent declared by the initial state.",
+                    "constraints": [
+                      {"name": "quent.ref-target.v0.1.0", "data": "Infrastructure::Cluster"},
+                      {"name": "quent.ref-tree.v0.1.0", "data": null}
+                    ],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}
+          ],
+          "annotations": {"docs": "Service::Cache enters the warming state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "serving",
+          "cardinality": "Multi",
+          "payload": [
+            {
+              "name": "memory",
+              "ty": {
+                "EntityRef": {
+                  "data": {"Record": {"namespace": ["ResourceData"], "name": "MemoryUsage"}},
+                  "annotations": {
+                    "docs": "Carries a ResourceData::MemoryUsage claim.",
+                    "constraints": [{"name": "quent.ref-target.v0.1.0", "data": "Resource::Memory"}],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}
+          ],
+          "annotations": {"docs": "Service::Cache enters the serving state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "evicting",
+          "cardinality": "Multi",
+          "payload": [{"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}],
+          "annotations": {"docs": "Service::Cache enters the evicting state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "stopped",
+          "cardinality": "Once",
+          "payload": [{"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}],
+          "annotations": {"docs": "Service::Cache enters the stopped state.", "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {
+        "docs": "Service::Cache lifecycle.",
+        "constraints": [
+          {
+            "name": "quent.fsm.v0.1.0",
+            "data": "{\"initial_state\":\"warming\",\"transitions\":[{\"source\":\"warming\",\"target\":\"serving\"},{\"source\":\"serving\",\"target\":\"evicting\"},{\"source\":\"evicting\",\"target\":\"serving\"},{\"source\":\"serving\",\"target\":\"stopped\"}],\"exit_from_states\":{\"state\":\"stopped\",\"others\":[]}}"
+          }
+        ],
+        "metadata": []
+      }
+    },
+    {
+      "path": {"namespace": ["Service"], "name": "Gateway"},
+      "events": [
+        {
+          "name": "starting",
+          "cardinality": "Once",
+          "payload": [
+            {
+              "name": "parent",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": "Tree parent declared by the initial state.",
+                    "constraints": [
+                      {"name": "quent.ref-target.v0.1.0", "data": "Infrastructure::Region"},
+                      {"name": "quent.ref-tree.v0.1.0", "data": null}
+                    ],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}
+          ],
+          "annotations": {"docs": "Service::Gateway enters the starting state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "routing",
+          "cardinality": "Multi",
+          "payload": [
+            {
+              "name": "network",
+              "ty": {
+                "EntityRef": {
+                  "data": {"Record": {"namespace": ["ResourceData"], "name": "NetworkUsage"}},
+                  "annotations": {
+                    "docs": "Carries a ResourceData::NetworkUsage claim.",
+                    "constraints": [{"name": "quent.ref-target.v0.1.0", "data": "Resource::NetworkLink"}],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "database",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": null,
+                    "constraints": [{"name": "quent.ref-target.v0.1.0", "data": "Service::Database"}],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "cache",
+              "ty": {
+                "Option": {
+                  "EntityRef": {
+                    "data": null,
+                    "annotations": {
+                      "docs": null,
+                      "constraints": [{"name": "quent.ref-target.v0.1.0", "data": "Service::Cache"}],
+                      "metadata": []
+                    }
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}
+          ],
+          "annotations": {"docs": "Service::Gateway enters the routing state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "throttled",
+          "cardinality": "Multi",
+          "payload": [{"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}],
+          "annotations": {"docs": "Service::Gateway enters the throttled state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "stopped",
+          "cardinality": "Once",
+          "payload": [{"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}],
+          "annotations": {"docs": "Service::Gateway enters the stopped state.", "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {
+        "docs": "Service::Gateway lifecycle.",
+        "constraints": [
+          {
+            "name": "quent.fsm.v0.1.0",
+            "data": "{\"initial_state\":\"starting\",\"transitions\":[{\"source\":\"starting\",\"target\":\"routing\"},{\"source\":\"routing\",\"target\":\"routing\"},{\"source\":\"routing\",\"target\":\"throttled\"},{\"source\":\"throttled\",\"target\":\"routing\"},{\"source\":\"routing\",\"target\":\"stopped\"}],\"exit_from_states\":{\"state\":\"stopped\",\"others\":[]}}"
+          }
+        ],
+        "metadata": []
+      }
+    },
+    {
+      "path": {"namespace": ["Observability"], "name": "Trace"},
+      "events": [
+        {
+          "name": "created",
+          "cardinality": "Once",
+          "payload": [
+            {
+              "name": "parent",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": null,
+                    "constraints": [
+                      {"name": "quent.ref-target.v0.1.0", "data": "Workload::Attempt"},
+                      {"name": "quent.ref-tree.v0.1.0", "data": null}
+                    ],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "context",
+              "ty": {"Record": {"namespace": ["ObservabilityData"], "name": "SpanContext"}},
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "job",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": null,
+                    "constraints": [{"name": "quent.ref-target.v0.1.0", "data": "Workload::Job"}],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "task",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": null,
+                    "constraints": [{"name": "quent.ref-target.v0.1.0", "data": "Workload::Task"}],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "related",
+              "ty": {
+                "EntityRef": {
+                  "data": "DynamicRecord",
+                  "annotations": {
+                    "docs": "Type-erased relation with dynamic payload.",
+                    "constraints": [],
+                    "metadata": [{"name": "quent.example.edge-kind", "data": "diagnostic"}]
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": "Creates a Observability::Trace entity.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "span_recorded",
+          "cardinality": "Multi",
+          "payload": [
+            {
+              "name": "span",
+              "ty": {"Record": {"namespace": ["Common"], "name": "Envelope"}},
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {"docs": "Observability::Trace declaration.", "constraints": [], "metadata": []}
+    },
+    {
+      "path": {"namespace": ["Observability"], "name": "MetricStream"},
+      "events": [
+        {
+          "name": "created",
+          "cardinality": "Once",
+          "payload": [
+            {
+              "name": "parent",
+              "ty": {"Record": {"namespace": ["Relations"], "name": "NodeParent"}},
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "metric_names",
+              "ty": {"List": "String"},
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "dimensions",
+              "ty": "DynamicRecord",
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": "Creates a Observability::MetricStream entity.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "batch_recorded",
+          "cardinality": "Multi",
+          "payload": [
+            {
+              "name": "timestamps",
+              "ty": {"List": "I64"},
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "values",
+              "ty": {"List": "F64"},
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {"docs": "Observability::MetricStream declaration.", "constraints": [], "metadata": []}
+    },
+    {
+      "path": {"namespace": ["Security"], "name": "Identity"},
+      "events": [
+        {
+          "name": "created",
+          "cardinality": "Once",
+          "payload": [
+            {
+              "name": "parent",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": null,
+                    "constraints": [
+                      {"name": "quent.ref-target.v0.1.0", "data": "Workload::Tenant"},
+                      {"name": "quent.ref-tree.v0.1.0", "data": null}
+                    ],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "subject",
+              "ty": "String",
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "claims",
+              "ty": {"Record": {"namespace": ["SecurityData"], "name": "Claims"}},
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": "Creates a Security::Identity entity.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "permissions_changed",
+          "cardinality": "Multi",
+          "payload": [
+            {
+              "name": "claims",
+              "ty": {"Record": {"namespace": ["SecurityData"], "name": "Claims"}},
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            }
+          ],
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {"docs": "Security::Identity declaration.", "constraints": [], "metadata": []}
+    },
+    {
+      "path": {"namespace": ["Security"], "name": "Session"},
+      "events": [
+        {
+          "name": "opened",
+          "cardinality": "Once",
+          "payload": [
+            {
+              "name": "parent",
+              "ty": {
+                "EntityRef": {
+                  "data": null,
+                  "annotations": {
+                    "docs": "Tree parent declared by the initial state.",
+                    "constraints": [
+                      {"name": "quent.ref-target.v0.1.0", "data": "Security::Identity"},
+                      {"name": "quent.ref-tree.v0.1.0", "data": null}
+                    ],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "session_id",
+              "ty": "Uuid",
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {
+              "name": "client",
+              "ty": {"Record": {"namespace": ["Common"], "name": "Envelope"}},
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}
+          ],
+          "annotations": {"docs": "Security::Session enters the opened state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "active",
+          "cardinality": "Multi",
+          "payload": [
+            {
+              "name": "heartbeat_sequence",
+              "ty": "U64",
+              "annotations": {"docs": null, "constraints": [], "metadata": []}
+            },
+            {"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}
+          ],
+          "annotations": {"docs": "Security::Session enters the active state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "expired",
+          "cardinality": "Once",
+          "payload": [{"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}],
+          "annotations": {"docs": "Security::Session enters the expired state.", "constraints": [], "metadata": []}
+        },
+        {
+          "name": "revoked",
+          "cardinality": "Once",
+          "payload": [{"name": "seq", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}],
+          "annotations": {"docs": "Security::Session enters the revoked state.", "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {
+        "docs": "Security::Session lifecycle.",
+        "constraints": [
+          {
+            "name": "quent.fsm.v0.1.0",
+            "data": "{\"initial_state\":\"opened\",\"transitions\":[{\"source\":\"opened\",\"target\":\"active\"},{\"source\":\"active\",\"target\":\"active\"},{\"source\":\"active\",\"target\":\"expired\"},{\"source\":\"active\",\"target\":\"revoked\"}],\"exit_from_states\":{\"state\":\"expired\",\"others\":[\"revoked\"]}}"
+          }
+        ],
+        "metadata": []
+      }
+    }
+  ],
+  "records": [
+    {
+      "path": {"namespace": ["Common"], "name": "AllScalars"},
+      "fields": [
+        {"name": "enabled", "ty": "Bool", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+        {"name": "id", "ty": "Uuid", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+        {"name": "name", "ty": "String", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+        {"name": "u8_value", "ty": "U8", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+        {"name": "u16_value", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+        {"name": "u32_value", "ty": "U32", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+        {"name": "u64_value", "ty": "U64", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+        {"name": "i8_value", "ty": "I8", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+        {"name": "i16_value", "ty": "I16", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+        {"name": "i32_value", "ty": "I32", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+        {"name": "i64_value", "ty": "I64", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+        {"name": "f32_value", "ty": "F32", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+        {"name": "f64_value", "ty": "F64", "annotations": {"docs": null, "constraints": [], "metadata": []}}
+      ],
+      "annotations": {
+        "docs": "Exercises every scalar data type.",
+        "constraints": [{"name": "quent.example.record-shape.v0.1.0", "data": "{\"shape\":\"wide\"}"}],
+        "metadata": [{"name": "quent.example.owner", "data": "schema-viewer"}]
+      }
+    },
+    {
+      "path": {"namespace": ["Common"], "name": "Coordinates"},
+      "fields": [
+        {"name": "x", "ty": "F64", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+        {"name": "y", "ty": "F64", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+        {
+          "name": "z",
+          "ty": {"Option": "F64"},
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {"docs": null, "constraints": [], "metadata": []}
+    },
+    {
+      "path": {"namespace": ["Common"], "name": "Envelope"},
+      "fields": [
+        {"name": "id", "ty": "Uuid", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+        {
+          "name": "labels",
+          "ty": {"List": "String"},
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        },
+        {
+          "name": "position",
+          "ty": {"Option": {"Record": {"namespace": ["Common"], "name": "Coordinates"}}},
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        },
+        {
+          "name": "attributes",
+          "ty": "DynamicRecord",
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {"docs": null, "constraints": [], "metadata": []}
+    },
+    {
+      "path": {"namespace": ["Common"], "name": "NestedEnvelope"},
+      "fields": [
+        {
+          "name": "header",
+          "ty": {"Record": {"namespace": ["Common"], "name": "Envelope"}},
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        },
+        {
+          "name": "samples",
+          "ty": {"List": {"List": "F32"}},
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        },
+        {
+          "name": "scalars",
+          "ty": {"Record": {"namespace": ["Common"], "name": "AllScalars"}},
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {"docs": null, "constraints": [], "metadata": []}
+    },
+    {
+      "path": {"namespace": ["Relations"], "name": "NodeParent"},
+      "fields": [
+        {
+          "name": "node",
+          "ty": {
+            "EntityRef": {
+              "data": null,
+              "annotations": {
+                "docs": "Nested ref-tree edge to a node.",
+                "constraints": [
+                  {"name": "quent.ref-target.v0.1.0", "data": "Infrastructure::Node"},
+                  {"name": "quent.ref-tree.v0.1.0", "data": null}
+                ],
+                "metadata": []
+              }
+            }
+          },
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        },
+        {"name": "rack_slot", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}
+      ],
+      "annotations": {"docs": null, "constraints": [], "metadata": []}
+    },
+    {
+      "path": {"namespace": ["Config"], "name": "Worker"},
+      "fields": [
+        {"name": "threads", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+        {
+          "name": "labels",
+          "ty": {"List": "String"},
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        },
+        {
+          "name": "environment",
+          "ty": "DynamicRecord",
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        },
+        {
+          "name": "checkpoint_interval_ms",
+          "ty": {"Option": "U64"},
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {"docs": null, "constraints": [], "metadata": []}
+    },
+    {
+      "path": {"namespace": ["Config"], "name": "Database"},
+      "fields": [
+        {"name": "replicas", "ty": "U8", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+        {"name": "shards", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+        {
+          "name": "coordinates",
+          "ty": {"Record": {"namespace": ["Common"], "name": "Coordinates"}},
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {"docs": null, "constraints": [], "metadata": []}
+    },
+    {
+      "path": {"namespace": ["ResourceData"], "name": "CpuBounds"},
+      "fields": [{"name": "cores", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}}],
+      "annotations": {
+        "docs": "bounds values for Resource::Cpu.",
+        "constraints": [
+          {
+            "name": "quent.resource.v0.1.0",
+            "data": "{\"bounds\":{\"resource\":{\"namespace\":[\"Resource\"],\"name\":\"Cpu\"}}}"
+          }
+        ],
+        "metadata": []
+      }
+    },
+    {
+      "path": {"namespace": ["ResourceData"], "name": "CpuUsage"},
+      "fields": [
+        {"name": "cores", "ty": "U16", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+        {
+          "name": "instructions",
+          "ty": "U64",
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {
+        "docs": "usage values for Resource::Cpu.",
+        "constraints": [
+          {
+            "name": "quent.resource.v0.1.0",
+            "data": "{\"usage\":{\"resource\":{\"namespace\":[\"Resource\"],\"name\":\"Cpu\"}}}"
+          }
+        ],
+        "metadata": []
+      }
+    },
+    {
+      "path": {"namespace": ["ResourceData"], "name": "MemoryBounds"},
+      "fields": [
+        {"name": "bytes", "ty": "U64", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+        {"name": "bandwidth", "ty": "U64", "annotations": {"docs": null, "constraints": [], "metadata": []}}
+      ],
+      "annotations": {
+        "docs": "bounds values for Resource::Memory.",
+        "constraints": [
+          {
+            "name": "quent.resource.v0.1.0",
+            "data": "{\"bounds\":{\"resource\":{\"namespace\":[\"Resource\"],\"name\":\"Memory\"}}}"
+          }
+        ],
+        "metadata": []
+      }
+    },
+    {
+      "path": {"namespace": ["ResourceData"], "name": "MemoryUsage"},
+      "fields": [
+        {"name": "bytes", "ty": "U64", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+        {"name": "bandwidth", "ty": "U64", "annotations": {"docs": null, "constraints": [], "metadata": []}}
+      ],
+      "annotations": {
+        "docs": "usage values for Resource::Memory.",
+        "constraints": [
+          {
+            "name": "quent.resource.v0.1.0",
+            "data": "{\"usage\":{\"resource\":{\"namespace\":[\"Resource\"],\"name\":\"Memory\"}}}"
+          }
+        ],
+        "metadata": []
+      }
+    },
+    {
+      "path": {"namespace": ["ResourceData"], "name": "GpuBounds"},
+      "fields": [{"name": "slices", "ty": "U8", "annotations": {"docs": null, "constraints": [], "metadata": []}}],
+      "annotations": {
+        "docs": "bounds values for Resource::Gpu.",
+        "constraints": [
+          {
+            "name": "quent.resource.v0.1.0",
+            "data": "{\"bounds\":{\"resource\":{\"namespace\":[\"Resource\"],\"name\":\"Gpu\"}}}"
+          }
+        ],
+        "metadata": []
+      }
+    },
+    {
+      "path": {"namespace": ["ResourceData"], "name": "GpuUsage"},
+      "fields": [
+        {"name": "slices", "ty": "U8", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+        {"name": "flops", "ty": "U64", "annotations": {"docs": null, "constraints": [], "metadata": []}}
+      ],
+      "annotations": {
+        "docs": "usage values for Resource::Gpu.",
+        "constraints": [
+          {
+            "name": "quent.resource.v0.1.0",
+            "data": "{\"usage\":{\"resource\":{\"namespace\":[\"Resource\"],\"name\":\"Gpu\"}}}"
+          }
+        ],
+        "metadata": []
+      }
+    },
+    {
+      "path": {"namespace": ["ResourceData"], "name": "DiskBounds"},
+      "fields": [
+        {"name": "bytes", "ty": "U64", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+        {"name": "throughput", "ty": "U64", "annotations": {"docs": null, "constraints": [], "metadata": []}}
+      ],
+      "annotations": {
+        "docs": "bounds values for Resource::Disk.",
+        "constraints": [
+          {
+            "name": "quent.resource.v0.1.0",
+            "data": "{\"bounds\":{\"resource\":{\"namespace\":[\"Resource\"],\"name\":\"Disk\"}}}"
+          }
+        ],
+        "metadata": []
+      }
+    },
+    {
+      "path": {"namespace": ["ResourceData"], "name": "DiskUsage"},
+      "fields": [
+        {"name": "bytes", "ty": "U64", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+        {"name": "throughput", "ty": "U64", "annotations": {"docs": null, "constraints": [], "metadata": []}}
+      ],
+      "annotations": {
+        "docs": "usage values for Resource::Disk.",
+        "constraints": [
+          {
+            "name": "quent.resource.v0.1.0",
+            "data": "{\"usage\":{\"resource\":{\"namespace\":[\"Resource\"],\"name\":\"Disk\"}}}"
+          }
+        ],
+        "metadata": []
+      }
+    },
+    {
+      "path": {"namespace": ["ResourceData"], "name": "NetworkBounds"},
+      "fields": [{"name": "bandwidth", "ty": "U64", "annotations": {"docs": null, "constraints": [], "metadata": []}}],
+      "annotations": {
+        "docs": "bounds values for Resource::NetworkLink.",
+        "constraints": [
+          {
+            "name": "quent.resource.v0.1.0",
+            "data": "{\"bounds\":{\"resource\":{\"namespace\":[\"Resource\"],\"name\":\"NetworkLink\"}}}"
+          }
+        ],
+        "metadata": []
+      }
+    },
+    {
+      "path": {"namespace": ["ResourceData"], "name": "NetworkUsage"},
+      "fields": [{"name": "bandwidth", "ty": "U64", "annotations": {"docs": null, "constraints": [], "metadata": []}}],
+      "annotations": {
+        "docs": "usage values for Resource::NetworkLink.",
+        "constraints": [
+          {
+            "name": "quent.resource.v0.1.0",
+            "data": "{\"usage\":{\"resource\":{\"namespace\":[\"Resource\"],\"name\":\"NetworkLink\"}}}"
+          }
+        ],
+        "metadata": []
+      }
+    },
+    {
+      "path": {"namespace": ["ResourceData"], "name": "SlotUsage"},
+      "fields": [],
+      "annotations": {
+        "docs": "usage values for Resource::ExecutionSlot.",
+        "constraints": [
+          {
+            "name": "quent.resource.v0.1.0",
+            "data": "{\"usage\":{\"resource\":{\"namespace\":[\"Resource\"],\"name\":\"ExecutionSlot\"}}}"
+          }
+        ],
+        "metadata": []
+      }
+    },
+    {
+      "path": {"namespace": ["WorkloadData"], "name": "ArtifactInfo"},
+      "fields": [
+        {"name": "digest", "ty": "String", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+        {"name": "size_bytes", "ty": "U64", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+        {
+          "name": "replicas",
+          "ty": {
+            "List": {
+              "EntityRef": {
+                "data": null,
+                "annotations": {
+                  "docs": null,
+                  "constraints": [{"name": "quent.ref-target.v0.1.0", "data": "Workload::Dataset"}],
+                  "metadata": []
+                }
+              }
+            }
+          },
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {"docs": null, "constraints": [], "metadata": []}
+    },
+    {
+      "path": {"namespace": ["ObservabilityData"], "name": "SpanContext"},
+      "fields": [
+        {"name": "trace_id", "ty": "Uuid", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+        {"name": "span_id", "ty": "Uuid", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+        {
+          "name": "baggage",
+          "ty": "DynamicRecord",
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        }
+      ],
+      "annotations": {"docs": null, "constraints": [], "metadata": []}
+    },
+    {
+      "path": {"namespace": ["SecurityData"], "name": "Claims"},
+      "fields": [
+        {"name": "subject", "ty": "String", "annotations": {"docs": null, "constraints": [], "metadata": []}},
+        {
+          "name": "roles",
+          "ty": {"List": "String"},
+          "annotations": {"docs": null, "constraints": [], "metadata": []}
+        },
+        {"name": "expires_at", "ty": "I64", "annotations": {"docs": null, "constraints": [], "metadata": []}}
+      ],
+      "annotations": {"docs": null, "constraints": [], "metadata": []}
+    }
+  ]
+}

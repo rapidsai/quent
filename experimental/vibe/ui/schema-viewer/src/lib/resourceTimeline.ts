@@ -1,9 +1,9 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { Schema } from '@quent/schema';
+import type { SchemaInspector } from '@quent/schema';
 
-import { buildResources, parseFsm, pathKey } from './schema';
+import { buildResources, parseFsm, pathKey, pathValue } from './schema';
 import type {
   EntityGraphModel,
   EntityGraphNode,
@@ -59,32 +59,19 @@ export interface ResourceTimelineLayout {
 
 export function buildResourceTimeline(
   model: EntityGraphModel,
-  schema: Schema | null,
+  schema: SchemaInspector | null
 ): ResourceTimelineLayout {
-  const nodes = new Map(model.nodes.map((node) => [node.id, node]));
+  const nodes = new Map(model.nodes.map(node => [node.id, node]));
   const parents = treeParents(model.references, nodes);
   const retained = retainedResourceTreeNodes(model.nodes, parents);
-  const retainedOrder = orderedTreeNodes(
-    model.nodes,
-    parents,
-    (node) => retained.has(node.id),
-  );
-  const filteredOrder = orderedTreeNodes(
-    model.nodes,
-    parents,
-    (node) => !retained.has(node.id),
-  );
+  const retainedOrder = orderedTreeNodes(model.nodes, parents, node => retained.has(node.id));
+  const filteredOrder = orderedTreeNodes(model.nodes, parents, node => !retained.has(node.id));
 
   const resourceData = buildResourceTimelineData(schema);
   const rows: ResourceTimelineRow[] = [];
-  const appendRows = (
-    ordered: OrderedTreeNode[],
-    resourceInScope: boolean,
-  ): void => {
+  const appendRows = (ordered: OrderedTreeNode[], resourceInScope: boolean): void => {
     for (const { node, parentId, depth } of ordered) {
-      const nodeResourceData = resourceInScope
-        ? resourceData.get(node.id)
-        : undefined;
+      const nodeResourceData = resourceInScope ? resourceData.get(node.id) : undefined;
       rows.push({
         node,
         resourceInScope,
@@ -104,7 +91,7 @@ export function buildResourceTimeline(
     hasResources: retained.size > 0,
     filteredCount: filteredOrder.length,
     rows,
-    rowsById: new Map(rows.map((row) => [row.node.id, row])),
+    rowsById: new Map(rows.map(row => [row.node.id, row])),
   };
 }
 
@@ -117,11 +104,9 @@ interface OrderedTreeNode {
 function orderedTreeNodes(
   nodes: EntityGraphNode[],
   parents: Map<string, string>,
-  included: (node: EntityGraphNode) => boolean,
+  included: (node: EntityGraphNode) => boolean
 ): OrderedTreeNode[] {
-  const includedIds = new Set(
-    nodes.filter(included).map((node) => node.id),
-  );
+  const includedIds = new Set(nodes.filter(included).map(node => node.id));
   const children = new Map<string, EntityGraphNode[]>();
   const roots: EntityGraphNode[] = [];
 
@@ -159,7 +144,7 @@ function orderedTreeNodes(
 
 function retainedResourceTreeNodes(
   nodes: EntityGraphNode[],
-  parents: Map<string, string>,
+  parents: Map<string, string>
 ): Set<string> {
   const retained = new Set<string>();
   for (const node of nodes) {
@@ -183,14 +168,12 @@ interface ResourceTimelineData {
 }
 
 function buildResourceTimelineData(
-  schema: Schema | null,
+  schema: SchemaInspector | null
 ): Map<string, ResourceTimelineData> {
   if (!schema) {
     return new Map();
   }
-  const entities = new Map(
-    schema.entities.map((entity) => [pathKey(entity.path), entity]),
-  );
+  const entities = new Map(schema.entities.map(entity => [pathKey(entity.path), entity]));
   const output = new Map<string, ResourceTimelineData>();
 
   for (const resource of buildResources(schema)) {
@@ -204,21 +187,14 @@ function buildResourceTimelineData(
               bounded: false,
             },
           ];
-    const consumers = new Map<
-      string,
-      Map<string, Set<string>>
-    >();
+    const consumers = new Map<string, Map<string, Set<string>>>();
     for (const usage of resource.usages) {
       const usageCapacities =
-        usage.fields.length > 0
-          ? usage.fields
-          : resourceCapacities.map((capacity) => capacity.name);
+        usage.fields.length > 0 ? usage.fields : resourceCapacities.map(capacity => capacity.name);
       for (const consumer of usage.consumers) {
         const entityId = pathKey(consumer.entity);
-        const states =
-          consumers.get(entityId) ?? new Map<string, Set<string>>();
-        const capacities =
-          states.get(consumer.event) ?? new Set<string>();
+        const states = consumers.get(entityId) ?? new Map<string, Set<string>>();
+        const capacities = states.get(consumer.event) ?? new Set<string>();
         for (const field of usageCapacities) {
           capacities.add(field);
         }
@@ -234,35 +210,29 @@ function buildResourceTimelineData(
         return null;
       }
       const targetStates = Array.from(usageStates).filter(([state]) =>
-        topology.states.includes(state),
+        topology.states.includes(state)
       );
       if (targetStates.length === 0) {
         return null;
       }
       return createFsmSequence(
-        entity.path,
+        pathValue(entity.path),
         topology,
         new Map(targetStates),
-        `${pathKey(resource.resource)}:${entityId}`,
+        `${pathKey(resource.resource)}:${entityId}`
       );
-    }).filter(
-      (sequence): sequence is ResourceTimelineFsmSequence =>
-        sequence !== null,
-    );
+    }).filter((sequence): sequence is ResourceTimelineFsmSequence => sequence !== null);
     sequences.sort((left, right) => left.label.localeCompare(right.label));
-    const capacities = resourceCapacities.map((capacity) => {
+    const capacities = resourceCapacities.map(capacity => {
       const contributionCount = sequences.reduce(
         (count, sequence) =>
-          count +
-          sequence.states.filter((state) =>
-            state.capacities.includes(capacity.name),
-          ).length,
-        0,
+          count + sequence.states.filter(state => state.capacities.includes(capacity.name)).length,
+        0
       );
       return createCapacityTrace(
         capacity,
         `${pathKey(resource.resource)}:${capacity.name}`,
-        contributionCount,
+        contributionCount
       );
     });
     output.set(pathKey(resource.resource), { sequences, capacities });
@@ -274,13 +244,11 @@ function createFsmSequence(
   entity: SchemaPath,
   topology: FsmTopology,
   usageStates: Map<string, Set<string>>,
-  id: string,
+  id: string
 ): ResourceTimelineFsmSequence {
   const stateNames = topology.states;
   const gap = 0.4;
-  const width =
-    (100 - gap * Math.max(0, stateNames.length - 1)) /
-    Math.max(1, stateNames.length);
+  const width = (100 - gap * Math.max(0, stateNames.length - 1)) / Math.max(1, stateNames.length);
   return {
     id,
     entity,
@@ -298,12 +266,9 @@ function createFsmSequence(
 }
 
 function createCapacityTrace(
-  capacity: Pick<
-    ResourceTimelineCapacityTrace,
-    'name' | 'kind' | 'bounded'
-  >,
+  capacity: Pick<ResourceTimelineCapacityTrace, 'name' | 'kind' | 'bounded'>,
   id: string,
-  contributionCount: number,
+  contributionCount: number
 ): ResourceTimelineCapacityTrace {
   const pattern = [2, 5, 3, 7, 4, 8, 6, 3] as const;
   const binCount = 24;
@@ -311,10 +276,7 @@ function createCapacityTrace(
     const height =
       contributionCount === 0
         ? 1
-        : Math.min(
-            16,
-            2 + contributionCount * 0.75 + pattern[index % pattern.length]!,
-          );
+        : Math.min(16, 2 + contributionCount * 0.75 + pattern[index % pattern.length]!);
     return {
       id: `${id}:${index}`,
       height,
@@ -329,7 +291,7 @@ function createCapacityTrace(
 
 function treeParents(
   references: EntityReference[],
-  nodes: Map<string, EntityGraphNode>,
+  nodes: Map<string, EntityGraphNode>
 ): Map<string, string> {
   const parents = new Map<string, string>();
   for (const reference of references) {
@@ -338,12 +300,7 @@ function treeParents(
     }
     const source = pathKey(reference.source);
     const target = pathKey(reference.target);
-    if (
-      source !== target &&
-      nodes.has(source) &&
-      nodes.has(target) &&
-      !parents.has(source)
-    ) {
+    if (source !== target && nodes.has(source) && nodes.has(target) && !parents.has(source)) {
       parents.set(source, target);
     }
   }
@@ -356,7 +313,7 @@ function appendSubtree(
   depth: number,
   children: Map<string, EntityGraphNode[]>,
   visited: Set<string>,
-  output: OrderedTreeNode[],
+  output: OrderedTreeNode[]
 ): void {
   if (visited.has(node.id)) {
     return;

@@ -155,7 +155,7 @@ pub fn unbounded_channel_with_config<T: Send + 'static>(
     config: Config,
 ) -> (Sender<T>, Receiver<T>) {
     let id = NEXT_CHANNEL_ID
-        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
+        .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_add(1))
         .expect("channel identity space exhausted");
     let shared = Arc::new(Shared {
         id,
@@ -211,25 +211,36 @@ impl<T: Send + 'static> Sender<T> {
     /// during another send, including a send through a different channel on
     /// the same thread. Payload destructors must not send through this crate,
     /// directly or indirectly.
+    #[inline]
     pub fn send(&self, value: T) -> Result<(), T> {
+        let mut value = Some(value);
+        let result = LOCAL.try_with(|local| {
+            let mut entries = local.borrow_mut();
+            let entry = entries.get_mut(&self.shared.id)?;
+            // A channel ID always identifies the same payload type.
+            let producer = entry.producer.downcast_mut::<Producer<T>>().unwrap();
+            let result = producer.push(value.take().unwrap());
+            if result.is_err() {
+                // Release the borrow before dropping any queued payloads.
+                let removed = entries.remove(&self.shared.id);
+                drop(entries);
+                drop(removed);
+            }
+            Some(result)
+        });
+        match result {
+            Ok(Some(result)) => result,
+            // Neither a missing producer nor unavailable TLS consumed the value.
+            Ok(None) | Err(_) => self.send_unregistered(value.unwrap()),
+        }
+    }
+
+    #[cold]
+    fn send_unregistered(&self, value: T) -> Result<(), T> {
         let mut value = Some(value);
         let mut removed = Vec::new();
         let result = LOCAL.try_with(|local| {
             let mut entries = local.borrow_mut();
-            if let Some(entry) = entries.get_mut(&self.shared.id) {
-                // safety: A channel ID is never reused and always identifies
-                // the same payload type.
-                let producer = entry.producer.downcast_mut::<Producer<T>>().unwrap();
-                // safety: This is the first and only take on this send path.
-                let result = producer.push(value.take().unwrap());
-                if result.is_err() {
-                    // safety: The entry was just found under this exclusive map
-                    // borrow.
-                    removed.push(entries.remove(&self.shared.id).unwrap());
-                }
-                return result;
-            }
-
             removed.extend(
                 entries
                     .extract_if(|_, entry| entry.closed.load(Ordering::Acquire))

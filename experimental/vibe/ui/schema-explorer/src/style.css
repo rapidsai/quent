@@ -3,27 +3,21 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-@import "tailwindcss";
+@import 'tailwindcss';
 @plugin "daisyui" {
-  themes: light --default, dark --prefersdark;
+  themes:
+    light --default,
+    dark --prefersdark;
 }
 @source "../../schema-viewer/src";
 
-[data-theme="dark"] {
+[data-theme='dark'] {
   --quent-viewer-background: var(--color-base-100);
   --quent-viewer-surface: var(--color-base-200);
   --quent-viewer-surface-strong: var(--color-base-300);
-  --quent-viewer-border: color-mix(
-    in oklab,
-    var(--color-base-content) 22%,
-    transparent
-  );
+  --quent-viewer-border: color-mix(in oklab, var(--color-base-content) 22%, transparent);
   --quent-viewer-text: var(--color-base-content);
-  --quent-viewer-muted: color-mix(
-    in oklab,
-    var(--color-base-content) 62%,
-    transparent
-  );
+  --quent-viewer-muted: color-mix(in oklab, var(--color-base-content) 62%, transparent);
   --quent-viewer-accent: var(--color-primary);
   --quent-viewer-tree: #34d399;
   --quent-viewer-entity: #60a5fa;
@@ -61,8 +55,13 @@ body {
 .yaml-editor .cm-editor {
   height: 100%;
   min-width: 0;
-  font: 0.75rem/1.5 ui-monospace, SFMono-Regular, Menlo, Monaco,
-    Consolas, monospace;
+  font:
+    0.75rem/1.5 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Monaco,
+    Consolas,
+    monospace;
 }
 
 .yaml-editor .cm-editor.cm-focused {

@@ -18,7 +18,6 @@ import {
 } from '@quent/components';
 import { useBulkTimelines, useHighlightedItemIds, useShowNestedChartRows } from '@quent/hooks';
 import {
-  ALL_FSMS,
   type EntityRef,
   type OperatorFilter,
   type QueryBundle,
@@ -43,6 +42,7 @@ import {
   useExpandedIds,
   useInitializeAttachedRows,
 } from '@/hooks/useExpandedIds';
+import { useQuerySchema } from '@/contexts/QuerySchemaContext';
 import { usePinnedIds } from '@/hooks/usePinnedIds';
 import { PinnedRowPath } from './PinnedRowPath';
 import { ResourceViewsMenu } from './ResourceViewsMenu';
@@ -128,6 +128,7 @@ export function useResourceTimelinesTreeModel({
   seedRootExpanded = true,
 }: UseResourceTimelinesTreeModelProps): ResourceTimelinesTreeModel {
   const { entities, resource_tree: resourceTree } = queryBundle;
+  const { resourceCapacities } = useQuerySchema();
   const durationSeconds = queryBundle.duration_s;
   const [selectedTypes, setSelectedTypes] = useAtom(selectedTypesAtom);
   const [selectedFsmTypes, setSelectedFsmTypes] = useAtom(selectedFsmTypesAtom);
@@ -159,24 +160,15 @@ export function useResourceTimelinesTreeModel({
         : new Set<string>(),
     [resourceFilter.showOthers, resourceFilterResult.directMatchIds, resourceFilterResult.isActive]
   );
+  const rootLeafType =
+    'Resource' in resourceTree ? entities.resources[rootItem.id]?.type_name : undefined;
   const resourceTypeOptions = useMemo(
-    () => Object.keys(entities.resource_types).sort(),
-    [entities.resource_types]
+    () => [...(rootItem.availableResourceTypes ?? (rootLeafType ? [rootLeafType] : []))].sort(),
+    [rootItem.availableResourceTypes, rootLeafType]
   );
   const fsmTypeOptions = useMemo(
-    () =>
-      [
-        ...new Set(
-          Object.keys(entities.fsm_types).concat(
-            Object.values(entities.resource_types).flatMap(resourceType =>
-              (resourceType?.display_order ?? []).flatMap(selection =>
-                selection === ALL_FSMS ? [] : [selection.Type]
-              )
-            )
-          )
-        ),
-      ].sort(),
-    [entities.fsm_types, entities.resource_types]
+    () => [...entities.recorded_fsm_paths].sort(),
+    [entities.recorded_fsm_paths]
   );
 
   useEffect(() => {
@@ -461,6 +453,7 @@ export function useResourceTimelinesTreeModel({
           item={item as TreeTableItem}
           engineId={engineId}
           queryBundle={queryBundle}
+          resourceCapacities={resourceCapacities}
           selectedTypes={selectedTypes}
           selectedFsmTypes={selectedFsmTypes}
           durationSeconds={durationSeconds}
@@ -475,6 +468,7 @@ export function useResourceTimelinesTreeModel({
       firstResourceTimelineId,
       isDark,
       queryBundle,
+      resourceCapacities,
       selectedFsmTypes,
       selectedTypes,
       subRows,

@@ -13,7 +13,7 @@
 //! ```ignore
 //! let store = DemoStore::try_from_loader(&loader)?;
 //! let index = store.build_ref_tree_index()?;
-//! for root in store.entities::<Server>()? {
+//! for root in store.entity_ids::<Server>()? {
 //!     let tree = index.ref_tree(root)?;
 //!     for child in tree.children::<Connection>() {
 //!         println!("{} {}", child.type_name(), child.entity_id().uuid());

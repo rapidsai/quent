@@ -14,12 +14,10 @@ use quent_analyzer::{
     resource::{Usage, Using},
 };
 use quent_dynamic_attributes::DynamicAttribute;
+use quent_events::EventPayload;
 use quent_simulator_store as schema;
 use quent_time::{TimeUnixNanoSec, Timestamp, span::SpanUnixNanoSec, to_secs_relative};
-use quent_ui::{
-    FiniteStateMachine, FsmTransition, FsmUsage,
-    fsm::{FsmStateTypeDecl, FsmTransitionDecl, FsmTypeDecl, FsmTypeDeclaration},
-};
+use quent_ui::{FiniteStateMachine, FsmTransition, FsmUsage};
 use uuid::Uuid;
 
 fn transition_attributes(event: &schema::TaskEvent) -> Vec<DynamicAttribute> {
@@ -39,52 +37,6 @@ fn transition_attributes(event: &schema::TaskEvent) -> Vec<DynamicAttribute> {
             DynamicAttribute::u64("input_bytes", *input_bytes),
         ],
         _ => Vec::new(),
-    }
-}
-
-fn declaration() -> FsmTypeDecl {
-    let state = |name: &str, usages: &[&str]| FsmStateTypeDecl {
-        name: name.to_owned(),
-        usages: usages.iter().map(|usage| (*usage).to_owned()).collect(),
-    };
-    FsmTypeDecl {
-        name: "task".to_owned(),
-        states: vec![
-            state("queueing", &[]),
-            state("allocating", &["use_thread"]),
-            state(
-                "loading",
-                &[
-                    "use_thread",
-                    "use_storage_channel",
-                    "use_pcie_channel",
-                    "use_host_memory",
-                    "use_gpu_memory",
-                ],
-            ),
-            state(
-                "computing",
-                &["use_thread", "use_host_memory", "use_gpu_memory"],
-            ),
-            state("spilling", &["use_thread", "use_storage_channel"]),
-            state("sending", &["use_thread", "use_network_channel"]),
-            state("exit", &[]),
-        ],
-        transitions: vec![
-            FsmTransitionDecl::Entry("queueing".to_owned()),
-            FsmTransitionDecl::Transition("queueing".to_owned(), "allocating".to_owned()),
-            FsmTransitionDecl::Transition("allocating".to_owned(), "loading".to_owned()),
-            FsmTransitionDecl::Transition("allocating".to_owned(), "computing".to_owned()),
-            FsmTransitionDecl::Transition("loading".to_owned(), "loading".to_owned()),
-            FsmTransitionDecl::Transition("loading".to_owned(), "computing".to_owned()),
-            FsmTransitionDecl::Transition("computing".to_owned(), "spilling".to_owned()),
-            FsmTransitionDecl::Transition("computing".to_owned(), "sending".to_owned()),
-            FsmTransitionDecl::Transition("computing".to_owned(), "exit".to_owned()),
-            FsmTransitionDecl::Transition("spilling".to_owned(), "allocating".to_owned()),
-            FsmTransitionDecl::Transition("sending".to_owned(), "queueing".to_owned()),
-            FsmTransitionDecl::Transition("sending".to_owned(), "exit".to_owned()),
-            FsmTransitionDecl::Exit("exit".to_owned()),
-        ],
     }
 }
 
@@ -115,7 +67,7 @@ impl Entity for Task {
     }
 
     fn type_name(&self) -> &str {
-        "task"
+        schema::TaskEvent::NAME
     }
 
     fn earliest_timestamp(&self) -> TimeUnixNanoSec {
@@ -156,12 +108,6 @@ impl<'a> FsmUsages<'a> for Task {
 impl Using for Task {
     fn usages(&self) -> impl Iterator<Item = impl Usage<'_>> {
         self.0.usages()
-    }
-}
-
-impl FsmTypeDeclaration for Task {
-    fn fsm_type_declaration() -> FsmTypeDecl {
-        declaration()
     }
 }
 

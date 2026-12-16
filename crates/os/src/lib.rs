@@ -380,7 +380,8 @@ fn has_ancestor_in(entity: &Path, parents: &Map<Path, Vec<Path>>, ancestors: &Se
     false
 }
 
-fn entity_role_for_record(path: &Path) -> Option<OsEntityRole> {
+/// Returns the OS role represented by a canonical record path.
+pub fn entity_role_for_record(path: &Path) -> Option<OsEntityRole> {
     if path == &process_path() {
         Some(OsEntityRole::Process)
     } else if path == &thread_path() {

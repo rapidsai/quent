@@ -9,7 +9,6 @@ use ts_rs::TS;
 use uuid::Uuid;
 
 pub mod entities;
-pub mod fsm;
 pub mod paginate;
 pub mod quantity;
 pub mod timeline;
@@ -21,53 +20,16 @@ pub enum FsmTypeSelection {
     Type(String),
 }
 
-/// A type of [`Resource`].
+/// Analyzer presentation metadata for a resource type.
 #[derive(TS, Serialize, Clone, Debug, Default)]
-pub struct ResourceTypeDecl {
-    /// The unique type name for this type of Resource.
-    pub name: String,
-    /// The capacities of this type of Resource.
-    pub capacities: Vec<quantity::CapacityDecl>,
+pub struct ResourceTypePresentation {
+    /// The absolute schema path in `namespace::Entity` form.
+    pub schema_path: String,
+    /// Quantity specification keys by capacity name.
+    pub capacity_quantities: std::collections::HashMap<String, String>,
     /// The available FSM filters in display order, with the first entry
     /// selected initially.
     pub display_order: Vec<FsmTypeSelection>,
-}
-
-impl ResourceTypeDecl {
-    /// Replaces the available FSM filters and their display order; the first
-    /// entry is selected initially.
-    pub fn with_display_order(mut self, display_order: impl Into<Vec<FsmTypeSelection>>) -> Self {
-        self.display_order = display_order.into();
-        self
-    }
-}
-
-impl From<&a::resource::ResourceTypeDecl> for ResourceTypeDecl {
-    fn from(value: &a::resource::ResourceTypeDecl) -> Self {
-        Self {
-            name: value.name.clone(),
-            capacities: value
-                .capacities
-                .iter()
-                .map(|cap| quantity::CapacityDecl {
-                    name: cap.name.clone(),
-                    kind: match cap.kind {
-                        a::resource::CapacityType::Occupancy => quantity::CapacityKind::Occupancy,
-                        a::resource::CapacityType::Rate => quantity::CapacityKind::Rate,
-                    },
-                    quantity: cap.name.clone(),
-                })
-                .collect(),
-            display_order: std::iter::once(FsmTypeSelection::All)
-                .chain(
-                    value
-                        .used_by
-                        .iter()
-                        .map(|type_name| FsmTypeSelection::Type(type_name.to_string())),
-                )
-                .collect(),
-        }
-    }
 }
 
 /// A Resource.

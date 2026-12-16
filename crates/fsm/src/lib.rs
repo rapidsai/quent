@@ -18,6 +18,9 @@ use quent_schema::{
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+#[cfg(feature = "analysis")]
+pub mod analysis;
+
 mod builder;
 
 pub use builder::{FsmEntityBuilder, FsmEntityBuilderError, StateDecl};
@@ -118,6 +121,16 @@ impl Fsm {
                 .transitions
                 .iter()
                 .any(|transition| &transition.source == state)
+    }
+
+    /// Returns the names of all final states.
+    ///
+    /// Takes expected linear time and space in the number of transitions.
+    pub fn final_states(&self) -> HashSet<&Identifier> {
+        let sources: HashSet<_> = self.transitions.iter().map(Transition::source).collect();
+        self.states()
+            .filter(|state| !sources.contains(state))
+            .collect()
     }
 
     /// This FSM encoded as its [`FsmConstraint`] payload (JSON).

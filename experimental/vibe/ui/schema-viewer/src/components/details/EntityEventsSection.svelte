@@ -2,9 +2,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 <script lang="ts">
-  import type { Entity } from '@quent/schema';
+  import type { EntityView } from '@quent/schema';
 
-  import { fieldsOf, pathKey } from '../../lib/schema';
+  import { pathKey, pathValue } from '../../lib/schema';
   import { selectionMatches } from '../../lib/selection';
   import type {
     SchemaDetailsClasses,
@@ -13,7 +13,7 @@
   import DataTypeDisplay from './DataTypeDisplay.svelte';
 
   interface Props {
-    entities: Entity[];
+    entities: EntityView[];
     selection: SchemaSelection | null;
     classes: SchemaDetailsClasses;
     onSelect: (selection: SchemaSelection) => void;
@@ -46,7 +46,7 @@
           classes.itemTitle,
         )}
         onclick={() =>
-          onSelect({ kind: 'entity', entity: entity.path })}
+          onSelect({ kind: 'entity', entity: pathValue(entity.path) })}
       >
         <span
           class="quent-schema-name quent-schema-name--title"
@@ -71,7 +71,7 @@
         {#each entity.events.filter((event) => !eventName || event.name === eventName) as event (event.name)}
           {@const eventSelection = {
             kind: 'event',
-            entity: entity.path,
+            entity: pathValue(entity.path),
             event: event.name,
           } as const}
           <button
@@ -121,7 +121,7 @@
             >
               {event.cardinality}
             </span>
-            {#each fieldsOf(event.payload) as field (field.name)}
+            {#each event.fields as field (field.name)}
               <span
                 class={classNames(
                   'quent-schema-details__field',
@@ -140,7 +140,7 @@
               >
                 :
               </span>
-              <DataTypeDisplay type={field.ty} {classes} />
+              <DataTypeDisplay type={field.dataType} {classes} />
               </span>
             {/each}
           </button>

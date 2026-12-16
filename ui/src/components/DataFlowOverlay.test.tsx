@@ -15,7 +15,7 @@ import {
   type SelectedOperatorGroupData,
 } from '@quent/hooks';
 import { DagPlayhead, DAGLegend, DAGNodeInfoPanel, NodeFlowBar } from '@quent/components';
-import type { DataFlowTimelineBinned, EntityRef, QueryBundle } from '@quent/utils';
+import type { DataFlowTimelineBinned, QuantitySpec } from '@quent/utils';
 
 // 4 bins of 2s over [0, 8): op-1 task totals per bin are [1, 3, 5, 0] and
 // byte totals are [0, 1500000, 0, 0].
@@ -98,36 +98,24 @@ const LABEL_RESPONSE: DataFlowTimelineBinned = {
   },
 };
 
-const QUERY_BUNDLE = {
-  entities: {
-    fsm_types: {
-      Task: {
-        name: 'Task',
-        states: [
-          { name: 'queueing', usages: [] },
-          { name: 'computing', usages: [] },
-        ],
-        transitions: [],
-      },
-    },
+const FSM_STATES = new Map([['Task', ['queueing', 'computing']]]);
+
+const QUANTITY_SPECS = {
+  unit: {
+    symbol: '',
+    singular: 'task',
+    plural: 'tasks',
+    occupancy_prefix: 'None',
+    rate_prefix: 'None',
   },
-  quantity_specs: {
-    unit: {
-      symbol: '',
-      singular: 'task',
-      plural: 'tasks',
-      occupancy_prefix: 'None',
-      rate_prefix: 'None',
-    },
-    capacity_bytes: {
-      symbol: 'B',
-      singular: 'byte',
-      plural: 'bytes',
-      occupancy_prefix: 'Iec',
-      rate_prefix: 'Si',
-    },
+  capacity_bytes: {
+    symbol: 'B',
+    singular: 'byte',
+    plural: 'bytes',
+    occupancy_prefix: 'Iec',
+    rate_prefix: 'Si',
   },
-} as unknown as QueryBundle<EntityRef>;
+} satisfies Record<string, QuantitySpec>;
 
 interface HarnessProps {
   /** Binned timeline; `null` = unsupported analyzer (HTTP 501 sentinel). */
@@ -148,7 +136,7 @@ function Harness({
   selectedDimensions = null,
   children,
 }: HarnessProps) {
-  useDataFlowSync({ response, queryBundle: QUERY_BUNDLE });
+  useDataFlowSync({ response, fsmStateNames: FSM_STATES, quantitySpecs: QUANTITY_SPECS });
   const setEnabled = useSetDataFlowEnabled();
   const setLabelMeasure = useSetDataFlowLabelMeasure();
   const setSelectedDimensions = useSetDataFlowSelectedDimensions();

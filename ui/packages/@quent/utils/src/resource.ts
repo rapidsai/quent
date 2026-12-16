@@ -1,7 +1,18 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { FsmTypeSelection, ResourceGroupTypeDecl, ResourceTypeDecl } from './types';
+import type {
+  CapacityKind,
+  FsmTypeSelection,
+  ResourceGroupTypeDecl,
+  ResourceTypePresentation,
+} from './types';
+
+export interface CapacityDecl {
+  name: string;
+  kind: CapacityKind;
+  quantity?: string;
+}
 
 /** The FSM selection that aggregates over every FSM of a resource. */
 export const ALL_FSMS = 'All' satisfies FsmTypeSelection;
@@ -13,7 +24,7 @@ function hasFsmType(choices: readonly FsmTypeSelection[], type: string): boolean
 
 /** Merge the resource's declared FSM choices with the group's preferred order. */
 function orderedFsmChoices(
-  declaration: ResourceTypeDecl | undefined,
+  declaration: Pick<ResourceTypePresentation, 'display_order'> | undefined,
   groupDeclaration?: ResourceGroupTypeDecl
 ): FsmTypeSelection[] {
   const choices = declaration?.display_order ?? [];
@@ -34,7 +45,7 @@ function orderedFsmChoices(
  * With a single FSM, "All" is just that FSM's aggregate, so it is not offered.
  */
 export function resourceFsmChoices(
-  declaration: ResourceTypeDecl | undefined,
+  declaration: Pick<ResourceTypePresentation, 'display_order'> | undefined,
   groupDeclaration?: ResourceGroupTypeDecl
 ): FsmTypeSelection[] {
   const choices = orderedFsmChoices(declaration, groupDeclaration);
@@ -48,7 +59,7 @@ export function resolveResourceFsmType({
   selectedFsmType,
   resourceGroupType,
 }: {
-  resourceType?: ResourceTypeDecl;
+  resourceType?: Pick<ResourceTypePresentation, 'display_order'>;
   selectedFsmType?: string | null;
   resourceGroupType?: ResourceGroupTypeDecl;
 }): string | null {

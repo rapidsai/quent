@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-//! The Quent built-in resource constraint.
+//! Resource schema validation and analysis.
+
+#[cfg(feature = "analysis")]
+pub mod analysis;
 
 use quent_constraints::{Constraint, utils::bullet_list};
 use quent_fsm::{Fsm, FsmConstraint};

@@ -6,7 +6,8 @@ use std::path::Path;
 use quent_instrumentation_build::{EventOptions, Options, generate};
 
 fn main() {
-    let model = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../example/model.yaml");
+    let model =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../examples/simple/model.yaml");
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed={}", model.display());
 

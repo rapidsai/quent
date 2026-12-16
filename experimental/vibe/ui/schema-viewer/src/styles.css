@@ -55,7 +55,9 @@
   height: 100%;
   min-height: 0;
   color: var(--quent-viewer-text);
-  font: 0.875rem/1.4 system-ui, sans-serif;
+  font:
+    0.875rem/1.4 system-ui,
+    sans-serif;
 }
 
 :where(.quent-schema-view__content) {
@@ -181,17 +183,9 @@
 }
 
 :where(.svelte-flow__node-quent-namespace) {
-  border: 1px solid color-mix(
-    in srgb,
-    var(--quent-viewer-border) 78%,
-    var(--quent-viewer-entity)
-  );
+  border: 1px solid color-mix(in srgb, var(--quent-viewer-border) 78%, var(--quent-viewer-entity));
   border-radius: calc(var(--quent-viewer-radius) * 1.25);
-  background: color-mix(
-    in srgb,
-    var(--quent-viewer-surface) 80%,
-    transparent
-  );
+  background: color-mix(in srgb, var(--quent-viewer-surface) 80%, transparent);
   pointer-events: none;
 }
 
@@ -227,11 +221,7 @@
 
 :where(.svelte-flow__node-quent-entity.selected) {
   border-color: var(--quent-viewer-accent);
-  box-shadow: 0 0 0 2px color-mix(
-    in srgb,
-    var(--quent-viewer-accent) 22%,
-    transparent
-  );
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--quent-viewer-accent) 22%, transparent);
 }
 
 :where(.quent-entity-graph__node-content) {
@@ -282,17 +272,11 @@
   font-weight: 400;
 }
 
-:where(
-  .quent-entity-graph__edge--interaction-label
-    .svelte-flow__edge-textwrapper
-) {
+:where(.quent-entity-graph__edge--interaction-label .svelte-flow__edge-textwrapper) {
   visibility: hidden;
 }
 
-:where(
-  .quent-entity-graph__edge--interaction-label:hover
-    .svelte-flow__edge-textwrapper
-),
+:where(.quent-entity-graph__edge--interaction-label:hover .svelte-flow__edge-textwrapper),
 :where(
   .quent-entity-graph__edge--interaction-label.quent-entity-graph__edge--selected
     .svelte-flow__edge-textwrapper
@@ -350,7 +334,9 @@
   border-radius: 0 0 var(--quent-viewer-radius) var(--quent-viewer-radius);
   background: var(--quent-viewer-background);
   color: var(--quent-viewer-text);
-  font: 0.8rem/1.35 system-ui, sans-serif;
+  font:
+    0.8rem/1.35 system-ui,
+    sans-serif;
 }
 
 :where(.quent-resource-timeline__header) {
@@ -505,11 +491,7 @@
 
 :where(.quent-resource-timeline__state--uses-resource) {
   border-color: var(--quent-viewer-resource);
-  background: color-mix(
-    in srgb,
-    var(--quent-viewer-resource) 12%,
-    var(--quent-viewer-background)
-  );
+  background: color-mix(in srgb, var(--quent-viewer-resource) 12%, var(--quent-viewer-background));
   color: var(--quent-viewer-resource);
   font-weight: 750;
 }
@@ -551,11 +533,7 @@
 :where(.quent-resource-timeline__bins i) {
   flex: 1 1 0;
   min-width: 1px;
-  background: color-mix(
-    in srgb,
-    var(--quent-viewer-resource) 65%,
-    var(--quent-viewer-accent)
-  );
+  background: color-mix(in srgb, var(--quent-viewer-resource) 65%, var(--quent-viewer-accent));
 }
 
 :where(.quent-resource-timeline__empty) {
@@ -564,11 +542,7 @@
 
 :where(.quent-resource-timeline__filtered) {
   min-width: 44rem;
-  background: color-mix(
-    in srgb,
-    var(--quent-viewer-surface) 65%,
-    transparent
-  );
+  background: color-mix(in srgb, var(--quent-viewer-surface) 65%, transparent);
   opacity: 0.64;
 }
 
@@ -592,7 +566,9 @@
   border-radius: var(--quent-viewer-radius);
   background: var(--quent-viewer-background);
   color: var(--quent-viewer-text);
-  font: 0.8rem/1.45 system-ui, sans-serif;
+  font:
+    0.8rem/1.45 system-ui,
+    sans-serif;
 }
 
 :where(.quent-schema-details__section-title),
@@ -636,11 +612,7 @@
 
 :where(.quent-schema-details__item--selected) {
   border-color: var(--quent-viewer-accent);
-  background: color-mix(
-    in srgb,
-    var(--quent-viewer-accent) 8%,
-    var(--quent-viewer-background)
-  );
+  background: color-mix(in srgb, var(--quent-viewer-accent) 8%, var(--quent-viewer-background));
 }
 
 :where(.quent-schema-details__item-title),
@@ -700,7 +672,11 @@
   gap: 0.3rem;
   min-width: 0;
   color: var(--quent-viewer-tree);
-  font: 0.72rem/1.25rem ui-monospace, SFMono-Regular, Menlo, Consolas,
+  font:
+    0.72rem/1.25rem ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
     monospace;
   line-height: 1.25rem;
 }
@@ -714,10 +690,7 @@
   line-height: 1.25rem;
 }
 
-:where(
-  .quent-schema-details__field-type--reference
-    > .quent-schema-viewer__badge
-) {
+:where(.quent-schema-details__field-type--reference > .quent-schema-viewer__badge) {
   align-self: center;
   height: 1.25rem;
   font: inherit;
@@ -785,11 +758,7 @@
 }
 
 .quent-schema-details__fsm-flow-node-wrapper--initial {
-  box-shadow: inset 0 0 0 2px color-mix(
-    in srgb,
-    var(--quent-viewer-fsm) 22%,
-    transparent
-  );
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--quent-viewer-fsm) 22%, transparent);
 }
 
 .quent-schema-details__fsm-flow-node-wrapper--entry,

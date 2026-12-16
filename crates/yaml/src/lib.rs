@@ -20,6 +20,7 @@ mod lower;
 mod version;
 
 pub use diag::{Diagnostic, Diagnostics, Origin};
+pub use extensions::validate_schema;
 
 /// A successfully parsed model.
 #[derive(Debug)]
@@ -88,10 +89,7 @@ pub fn parse_from_str(src: impl AsRef<str>, source: Option<&str>) -> Result<Pars
         return Err(Error::Invalid(sink));
     }
 
-    let warnings = match extensions::validate_schema(&schema, &mut sink) {
-        Some(warnings) => warnings,
-        None => return Err(Error::Invalid(sink)),
-    };
+    let warnings = validate_schema(&schema, source).map_err(Error::Invalid)?;
     Ok(Parsed { schema, warnings })
 }
 

@@ -3,6 +3,7 @@
 
 //! Type definitions of entity events.
 
+pub mod analysis;
 mod entity_ref;
 mod id;
 

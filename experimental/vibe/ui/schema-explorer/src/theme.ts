@@ -26,13 +26,9 @@ export function saveThemePreference(preference: ThemePreference): void {
 
 export function resolveTheme(
   preference: ThemePreference,
-  prefersDark = window.matchMedia(SYSTEM_DARK_QUERY).matches,
+  prefersDark = window.matchMedia(SYSTEM_DARK_QUERY).matches
 ): ResolvedTheme {
-  return preference === 'system'
-    ? prefersDark
-      ? 'dark'
-      : 'light'
-    : preference;
+  return preference === 'system' ? (prefersDark ? 'dark' : 'light') : preference;
 }
 
 export function applyTheme(theme: ResolvedTheme): void {
@@ -40,9 +36,7 @@ export function applyTheme(theme: ResolvedTheme): void {
   document.documentElement.style.colorScheme = theme;
 }
 
-export function observeTheme(
-  preference: ThemePreference,
-): () => void {
+export function observeTheme(preference: ThemePreference): () => void {
   const systemTheme = window.matchMedia(SYSTEM_DARK_QUERY);
   const update = (): void => {
     applyTheme(resolveTheme(preference, systemTheme.matches));

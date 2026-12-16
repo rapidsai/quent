@@ -28,7 +28,7 @@
     ResolvedEntityGraphConfig,
     SchemaSelection,
   } from '../lib/types';
-  import type { Schema } from '@quent/schema';
+  import type { SchemaInspector } from '@quent/schema';
 
   import ElkFlowEdge from './ElkFlowEdge.svelte';
   import EntityFlowNodeComponent from './EntityFlowNode.svelte';
@@ -37,7 +37,7 @@
   import NamespaceFlowNode from './NamespaceFlowNode.svelte';
 
   interface Props {
-    schema: Schema;
+    schema: SchemaInspector;
     model: EntityGraphModel;
     active: boolean;
     selection: SchemaSelection | null;
@@ -234,7 +234,6 @@
         onedgeclick={selectEdge}
         onedgepointerenter={hoverEdge}
         onedgepointerleave={endEdgeHover}
-        colorMode="light"
         proOptions={{ hideAttribution: true }}
       >
         <FitViewOnLayout

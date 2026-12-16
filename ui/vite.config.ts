@@ -75,7 +75,6 @@ export default defineConfig({
     ignorePatterns: [
       'dist',
       'src/routeTree.gen.ts',
-      'examples/**',
       '**/dist/**',
       '**/node_modules/**',
       'generated/ts-bindings/**',
@@ -529,6 +528,9 @@ export default defineConfig({
     ],
   },
   server: {
+    fs: {
+      allow: [__dirname, path.resolve(__dirname, '../crates/schema/ts/dist')],
+    },
     watch: {
       followSymlinks: true,
     },

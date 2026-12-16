@@ -226,12 +226,18 @@ impl<T: Send + 'static> Producer<T> {
     /// A push into the current segment neither allocates nor checks whether the
     /// consumer is gone. Growth may allocate and inherit allocator latency.
     /// On a full segment, disconnection returns `value`.
+    #[inline]
     pub fn push(&mut self, value: T) -> Result<(), T> {
         // safety: The current writer is only removed during producer teardown.
         let value = match self.current.as_mut().unwrap().push(value) {
             Ok(()) => return Ok(()),
             Err(PushError::Full(value)) => value,
         };
+        self.push_full(value)
+    }
+
+    #[cold]
+    fn push_full(&mut self, value: T) -> Result<(), T> {
         if self.state.consumer_closed.load(Ordering::Acquire) {
             return Err(value);
         }

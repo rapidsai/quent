@@ -4,6 +4,7 @@
 import { formatQuantity, inferFieldFormatter } from '@quent/utils';
 import type { EntityRef, FsmUsage, QueryBundle } from '@quent/utils';
 import { DataText } from '@quent/components';
+import { useQuerySchema } from '@/contexts/QuerySchemaContext';
 
 interface ResourceUsageListProps {
   usages: FsmUsage[];
@@ -12,6 +13,7 @@ interface ResourceUsageListProps {
 }
 
 export function ResourceUsageList({ usages, resourceLabel, queryBundle }: ResourceUsageListProps) {
+  const { capacitiesForResource } = useQuerySchema();
   if (usages.length === 0) {
     return null;
   }
@@ -19,10 +21,7 @@ export function ResourceUsageList({ usages, resourceLabel, queryBundle }: Resour
   return (
     <ul className="mt-1.5 space-y-1.5">
       {usages.map((usage, usageIndex) => {
-        const resourceTypeName = queryBundle.entities.resources[usage.resource]?.type_name;
-        const resourceType = resourceTypeName
-          ? queryBundle.entities.resource_types[resourceTypeName]
-          : undefined;
+        const capacities = capacitiesForResource(usage.resource);
 
         return (
           <li key={`${usage.resource}-${usageIndex}`} className="px-1 py-1">
@@ -32,8 +31,8 @@ export function ResourceUsageList({ usages, resourceLabel, queryBundle }: Resour
             {usage.capacities.length > 0 && (
               <dl className="mt-1 space-y-0.5 text-xs">
                 {usage.capacities.map(([name, capacity], capacityIndex) => {
-                  const capacityDecl = resourceType?.capacities.find(item => item.name === name);
-                  const quantitySpec = capacityDecl
+                  const capacityDecl = capacities?.find(item => item.name === name);
+                  const quantitySpec = capacityDecl?.quantity
                     ? queryBundle.quantity_specs[capacityDecl.quantity]
                     : undefined;
 

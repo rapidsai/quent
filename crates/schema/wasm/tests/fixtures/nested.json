@@ -1,0 +1,114 @@
+{
+  "name": "Demo",
+  "entities": [
+    {
+      "path": {
+        "namespace": [
+          "io"
+        ],
+        "name": "Stream"
+      },
+      "events": [
+        {
+          "name": "append",
+          "cardinality": "Multi",
+          "payload": [
+            {
+              "name": "items",
+              "ty": {
+                "List": {
+                  "Option": {
+                    "Record": {
+                      "namespace": [
+                        "io"
+                      ],
+                      "name": "Sample"
+                    }
+                  }
+                }
+              },
+              "annotations": {
+                "docs": null,
+                "constraints": [],
+                "metadata": []
+              }
+            },
+            {
+              "name": "owner",
+              "ty": {
+                "EntityRef": {
+                  "data": "Uuid",
+                  "annotations": {
+                    "docs": null,
+                    "constraints": [
+                      {
+                        "name": "target",
+                        "data": "io::Stream"
+                      }
+                    ],
+                    "metadata": []
+                  }
+                }
+              },
+              "annotations": {
+                "docs": null,
+                "constraints": [],
+                "metadata": []
+              }
+            }
+          ],
+          "annotations": {
+            "docs": null,
+            "constraints": [],
+            "metadata": []
+          }
+        }
+      ],
+      "annotations": {
+        "docs": null,
+        "constraints": [],
+        "metadata": []
+      }
+    }
+  ],
+  "records": [
+    {
+      "path": {
+        "namespace": [
+          "io"
+        ],
+        "name": "Sample"
+      },
+      "fields": [
+        {
+          "name": "flag",
+          "ty": "Bool",
+          "annotations": {
+            "docs": null,
+            "constraints": [],
+            "metadata": []
+          }
+        }
+      ],
+      "annotations": {
+        "docs": null,
+        "constraints": [],
+        "metadata": []
+      }
+    }
+  ],
+  "annotations": {
+    "docs": "A \u03bb stream",
+    "constraints": [],
+    "metadata": [
+      {
+        "name": "absent",
+        "data": null
+      },
+      {
+        "name": "empty",
+        "data": ""
+      }
+    ]
+  }
+}

@@ -2,13 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { svelte } from '@sveltejs/vite-plugin-svelte';
-import { defineConfig } from 'vitest/config';
+import { defineConfig } from 'vite-plus';
 
 export default defineConfig({
-  cacheDir: new URL(
-    '../node_modules/.vite/schema-viewer-test',
-    import.meta.url,
-  ).pathname,
+  cacheDir: new URL('../node_modules/.vite/schema-viewer-test', import.meta.url).pathname,
   resolve: {
     conditions: ['browser'],
     dedupe: ['svelte'],
@@ -23,7 +20,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     include: ['tests/**/*.test.ts'],
-    setupFiles: ['tests/setup.ts'],
+    setupFiles: ['tests/setup.ts', 'tests/init-wasm.mjs'],
   },
 });
 
@@ -34,5 +31,5 @@ function isSchemaViewerElement(filename: string): boolean {
     '/FsmDetails.svelte',
     '/RecordDetails.svelte',
     '/ResourceDetails.svelte',
-  ].some((suffix) => filename.endsWith(suffix));
+  ].some(suffix => filename.endsWith(suffix));
 }

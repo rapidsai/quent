@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import type { Path, Schema } from '@quent/schema';
+import type { SchemaInspector } from '@quent/schema';
 import type { Edge, Node } from '@xyflow/svelte';
 import type { Component } from 'svelte';
 
-export type SchemaPath = Path;
+export type SchemaPath = Pick<import('@quent/schema').SchemaPath, 'name' | 'namespace'>;
 
 export interface EntityReference {
   id: string;
@@ -31,7 +31,7 @@ export interface EntityGraphModel {
 }
 
 export interface EntityNodeProps {
-  schema: Schema;
+  schema: SchemaInspector;
   path: SchemaPath;
 }
 
@@ -41,16 +41,8 @@ export interface EntityGraphConfig {
   direction?: 'down' | 'right' | 'up' | 'left';
   edgeRouting?: 'polyline' | 'orthogonal';
   density?: 'compact' | 'comfortable' | 'spacious';
-  layeringStrategy?:
-    | 'network-simplex'
-    | 'longest-path'
-    | 'longest-path-source'
-    | 'coffman-graham';
-  nodePlacementStrategy?:
-    | 'brandes-koepf'
-    | 'network-simplex'
-    | 'linear-segments'
-    | 'simple';
+  layeringStrategy?: 'network-simplex' | 'longest-path' | 'longest-path-source' | 'coffman-graham';
+  nodePlacementStrategy?: 'brandes-koepf' | 'network-simplex' | 'linear-segments' | 'simple';
   hierarchicalGreedySwitch?: boolean;
   layoutThoroughness?: number;
   highDegreeNodeTreatment?: boolean;
@@ -71,9 +63,7 @@ export interface ResolvedEntityGraphConfig {
   edgeRouting: NonNullable<EntityGraphConfig['edgeRouting']>;
   density: NonNullable<EntityGraphConfig['density']>;
   layeringStrategy: NonNullable<EntityGraphConfig['layeringStrategy']>;
-  nodePlacementStrategy: NonNullable<
-    EntityGraphConfig['nodePlacementStrategy']
-  >;
+  nodePlacementStrategy: NonNullable<EntityGraphConfig['nodePlacementStrategy']>;
   hierarchicalGreedySwitch: boolean;
   layoutThoroughness: number;
   highDegreeNodeTreatment: boolean;
@@ -193,7 +183,7 @@ export interface EntityGraphClasses {
 }
 
 export interface EntityFlowNodeData extends Record<string, unknown> {
-  schema: Schema;
+  schema: SchemaInspector;
   node: EntityGraphNode;
   config: ResolvedEntityGraphConfig;
   nodeComponent: EntityNodeComponent | null;
@@ -259,7 +249,7 @@ export interface SchemaDetailsClasses {
 }
 
 export interface QuentEntityGraphElement extends HTMLElement {
-  schema: Schema | null;
+  schema: SchemaInspector | null;
   selection: SchemaSelection | null;
   classes: EntityGraphClasses;
   config: EntityGraphConfig;
@@ -267,7 +257,7 @@ export interface QuentEntityGraphElement extends HTMLElement {
 }
 
 export interface QuentPathDetailsElement extends HTMLElement {
-  schema: Schema | null;
+  schema: SchemaInspector | null;
   path: SchemaPath | null;
   selection: SchemaSelection | null;
   classes: SchemaDetailsClasses;

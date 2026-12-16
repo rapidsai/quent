@@ -466,7 +466,9 @@ version = "0.2.0"
 dependencies = [
  "petgraph",
  "quent-constraints",
+ "quent-events",
  "quent-schema",
+ "quent-time",
  "serde",
  "serde_json",
  "thiserror",
@@ -506,15 +508,6 @@ dependencies = [
  "quote",
  "syn 3.0.6",
  "thiserror",
-]
-
-[[package]]
-name = "quent-instrumentation-build-example"
-version = "0.2.0"
-dependencies = [
- "quent-instrumentation",
- "quent-instrumentation-build",
- "quent-yaml",
 ]
 
 [[package]]
@@ -656,9 +649,11 @@ version = "0.2.0"
 dependencies = [
  "indexmap",
  "quent-constraints",
+ "quent-events",
  "quent-fsm",
  "quent-ref-target",
  "quent-schema",
+ "quent-time",
  "rustc-hash",
  "serde",
  "serde_json",
@@ -676,13 +671,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "quent-simple-instrumentation"
+version = "0.2.0"
+dependencies = [
+ "quent-instrumentation",
+ "quent-instrumentation-build",
+ "quent-yaml",
+]
+
+[[package]]
 name = "quent-store"
 version = "0.2.0"
 dependencies = [
  "quent-build-info",
  "quent-events",
+ "quent-fsm",
  "quent-io",
  "quent-ref-tree",
+ "quent-resource",
  "quent-time",
  "rustc-hash",
  "serde",
@@ -715,9 +721,9 @@ name = "quent-store-build-entity-store-test"
 version = "0.2.0"
 dependencies = [
  "quent-fsm",
- "quent-instrumentation-build-example",
  "quent-resource",
  "quent-schema",
+ "quent-simple-instrumentation",
  "quent-store",
  "quent-store-build",
  "quent-yaml",

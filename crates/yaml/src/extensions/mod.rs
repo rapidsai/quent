@@ -254,7 +254,16 @@ impl Elaborator {
     }
 }
 
-pub(crate) fn validate_schema(schema: &Schema, sink: &mut Diagnostics) -> Option<Vec<Diagnostic>> {
+/// Validates the base schema and built-in constraints, returning warnings for unregistered constraints.
+///
+/// # Errors
+///
+/// Returns diagnostics for invalid declarations and violations of registered constraints.
+pub fn validate_schema(
+    schema: &Schema,
+    source: Option<&str>,
+) -> Result<Vec<Diagnostic>, Diagnostics> {
+    let mut sink = Diagnostics::new(source);
     let report = validate::<(
         RefTargetConstraint,
         RefTreeConstraint,
@@ -266,6 +275,12 @@ pub(crate) fn validate_schema(schema: &Schema, sink: &mut Diagnostics) -> Option
         DagConstraint,
     )>(schema);
     if let Err(error) = report.base_constraints {
+        for path in error.duplicate_type_paths {
+            sink.error("", format!("duplicate type path `{path}`"), None);
+        }
+        for message in error.invalid_member_names {
+            sink.error("", message, None);
+        }
         for entity in error.entities_without_events {
             sink.error(
                 &format!("entities.{entity}"),
@@ -304,20 +319,18 @@ pub(crate) fn validate_schema(schema: &Schema, sink: &mut Diagnostics) -> Option
         }
     }
     if sink.has_errors() {
-        return None;
+        return Err(sink);
     }
 
-    Some(
-        report
-            .unregistered_constraints
-            .into_iter()
-            .map(|name| {
-                sink.make(
-                    "",
-                    format!("constraint `{name}` has no registered validator"),
-                    Some("it is passed through without validation".to_string()),
-                )
-            })
-            .collect(),
-    )
+    Ok(report
+        .unregistered_constraints
+        .into_iter()
+        .map(|name| {
+            sink.make(
+                "",
+                format!("constraint `{name}` has no registered validator"),
+                Some("it is passed through without validation".to_string()),
+            )
+        })
+        .collect())
 }

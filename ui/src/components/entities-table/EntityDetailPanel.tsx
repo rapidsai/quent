@@ -7,6 +7,8 @@ import { DataText, FsmCapacityChart, SegmentedBar, thinScrollbarClass } from '@q
 import { cn, formatDuration, formatDurationForWindow, isBytesStat } from '@quent/utils';
 import type { EntityRef, FiniteStateMachine, QueryBundle } from '@quent/utils';
 import { COLOR_REGISTRY_KEYS, useColorResolver } from '@quent/hooks';
+import { useQuerySchema } from '@/contexts/QuerySchemaContext';
+import { useQuerySchemaWarning } from '@/hooks/useQuerySchemaWarning';
 import { useTheme, THEME_DARK } from '@/contexts/ThemeContext';
 import { ResourceUsageList } from './ResourceUsageList';
 import { TransitionAttributes } from './TransitionAttributes';
@@ -25,6 +27,7 @@ export function EntityDetailPanel({
   queryBundle,
 }: EntityDetailPanelProps) {
   const { theme } = useTheme();
+  const { capacitiesForResource, error, resourceErrors } = useQuerySchema();
   const resolveStateColor = useColorResolver(COLOR_REGISTRY_KEYS.FSM_STATES);
   const [copied, setCopied] = useState(false);
   const copiedTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -36,6 +39,19 @@ export function EntityDetailPanel({
       }
     };
   }, []);
+
+  const capacitySchemaIssue =
+    (error !== null || resourceErrors.size > 0) &&
+    (fsm?.transitions.some(transition =>
+      transition.usages.some(
+        usage =>
+          usage.capacities.length > 0 &&
+          (error !== null ||
+            resourceErrors.has(queryBundle.entities.resources[usage.resource]?.type_name ?? ''))
+      )
+    ) ??
+      false);
+  useQuerySchemaWarning(queryBundle, 'resourceUnits', capacitySchemaIssue);
 
   if (!fsm) {
     return (
@@ -164,11 +180,9 @@ export function EntityDetailPanel({
         resourceLabel={resourceLabel}
         quantitySpecs={queryBundle.quantity_specs}
         defaultCapacityPredicate={isBytesStat}
-        getCapacityDecl={(resourceId, capacityName) => {
-          const typeName = queryBundle.entities.resources[resourceId]?.type_name;
-          const resourceType = typeName ? queryBundle.entities.resource_types[typeName] : undefined;
-          return resourceType?.capacities.find(c => c.name === capacityName);
-        }}
+        getCapacityDecl={(resourceId, capacityName) =>
+          capacitiesForResource(resourceId)?.find(capacity => capacity.name === capacityName)
+        }
       />
 
       <ol className={cn('min-h-0 flex-1 space-y-2 overflow-auto p-3', thinScrollbarClass)}>

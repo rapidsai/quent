@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { EntityRef, QueryBundle } from '@quent/utils';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import type { QueryStructureResult } from './queryStructure';
 import { getQuestion } from './questionRegistry';
 
@@ -115,7 +115,7 @@ function bundle(suffix = 'a', reverse = false): QueryBundle<EntityRef> {
       resource_group_types: {},
       resources: {},
       resource_groups: {},
-      fsm_types: {},
+      recorded_fsm_paths: [],
     },
     plan_tree: {
       id: rootPlanId,

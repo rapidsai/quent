@@ -8,6 +8,7 @@ publish.workspace = true
 async-trait.workspace = true
 quent-analyzer = { path = "../../../crates/analyzer" }
 quent-dynamic-attributes = { path = "../../../crates/dynamic-attributes", features = ["ts"] }
+quent-schema = { workspace = true, features = ["serde"] }
 quent-time = { path = "../../../crates/time", features = ["ts"] }
 quent-ui = { path = "../../../crates/ui" }
 serde.workspace = true

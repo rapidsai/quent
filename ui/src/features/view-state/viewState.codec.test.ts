@@ -235,6 +235,27 @@ describe('view-state codec', () => {
     }
   });
 
+  it('puts the state inside the route of a hash-history URL', () => {
+    const encoded = encodeViewState(state);
+    expect(encoded.ok).toBe(true);
+    if (!encoded.ok) {
+      return;
+    }
+
+    const result = buildViewStateUrlFromEncodedState(
+      'https://quent.test/simulator/#/profile/engine/e/query/q/timeline',
+      encoded.value
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      const url = new URL(result.value);
+      expect(url.search).toBe('');
+      const route = new URL(url.hash.slice(1), url);
+      expect(route.pathname).toBe('/profile/engine/e/query/q/timeline');
+      expect(route.searchParams.get('s')).toBe(encoded.value);
+    }
+  });
+
   it('decodes links produced by the experimental CLI', () => {
     expect(decodeViewState(DEEP_LINK_COMPATIBILITY_PAYLOAD)).toEqual({
       ok: true,

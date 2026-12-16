@@ -43,12 +43,12 @@ use instrumentation::{Context, Job, JobWorkload, Noop, Worker, WorkerBounds, Wor
 let context = Context::<JobWorkload>::try_new(Noop)?;
 
 let mut worker = context.observer::<Worker>().handle();
-worker.ready("worker-1".to_owned(), WorkerBounds { threads: 16 })?;
+worker.ready("worker-1", WorkerBounds { threads: 16 })?;
 
 let _job = context
     .observer::<Job>()
     .handle()
-    .queued("compile".to_owned(), 4)
+    .queued("compile", 4)
     .running(worker.as_entity_ref_with(WorkerUsage { threads: 4 }))
     .completed();
 ```
@@ -433,10 +433,11 @@ Semantic modules add these type forms:
 
 ## Complete model
 
-The [instrumentation-build model](../instrumentation-build/example/model.yaml)
+The [simple model](../../examples/simple/model.yaml)
 combines records, references, FSMs, and event attributes in one larger example.
-Its [Rust program](../instrumentation-build/example/src/main.rs) configures an
-exporter and uses the generated instrumentation API.
+Its
+[instrumentation crate](../../examples/simple/instrumentation/src/lib.rs)
+configures an exporter and uses the generated instrumentation API.
 
 ## Directed acyclic graphs
 

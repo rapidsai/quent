@@ -1,14 +1,10 @@
 {
+  "extends": "../../../ui/tsconfig.base.json",
   "compilerOptions": {
-    "target": "ES2020",
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    "lib": ["ES2020"],
-    "strict": true,
-    "isolatedModules": true,
-    "skipLibCheck": true,
-    "noEmit": true,
-    "declaration": false
+    "declaration": true,
+    "rootDirs": ["src", "dist"],
+    "rootDir": "src",
+    "outDir": "dist"
   },
   "include": ["src"]
 }

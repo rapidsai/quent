@@ -515,7 +515,7 @@ const RESULT_ROW_LIMIT: u64 = 42;
 
 fn claim_result_rows(rows_out: &AtomicU64, requested: u64) -> u64 {
     let mut claimed = 0;
-    let _ = rows_out.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
+    let _ = rows_out.try_update(Ordering::Relaxed, Ordering::Relaxed, |current| {
         claimed = requested.min(RESULT_ROW_LIMIT.saturating_sub(current));
         (claimed > 0).then_some(current + claimed)
     });

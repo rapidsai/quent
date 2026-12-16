@@ -12,42 +12,30 @@ interface CompiledCustomElement {
 }
 
 export function defineSchemaViewerElements(
-  registry: CustomElementRegistry | undefined = globalThis.customElements,
+  registry: CustomElementRegistry | undefined = globalThis.customElements
 ): void {
   if (!registry) {
     return;
   }
-  defineElement(
-    registry,
-    'quent-entity-graph',
-    EntityGraph as unknown as CompiledCustomElement,
-  );
-  defineElement(
-    registry,
-    'quent-entity-events',
-    EntityEvents as unknown as CompiledCustomElement,
-  );
-  defineElement(
-    registry,
-    'quent-fsm-details',
-    FsmDetails as unknown as CompiledCustomElement,
-  );
+  defineElement(registry, 'quent-entity-graph', EntityGraph as unknown as CompiledCustomElement);
+  defineElement(registry, 'quent-entity-events', EntityEvents as unknown as CompiledCustomElement);
+  defineElement(registry, 'quent-fsm-details', FsmDetails as unknown as CompiledCustomElement);
   defineElement(
     registry,
     'quent-record-details',
-    RecordDetails as unknown as CompiledCustomElement,
+    RecordDetails as unknown as CompiledCustomElement
   );
   defineElement(
     registry,
     'quent-resource-details',
-    ResourceDetails as unknown as CompiledCustomElement,
+    ResourceDetails as unknown as CompiledCustomElement
   );
 }
 
 function defineElement(
   registry: CustomElementRegistry,
   tag: string,
-  component: CompiledCustomElement,
+  component: CompiledCustomElement
 ): void {
   if (!registry.get(tag)) {
     registry.define(tag, component.element);

@@ -3,7 +3,7 @@
 
 import { svelte } from '@sveltejs/vite-plugin-svelte';
 import tailwindcss from '@tailwindcss/vite';
-import { defineConfig } from 'vite';
+import { defineConfig, lazyPlugins } from 'vite-plus';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -29,18 +29,14 @@ export default defineConfig(({ command }) => ({
       builtAt: new Date().toISOString(),
     }),
   },
-  cacheDir: fileURLToPath(
-    new URL('../node_modules/.vite/schema-explorer', import.meta.url),
-  ),
-  plugins: [tailwindcss(), svelte()],
+  cacheDir: fileURLToPath(new URL('../node_modules/.vite/schema-explorer', import.meta.url)),
+  plugins: lazyPlugins(() => [tailwindcss(), svelte()]),
   publicDir: false,
   server: {
     fs: {
       allow: [
         fileURLToPath(new URL('..', import.meta.url)),
-        fileURLToPath(
-          new URL('../../../../crates/schema/ts', import.meta.url),
-        ),
+        fileURLToPath(new URL('../../../../crates/schema/ts', import.meta.url)),
         fileURLToPath(new URL('../../../../ui', import.meta.url)),
       ],
     },
@@ -54,14 +50,12 @@ export default defineConfig(({ command }) => ({
             {
               find: '@quent/schema-viewer/styles.css',
               replacement: fileURLToPath(
-                new URL('../schema-viewer/src/styles.css', import.meta.url),
+                new URL('../schema-viewer/src/styles.css', import.meta.url)
               ),
             },
             {
               find: '@quent/schema-viewer',
-              replacement: fileURLToPath(
-                new URL('../schema-viewer/src/index.ts', import.meta.url),
-              ),
+              replacement: fileURLToPath(new URL('../schema-viewer/src/index.ts', import.meta.url)),
             },
           ],
         }
@@ -70,7 +64,7 @@ export default defineConfig(({ command }) => ({
   optimizeDeps:
     command === 'serve'
       ? {
-          exclude: ['@quent/schema-viewer'],
+          exclude: ['@quent/schema-viewer', '@quent/schema'],
         }
       : undefined,
 }));

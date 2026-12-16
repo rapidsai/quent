@@ -14,7 +14,7 @@ use std::{
     },
 };
 
-use quent_instrumentation::{ContextInner, ObserverInner};
+use quent_instrumentation::{ContextInner, Event, ObserverInner};
 use quent_nvtx_events::{NvtxEvent, NvtxEventAttributes, NvtxMessage};
 use uuid::Uuid;
 
@@ -353,7 +353,7 @@ impl NvtxCapture {
             return false;
         }
         self.ranges_emitted
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
                 (count < self.layout.max_ranges).then_some(count + 1)
             })
             .is_ok()
@@ -363,7 +363,8 @@ impl NvtxCapture {
         if self.layout.num_domains == 0 {
             return;
         }
-        self.observer.emit(self.context_id, event);
+        self.observer
+            .send_with(event, |event| Event::new_now(self.context_id, event));
     }
 
     fn attributes(&self, domain: u64, message: &str, category: u32) -> NvtxEventAttributes {

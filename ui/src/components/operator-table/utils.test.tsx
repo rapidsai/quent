@@ -54,7 +54,7 @@ function makeEntities(statistics: NonNullable<Operator['statistics']>): QueryEnt
     resource_groups: {},
     resource_types: {},
     resource_group_types: {},
-    fsm_types: {},
+    recorded_fsm_paths: [],
   };
 }
 

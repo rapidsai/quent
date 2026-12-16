@@ -1,0 +1,47 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved. -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>@quent/schema example</title>
+    <style>
+      section + section {
+        margin-block-start: 3rem;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>@quent/schema example</h1>
+
+    <!-- JSON example -->
+    <section>
+      <h2><label for="json">Inspect from JSON</label></h2>
+      <p>Open the invalid schema, then set <code>entities</code> to <code>[]</code> and retry.</p>
+      <form>
+        <textarea id="json" rows="12" cols="68" spellcheck="false">
+{
+  "name": "Demo",
+  "entities": [{
+    "path": { "namespace": [], "name": "Worker" },
+    "events": [],
+    "annotations": { "constraints": [], "metadata": [] }
+  }],
+  "records": [],
+  "annotations": { "constraints": [], "metadata": [] }
+}</textarea
+        ><br />
+        <button type="submit">Open schema</button>
+      </form>
+      <pre id="result" aria-live="polite"></pre>
+    </section>
+
+    <!-- YAML example -->
+    <section>
+      <h2>Inspect from YAML</h2>
+      <pre id="schema">Loading schema…</pre>
+    </section>
+
+    <script type="module" src="./inspect.ts"></script>
+  </body>
+</html>

@@ -11,13 +11,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     let manifest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    let model = manifest.join("../../../../../../examples/readme/model.yaml");
+    let model = manifest.join("../../../../../../examples/full/model.yaml");
     println!("cargo:rerun-if-changed={}", model.display());
     println!("cargo:rerun-if-changed=test.cpp");
     let schema = quent_yaml::parse_from_file(model)?.schema;
     let options = quent_schema_codegen_cpp::Options {
         crate_name: "quent-nvtx-cpp-test".to_owned(),
-        instrumentation_path: "quent_readme_example".to_owned(),
+        instrumentation_path: "quent_full_instrumentation".to_owned(),
         exporters: quent_schema_codegen_cpp::Exporters::all(),
         nvtx: quent_schema_codegen_cpp::NvtxSupport::Enabled,
         ..Default::default()

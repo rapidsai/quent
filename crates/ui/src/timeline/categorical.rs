@@ -58,9 +58,7 @@ pub struct DimensionKeyDecl {
 /// cardinality is a downstream misuse.
 #[derive(TS, Debug, Clone, Serialize)]
 pub struct CategoricalDecl {
-    /// The FSM type whose states are broken down. References an entry in the
-    /// application's FSM type declarations (e.g. `QueryBundle` fsm_types) for
-    /// the state graph, names, and ordering.
+    /// The analyzer's type key for the FSM whose states the timeline reports.
     pub entity_type_name: String,
     /// Display name of the dimension, e.g. an application may use a dimension
     /// describing where an entity's data resides.

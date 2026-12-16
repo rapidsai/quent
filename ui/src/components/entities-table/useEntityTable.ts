@@ -211,11 +211,8 @@ export function useEntityTable({ engineId, queryId, queryBundle }: UseEntityTabl
     [entities.plans, entities.workers, operators]
   );
   const entityTypeOptions = useMemo<SelectFieldOption[]>(
-    () =>
-      Object.keys(entities.fsm_types)
-        .sort()
-        .map(name => ({ value: name })),
-    [entities.fsm_types]
+    () => [...entities.recorded_fsm_paths].sort().map(name => ({ value: name })),
+    [entities.recorded_fsm_paths]
   );
   const resourceOptions = useMemo<SelectFieldOption[]>(
     () =>

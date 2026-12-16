@@ -1,5 +1,6 @@
 [workspace]
 resolver = "3"
+exclude = ["examples"]
 members = [
     # Application-agnostic crates
     "crates/analyzer",
@@ -44,8 +45,6 @@ members = [
     "domains/query_engine/server",
     "domains/query_engine/ui",
     "domains/query_engine/ui-bindings",
-    # README example
-    "examples/readme",
     # Experimental MCP bridge
     "experimental/vibe/quent-mcp",
     # Simulator crates
@@ -67,17 +66,16 @@ members = [
     "crates/dag",
     "crates/schema",
     "crates/schema/bench",
+    "crates/schema/wasm",
     "crates/ref-target",
     "crates/ref-tree",
     "crates/fsm",
     "crates/resource",
     "crates/os",
     "crates/instrumentation-build",
-    "crates/instrumentation-build/example",
     "crates/yaml",
     "crates/store",
     "crates/store-build",
-    "crates/store-build/example"
 ]
 
 # default-members excludes crates that activate `quent-time/__test-clock-override`
@@ -111,7 +109,6 @@ default-members = [
     "domains/query_engine/server",
     "domains/query_engine/ui",
     "domains/query_engine/ui-bindings",
-    "examples/readme",
     "experimental/vibe/simulator/analyzer",
     "experimental/vibe/simulator/application",
     "experimental/vibe/simulator/instrumentation",
@@ -128,14 +125,12 @@ repository = "https://github.com/rapidsai/quent"
 [workspace.dependencies]
 async-trait = "0.1.89"
 bitcode = { version = "0.6.9", features = ["serde"] }
-cargo_metadata = "0.23"
 cc = "1.2"
 convert_case = "0.12"
 criterion = { version = "0.8", default-features = false, features = ["cargo_bench_support"] }
 fastrand = "2"
 http = "1"
 indexmap = "2"
-log = {version = "0.4.28", features = ["kv"]}
 nvtx = { version = "2", default-features = false, features = ["std"] }
 nvtx-sys = { version = "2", default-features = false }
 petgraph = "0.8.3"
@@ -159,6 +154,7 @@ quent-query-engine-browser = { path = "domains/query_engine/browser" }
 quent-resource = { path = "crates/resource" }
 quent-schema = { path = "crates/schema" }
 quent-store = { path = "crates/store", default-features = false }
+quent-time = { path = "crates/time" }
 quote = "1"
 rmp-serde = "1"
 rustc-hash = "2"

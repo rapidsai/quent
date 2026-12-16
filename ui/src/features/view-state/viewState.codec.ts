@@ -150,6 +150,20 @@ export function decodeViewState(
   }
 }
 
+/**
+ * Edits the search params the router reads. Under hash history (static hosts)
+ * the route and its params live after `#/`, not in `url.search`.
+ */
+export function editRouteSearchParams(url: URL, edit: (params: URLSearchParams) => void): void {
+  if (!url.hash.startsWith('#/')) {
+    edit(url.searchParams);
+    return;
+  }
+  const route = new URL(url.hash.slice(1), url);
+  edit(route.searchParams);
+  url.hash = `${route.pathname}${route.search}`;
+}
+
 export function buildViewStateUrl(currentUrl: string, state: ViewStateV3): ViewStateResult<string> {
   const encoded = encodeViewState(state);
   if (!encoded.ok) {
@@ -170,7 +184,7 @@ export function buildViewStateUrlFromEncodedState(
     return failure('invalid-url', 'The current page URL is invalid.');
   }
 
-  url.searchParams.set(VIEW_STATE_SEARCH_KEY, encodedState);
+  editRouteSearchParams(url, params => params.set(VIEW_STATE_SEARCH_KEY, encodedState));
   const result = isAbsolute ? url.toString() : `${url.pathname}${url.search}${url.hash}`;
   if (result.length > MAX_VIEW_STATE_URL_LENGTH) {
     return failure(

@@ -73,7 +73,7 @@ impl BinnedSpan {
     /// Return the index of the bin in which the provided timestamp lies, if at all.
     pub fn index_of(&self, timestamp: TimeUnixNanoSec) -> Option<u64> {
         if let Some(relative_timestamp) = timestamp.checked_sub(self.span.start()) {
-            let maybe_index = relative_timestamp / self.bin_duration.get();
+            let maybe_index = relative_timestamp / self.bin_duration;
             if maybe_index >= self.num_bins.get() {
                 None
             } else {
@@ -136,16 +136,27 @@ impl BinnedSpan {
             if index == start || index == end - 1 {
                 // First or last bin: compute actual intersection duration.
                 // These are the only bins that may be partially covered.
-                let bin_start = span.start().max(self.span.start() + index * bin_duration);
-                let bin_end = span
-                    .end()
-                    .min(self.span.start() + (index + 1) * bin_duration);
-                (index, bin_end - bin_start)
+                let bin_start = self.span.start() + index * bin_duration;
+                let overlap_start = span.start().max(bin_start);
+                let overlap_end = span.end().min(bin_start.saturating_add(bin_duration));
+                (index, overlap_end - overlap_start)
             } else {
                 // Middle bins are fully covered by span.
                 (index, bin_duration)
             }
         })
+    }
+
+    /// Returns the fraction of each intersected bin covered by `span`.
+    ///
+    /// Fractions use the configured bin duration, including when the final bin
+    /// is shortened at the maximum timestamp. An empty span yields no bins.
+    pub fn iter_overlap_fractions(&self, span: &SpanNanoSec) -> impl Iterator<Item = (u64, f64)> {
+        (span.duration() != 0)
+            .then(|| self.iter_indices_intersect_durations(span))
+            .into_iter()
+            .flatten()
+            .map(|(index, duration)| (index, duration as f64 / self.bin_duration.get() as f64))
     }
 
     /// Attempt to convert this BinnedSpan into [`BinnedSpanSec`] with
@@ -417,6 +428,18 @@ mod tests {
             bins.iter_indices_intersect_durations(&SpanNanoSec::try_new(150, 300).unwrap())
                 .collect::<Vec<_>>(),
             vec![(2, 25), (3, 25)]
+        );
+    }
+
+    #[test]
+    fn iter_indices_intersect_durations_at_max_timestamp() {
+        let span = SpanNanoSec::new_max();
+        let bins = BinnedSpan::try_new(span, NonZero::new(2).unwrap()).unwrap();
+
+        assert_eq!(
+            bins.iter_indices_intersect_durations(&span)
+                .collect::<Vec<_>>(),
+            [(0, 1 << 63), (1, (1 << 63) - 1)]
         );
     }
 }

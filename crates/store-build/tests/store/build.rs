@@ -23,11 +23,17 @@ fn main() {
     .unwrap();
 
     let demo_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../instrumentation-build/example/model.yaml");
+        .join("../../../../examples/simple/model.yaml");
     println!("cargo:rerun-if-changed={}", demo_path.display());
     let demo = quent_yaml::parse_from_file(&demo_path).unwrap();
     generate(&demo.schema, &Options::default()).unwrap();
     generate(&schema::resource_schema(), &Options::default()).unwrap();
+
+    let empty = quent_schema::builder::SchemaBuilder::try_new("Empty")
+        .unwrap()
+        .build()
+        .unwrap();
+    generate(&empty, &Options::default()).unwrap();
 
     // Compile each event/store combination; filesystem loading also needs serde and combined events.
     let mut modules = String::new();

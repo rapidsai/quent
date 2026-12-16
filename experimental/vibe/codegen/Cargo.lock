@@ -1286,11 +1286,11 @@ dependencies = [
  "cxx-build",
  "nvtx-injection",
  "quent-dynamic-attributes",
+ "quent-full-instrumentation",
  "quent-instrumentation",
  "quent-io",
  "quent-nvtx-bridge",
  "quent-nvtx-events",
- "quent-readme-example",
  "quent-schema-codegen-cpp",
  "quent-yaml",
 ]
@@ -1302,9 +1302,9 @@ dependencies = [
  "cxx",
  "cxx-build",
  "quent-dynamic-attributes",
+ "quent-full-instrumentation",
  "quent-instrumentation",
  "quent-io",
- "quent-readme-example",
  "quent-schema-codegen-cpp",
  "quent-yaml",
 ]
@@ -1315,9 +1315,9 @@ version = "0.2.0"
 dependencies = [
  "pyo3",
  "quent-dynamic-attributes",
+ "quent-full-instrumentation",
  "quent-instrumentation",
  "quent-io",
- "quent-readme-example",
  "quent-schema-codegen-python",
  "quent-yaml",
 ]
@@ -1365,6 +1365,16 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+]
+
+[[package]]
+name = "quent-full-instrumentation"
+version = "0.2.0"
+dependencies = [
+ "quent-instrumentation",
+ "quent-instrumentation-build",
+ "quent-yaml",
+ "serde",
 ]
 
 [[package]]
@@ -1532,11 +1542,11 @@ dependencies = [
  "cxx-build",
  "nvtx-injection",
  "quent-dynamic-attributes",
+ "quent-full-instrumentation",
  "quent-instrumentation",
  "quent-io",
  "quent-nvtx-bridge",
  "quent-nvtx-events",
- "quent-readme-example",
  "quent-schema-codegen-cpp",
  "quent-yaml",
  "serde_json",
@@ -1565,13 +1575,39 @@ dependencies = [
 ]
 
 [[package]]
-name = "quent-readme-example"
+name = "quent-readme-cpp-bridge"
+version = "0.2.0"
+dependencies = [
+ "cxx",
+ "cxx-build",
+ "quent-dynamic-attributes",
+ "quent-instrumentation",
+ "quent-io",
+ "quent-readme-instrumentation",
+ "quent-schema-codegen-cpp",
+ "quent-yaml",
+]
+
+[[package]]
+name = "quent-readme-instrumentation"
 version = "0.2.0"
 dependencies = [
  "quent-instrumentation",
  "quent-instrumentation-build",
  "quent-yaml",
- "serde",
+]
+
+[[package]]
+name = "quent-readme-python-bridge"
+version = "0.2.0"
+dependencies = [
+ "pyo3",
+ "quent-dynamic-attributes",
+ "quent-instrumentation",
+ "quent-io",
+ "quent-readme-instrumentation",
+ "quent-schema-codegen-python",
+ "quent-yaml",
 ]
 
 [[package]]

@@ -3,7 +3,7 @@
 
 import { gunzipSync } from 'node:zlib';
 import type { EntityRef, QueryBundle } from '@quent/utils';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vite-plus/test';
 import type { QueryEvidenceDeepLinkState } from '../deepLink';
 import type { QueryLifecycleResult } from './queryLifecycle';
 import { getQuestion } from './questionRegistry';

@@ -12,8 +12,9 @@ mod model {
 }
 
 use self::model::{
-    EntityRef, Event, Uuid,
+    EntityRef, Event, ScopedEventsStore, Uuid,
     nested::r#type::{Worker, WorkerEvent, worker::WorkerEvents},
+    parent::ParentEvents,
 };
 
 // Checks lookup by ID and entity reference returns the same stored entity.
@@ -39,7 +40,7 @@ fn looks_up_entities_by_id_and_reference() {
         Event::new(id.uuid(), 15, WorkerEvent::ParentId),
     ])
     .unwrap();
-    assert_eq!(store.entities().unwrap().collect::<Vec<_>>(), [id]);
+    assert_eq!(store.entity_ids().unwrap().collect::<Vec<_>>(), [id]);
     assert!(store.entity(missing).unwrap().is_none());
     assert!(
         matches!(store.event_sequence(missing), Err(Error::MissingEntity(uuid)) if uuid == missing.uuid())
@@ -119,43 +120,62 @@ fn borrows_nested_fields() {
     assert_eq!(event.peers()[0].data.label, "peer");
 }
 
-// Checks interleaved event types retain timestamp order and equal-timestamp
-// order.
 #[test]
-fn groups_multi_events_stably_and_leaves_once_events_absent() {
+fn routes_combined_events_and_orders_nested_entity_events_stably() {
     let id = Uuid::from_u128(1);
-    let store = NativeStore::<Worker>::try_from_events([
+    let other_id = Uuid::from_u128(2);
+    let store = ScopedEventsStore::try_from_events([
         Event::new(
             id,
             20,
             WorkerEvent::Update {
                 string: "later".into(),
-            },
+            }
+            .into(),
         ),
+        Event::new(id, 12, model::ParentEvent::Created.into()),
+        Event::new(other_id, 12, WorkerEvent::ParentId.into()),
         Event::new(
             id,
             10,
             WorkerEvent::Update {
                 string: "first".into(),
-            },
+            }
+            .into(),
         ),
         Event::new(
             id,
             10,
             WorkerEvent::Update {
                 string: "second".into(),
-            },
+            }
+            .into(),
         ),
         Event::new(
             id,
             15,
             WorkerEvent::Renamed {
                 string: "renamed".into(),
-            },
+            }
+            .into(),
         ),
     ])
     .unwrap();
-    let events = store.entity(id).unwrap().unwrap();
+    let parent = store.entity::<model::Parent>(id).unwrap().unwrap();
+    assert_eq!(parent.created().timestamp(), 12);
+    assert_eq!(store.num_events::<Worker>(), 5);
+    assert_eq!(store.num_events::<model::Parent>(), 1);
+    assert_eq!(store.num_events::<model::Stream>(), 0);
+    assert_eq!(store.entities::<model::Stream>().unwrap().count(), 0);
+    let mut ids = store
+        .entities::<Worker>()
+        .unwrap()
+        .map(|handle| handle.id().uuid())
+        .collect::<Vec<_>>();
+    ids.sort_unstable();
+    assert_eq!(ids, [id, other_id]);
+
+    let events = store.entity::<Worker>(id).unwrap().unwrap();
     assert!(events.r#type().is_none());
     assert_eq!(events.renamed().unwrap().timestamp(), 15);
     assert_eq!(
@@ -178,9 +198,9 @@ fn rejects_duplicates_including_equal_timestamps_and_empty_payloads() {
     let grouped = single.entity(id).unwrap().unwrap();
     assert_eq!(grouped.created().timestamp(), 10);
     for timestamp in [10, 20] {
-        let store = NativeStore::<Parent>::try_from_events([
-            Event::new(id, 10, ParentEvent::Created),
-            Event::new(id, timestamp, ParentEvent::Created),
+        let store = ScopedEventsStore::try_from_events([
+            Event::new(id, 10, ParentEvent::Created.into()),
+            Event::new(id, timestamp, ParentEvent::Created.into()),
         ]);
         assert!(matches!(
             store,
@@ -191,6 +211,16 @@ fn rejects_duplicates_including_equal_timestamps_and_empty_payloads() {
                 && matches!(*source, Error::DuplicateOnceEvent { event_name: "created" })
         ));
     }
+}
+
+#[test]
+fn rejects_nil_entity_id_from_combined_events() {
+    let result = ScopedEventsStore::try_from_events([Event::new(
+        Uuid::nil(),
+        0,
+        WorkerEvent::ParentId.into(),
+    )]);
+    assert!(matches!(result, Err(Error::NilEntityId)));
 }
 
 // Checks a sole multi-event type returns every occurrence in timestamp order.

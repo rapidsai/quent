@@ -3,7 +3,7 @@
 
 # `@quent/schema-viewer`
 
-Private Svelte 5 custom elements for exploring a generated Quent `Schema`.
+Private Svelte 5 custom elements for exploring a Quent `SchemaInspector`.
 
 The package provides:
 
@@ -20,17 +20,17 @@ import '@quent/schema-viewer';
 import '@quent/schema-viewer/styles.css';
 ```
 
-Then pass generated schema bindings directly to the elements:
+Then pass the opened schema directly to the elements:
 
 ```svelte
 <script lang="ts">
   import type {
     EntityNodeProps,
-    Schema,
+    SchemaInspector,
     SchemaSelection,
   } from '@quent/schema-viewer';
 
-  let { schema }: { schema: Schema } = $props();
+  let { schema }: { schema: SchemaInspector } = $props();
   let selection = $state<SchemaSelection | null>(null);
 </script>
 

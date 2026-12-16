@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, expect, test } from 'vitest';
-import type { DataType } from '@quent/schema';
+import { describe, expect, test } from 'vite-plus/test';
+import { openSchema, type DataTypeView } from '@quent/schema';
+import document from './fixtures/sample-schema.json';
 
 import { sampleSchema } from './fixtures/sample-schema';
 import { FSM_CONSTRAINT } from '../src/lib/constants';
@@ -19,75 +20,50 @@ describe('schema adapters', () => {
   test('stress fixture covers schema and built-in constraint variants', () => {
     const typeKinds = new Set<string>();
     const constraintNames = new Set<string>(
-      sampleSchema.annotations.constraints.map((entry) => entry.name),
+      sampleSchema.annotations.constraints.map(entry => entry.name)
     );
-    const visitType = (type: DataType): void => {
-      if (typeof type === 'string') {
-        typeKinds.add(type);
-        return;
-      }
-      if ('Option' in type) {
-        typeKinds.add('Option');
-        visitType(type.Option);
-        return;
-      }
-      if ('List' in type) {
-        typeKinds.add('List');
-        visitType(type.List);
-        return;
-      }
-      if ('Record' in type) {
-        typeKinds.add('Record');
-        return;
-      }
-      typeKinds.add('EntityRef');
-      for (const name of type.EntityRef.annotations.constraints.map((entry) => entry.name)) {
-        constraintNames.add(name);
-      }
-      if (type.EntityRef.data) {
-        visitType(type.EntityRef.data);
-      }
+    const visitType = (type: DataTypeView): void => {
+      typeKinds.add(type.kind);
+      for (const entry of type.annotations?.constraints ?? []) constraintNames.add(entry.name);
+      const element = type.elementType;
+      if (element) visitType(element);
+      const data = type.referenceData;
+      if (data) visitType(data);
     };
 
-    for (const value of [
-      ...sampleSchema.entities,
-      ...sampleSchema.records,
-    ]) {
-      for (const name of value.annotations.constraints.map((entry) => entry.name)) {
+    for (const value of [...sampleSchema.entities, ...sampleSchema.records]) {
+      for (const name of value.annotations.constraints.map(entry => entry.name)) {
         constraintNames.add(name);
       }
-      const fieldMaps =
-        'events' in value
-          ? value.events.map((item) => item.payload)
-          : [value.fields];
+      const fieldMaps = 'events' in value ? value.events.map(item => item.fields) : [value.fields];
       for (const fields of fieldMaps) {
         for (const item of fields) {
-          visitType(item.ty);
+          visitType(item.dataType);
         }
       }
     }
 
     expect(typeKinds).toEqual(
       new Set([
-        'Bool',
-        'Uuid',
-        'String',
-        'U8',
-        'U16',
-        'U32',
-        'U64',
-        'I8',
-        'I16',
-        'I32',
-        'I64',
-        'F32',
-        'F64',
-        'DynamicRecord',
-        'Option',
-        'List',
-        'Record',
-        'EntityRef',
-      ]),
+        'bool',
+        'uuid',
+        'string',
+        'u8',
+        'u16',
+        'u32',
+        'u64',
+        'i8',
+        'i16',
+        'i32',
+        'i64',
+        'f32',
+        'f64',
+        'dynamicRecord',
+        'option',
+        'list',
+        'record',
+        'entityRef',
+      ])
     );
     expect([...constraintNames]).toEqual(
       expect.arrayContaining([
@@ -95,12 +71,10 @@ describe('schema adapters', () => {
         'quent.ref-tree.v0.1.0',
         'quent.fsm.v0.1.0',
         'quent.resource.v0.1.0',
-      ]),
+      ])
     );
     expect(sampleSchema.records).toHaveLength(21);
-    expect(
-      sampleSchema.entities.filter((value) => parseFsm(value)),
-    ).toHaveLength(9);
+    expect(sampleSchema.entities.filter(value => parseFsm(value))).toHaveLength(9);
     expect(sampleSchema.annotations.docs).not.toBeNull();
     expect(sampleSchema.annotations.metadata).not.toHaveLength(0);
   });
@@ -110,20 +84,16 @@ describe('schema adapters', () => {
 
     expect(graph.nodes).toHaveLength(26);
     expect(graph.references).toHaveLength(52);
-    expect(graph.nodes.filter((node) => node.fsm)).toHaveLength(9);
-    expect(graph.nodes.filter((node) => node.resource)).toHaveLength(6);
-    expect(graph.references.filter((reference) => reference.tree)).toHaveLength(
-      26,
-    );
+    expect(graph.nodes.filter(node => node.fsm)).toHaveLength(9);
+    expect(graph.nodes.filter(node => node.resource)).toHaveLength(6);
+    expect(graph.references.filter(reference => reference.tree)).toHaveLength(26);
     expect(
       Object.fromEntries(
-        (['all', 'untyped', 'typed', 'tree'] as const).map((filter) => [
+        (['all', 'untyped', 'typed', 'tree'] as const).map(filter => [
           filter,
-          graph.references.filter((reference) =>
-            referenceMatchesFilter(reference, filter)
-          ).length,
-        ]),
-      ),
+          graph.references.filter(reference => referenceMatchesFilter(reference, filter)).length,
+        ])
+      )
     ).toEqual({
       all: 52,
       untyped: 1,
@@ -133,135 +103,110 @@ describe('schema adapters', () => {
     expect(
       new Set(
         graph.references
-          .filter((reference) => reference.tree)
-          .map((reference) => pathKey(reference.source)),
-      ).size,
+          .filter(reference => reference.tree)
+          .map(reference => pathKey(reference.source))
+      ).size
     ).toBe(25);
     expect(
       graph.references.some(
-        (reference) =>
+        reference =>
           pathKey(reference.source) === 'Service::Gateway' &&
           reference.target &&
-          pathKey(reference.target) === 'Service::Database',
-      ),
+          pathKey(reference.target) === 'Service::Database'
+      )
     ).toBe(true);
     expect(
       graph.references.some(
-        (reference) =>
+        reference =>
           pathKey(reference.source) === 'Service::Database' &&
           reference.target &&
-          pathKey(reference.target) === 'Service::Gateway',
-      ),
+          pathKey(reference.target) === 'Service::Gateway'
+      )
     ).toBe(true);
     expect(
       graph.references.some(
-        (reference) =>
+        reference =>
           pathKey(reference.source) === 'Workload::Dataset' &&
           reference.target &&
-          pathKey(reference.target) === 'Workload::Dataset',
-      ),
+          pathKey(reference.target) === 'Workload::Dataset'
+      )
     ).toBe(true);
   });
 
   test('lays out tree parents above their children', async () => {
     const graph = buildEntityGraph(sampleSchema);
     const layout = await layoutEntityGraph(graph);
-    const nodes = new Map(layout.nodes.map((node) => [node.id, node]));
-    const nodeIds = new Set(graph.nodes.map((node) => node.id));
+    const nodes = new Map(layout.nodes.map(node => [node.id, node]));
+    const nodeIds = new Set(graph.nodes.map(node => node.id));
     const resolvableReferences = graph.references.filter(
-      (reference) =>
-        reference.target && nodeIds.has(pathKey(reference.target)),
+      reference => reference.target && nodeIds.has(pathKey(reference.target))
     );
 
     expect(layout.nodes).toHaveLength(26);
     expect(layout.references).toHaveLength(resolvableReferences.length);
     expect(
-      layout.references.every((reference) =>
+      layout.references.every(reference =>
         reference.sections.every(
-          (section) =>
+          section =>
             Number.isFinite(section.startPoint.x) &&
             Number.isFinite(section.startPoint.y) &&
             Number.isFinite(section.endPoint.x) &&
-            Number.isFinite(section.endPoint.y),
-        ),
-      ),
+            Number.isFinite(section.endPoint.y)
+        )
+      )
     ).toBe(true);
     for (const reference of layout.references) {
       const source = nodes.get(reference.source)!;
       const target = nodes.get(reference.target)!;
-      const endpoints = reference.sections.flatMap((section) => [
+      const endpoints = reference.sections.flatMap(section => [
         section.startPoint,
         section.endPoint,
       ]);
       expect(
-        Math.min(
-          ...endpoints.map((point) => distanceToNode(point, source)),
-        ),
-        `${reference.id} source`,
+        Math.min(...endpoints.map(point => distanceToNode(point, source))),
+        `${reference.id} source`
       ).toBeLessThan(2);
       expect(
-        Math.min(
-          ...endpoints.map((point) => distanceToNode(point, target)),
-        ),
-        `${reference.id} target`,
+        Math.min(...endpoints.map(point => distanceToNode(point, target))),
+        `${reference.id} target`
       ).toBeLessThan(2);
     }
     expect(layout.width).toBeLessThan(2_600);
     expect(layout.height).toBeLessThan(2_000);
-    expect(layout.groups.map((group) => group.label)).toEqual(
-      expect.arrayContaining([
-        'Infrastructure',
-        'Workload',
-        'Service',
-        'Observability',
-        'Security',
-      ]),
+    expect(layout.groups.map(group => group.label)).toEqual(
+      expect.arrayContaining(['Infrastructure', 'Workload', 'Service', 'Observability', 'Security'])
     );
-    const serviceGroup = layout.groups.find(
-      (group) => group.label === 'Service',
-    )!;
+    const serviceGroup = layout.groups.find(group => group.label === 'Service')!;
     const workerNode = nodes.get('Service::Worker')!;
     expect(workerNode.x).toBeGreaterThan(serviceGroup.x);
     expect(workerNode.y).toBeGreaterThan(serviceGroup.y);
-    expect(workerNode.x + workerNode.width).toBeLessThan(
-      serviceGroup.x + serviceGroup.width,
-    );
-    expect(workerNode.y + workerNode.height).toBeLessThan(
-      serviceGroup.y + serviceGroup.height,
-    );
-    expect(nodes.get('Platform')!.y).toBeLessThan(
-      nodes.get('Infrastructure::Region')!.y,
-    );
+    expect(workerNode.x + workerNode.width).toBeLessThan(serviceGroup.x + serviceGroup.width);
+    expect(workerNode.y + workerNode.height).toBeLessThan(serviceGroup.y + serviceGroup.height);
+    expect(nodes.get('Platform')!.y).toBeLessThan(nodes.get('Infrastructure::Region')!.y);
     expect(nodes.get('Infrastructure::Region')!.y).toBeLessThan(
-      nodes.get('Infrastructure::Cluster')!.y,
+      nodes.get('Infrastructure::Cluster')!.y
     );
     expect(nodes.get('Infrastructure::Cluster')!.y).toBeLessThan(
-      nodes.get('Infrastructure::Node')!.y,
+      nodes.get('Infrastructure::Node')!.y
     );
 
-    const gatewayCycle = layout.references.filter((value) => {
+    const gatewayCycle = layout.references.filter(value => {
       const source = pathKey(value.reference.source);
-      const target = value.reference.target
-        ? pathKey(value.reference.target)
-        : '';
+      const target = value.reference.target ? pathKey(value.reference.target) : '';
       return (
-        (source === 'Service::Gateway' &&
-          target === 'Service::Database') ||
-        (source === 'Service::Database' &&
-          target === 'Service::Gateway')
+        (source === 'Service::Gateway' && target === 'Service::Database') ||
+        (source === 'Service::Database' && target === 'Service::Gateway')
       );
     });
     expect(gatewayCycle).toHaveLength(2);
 
     const datasetParents = layout.references.filter(
-      (value) =>
-        value.reference.tree &&
-        pathKey(value.reference.source) === 'Workload::Dataset',
+      value => value.reference.tree && pathKey(value.reference.source) === 'Workload::Dataset'
     );
     expect(datasetParents).toHaveLength(2);
-    expect(
-      layout.nodes.find((node) => node.id === 'Service::Worker')?.parentId,
-    ).toBe('namespace:Service');
+    expect(layout.nodes.find(node => node.id === 'Service::Worker')?.parentId).toBe(
+      'namespace:Service'
+    );
   });
 
   test.each([
@@ -276,15 +221,11 @@ describe('schema adapters', () => {
 
     expect(layout.nodes).toHaveLength(graph.nodes.length);
     expect(layout.references.length).toBeGreaterThan(0);
-    expect(layout.nodes.every(({ x, y }) =>
-      Number.isFinite(x) && Number.isFinite(y)
-    )).toBe(true);
+    expect(layout.nodes.every(({ x, y }) => Number.isFinite(x) && Number.isFinite(y))).toBe(true);
   });
 
   test('decodes FSM topology', () => {
-    const worker = sampleSchema.entities.find(
-      ({ path }) => pathKey(path) === 'Service::Worker',
-    )!;
+    const worker = sampleSchema.entities.find(({ path }) => pathKey(path) === 'Service::Worker')!;
 
     expect(parseFsm(worker)).toEqual({
       initialState: 'starting',
@@ -298,28 +239,30 @@ describe('schema adapters', () => {
       exitStates: ['stopped'],
       states: ['starting', 'idle', 'busy', 'draining', 'stopped'],
     });
-    expect(worker.events.find((event) => event.name === 'idle')!.cardinality).toBe('Multi');
-    expect(worker.events.find((event) => event.name === 'busy')!.cardinality).toBe('Multi');
-    expect(worker.events.find((event) => event.name === 'starting')!.cardinality).toBe('Once');
+    expect(worker.events.find(event => event.name === 'idle')!.cardinality).toBe('multi');
+    expect(worker.events.find(event => event.name === 'busy')!.cardinality).toBe('multi');
+    expect(worker.events.find(event => event.name === 'starting')!.cardinality).toBe('once');
   });
 
-  test('adapts an explicit exit state to the topology exit marker', () => {
-    const worker = structuredClone(sampleSchema.entities.find(
-      ({ path }) => pathKey(path) === 'Service::Worker',
-    )!);
-    worker.events.find((event) => event.name === 'stopped')!.name = 'exit';
-    worker.annotations.constraints.find((entry) => entry.name === FSM_CONSTRAINT)!.data = JSON.stringify({
-      initial_state: 'starting',
-      transitions: [
-        { source: 'starting', target: 'idle' },
-        { source: 'idle', target: 'busy' },
-        { source: 'busy', target: 'idle' },
-        { source: 'idle', target: 'draining' },
-        { source: 'draining', target: 'exit' },
-      ],
-    });
+  test('adapts an explicit exit state to the topology exit marker', async () => {
+    const model = structuredClone(document);
+    const index = model.entities.findIndex(({ path }) => pathKey(path) === 'Service::Worker');
+    const worker = model.entities[index];
+    worker.events.find(event => event.name === 'stopped')!.name = 'exit';
+    worker.annotations.constraints.find(entry => entry.name === FSM_CONSTRAINT)!.data =
+      JSON.stringify({
+        initial_state: 'starting',
+        transitions: [
+          { source: 'starting', target: 'idle' },
+          { source: 'idle', target: 'busy' },
+          { source: 'busy', target: 'idle' },
+          { source: 'idle', target: 'draining' },
+          { source: 'draining', target: 'exit' },
+        ],
+      });
 
-    expect(parseFsm(worker)).toEqual({
+    const schema = await openSchema(model);
+    expect(parseFsm(schema.entities[index])).toEqual({
       initialState: 'starting',
       transitions: [
         { source: 'starting', target: 'idle' },
@@ -336,16 +279,12 @@ describe('schema adapters', () => {
     const resources = buildResources(sampleSchema);
     expect(resources).toHaveLength(6);
 
-    const memory = resources.find(
-      (resource) => pathKey(resource.resource) === 'Resource::Memory',
-    )!;
+    const memory = resources.find(resource => pathKey(resource.resource) === 'Resource::Memory')!;
     expect(memory.capacities).toEqual([
       { name: 'bytes', kind: 'occupancy', bounded: true },
       { name: 'bandwidth', kind: 'rate', bounded: true },
     ]);
-    expect(
-      memory.usages[0].consumers.map((consumer) => pathKey(consumer.entity)),
-    ).toEqual([
+    expect(memory.usages[0].consumers.map(consumer => pathKey(consumer.entity))).toEqual([
       'Workload::Task',
       'Service::Worker',
       'Service::Database',
@@ -353,7 +292,7 @@ describe('schema adapters', () => {
     ]);
 
     const slot = resources.find(
-      (resource) => pathKey(resource.resource) === 'Resource::ExecutionSlot',
+      resource => pathKey(resource.resource) === 'Resource::ExecutionSlot'
     )!;
     expect(slot.capacities).toEqual([]);
     expect(slot.bounds).toEqual([]);
@@ -363,7 +302,7 @@ describe('schema adapters', () => {
 
 function distanceToNode(
   point: { x: number; y: number },
-  node: { x: number; y: number; width: number; height: number },
+  node: { x: number; y: number; width: number; height: number }
 ): number {
   const right = node.x + node.width;
   const bottom = node.y + node.height;
@@ -372,10 +311,5 @@ function distanceToNode(
   if (outsideX > 0 || outsideY > 0) {
     return Math.hypot(outsideX, outsideY);
   }
-  return Math.min(
-    point.x - node.x,
-    right - point.x,
-    point.y - node.y,
-    bottom - point.y,
-  );
+  return Math.min(point.x - node.x, right - point.x, point.y - node.y, bottom - point.y);
 }

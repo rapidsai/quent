@@ -2,14 +2,11 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 <script lang="ts">
-  import {
-    samePath,
-    type EntityNodeProps,
-  } from '@quent/schema-viewer';
+  import type { EntityNodeProps } from '@quent/schema-viewer';
 
   let { schema, path }: EntityNodeProps = $props();
   let entity = $derived(
-    schema.entities.find((entity) => samePath(entity.path, path)),
+    schema.entity([...path.namespace, path.name]),
   );
   let eventNames = $derived(entity?.events.map(event => event.name) ?? []);
   let visibleEvents = $derived(eventNames.slice(0, 2));

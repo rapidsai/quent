@@ -3,11 +3,11 @@
 
 import { describe, expect, it } from 'vite-plus/test';
 import { resolveResourceFsmType, resourceFsmChoices } from './resource';
-import type { ResourceGroupTypeDecl, ResourceTypeDecl } from './types';
+import type { ResourceGroupTypeDecl, ResourceTypePresentation } from './types';
 
-const declaration: ResourceTypeDecl = {
-  name: 'thread',
-  capacities: [],
+const declaration: ResourceTypePresentation = {
+  schema_path: 'Thread',
+  capacity_quantities: {},
   display_order: [{ Type: 'task' }, { Type: 'worker' }],
 };
 
@@ -109,7 +109,7 @@ describe('analyzer-declared All choice', () => {
 });
 
 describe('single FSM default', () => {
-  const single: ResourceTypeDecl = { ...declaration, display_order: [{ Type: 'task' }] };
+  const single: ResourceTypePresentation = { ...declaration, display_order: [{ Type: 'task' }] };
 
   it('selects the only FSM type even when All is listed first', () => {
     expect(resolveResourceFsmType({ resourceType: single })).toBe('task');

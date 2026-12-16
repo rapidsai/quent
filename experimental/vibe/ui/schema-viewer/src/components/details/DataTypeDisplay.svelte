@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 <script lang="ts">
-  import type { DataType } from '@quent/schema';
+  import type { DataTypeView } from '@quent/schema';
 
   import {
     dataTypeParts,
@@ -11,7 +11,7 @@
   import type { SchemaDetailsClasses } from '../../lib/types';
 
   interface Props {
-    type: DataType;
+    type: DataTypeView;
     classes: SchemaDetailsClasses;
   }
 

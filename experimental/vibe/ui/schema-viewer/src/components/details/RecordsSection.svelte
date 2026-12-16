@@ -2,9 +2,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 <script lang="ts">
-  import type { Record as SchemaRecord } from '@quent/schema';
+  import type { RecordView as SchemaRecord } from '@quent/schema';
 
-  import { fieldsOf, pathKey } from '../../lib/schema';
+  import { pathKey, pathValue } from '../../lib/schema';
   import { selectionMatches } from '../../lib/selection';
   import type {
     SchemaDetailsClasses,
@@ -37,7 +37,7 @@
       {#each records as record (pathKey(record.path))}
         {@const recordSelection = {
           kind: 'record',
-          record: record.path,
+          record: pathValue(record.path),
         } as const}
         <button
           type="button"
@@ -78,7 +78,7 @@
               Record
             </span>
           </span>
-          {#each fieldsOf(record.fields) as field (field.name)}
+          {#each record.fields as field (field.name)}
             <span
               class={classNames(
                 'quent-schema-details__field',
@@ -97,7 +97,7 @@
               >
                 :
               </span>
-              <DataTypeDisplay type={field.ty} {classes} />
+              <DataTypeDisplay type={field.dataType} {classes} />
             </span>
           {/each}
         </button>

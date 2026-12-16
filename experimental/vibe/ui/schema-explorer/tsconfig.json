@@ -5,7 +5,7 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "allowJs": true,
     "checkJs": true,
-    "types": ["svelte", "vite/client"]
+    "types": ["svelte", "vite-plus/client"]
   },
   "include": ["src"]
 }

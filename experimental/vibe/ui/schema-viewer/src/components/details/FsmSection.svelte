@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 <script lang="ts">
-  import type { Entity } from '@quent/schema';
+  import type { EntityView } from '@quent/schema';
 
   import { parseFsm, pathKey } from '../../lib/schema';
   import type {
@@ -13,7 +13,7 @@
   import FsmTransitionAttributes from './FsmTransitionAttributes.svelte';
 
   interface Props {
-    entities: Entity[];
+    entities: EntityView[];
     selection: SchemaSelection | null;
     classes: SchemaDetailsClasses;
     isolateState: boolean;
@@ -43,8 +43,8 @@
     return values.filter(Boolean).join(' ');
   }
 
-  function fsmEntities(values: Entity[]): Array<{
-    entity: Entity;
+  function fsmEntities(values: EntityView[]): Array<{
+    entity: EntityView;
     topology: NonNullable<ReturnType<typeof parseFsm>>;
   }> {
     return values.flatMap((entity) => {

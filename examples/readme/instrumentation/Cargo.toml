@@ -1,0 +1,12 @@
+[package]
+name = "quent-readme-instrumentation"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+quent-instrumentation = { path = "../../../crates/instrumentation", features = ["io-ndjson"] }
+
+[build-dependencies]
+quent-instrumentation-build = { path = "../../../crates/instrumentation-build" }
+quent-yaml = { path = "../../../crates/yaml" }

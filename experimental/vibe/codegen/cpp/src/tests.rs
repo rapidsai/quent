@@ -11,7 +11,7 @@ use crate::{
     write_bridge_files_to,
 };
 
-const DEMO: &str = include_str!("../../../../../examples/readme/model.yaml");
+const FULL_MODEL: &str = include_str!("../../../../../examples/full/model.yaml");
 
 #[test]
 fn documents_public_event_payloads() {
@@ -54,12 +54,12 @@ entities:
 }
 
 #[test]
-fn documents_readme_model() {
-    let schema = parse_from_str(DEMO, None).unwrap().schema;
+fn documents_full_model() {
+    let schema = parse_from_str(FULL_MODEL, None).unwrap().schema;
     let files = emit(&schema, &Options::default()).unwrap();
     let facade = files.iter().find(|file| file.name == "quent.hpp").unwrap();
     for documented_declaration in [
-        " * @file quent.hpp\n * Event model used by the README instrumentation example.",
+        " * @file quent.hpp\n * Event model for the C++ and Python demos.",
         " * A worker belonging to a cluster.\n */\nstruct Worker final",
         " * A worker belonging to a cluster.\n */\nclass WorkerObserver final",
         " * Details of the applied checksum.\n */\nstruct Checksum",
@@ -177,7 +177,7 @@ fn documents_fsm_handle_methods() {
 
 #[test]
 fn nvtx_support_is_opt_in_and_preserves_disabled_contract() {
-    let schema = parse_from_str(DEMO, None).unwrap().schema;
+    let schema = parse_from_str(FULL_MODEL, None).unwrap().schema;
     assert_eq!(Options::default().nvtx, NvtxSupport::Disabled);
     let files = emit(
         &schema,
@@ -203,7 +203,7 @@ fn nvtx_support_is_opt_in_and_preserves_disabled_contract() {
 
 #[test]
 fn generates_nvtx_capture_for_every_exporter() {
-    let schema = parse_from_str(DEMO, None).unwrap().schema;
+    let schema = parse_from_str(FULL_MODEL, None).unwrap().schema;
     for exporters in [Exporters::default(), Exporters::all()] {
         let files = emit(
             &schema,
@@ -280,9 +280,9 @@ fn nvtx_names_are_reserved_only_when_support_is_enabled() {
 
 #[test]
 fn generates_schema_driven_bridge() {
-    let schema = parse_from_str(DEMO, None).unwrap().schema;
+    let schema = parse_from_str(FULL_MODEL, None).unwrap().schema;
     let options = Options {
-        instrumentation_path: "quent_readme_example".to_owned(),
+        instrumentation_path: "quent_full_instrumentation".to_owned(),
         crate_name: "demo-bridge".to_owned(),
         exporters: Exporters::all(),
         ..Options::default()
@@ -460,11 +460,11 @@ fn generates_schema_driven_bridge() {
 
 #[test]
 fn defaults_to_noop_exporter_only() {
-    let schema = parse_from_str(DEMO, None).unwrap().schema;
+    let schema = parse_from_str(FULL_MODEL, None).unwrap().schema;
     let files = emit(
         &schema,
         &Options {
-            instrumentation_path: "quent_readme_example".to_owned(),
+            instrumentation_path: "quent_full_instrumentation".to_owned(),
             ..Options::default()
         },
     )
@@ -650,7 +650,7 @@ entities:
 
 #[test]
 fn rejects_invalid_options() {
-    let schema = parse_from_str(DEMO, None).unwrap().schema;
+    let schema = parse_from_str(FULL_MODEL, None).unwrap().schema;
     for options in [
         Options {
             namespace: "quent::class".to_owned(),

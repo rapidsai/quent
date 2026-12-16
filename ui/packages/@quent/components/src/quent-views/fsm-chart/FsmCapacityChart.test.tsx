@@ -12,7 +12,11 @@ import {
 
 // ECharts renders to canvas and is not testable in jsdom; stub it out.
 vi.mock('echarts-for-react/lib/core', () => ({
-  default: () => <div data-testid="echarts" />,
+  default: ({
+    option,
+  }: {
+    option: { yAxis: { axisLabel: { formatter: (value: number) => string } } };
+  }) => <div data-testid="echarts">{option.yAxis.axisLabel.formatter(1024)}</div>,
 }));
 
 vi.mock('../../lib/echarts', () => ({ echarts: {} }));
@@ -126,6 +130,25 @@ describe('FsmCapacityChart', () => {
       );
 
       expect(screen.getByText('capacity_bytes (B)')).toBeInTheDocument();
+      expect(screen.getByTestId('echarts')).toHaveTextContent('1.00 KiB');
+    });
+
+    it('formats an unmapped capacity without assuming bytes', () => {
+      const transitions = [
+        transition('running', 0, [usage('link-1', { packets: 1024n })]),
+        transition('idle', 1, [usage('link-1', { packets: 2048n })]),
+      ];
+
+      render(
+        <FsmCapacityChart
+          {...defaultProps}
+          transitions={transitions}
+          getCapacityDecl={() => ({ kind: 'Occupancy' })}
+        />
+      );
+
+      expect(screen.getByText('packets')).toBeInTheDocument();
+      expect(screen.getByTestId('echarts')).toHaveTextContent(/^1024$/);
     });
 
     it('shows the bare capacity name when its quantity has no symbol (dimensionless)', () => {

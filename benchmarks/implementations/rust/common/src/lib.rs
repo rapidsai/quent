@@ -45,7 +45,7 @@ where
     let threads = workload.threads.get();
     let preflight_call = !workload.batch.no_preflight_call;
     let total_batches = config.num_warmup_batches + config.num_batches.get();
-    let barrier = Arc::new(Barrier::new(threads + 1));
+    let barrier = Arc::new(Barrier::new(threads));
     let failed = Arc::new(AtomicBool::new(false));
     let mut joins = Vec::with_capacity(threads);
     for _ in 0..threads {
@@ -141,16 +141,6 @@ where
             }
             Ok::<Vec<u128>, E>(durations)
         }));
-    }
-    barrier.wait();
-    if !failed.load(Ordering::SeqCst) {
-        for _ in 0..total_batches {
-            barrier.wait();
-            barrier.wait();
-            if failed.load(Ordering::SeqCst) {
-                break;
-            }
-        }
     }
     joins
         .into_iter()

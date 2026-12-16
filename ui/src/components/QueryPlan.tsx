@@ -35,6 +35,8 @@ import {
   useOperatorStatFields,
   usePortStatFields,
   useDataFlowSync,
+  useDataFlowEnabled,
+  isDataFlowAvailable,
   useDebouncedZoomRange,
   resolveDataFlowWindow,
   COLOR_REGISTRY_KEYS,
@@ -47,6 +49,10 @@ import {
   computeEdgeColoring,
 } from '@quent/components';
 import { DataText, getAllPlanNodes } from '@quent/components';
+import { readPanelSize, writePanelSize } from '@/hooks/usePanelLayout';
+import { useQuerySchema } from '@/contexts/QuerySchemaContext';
+import { useQuerySchemaSettled } from '@/contexts/QuerySchemaGate';
+import { useQuerySchemaWarning } from '@/hooks/useQuerySchemaWarning';
 import { useTheme, THEME_DARK } from '@/contexts/ThemeContext';
 
 // Keep the visualization dependencies out of the initial query-page chunk.
@@ -54,12 +60,16 @@ const DAGChart = lazy(() => import('@quent/components').then(mod => ({ default: 
 
 const OPERATOR_DETAILS_COLLAPSED_HEIGHT = 32;
 const OPERATOR_DETAILS_DEFAULT_HEIGHT = 224;
+const OPERATOR_DETAILS_HEIGHT_KEY = 'query-plan-operator-details-height';
 
 const DAG_PANEL = { SELECTION: 'selection', SETTINGS: 'settings' } as const;
 type DagPanel = (typeof DAG_PANEL)[keyof typeof DAG_PANEL];
 
 export function QueryPlan({ queryId, engineId }: { queryId: string; engineId: string }) {
   const { theme } = useTheme();
+  const { fsmStateNames, error: schemaError, isReady: schemaReady } = useQuerySchema();
+  const schemaSettled = useQuerySchemaSettled();
+  const dataFlowEnabled = useDataFlowEnabled();
   const isDark = theme === THEME_DARK;
   const planId = useSelectedPlanId();
   const setPlanId = useSetSelectedPlanId();
@@ -68,7 +78,9 @@ export function QueryPlan({ queryId, engineId }: { queryId: string; engineId: st
   const [openDagPanel, setOpenDagPanel] = useState<DagPanel | null>(null);
   const [operatorDetailsExpanded, setOperatorDetailsExpanded] = useState(false);
   const operatorDetailsPanelRef = useRef<PanelImperativeHandle | null>(null);
-  const operatorDetailsExpandedHeightRef = useRef(OPERATOR_DETAILS_DEFAULT_HEIGHT);
+  const operatorDetailsExpandedHeightRef = useRef(
+    readPanelSize(OPERATOR_DETAILS_HEIGHT_KEY, OPERATOR_DETAILS_DEFAULT_HEIGHT)
+  );
   const {
     data: queryBundle,
     isLoading: queryBundleLoading,
@@ -111,8 +123,20 @@ export function QueryPlan({ queryId, engineId }: { queryId: string; engineId: st
     () => dataFlowResponse?.decl.dimension_keys.map(({ key }) => key) ?? [],
     [dataFlowResponse]
   );
+  const flowType = dataFlowResponse?.decl.entity_type_name;
+  const showStateOrderFallback =
+    dataFlowEnabled &&
+    isDataFlowAvailable(dataFlowResponse) &&
+    (schemaError !== null ||
+      (schemaReady && flowType !== undefined && !fsmStateNames.has(flowType)));
+  useQuerySchemaWarning(queryBundle, 'stateOrder', showStateOrderFallback);
   useColorResolver(COLOR_REGISTRY_KEYS.DATA_FLOW_DIMENSIONS, dataFlowDimensionKeys);
-  useDataFlowSync({ response: dataFlowResponse, queryBundle });
+  // Wait for the schema so state colors and order are not applied twice.
+  useDataFlowSync({
+    response: schemaSettled ? dataFlowResponse : undefined,
+    fsmStateNames,
+    quantitySpecs: queryBundle?.quantity_specs,
+  });
 
   useDagNodeColoring(dagData.nodes, computeNodeColoring);
   useDagEdgeWidthConfig(dagData.edges, computeEdgeWidthConfig);
@@ -329,6 +353,7 @@ export function QueryPlan({ queryId, engineId }: { queryId: string; engineId: st
           onResize={size => {
             if (operatorDetailsExpanded && size.inPixels > OPERATOR_DETAILS_COLLAPSED_HEIGHT) {
               operatorDetailsExpandedHeightRef.current = size.inPixels;
+              writePanelSize(OPERATOR_DETAILS_HEIGHT_KEY, size.inPixels);
             }
           }}
         >
