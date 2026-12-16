@@ -15,21 +15,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // A logging API would typically use a macro to capture `file!()`, `line!()`,
     // and any other call-site context required by the schema.
     log.info(
-        "application started".to_owned(),
-        "startup".to_owned(),
-        file!().to_owned(),
+        "application started",
+        "startup",
+        file!(),
         line!(),
-        module_path!().to_owned(),
-        "main".to_owned(),
+        module_path!(),
+        "main",
     )?;
     log.warning(
-        "retrying request".to_owned(),
-        "network".to_owned(),
-        file!().to_owned(),
+        "retrying request",
+        "network",
+        file!(),
         line!(),
-        module_path!().to_owned(),
-        "main".to_owned(),
-        "transient".to_owned(),
+        module_path!(),
+        "main",
+        "transient",
     )?;
 
     Ok(())

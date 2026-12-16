@@ -1,5 +1,6 @@
 # Examples
 
+- [README](readme/): Used in the main README.
 - [Simple](simple/): Instrumentation and analysis for a connection server.
 - [Full](full/): A worker cluster example that aims to use every semantic
   module.

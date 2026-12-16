@@ -1575,6 +1575,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "quent-readme-cpp-bridge"
+version = "0.2.0"
+dependencies = [
+ "cxx",
+ "cxx-build",
+ "quent-dynamic-attributes",
+ "quent-instrumentation",
+ "quent-io",
+ "quent-readme-instrumentation",
+ "quent-schema-codegen-cpp",
+ "quent-yaml",
+]
+
+[[package]]
+name = "quent-readme-instrumentation"
+version = "0.2.0"
+dependencies = [
+ "quent-instrumentation",
+ "quent-instrumentation-build",
+ "quent-yaml",
+]
+
+[[package]]
+name = "quent-readme-python-bridge"
+version = "0.2.0"
+dependencies = [
+ "pyo3",
+ "quent-dynamic-attributes",
+ "quent-instrumentation",
+ "quent-io",
+ "quent-readme-instrumentation",
+ "quent-schema-codegen-python",
+ "quent-yaml",
+]
+
+[[package]]
 name = "quent-ref-target"
 version = "0.2.0"
 dependencies = [

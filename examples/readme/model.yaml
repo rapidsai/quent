@@ -1,0 +1,31 @@
+quent: '0.2.0' # Quent version used when writing this model.
+model: readme # Application-specific model name.
+
+# The application defines the entities, events, and attribute types.
+entities:
+  Task: # This is an entity name
+    events:
+      running: # This is an arbitrary event name.
+        multi: true # If the event can be emitted multiple times, this must
+                    # be set to true. By default, this is false so an entity
+                    # can emit such an event only once.
+      paused:
+        multi: true
+        attributes:
+          - reason: string
+      finished: {}
+
+# This is a special key which enables the use of the Finite-State-Machine
+# semantic module for this schema.
+fsms:
+  TaskFsm: # The FSM entity name
+    # Each key names a state. An event records the transition into it.
+    states:
+      running:
+        initial: true # When set to true, this denotes the initial transition.
+        to: [paused, finished] # Describes states that can follow.
+      paused:
+        attributes:
+          - reason: string
+        to: [running]
+      finished: {}

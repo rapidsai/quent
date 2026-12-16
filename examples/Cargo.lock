@@ -593,6 +593,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "quent-readme-analysis"
+version = "0.2.0"
+dependencies = [
+ "quent-readme-instrumentation",
+ "quent-store",
+ "quent-store-build",
+ "quent-yaml",
+ "tempfile",
+]
+
+[[package]]
+name = "quent-readme-instrumentation"
+version = "0.2.0"
+dependencies = [
+ "quent-instrumentation",
+ "quent-instrumentation-build",
+ "quent-yaml",
+]
+
+[[package]]
 name = "quent-ref-target"
 version = "0.2.0"
 dependencies = [
