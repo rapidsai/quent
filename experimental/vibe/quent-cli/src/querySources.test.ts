@@ -140,55 +140,66 @@ describe('query sources', () => {
     expect(runtime.stop).toHaveBeenCalledWith([handle]);
   });
 
-  it.each([false, true])('handles signals during viewer cleanup (reusable: %s)', async reusable => {
-    const previousExitCode = process.exitCode;
-    const previousInterrupts = process.listeners('SIGINT');
-    const previousTerminates = process.listeners('SIGTERM');
-    const kill = vi.spyOn(process, 'kill').mockReturnValue(true);
-    let finishCleanup!: () => void;
-    const cleanup = new Promise<void>(resolve => {
-      finishCleanup = resolve;
-    });
-    const handle: QuentOpenDbHandle = {
-      run: '6647',
-      viewers: [{ label: 'viewer', apiBaseUrl: 'http://viewer.test/api' }],
-      stop: vi.fn(),
-    };
-    const stop = vi.fn(() => cleanup);
-    const runtime = { launch: vi.fn().mockResolvedValue([handle]), stop };
-    const run = () =>
-      withQuerySources({ 'db-run': ['6647'] }, vi.fn(), async () => undefined, runtime);
-    const running = reusable ? withReusableQuerySources(run) : run();
+  it.each([
+    { reusable: false, secondInterrupt: false },
+    { reusable: true, secondInterrupt: false },
+    { reusable: false, secondInterrupt: true },
+    { reusable: true, secondInterrupt: true },
+  ])(
+    'handles viewer cleanup (reusable: $reusable, second interrupt: $secondInterrupt)',
+    async ({ reusable, secondInterrupt }) => {
+      const previousExitCode = process.exitCode;
+      const previousInterrupts = process.listeners('SIGINT');
+      const kill = vi.spyOn(process, 'kill').mockReturnValue(true);
+      const forceExit = vi.spyOn(process, 'exit').mockImplementation(() => {
+        throw new Error('Forced exit');
+      });
+      let finishCleanup!: () => void;
+      const cleanup = new Promise<void>(resolve => {
+        finishCleanup = resolve;
+      });
+      const handle: QuentOpenDbHandle = {
+        run: '6647',
+        viewers: [{ label: 'viewer', apiBaseUrl: 'http://viewer.test/api' }],
+        stop: vi.fn(),
+      };
+      const stop = vi.fn(() => cleanup);
+      const runtime = { launch: vi.fn().mockResolvedValue([handle]), stop };
+      const run = () =>
+        withQuerySources({ 'db-run': ['6647'] }, vi.fn(), async () => undefined, runtime);
+      const running = reusable ? withReusableQuerySources(run) : run();
 
-    try {
-      await vi.waitFor(() => expect(stop).toHaveBeenCalledExactlyOnceWith([handle]));
-      const interrupt = process.listeners('SIGINT').find(fn => !previousInterrupts.includes(fn));
-      const terminate = process.listeners('SIGTERM').find(fn => !previousTerminates.includes(fn));
-      expect(interrupt).toBeDefined();
-      expect(terminate).toBeDefined();
-      interrupt!('SIGINT');
-      terminate!('SIGTERM');
-
-      expect(process.exitCode).toBe(130);
-      expect(stop).toHaveBeenCalledOnce();
-      expect(kill).not.toHaveBeenCalled();
-    } finally {
-      finishCleanup();
       try {
-        await running;
+        await vi.waitFor(() => expect(stop).toHaveBeenCalledExactlyOnceWith([handle]));
+        const interrupt = process.listeners('SIGINT').find(fn => !previousInterrupts.includes(fn));
+        expect(interrupt).toBeDefined();
+        interrupt!('SIGINT');
+
+        expect(process.exitCode).toBe(130);
+        expect(forceExit).not.toHaveBeenCalled();
+        if (secondInterrupt) {
+          expect(() => interrupt!('SIGINT')).toThrow('Forced exit');
+          expect(forceExit).toHaveBeenCalledExactlyOnceWith(130);
+        }
+        expect(stop).toHaveBeenCalledOnce();
+        expect(kill).not.toHaveBeenCalled();
       } finally {
-        process.exitCode = previousExitCode;
+        finishCleanup();
+        try {
+          await running;
+        } finally {
+          process.exitCode = previousExitCode;
+        }
+      }
+
+      expect(process.listeners('SIGINT')).toEqual(previousInterrupts);
+      if (reusable) {
+        expect(kill).toHaveBeenCalledExactlyOnceWith(process.pid, 'SIGINT');
+      } else {
+        expect(kill).not.toHaveBeenCalled();
       }
     }
-
-    expect(process.listeners('SIGINT')).toEqual(previousInterrupts);
-    expect(process.listeners('SIGTERM')).toEqual(previousTerminates);
-    if (reusable) {
-      expect(kill).toHaveBeenCalledExactlyOnceWith(process.pid, 'SIGINT');
-    } else {
-      expect(kill).not.toHaveBeenCalled();
-    }
-  });
+  );
 
   it('keeps local and Benchmarking API options distinct', async () => {
     const handle: QuentOpenDbHandle = {

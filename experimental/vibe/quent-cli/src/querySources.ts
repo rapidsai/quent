@@ -345,7 +345,7 @@ export async function withReusableQuerySources<T>(run: () => Promise<T>): Promis
   };
   const stopOnSignal = (signal: NodeJS.Signals, exitCode: number) => {
     if (state.interrupted) {
-      return;
+      return process.exit(exitCode);
     }
     state.interrupted = true;
     process.exitCode = exitCode;
@@ -426,7 +426,7 @@ export async function withQuerySources<T>(
   const stopHandles = () => (stopPromise ??= runtime.stop(handles));
   const stopOnSignal = (signal: NodeJS.Signals, exitCode: number) => {
     if (interrupted) {
-      return;
+      return process.exit(exitCode);
     }
     interrupted = true;
     process.exitCode = exitCode;
