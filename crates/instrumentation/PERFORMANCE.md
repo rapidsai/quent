@@ -104,6 +104,10 @@ With both Tokio and `channel-per-thread`, dropping the last owner waits for
 Quent to forward all queued events to the exporter and for the exporter to
 finish shutting down.
 
+Drop the last owner of an active pipeline outside a Tokio runtime or on a
+multi-threaded Tokio runtime. Dropping it inside a task on a current-thread
+Tokio runtime panics because shutdown blocks the calling thread.
+
 Quent logs exporter errors. A successful instrumentation call does not
 guarantee that a file or remote collector has saved the event.
 

@@ -91,7 +91,11 @@ pub struct RuntimeOptions {
 /// Observers and handles keep the runtime alive after the context is dropped.
 /// Dropping the last owner of an observer, including its handles, waits for
 /// queued events to be exported and its exporter to flush.
-/// Channel-specific shutdown guarantees are documented in `PERFORMANCE.md`.
+///
+/// # Panics
+///
+/// Dropping the last owner of an active observer inside a task on a
+/// current-thread Tokio runtime panics.
 pub struct Context<M: InstrumentedModel> {
     observers: M::Observers,
     inner: ContextInner,
