@@ -233,6 +233,25 @@ impl SimulatorModel {
         Ok(self.store.entities::<schema::Task>()?.map(Task::new))
     }
 
+    pub(crate) fn query_tasks(
+        &self,
+        query_id: Id<schema::Query>,
+    ) -> AnalyzerResult<impl Iterator<Item = Task<'_>>> {
+        let query = self
+            .ref_tree
+            .ref_tree(query_id)
+            .map_err(quent_analyzer::Error::from)?;
+        Ok(query
+            .children::<schema::Plan>()
+            .flat_map(|plan| plan.children::<schema::Operator>())
+            .flat_map(|operator| operator.children::<schema::Task>())
+            .map(|task| {
+                self.task(task.entity_id())
+                    .expect("native store lookups are infallible")
+                    .expect("the reference tree was built from this immutable store")
+            }))
+    }
+
     pub(crate) fn task(&self, id: Id<schema::Task>) -> AnalyzerResult<Option<Task<'_>>> {
         Ok(self.store.entity(id)?.map(Task::new))
     }

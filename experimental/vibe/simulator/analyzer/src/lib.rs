@@ -495,18 +495,10 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
             .transpose()?;
         let operator_ids = entry.application.operator_ids.into_iter().collect();
 
-        // Restrict candidates to the requested query: a task belongs to a query
-        // iff its operator is one of that query's operators. Without this, tasks
-        // from a different query sharing a resource and overlapping the window
-        // would leak in.
-        let query_operators = self.model.query_view(query_id.into())?.operators;
-
         entities::list_entities(
-            self.model.tasks()?.filter(|task| {
-                task.operator_id().is_some_and(|op| {
-                    query_operators.contains_key(&op) && operator_matches(&operator_ids, Some(op))
-                })
-            }),
+            self.model
+                .query_tasks(query_id.into())?
+                .filter(|task| operator_matches(&operator_ids, task.operator_id())),
             |task| {
                 task.usages()
                     .map(|(_, span, claim)| (claim.resource_id, span))
@@ -879,7 +871,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         let mut present_dimensions: HashSet<&str> = HashSet::default();
 
         let mut builder = CategoricalTimelineBuilder::new(config);
-        for task in self.model.tasks()? {
+        for task in self.model.query_tasks(query_id.into())? {
             let Some(operator_id) = task.operator_id() else {
                 continue;
             };
