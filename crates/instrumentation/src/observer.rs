@@ -278,6 +278,7 @@ mod tests {
     struct Recording {
         values: Vec<usize>,
         counts_at_shutdown: Vec<usize>,
+        pause_until_shutdown: Option<(std::sync::mpsc::Sender<()>, CancellationToken)>,
     }
 
     struct RecordingProvider(Arc<Mutex<Recording>>);
@@ -297,6 +298,11 @@ mod tests {
     #[async_trait::async_trait]
     impl Exporter<SequenceEvent> for RecordingExporter {
         async fn push(&mut self, event: Event<SequenceEvent>) -> ExporterResult<()> {
+            let pause = self.0.lock().unwrap().pause_until_shutdown.take();
+            if let Some((started, shutdown)) = pause {
+                let _ = started.send(());
+                shutdown.cancelled().await;
+            }
             self.0.lock().unwrap().values.push(event.data.0);
             Ok(())
         }
@@ -407,6 +413,35 @@ mod tests {
                 );
             });
         }
+    }
+
+    #[test]
+    fn final_owner_drop_drains_events_queued_behind_a_blocked_export() {
+        const EVENTS: usize = 1_000;
+        let recorded = Arc::new(Mutex::new(Recording::default()));
+        let provider = RecordingProvider(Arc::clone(&recorded));
+        let context = crate::ContextInner::try_new(Uuid::now_v7()).unwrap();
+        let observer = context
+            .block_on(async { context.observer::<SequenceEvent>(&provider).await })
+            .unwrap();
+
+        // Wait for the first export so the forwarder cannot prefetch the remaining
+        // events into its batch before dropping the observer signals shutdown.
+        let (started, ready) = std::sync::mpsc::channel();
+        recorded.lock().unwrap().pause_until_shutdown =
+            Some((started, observer.cancellation_token.clone()));
+        observer.send(Event::new_now(Uuid::nil(), SequenceEvent(0)));
+        ready
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+        for index in 1..EVENTS {
+            observer.send(Event::new_now(Uuid::nil(), SequenceEvent(index)));
+        }
+        drop(observer);
+
+        let recording = recorded.lock().unwrap();
+        assert_eq!(recording.counts_at_shutdown, [EVENTS]);
+        assert_eq!(recording.values, (0..EVENTS).collect::<Vec<_>>());
     }
 
     #[test]
