@@ -208,7 +208,7 @@ closer look.
 
 ![Quent overview demo](ui/docs/screenshots/demo.gif)
 
-[Try the hosted demo](https://rapidsai.github.io/quent/simulator/#/profile/engine/01a07b4c-86ab-7971-97c1-24879c41910e/query/01a07b4c-86ab-7971-97c1-28ffb10dde0d/timeline)
+[_Try it_](https://rapidsai.github.io/quent/simulator/#/profile/engine/01a07b4c-86ab-7971-97c1-24879c41910e/query/01a07b4c-86ab-7971-97c1-28ffb10dde0d/timeline)
 without installing anything.
 
 The demo uses a simulated query engine's own abstractions for operators, tasks,
