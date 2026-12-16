@@ -26,7 +26,7 @@ pub(crate) struct SimulatorModelQueryView<'a> {
     pub(crate) ports: HashMap<Uuid, Port<'a>>,
     pub(crate) plan_tree: PlanTree,
     pub(crate) has_tasks: bool,
-    pub(crate) visible: HashSet<Uuid>,
+    pub(crate) visible_resource_tree_ids: HashSet<Uuid>,
 }
 
 impl<'a> SimulatorModelQueryView<'a> {
@@ -41,7 +41,7 @@ impl<'a> SimulatorModelQueryView<'a> {
         let mut workers = HashMap::default();
         let mut operators = HashMap::default();
         let mut ports = HashMap::default();
-        let mut task_ids = HashSet::default();
+        let mut has_tasks = false;
         for node in plan_tree.iter() {
             let plan = model.lookup::<schema::Plan>(node.id)?;
             plans.insert(node.id, plan);
@@ -62,40 +62,24 @@ impl<'a> SimulatorModelQueryView<'a> {
                     let id = port.entity_id();
                     ports.insert(id.uuid(), model.lookup::<schema::Port>(id)?);
                 }
-                for task in operator.children::<schema::Task>() {
-                    task_ids.insert(task.entity_id().uuid());
+                if !has_tasks {
+                    has_tasks = operator.children::<schema::Task>().next().is_some();
                 }
             }
         }
 
-        let query_engine_group_ids: HashSet<Uuid> = std::iter::once(engine.id().uuid())
-            .chain(std::iter::once(query.id().uuid()))
-            .chain(workers.keys().copied())
-            .chain(plans.keys().copied())
-            .chain(operators.keys().copied())
-            .chain(ports.keys().copied())
-            .collect();
+        let mut visible_resource_tree_ids: HashSet<_> = workers.keys().copied().collect();
+        visible_resource_tree_ids.insert(engine.id().uuid());
 
-        let resource_group_ids: HashSet<_> = model
-            .resource_groups()
-            .filter(|&group| {
-                model
-                    .parent_id(group)
-                    .is_some_and(|parent| query_engine_group_ids.contains(&parent))
-            })
-            .map(schema::SimulatorEntityId::uuid)
-            .collect();
-        let resources = model.resources().filter(|&resource| {
-            model.parent_id(resource).is_some_and(|parent| {
-                query_engine_group_ids.contains(&parent) || resource_group_ids.contains(&parent)
-            })
-        });
-
-        let has_tasks = !task_ids.is_empty();
-        let mut visible = task_ids;
-        visible.extend(resources.map(schema::SimulatorEntityId::uuid));
-        visible.extend(resource_group_ids);
-        visible.extend(query_engine_group_ids);
+        // Groups belong to the engine or a worker. Visit them before their resources.
+        for entity in model.resource_groups().chain(model.resources()) {
+            if model
+                .parent_id(entity)
+                .is_some_and(|parent| visible_resource_tree_ids.contains(&parent))
+            {
+                visible_resource_tree_ids.insert(entity.uuid());
+            }
+        }
 
         Ok(Self {
             engine,
@@ -106,7 +90,7 @@ impl<'a> SimulatorModelQueryView<'a> {
             ports,
             plan_tree,
             has_tasks,
-            visible,
+            visible_resource_tree_ids,
         })
     }
 }

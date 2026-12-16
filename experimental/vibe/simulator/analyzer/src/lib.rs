@@ -482,7 +482,9 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         };
 
         debug!("deriving resource tree");
-        let resource_tree = self.model.resource_tree_ui(&view.visible)?;
+        let resource_tree = self
+            .model
+            .resource_tree_ui(&view.visible_resource_tree_ids)?;
 
         Ok(QueryBundle {
             query_id,
@@ -691,7 +693,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                 entity_filter,
                 operator_ids,
                 long_entities_threshold,
-            } = self.try_prepare_bulk_entry(entry, &view.visible)?;
+            } = self.try_prepare_bulk_entry(entry, &view.visible_resource_tree_ids)?;
             if entity_filter.entity_type_name.is_some() {
                 per_state_builders.push(PerStateEntry {
                     entry_id,
@@ -847,7 +849,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                 entity_filter,
                 operator_ids,
                 long_entities_threshold,
-            } = self.try_prepare_bulk_entry(entry.clone(), &view.visible)?;
+            } = self.try_prepare_bulk_entry(entry.clone(), &view.visible_resource_tree_ids)?;
 
             // Wrap the filters once so per-config slots share one allocation.
             let resource_id_filter = Arc::new(resource_id_filter);
