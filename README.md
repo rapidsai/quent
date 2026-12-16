@@ -32,7 +32,8 @@ At its core, Quent generates two libraries from one schema that defines your
 application's events and their semantics:
 
 - A type-safe, low-latency instrumentation library that records events.
-- A type-safe analysis library that reads those events.
+- A type-safe analysis library for loading recorded events and querying them
+  through typed accessors.
 
 The things and their events you choose to model in your schema are the only ones
 you work with when producing or analyzing a trace. [Semantic
