@@ -84,8 +84,8 @@ where
 }
 
 /// Sort the scored candidates, slice the page, and convert to UI FSMs.
-fn finalize<'a, F, O, C>(
-    mut ranked: Vec<(&'a F, TimeNanoSec)>,
+fn finalize<F, O, C>(
+    mut ranked: Vec<(&F, TimeNanoSec)>,
     sort: Sort,
     page: Option<PageParams>,
     epoch: TimeUnixNanoSec,
