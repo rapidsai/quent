@@ -1,5 +1,11 @@
 # Agent instructions
 
+## Contributing
+
+Commits require DCO sign-off. Before signing off on the user’s behalf, ask for
+authorization and whether that authorization may be remembered indefinitely for
+this project.
+
 ## `quent-open` compatibility
 
 `quent-open` builds a viewer against the Quent revision recorded in an
