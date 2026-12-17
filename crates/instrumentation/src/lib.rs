@@ -33,6 +33,9 @@ pub use model::{
 };
 pub use noop::Noop;
 pub use observer::ObserverInner;
+#[cfg(feature = "channel-per-thread")]
+#[doc(hidden)]
+pub use observer::indexed;
 pub use sidecar::{ContextExporter, write_sidecar};
 
 // Re-export everything the generated instrumentation code references, so a
@@ -59,6 +62,15 @@ pub use uuid::Uuid;
 /// A caller-supplied typed event sink, selected via the `io-callback` feature.
 #[cfg(feature = "io-callback")]
 pub use quent_io_callback::EventCallback;
+
+#[cfg(not(feature = "channel-per-thread"))]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! entity_observer {
+    ($event:ty, $observer:expr, $slots:literal, $($key:ident),+) => {
+        $observer
+    };
+}
 
 #[cfg(test)]
 mod tests {

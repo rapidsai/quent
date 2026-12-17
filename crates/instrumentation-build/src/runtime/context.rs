@@ -94,11 +94,12 @@ pub(super) fn observer_storage(
 pub(super) fn schema_model(
     schema: &Schema,
     namespaces: &Namespace<'_>,
-    collector_sink: bool,
+    opts: &crate::Options,
 ) -> TokenStream {
     let model = model_ident(schema);
     let observers = observers_ident(schema, namespaces);
-    let observers_initializer = observer_storage_initializer(schema, namespaces);
+    let observers_initializer =
+        observer_storage_initializer(schema, namespaces, opts.channel_slots);
     let provider_binding = if schema.entities().next().is_some() {
         raw_ident("provider".to_owned())
     } else {
@@ -117,7 +118,7 @@ pub(super) fn schema_model(
     let observer_impls = schema
         .entities()
         .map(|entity| observer_storage_impl(schema, entity));
-    let collector_sink = collector_sink.then(|| collector_sink_impl(schema));
+    let collector_sink = opts.collector_sink.then(|| collector_sink_impl(schema));
 
     quote! {
         #(#observer_impls)*
@@ -182,17 +183,21 @@ fn collector_sink_impl(schema: &Schema) -> TokenStream {
     }
 }
 
-fn observer_storage_initializer(schema: &Schema, namespace: &Namespace<'_>) -> TokenStream {
+fn observer_storage_initializer(
+    schema: &Schema,
+    namespace: &Namespace<'_>,
+    channel_slots: usize,
+) -> TokenStream {
     let storage = observers_path(schema, namespace);
     let entity_fields = namespace.entities().iter().map(|entity| {
         let field = entity_observer_field(entity);
         let entity_ty = relative_type_path(entity.path(), &[], "");
         let event_ty = relative_type_path(entity.path(), &[], "Event");
-        let observer = quote! {
-            context
-                .observer::<#event_ty>(provider)
-                .await?
-        };
+        let keys = (0..channel_slots).map(|i| quote::format_ident!("PRODUCER_{i}"));
+        let observer = quote! {{
+            let observer = context.observer::<#event_ty>(provider).await?;
+            ::quent_instrumentation::entity_observer!(#event_ty, observer, #channel_slots, #(#keys),*)
+        }};
         quote! {
             #field: ::quent_instrumentation::Observer::<#entity_ty>::new(
                 ::std::sync::Arc::new(#observer),
@@ -205,7 +210,7 @@ fn observer_storage_initializer(schema: &Schema, namespace: &Namespace<'_>) -> T
             .last()
             .expect("child namespaces extend their parent");
         let field = namespace_observers_field(segment);
-        let value = observer_storage_initializer(schema, child);
+        let value = observer_storage_initializer(schema, child, channel_slots);
         quote! { #field: #value }
     });
     quote! {

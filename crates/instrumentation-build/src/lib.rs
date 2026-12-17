@@ -131,6 +131,12 @@ pub struct Options {
     /// dependency.
     pub collector_sink: bool,
 
+    /// Maximum live channels per entity type with `channel-per-thread`, from 1 to 64.
+    ///
+    /// Defaults to one. Creating an active context panics when an entity type
+    /// has no free slot. No-op contexts do not reserve slots.
+    pub channel_slots: usize,
+
     /// Generate an `<event>_at` variant of each handle event and transition
     /// method that takes a caller-supplied `timestamp_ns` as its first
     /// parameter.
@@ -148,6 +154,7 @@ impl Default for Options {
             file_name: None,
             analyzer_package: None,
             collector_sink: false,
+            channel_slots: 1,
             generate_timestamped_methods: false,
         }
     }
@@ -221,6 +228,8 @@ pub enum GenerateError {
     },
     #[error("`collector_sink` requires serde generation")]
     CollectorSinkRequiresSerde,
+    #[error("channel_slots must be between 1 and 64, got {0}")]
+    InvalidChannelSlots(usize),
     #[error("failed to write generated file")]
     Io(#[from] std::io::Error),
 }
@@ -260,6 +269,9 @@ fn event_runtime() -> quent_events_build::Runtime {
 }
 
 fn generate_str_unvalidated(schema: &Schema, opts: &Options) -> Result<String, GenerateError> {
+    if !(1..=64).contains(&opts.channel_slots) {
+        return Err(GenerateError::InvalidChannelSlots(opts.channel_slots));
+    }
     if opts.collector_sink && !opts.events.serde {
         return Err(GenerateError::CollectorSinkRequiresSerde);
     }
@@ -267,7 +279,7 @@ fn generate_str_unvalidated(schema: &Schema, opts: &Options) -> Result<String, G
     let reexports = runtime::reexports();
     let entity_types = runtime::entity_types(schema);
     let types = generate_namespace(schema, opts, &namespaces)?;
-    let observable = runtime::generate_model(schema, &namespaces, opts.collector_sink);
+    let observable = runtime::generate_model(schema, &namespaces, opts);
     let mut file = syn::parse2::<syn::File>(quote! { #reexports #entity_types #types #observable })
         .map_err(GenerateError::InvalidGeneratedCode)?;
     if let Some(package) = opts.analyzer_package.as_deref() {
@@ -352,6 +364,19 @@ mod path_tests {
             attributes: vec![],
             to: to.iter().map(|target| target.parse().unwrap()).collect(),
             initial,
+        }
+    }
+
+    #[test]
+    fn rejects_out_of_range_channel_slots() {
+        let schema = SchemaBuilder::try_new("Demo").unwrap().build().unwrap();
+        for channel_slots in [0, 65] {
+            let options = Options {
+                channel_slots,
+                ..Options::default()
+            };
+            assert!(matches!(generate_str(&schema, &options),
+                Err(GenerateError::InvalidChannelSlots(n)) if n == channel_slots));
         }
     }
 
