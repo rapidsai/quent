@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use crate::schema::operator::OperatorEvents;
+use crate::{quantity, schema::operator::OperatorEvents};
 
 use uuid::Uuid;
 
@@ -68,10 +68,7 @@ impl<H: OperatorEvents> OperatorEntity for Operator<H> {
                     custom_statistics: event
                         .custom_attributes()
                         .iter()
-                        .map(|attribute| query_engine_ui::OperatorStatistic {
-                            value: attribute.clone(),
-                            quantity: None,
-                        })
+                        .map(quantity::operator_statistic)
                         .collect(),
                 }),
             active_span: self

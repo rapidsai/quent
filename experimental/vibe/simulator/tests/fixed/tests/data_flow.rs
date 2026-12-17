@@ -119,10 +119,11 @@ fn declares_states_dimensions_and_measures() {
             .decl
             .measures
             .iter()
-            .map(|m| m.name.as_str())
+            .map(|m| (m.name.as_str(), m.quantity.as_str()))
             .collect::<Vec<_>>(),
-        ["tasks", "bytes"]
+        [("tasks", "unit"), ("bytes", "bytes")]
     );
+    assert_eq!(bundle.quantity_specs["bytes"].symbol, "B");
     assert_eq!(result.config.num_bins, 7);
 }
 

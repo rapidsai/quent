@@ -14,7 +14,7 @@ use quent_query_engine_ui::{
 };
 use quent_ui::{
     fsm::FiniteStateMachine,
-    quantity::{CapacityKind, QuantitySpec},
+    quantity::CapacityKind,
     resource::{Resource, ResourceGroup, ResourceTypePresentation},
     timeline::{
         categorical::{
@@ -41,7 +41,6 @@ use quent_analyzer::EntityHandle;
 use quent_analyzer::context::ContextInventory;
 #[cfg(not(target_arch = "wasm32"))]
 use quent_analyzer::event::{CombinedEventLoader, EventLoader, filesystem::Loader};
-use quent_dynamic_attributes::DynamicValue;
 use quent_query_engine_analyzer::{AnalyzerError, AnalyzerResult};
 use quent_resource::analysis::categorical::{CategoricalKey, CategoricalTimelineBuilder};
 use quent_resource::analysis::{
@@ -58,84 +57,12 @@ use crate::schema::{Simulator, SimulatorEntityId, SimulatorEvent, SimulatorStore
 
 mod boilerplate;
 mod error;
+mod quantity;
 use error::SimulatorError;
 
 pub mod model;
 pub mod schema;
 pub mod view;
-
-/// Data-flow measure counting tasks residing in each (state, location) cell.
-const MEASURE_TASKS: &str = "tasks";
-/// Data-flow measure summing memory bytes held in each (state, location) cell.
-const MEASURE_BYTES: &str = "bytes";
-const QUANTITY_BYTES: &str = "bytes";
-const QUANTITY_SECONDS: &str = "seconds";
-const BYTE_OPERATOR_STATISTICS: &[&str] = &[
-    "average_partition_size_bytes",
-    "avg_key_length_bytes",
-    "bloom_filter_size_bytes",
-    "build_side_bytes",
-    "bytes_read",
-    "bytes_written",
-    "hash_table_size_bytes",
-    "input_bytes",
-    "network_bytes_sent",
-    "output_bytes",
-    "peak_memory_bytes",
-    "per_file_bytes_read",
-    "probe_side_bytes",
-    "spill_bytes",
-];
-const SECOND_OPERATOR_STATISTICS: &[&str] = &[
-    "build_time_ns",
-    "cpu_time_ns",
-    "decompress_time_ns",
-    "flush_time_ns",
-    "hash_time_ns",
-    "io_wait_ns",
-    "merge_time_ns",
-    "network_time_ns",
-    "partition_time_ns",
-    "predicate_filter_time_ns",
-    "probe_time_ns",
-    "serialization_time_ns",
-    "wall_time_ns",
-];
-/// Data-flow dimension key for states that hold no memory resource.
-const DIMENSION_NONE: &str = "none";
-
-fn operator_statistic_quantity(name: &str) -> Option<&'static str> {
-    BYTE_OPERATOR_STATISTICS
-        .contains(&name)
-        .then_some(QUANTITY_BYTES)
-}
-
-fn scale_operator_statistic(name: &str, value: &Option<DynamicValue>) -> Option<DynamicValue> {
-    if !SECOND_OPERATOR_STATISTICS.contains(&name) {
-        return None;
-    }
-    match value {
-        Some(DynamicValue::U64(nanoseconds)) => {
-            let seconds = *nanoseconds as f64 / 1_000_000_000.0;
-            Some(DynamicValue::F64(seconds))
-        }
-        _ => None,
-    }
-}
-
-fn scaled_operator_statistic_name(name: String) -> String {
-    name.strip_suffix("_ns").unwrap_or(&name).to_owned()
-}
-
-fn quantity_specs() -> StdHashMap<String, QuantitySpec> {
-    [
-        ("capacity_bytes".into(), QuantitySpec::bytes()),
-        (QUANTITY_BYTES.into(), QuantitySpec::bytes()),
-        (QUANTITY_SECONDS.into(), QuantitySpec::seconds()),
-        ("unit".into(), QuantitySpec::unit()),
-    ]
-    .into()
-}
 
 pub struct SimulatorUiAnalyzer {
     pub model: SimulatorModel,
@@ -326,32 +253,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
             .collect();
         let operators = view
             .operators()
-            .map(|operator| {
-                let mut ui_operator = operator.to_ui(epoch);
-                if let Some(statistics) = &mut ui_operator.statistics {
-                    statistics.custom_statistics =
-                        std::mem::take(&mut statistics.custom_statistics)
-                            .into_iter()
-                            .map(|mut statistic| {
-                                let name = statistic.value.key.clone();
-                                let name = if let Some(value) =
-                                    scale_operator_statistic(&name, &statistic.value.value)
-                                {
-                                    statistic.value.value = Some(value);
-                                    statistic.quantity = Some(QUANTITY_SECONDS.to_owned());
-                                    scaled_operator_statistic_name(name)
-                                } else {
-                                    statistic.quantity =
-                                        operator_statistic_quantity(&name).map(str::to_owned);
-                                    name
-                                };
-                                statistic.value.key = name;
-                                statistic
-                            })
-                            .collect();
-                }
-                (ui_operator.id, ui_operator)
-            })
+            .map(|operator| (operator.id().uuid(), operator.to_ui(epoch)))
             .collect::<StdHashMap<_, _>>();
         let ports = view
             .ports()
@@ -464,7 +366,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
             plan_tree: view.plan_tree.to_ui(),
             resource_tree,
             unique_operator_names,
-            quantity_specs: quantity_specs(),
+            quantity_specs: quantity::specs(),
             start_time_unix_ns: epoch,
             duration_s,
             schema: Simulator::schema(),
@@ -723,6 +625,10 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         &self,
         request: CategoricalTimelineRequest<QueryFilter>,
     ) -> AnalyzerResult<DataFlowTimelineBinned> {
+        const MEASURE_TASKS: &str = "tasks";
+        const MEASURE_BYTES: &str = "bytes";
+        const DIMENSION_NONE: &str = "none";
+
         let query_id = request.app_params.query_id;
         let epoch = self.query_engine_model().query_epoch(query_id)?;
         let config = request.config.try_into_binned_span(epoch)?;
@@ -898,7 +804,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
             measures.push(MeasureDecl {
                 name: MEASURE_BYTES.to_owned(),
                 display_name: "Resident bytes".to_owned(),
-                quantity: "capacity_bytes".to_owned(),
+                quantity: quantity::BYTES.to_owned(),
                 kind: CapacityKind::Occupancy,
             });
         }
