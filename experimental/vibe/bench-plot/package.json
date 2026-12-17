@@ -10,7 +10,7 @@
     "serve": "node scripts/site.mjs serve",
     "build": "node scripts/site.mjs build",
     "build:single": "node scripts/site.mjs build-single",
-    "check": "svelte-check --tsconfig ./tsconfig.json && tsc --noEmit",
+    "check": "svelte-check --tsconfig ./tsconfig.json && node ./node_modules/typescript-native/bin/tsc --noEmit",
     "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
@@ -24,6 +24,7 @@
     "tailwindcss": "^4.3.5",
     "svelte-check": "^4.7.8",
     "typescript": "^6.0.3",
+    "typescript-native": "npm:typescript@^7.0.2",
     "vite": "^8.4.0"
   }
 }

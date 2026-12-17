@@ -18,9 +18,11 @@
     "build": "pnpm --filter @quent/schema-viewer build && pnpm --filter @quent-experimental/schema-explorer build",
     "schema:ci": "pnpm format:check && pnpm lint && pnpm check && pnpm test && pnpm build",
     "explorer": "pnpm --filter @quent-experimental/schema-explorer dev",
-    "wasm:build": "pnpm --filter @quent-experimental/schema-explorer wasm:build"
+    "tsc:native": "node ./node_modules/typescript-native/bin/tsc",
+    "wasm:build": "pnpm --dir ../../../crates/schema/ts run build:wasm && pnpm tsc:native -p ../../../crates/schema/ts/tsconfig.json"
   },
   "devDependencies": {
+    "typescript-native": "npm:typescript@^7.0.2",
     "vite-plus": "catalog:"
   }
 }
