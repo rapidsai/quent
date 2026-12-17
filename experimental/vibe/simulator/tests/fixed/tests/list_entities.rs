@@ -202,15 +202,20 @@ fn scope_restricts_to_the_resources_tasks() {
     assert_eq!(resp.total, 4);
     assert_eq!(ids(&resp), MEMORY_W1_TASKS);
 
-    let group = EntityScope::ResourceGroup {
-        resource_group_id: fixed::WORKER_1,
-        resource_type_name: "HostMemory".to_owned(),
-    };
-    let resp = analyzer
-        .list_entities(request_scoped(Some(group), None, None))
-        .unwrap();
-    assert_eq!(resp.total, 4);
-    assert_eq!(ids(&resp), MEMORY_W1_TASKS);
+    for (resource_group_id, expected) in [
+        (fixed::WORKER_1, MEMORY_W1_TASKS.as_slice()),
+        (fixed::ENGINE, ALL_TASKS_RANKED.as_slice()),
+    ] {
+        let group = EntityScope::ResourceGroup {
+            resource_group_id,
+            resource_type_name: "HostMemory".to_owned(),
+        };
+        let resp = analyzer
+            .list_entities(request_scoped(Some(group), None, None))
+            .unwrap();
+        assert_eq!(resp.total as usize, expected.len());
+        assert_eq!(ids(&resp), expected);
+    }
 }
 
 #[test]

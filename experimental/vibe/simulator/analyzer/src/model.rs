@@ -363,8 +363,7 @@ impl SimulatorModel {
         name: &str,
         visible: Option<&HashSet<Uuid>>,
     ) -> AnalyzerResult<HashSet<Uuid>> {
-        let is_visible = |id: Uuid| visible.is_none_or(|ids| ids.contains(&id));
-        if !is_visible(root) {
+        if visible.is_some_and(|ids| !ids.contains(&root)) {
             return Err(AnalyzerError::InvalidId(root));
         }
         let mut resources = HashSet::default();
@@ -379,9 +378,14 @@ impl SimulatorModel {
         if !self.resource_types.contains_key(name) {
             return Ok(resources);
         }
-        schema::walk_tree(&self.ref_tree, root, |entity, depth| {
+        schema::walk_tree(&self.ref_tree, root, |entity, _| {
             let id = entity.uuid();
-            if depth > 0 && !is_visible(id) {
+            // Both sets include the ancestors of every resource in scope.
+            let in_scope = match visible {
+                Some(ids) => ids.contains(&id),
+                None => self.resource_tree_entities.contains_key(&id),
+            };
+            if !in_scope {
                 return false;
             }
             if entity.type_name() == name {
