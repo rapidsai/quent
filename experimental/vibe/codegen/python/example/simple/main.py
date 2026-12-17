@@ -7,7 +7,7 @@ from uuid import UUID
 import quent_simple as quent
 
 
-def main() -> None:
+def record_example() -> UUID:
     with quent.Context(quent.ExporterOptions.ndjson(Path("./events"))) as context:
         context_id = context.id
         server = context.server_observer().handle()
@@ -43,7 +43,11 @@ def main() -> None:
         )
         connection.closed()
 
-    print(context_id)
+    return context_id
+
+
+def main() -> None:
+    print(record_example(), flush=True)
 
 
 if __name__ == "__main__":

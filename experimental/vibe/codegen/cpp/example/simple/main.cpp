@@ -7,7 +7,7 @@
 
 #include <iostream>
 
-int main() {
+static auto record_example() {
   auto context = quent::Context::ndjson("./events");
   auto server = context.server_observer()->handle();
   server.booted();
@@ -53,5 +53,10 @@ int main() {
       .ready(quent::query::Ready{.ok = true});
   connection.closed();
 
-  std::cout << quent::to_string(context.id()) << '\n';
+  return context.id();
+}
+
+int main() {
+  const auto context_id = record_example();
+  std::cout << quent::to_string(context_id) << std::endl;
 }

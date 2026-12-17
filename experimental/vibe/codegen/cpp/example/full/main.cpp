@@ -11,6 +11,7 @@
 #include <cerrno>
 #include <cstdint>
 #include <iostream>
+#include <string>
 #include <system_error>
 #include <type_traits>
 
@@ -121,7 +122,7 @@ quent::DynamicAttributes make_dynamic_attributes() {
   return custom;
 }
 
-int run_example() {
+static int record_example(std::string &context_id) {
 #ifdef QUENT_DEMO_LIBRARY
   auto context = quent::Context::none();
 #else
@@ -266,10 +267,18 @@ int run_example() {
   auto detached_cluster = detached_observer->handle();
   detached_cluster.declaration(
       quent::cluster::Declaration{.instance_name = "detached_cluster"});
-#ifndef QUENT_DEMO_LIBRARY
-  std::cout << quent::to_string(context.id()) << '\n';
-#endif
+  context_id = quent::to_string(context.id());
   return 0;
+}
+
+int run_example() {
+  std::string context_id;
+  const int status = record_example(context_id);
+#ifndef QUENT_DEMO_LIBRARY
+  if (status == 0)
+    std::cout << context_id << std::endl;
+#endif
+  return status;
 }
 
 #ifndef QUENT_DEMO_LIBRARY

@@ -4,11 +4,12 @@
 import os
 from pathlib import Path
 from threading import get_native_id
+from uuid import UUID
 
 import quent_demo as quent
 
 
-def main() -> None:
+def record_example() -> UUID:
     context = quent.Context(quent.ExporterOptions.ndjson(Path("./events")))
     with context:
         context_id = context.id
@@ -138,7 +139,11 @@ def main() -> None:
         detached_observer = detached_context.cluster_observer()
     detached_cluster = detached_observer.handle()
     detached_cluster.declaration(instance_name="detached_cluster")
-    print(context_id)
+    return context_id
+
+
+def main() -> None:
+    print(record_example(), flush=True)
 
 
 if __name__ == "__main__":
