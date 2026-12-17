@@ -143,7 +143,7 @@ fn ui_entity_ref(entity: SimulatorEntityId) -> EntityRef {
         | SimulatorEntityId::Network(_)
         | SimulatorEntityId::Gpu(_) => EntityRef::ResourceGroup(uuid),
         SimulatorEntityId::Task(_) => EntityRef::Application {
-            type_name: Task::TYPE_NAME.to_owned(),
+            type_name: Task::TYPE_NAME,
             id: uuid,
         },
         SimulatorEntityId::HostMemory(_)
