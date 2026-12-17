@@ -64,6 +64,8 @@ fn looks_up_entities_by_id_and_reference() {
     ));
     assert_eq!(entity.earliest_timestamp(), 10);
     assert_eq!(entity.latest_timestamp(), 20);
+    let span = entity.time_span();
+    assert_eq!((span.start(), span.end()), (10, 20));
     assert_eq!(entity.num_events().get(), 3);
 }
 
@@ -163,6 +165,7 @@ fn routes_combined_events_and_orders_nested_entity_events_stably() {
     .unwrap();
     let parent = store.entity::<model::Parent>(id).unwrap().unwrap();
     assert_eq!(parent.created().timestamp(), 12);
+    assert_eq!(parent.time_span().duration(), 0);
     assert_eq!(store.num_events::<Worker>(), 5);
     assert_eq!(store.num_events::<model::Parent>(), 1);
     assert_eq!(store.num_events::<model::Stream>(), 0);

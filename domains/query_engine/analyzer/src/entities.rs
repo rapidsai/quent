@@ -61,10 +61,7 @@ where
             let metric = match query.scope {
                 Some(_) => longest?,
                 None => {
-                    let span =
-                        SpanUnixNanoSec::try_new(fsm.earliest_timestamp(), fsm.latest_timestamp())
-                            .ok()?;
-                    if !span.intersects(&query.window) {
+                    if !fsm.time_span().intersects(&query.window) {
                         return None;
                     }
                     longest.unwrap_or(0)

@@ -108,6 +108,7 @@ fn generate_entity(
             "latest_timestamp".to_owned(),
             "entity latest timestamp".to_owned(),
         ),
+        ("time_span".to_owned(), "entity time span".to_owned()),
         ("num_events".to_owned(), "entity event count".to_owned()),
         ("type_name".to_owned(), "entity type name".to_owned()),
         (

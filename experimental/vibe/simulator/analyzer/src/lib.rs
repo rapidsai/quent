@@ -1,9 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use quent_analyzer::{EntityHandle, entity::Id};
+use quent_analyzer::entity::Id;
 use quent_query_engine_ui::OperatorFilter;
-use quent_time::SpanNanoSec;
 use rustc_hash::FxHashSet as HashSet;
 
 mod data_flow;
@@ -26,10 +25,6 @@ pub use quent_query_engine_analyzer::QueryEngineModel;
 #[cfg(not(target_arch = "wasm32"))]
 pub use crate::viewer::Viewer;
 pub use crate::{task::Task, ui::SimulatorUiAnalyzer};
-
-fn entity_span(entity: &impl EntityHandle) -> Result<SpanNanoSec, quent_time::TimeError> {
-    SpanNanoSec::try_new(entity.earliest_timestamp(), entity.latest_timestamp())
-}
 
 fn operator_ids(filter: OperatorFilter) -> HashSet<Id<schema::Operator>> {
     filter.operator_ids.into_iter().map(Id::from).collect()

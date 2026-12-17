@@ -14,7 +14,7 @@ use tracing::debug;
 use uuid::Uuid;
 
 use crate::{
-    Task, entity_span,
+    Task,
     model::SimulatorModel,
     quantity,
     schema::{self, Simulator},
@@ -26,11 +26,12 @@ pub(super) fn build(model: &SimulatorModel, query_id: Uuid) -> Result<QueryBundl
     let query = model.lookup::<schema::Query>(query_id.into())?;
     // TODO(johanpel): Consider caching the query view for repeated requests.
     let view = model.query_view(query.id())?;
-    let epoch = query.earliest_timestamp();
-    let duration_s = to_secs(entity_span(query)?.duration());
+    let span = query.time_span();
+    let epoch = span.start();
+    let duration_s = to_secs(span.duration());
 
     debug!("converting query engine entities to their corresponding UI types");
-    let engine = engine_to_ui(model.engine_events()?)?;
+    let engine = engine_to_ui(model.engine_events()?);
     let query = query_to_ui(query)?;
     let workers = view
         .workers()

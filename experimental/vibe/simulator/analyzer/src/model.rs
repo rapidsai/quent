@@ -181,7 +181,7 @@ impl QueryEngineModel for SimulatorModel {
     }
 
     fn engine_span(&self) -> Result<SpanUnixNanoSec> {
-        Ok(crate::entity_span(&self.engine_events()?)?)
+        Ok(self.engine_events()?.time_span())
     }
 
     fn queries(&self) -> Result<impl Iterator<Item = Self::QueryId>> {

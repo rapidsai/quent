@@ -11,7 +11,8 @@ use quent_query_engine_ui::{
     self as query_engine_ui, DataFlowTimelineBinned, OperatorFilter, QueryBundle, QueryFilter,
 };
 use quent_time::{
-    TimeUnixNanoSec, Timestamp, span::SpanUnixNanoSec, to_secs_relative, try_to_secs_relative,
+    TimeUnixNanoSec, Timestamp, span::SpanUnixNanoSec, to_secs, to_secs_relative,
+    try_to_secs_relative,
 };
 use quent_ui::{
     fsm::{FiniteStateMachine, FsmResourceUsage, FsmTransition},
@@ -113,7 +114,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
     }
 
     fn engine(&self) -> Result<query_engine_ui::Engine> {
-        engine_to_ui(self.model.engine_events()?)
+        Ok(engine_to_ui(self.model.engine_events()?))
     }
 
     fn queries(&self) -> Result<Vec<query_engine_ui::Query>> {
@@ -213,18 +214,13 @@ fn engine_custom_attributes(configuration: &schema::EngineConfiguration) -> Vec<
 
 /// Returns the engine details for the UI, including a duration only if an
 /// exit event was recorded.
-pub(crate) fn engine_to_ui(engine: impl EngineEvents) -> Result<query_engine_ui::Engine> {
+pub(crate) fn engine_to_ui(engine: impl EngineEvents) -> query_engine_ui::Engine {
     let init = engine.init();
-    let start = engine.earliest_timestamp();
-    let duration_s = engine
-        .exit()
-        .is_some()
-        .then(|| try_to_secs_relative(engine.latest_timestamp(), start))
-        .transpose()?;
-    Ok(query_engine_ui::Engine {
+    let span = engine.time_span();
+    query_engine_ui::Engine {
         id: engine.id().uuid(),
-        start_time_unix_ns: Some(start),
-        duration_s,
+        start_time_unix_ns: Some(span.start()),
+        duration_s: engine.exit().map(|_| to_secs(span.duration())),
         instance_name: init.and_then(|event| event.instance_name().clone()),
         custom_attributes: init
             .map(|event| engine_custom_attributes(event.configuration()))
@@ -237,7 +233,7 @@ pub(crate) fn engine_to_ui(engine: impl EngineEvents) -> Result<query_engine_ui:
                 custom_attributes: implementation.custom_attributes.0.clone(),
             }
         }),
-    })
+    }
 }
 
 /// Returns the worker details for the UI, leaving the end time unset if

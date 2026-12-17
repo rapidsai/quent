@@ -154,6 +154,7 @@ fn rejects_reserved_event_names() {
         "id",
         "earliest_timestamp",
         "latest_timestamp",
+        "time_span",
         "num_events",
         "event_sequence",
         "event_index",

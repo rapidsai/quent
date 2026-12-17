@@ -30,8 +30,7 @@ use smallvec::SmallVec;
 use uuid::Uuid;
 
 use crate::{
-    Task, entity_span, error::SimulatorError, model::SimulatorModel, operator_ids,
-    operator_matches, schema,
+    Task, error::SimulatorError, model::SimulatorModel, operator_ids, operator_matches, schema,
 };
 
 struct BulkEntry<B> {
@@ -292,7 +291,7 @@ where
 
     let mut chunks = SmallVec::<[usize; 1]>::new();
     for task in model.tasks()? {
-        let task_span = entity_span(&task)?;
+        let task_span = task.time_span();
         if !task_span.intersects(&window) {
             continue;
         }
