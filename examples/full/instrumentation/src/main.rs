@@ -107,6 +107,7 @@ fn record() -> Result<Uuid, Box<dyn std::error::Error>> {
         Some(queue.as_entity_ref_with(QueueUsage { entries: 1 })),
     );
     queue_depth.observed(1)?;
+    log.warning("task waiting in queue")?;
     let task = task.computing(Some(thread.as_entity_ref_with(ThreadUsage)), None);
     queue_depth.observed(0)?;
     task.computing(

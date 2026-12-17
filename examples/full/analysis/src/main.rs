@@ -6,16 +6,17 @@
 use std::{env, path::Path};
 
 use quent_store::{
+    Timestamp,
     context::ContextSet,
     entity::EntityHandle,
     event::filesystem,
-    fsm::FsmHandle,
-    resource::{ResourceClaim, ResourceClaims},
+    fsm::{FsmHandle, TransitionHandle},
+    resource::{ResourceClaim, ResourceClaims, ResourceMarker},
 };
 
 use app::{
-    App, AppEntityId, AppStore, Cluster, MemoryPool, QueueDepth, StageEdge, Task, Worker,
-    WorkerLog, cluster::ClusterEvents, queue_depth::QueueDepthEvents, stage::StageEvents,
+    App, AppEntityId, AppStore, Cluster, MemoryPool, Queue, QueueDepth, StageEdge, Task, Thread,
+    Worker, WorkerLog, cluster::ClusterEvents, queue_depth::QueueDepthEvents, stage::StageEvents,
     stage_edge::StageEdgeEvents, walk_tree, worker::WorkerEvents, worker_log::WorkerLogEvents,
 };
 
@@ -77,6 +78,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         for event in log.info() {
             println!("INFO [{}] {}", event.timestamp(), event.message());
         }
+        for event in log.warning() {
+            println!("WARNING [{}] {}", event.timestamp(), event.message());
+        }
     }
 
     for queue_depth in store.entities::<QueueDepth>()? {
@@ -102,18 +106,32 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("Task {}", task.id().uuid());
         for state in task.states() {
             println!("  {}: {} ns", state.name(), state.span().duration());
-            for claim in ResourceClaims::<MemoryPool>::claims(state.opening_transition()) {
-                for value in claim.values() {
-                    println!(
-                        "    {} {} from {}",
-                        value.value,
-                        value.capacity,
-                        claim.resource_id().uuid()
-                    );
-                }
-            }
+            let transition = state.opening_transition();
+            print_claims::<Queue>(transition, "queue");
+            print_claims::<Thread>(transition, "thread");
+            print_claims::<MemoryPool>(transition, "memory pool");
+        }
+        if let Some(transition) = task.transitions().last().filter(TransitionHandle::is_final) {
+            println!(
+                "  {}: final transition at {}",
+                transition.name(),
+                transition.timestamp()
+            );
         }
     }
 
     Ok(())
+}
+
+fn print_claims<R: ResourceMarker>(transition: &impl ResourceClaims<R>, resource: &str) {
+    for claim in transition.claims() {
+        for value in claim.values() {
+            println!(
+                "    {resource} {}: {} {}",
+                claim.resource_id().uuid(),
+                value.value,
+                value.capacity
+            );
+        }
+    }
 }

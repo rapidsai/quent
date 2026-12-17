@@ -122,6 +122,7 @@ def record_example() -> UUID:
             },
         )
         queue_depth.observed(value=1)
+        log.warning(message="task waiting in queue")
         computing_task = queued_task.computing(
             use_thread={"target": active_thread, "data": {}},
             use_memory=None,

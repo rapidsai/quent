@@ -232,6 +232,7 @@ static int record_example(std::string &context_id) {
           },
   });
   depth.observed(quent::queue_depth::Observed{.value = 1});
+  log.warning(quent::worker_log::Warning{.message = "task waiting in queue"});
   auto computing = std::move(queued).computing(quent::task::Computing{
       .use_thread =
           quent::refs::ThreadUsageRef{
