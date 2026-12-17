@@ -32,6 +32,7 @@ quent-fsm = { path = "../../../crates/fsm" }
 quent-readme-instrumentation = { path = "../../../examples/readme/instrumentation" }
 quent-ref-target = { path = "../../../crates/ref-target" }
 quent-schema = { path = "../../../crates/schema" }
+quent-simple-instrumentation = { path = "../../../examples/simple/instrumentation" }
 quent-yaml = { path = "../../../crates/yaml" }
 quote = "1"
 syn = { version = "3.0.3", features = ["full", "parsing"] }
