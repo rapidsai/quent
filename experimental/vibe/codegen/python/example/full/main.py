@@ -76,8 +76,6 @@ def record_example() -> UUID:
 
         queue_depth = context.queue_depth_observer().handle()
         queue_depth.initialized(queue=queue)
-        queue_depth.observed(value=1)
-        queue_depth.observed(value=0)
 
         pipeline = context.pipeline_observer().handle()
         pipeline.created(worker=worker)
@@ -123,10 +121,12 @@ def record_example() -> UUID:
                 "data": {"entries": 1},
             },
         )
+        queue_depth.observed(value=1)
         computing_task = queued_task.computing(
             use_thread={"target": active_thread, "data": {}},
             use_memory=None,
         )
+        queue_depth.observed(value=0)
         computing_task = computing_task.computing(
             use_thread={"target": active_thread, "data": {}},
             use_memory={"target": memory, "data": {"bytes": 1024}},

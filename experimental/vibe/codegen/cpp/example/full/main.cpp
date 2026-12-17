@@ -169,8 +169,6 @@ static int record_example(std::string &context_id) {
 
   auto depth = context.queue_depth_observer()->handle();
   depth.initialized(quent::queue_depth::Initialized{.queue = queue.id()});
-  depth.observed(quent::queue_depth::Observed{.value = 1});
-  depth.observed(quent::queue_depth::Observed{.value = 0});
 
   auto pipeline = context.pipeline_observer()->handle();
   pipeline.created(quent::pipeline::Created{.worker = worker.id()});
@@ -223,26 +221,27 @@ static int record_example(std::string &context_id) {
           },
   });
 
-  context.task_observer()
-      ->handle()
-      .queued(quent::task::Queued{
-          .instance_name = "my_task_31415",
-          .index = 1,
-          .worker = worker.id(),
-          .use_queue =
-              quent::refs::QueueUsageRef{
-                  .target = queue.id(),
-                  .data = quent::records::QueueUsage{.entries = 1},
-              },
-      })
-      .computing(quent::task::Computing{
-          .use_thread =
-              quent::refs::ThreadUsageRef{
-                  .target = thread.id(),
-                  .data = quent::records::ThreadUsage{},
-              },
-          .use_memory = std::nullopt,
-      })
+  auto queued = context.task_observer()->handle().queued(quent::task::Queued{
+      .instance_name = "my_task_31415",
+      .index = 1,
+      .worker = worker.id(),
+      .use_queue =
+          quent::refs::QueueUsageRef{
+              .target = queue.id(),
+              .data = quent::records::QueueUsage{.entries = 1},
+          },
+  });
+  depth.observed(quent::queue_depth::Observed{.value = 1});
+  auto computing = std::move(queued).computing(quent::task::Computing{
+      .use_thread =
+          quent::refs::ThreadUsageRef{
+              .target = thread.id(),
+              .data = quent::records::ThreadUsage{},
+          },
+      .use_memory = std::nullopt,
+  });
+  depth.observed(quent::queue_depth::Observed{.value = 0});
+  std::move(computing)
       .computing(quent::task::Computing{
           .use_thread =
               quent::refs::ThreadUsageRef{

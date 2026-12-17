@@ -52,8 +52,6 @@ fn record() -> Result<Uuid, Box<dyn std::error::Error>> {
 
     let mut queue_depth = context.observer::<QueueDepth>().handle();
     queue_depth.initialized(queue.as_entity_ref())?;
-    queue_depth.observed(1)?;
-    queue_depth.observed(0)?;
 
     let mut pipeline = context.observer::<Pipeline>().handle();
     pipeline.created(worker.as_entity_ref())?;
@@ -102,21 +100,20 @@ fn record() -> Result<Uuid, Box<dyn std::error::Error>> {
     })?;
 
     // Queue and execute a task with typed resource usage claims.
-    context
-        .observer::<Task>()
-        .handle()
-        .queued(
-            "my_task_31415",
-            1,
-            worker.as_entity_ref(),
-            Some(queue.as_entity_ref_with(QueueUsage { entries: 1 })),
-        )
-        .computing(Some(thread.as_entity_ref_with(ThreadUsage)), None)
-        .computing(
-            Some(thread.as_entity_ref_with(ThreadUsage)),
-            Some(memory.as_entity_ref_with(MemoryPoolUsage { bytes: 1024 })),
-        )
-        .exit();
+    let task = context.observer::<Task>().handle().queued(
+        "my_task_31415",
+        1,
+        worker.as_entity_ref(),
+        Some(queue.as_entity_ref_with(QueueUsage { entries: 1 })),
+    );
+    queue_depth.observed(1)?;
+    let task = task.computing(Some(thread.as_entity_ref_with(ThreadUsage)), None);
+    queue_depth.observed(0)?;
+    task.computing(
+        Some(thread.as_entity_ref_with(ThreadUsage)),
+        Some(memory.as_entity_ref_with(MemoryPoolUsage { bytes: 1024 })),
+    )
+    .exit();
     thread.idle(worker.as_entity_ref()).exit();
 
     Ok(id)
