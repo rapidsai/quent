@@ -81,13 +81,7 @@ pub(crate) trait TimelineAnalyzer {
 
 impl<A: UiAnalyzer> TimelineAnalyzer for A {
     fn engine_span(&self) -> AnalyzerResult<quent_time::span::SpanUnixNanoSec> {
-        use quent_analyzer::EntityHandle;
-
-        let engine = self.query_engine_model().engine()?;
-        Ok(SpanNanoSec::try_new(
-            engine.earliest_timestamp(),
-            engine.latest_timestamp(),
-        )?)
+        self.query_engine_model().engine_span()
     }
 
     fn single_resource_timeline(

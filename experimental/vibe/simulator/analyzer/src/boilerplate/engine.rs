@@ -5,8 +5,6 @@ use crate::schema::engine::EngineEvents;
 
 use super::*;
 
-pub type Engine<'a> = &'a NativeEntity<schema::Engine>;
-
 pub(crate) fn engine_custom_attributes(
     configuration: &schema::EngineConfiguration,
 ) -> Vec<DynamicAttribute> {

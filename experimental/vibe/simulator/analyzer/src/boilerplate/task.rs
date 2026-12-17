@@ -67,6 +67,26 @@ impl<'a> Task<'a> {
     }
 }
 
+impl EntityHandle for Task<'_> {
+    type Entity = schema::Task;
+
+    fn id(&self) -> Id<Self::Entity> {
+        self.0.id()
+    }
+
+    fn earliest_timestamp(&self) -> TimeUnixNanoSec {
+        self.0.earliest_timestamp()
+    }
+
+    fn latest_timestamp(&self) -> TimeUnixNanoSec {
+        self.0.latest_timestamp()
+    }
+
+    fn num_events(&self) -> std::num::NonZeroUsize {
+        self.0.num_events()
+    }
+}
+
 impl std::ops::Deref for Task<'_> {
     type Target = NativeEntity<schema::Task>;
 

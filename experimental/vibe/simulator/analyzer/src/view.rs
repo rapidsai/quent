@@ -7,15 +7,17 @@ use rustc_hash::FxHashSet as HashSet;
 use uuid::Uuid;
 
 use crate::{
-    boilerplate::{Plan, Port, Task, Worker},
-    model::{OperatorView, SimulatorModel},
-    schema,
+    boilerplate::Task,
+    model::SimulatorModel,
+    schema::{
+        self, operator::OperatorEvents, plan::PlanEvents, port::PortEvents, worker::WorkerEvents,
+    },
 };
 
 /// A view of the simulator model filtered to a specific query.
 pub(crate) struct SimulatorModelQueryView<'a> {
     model: &'a SimulatorModel,
-    pub(crate) plan_tree: PlanTree<schema::Plan, schema::Worker>,
+    pub(crate) plan_tree: PlanTree<Id<schema::Plan>, Id<schema::Worker>>,
 }
 
 impl<'a> SimulatorModelQueryView<'a> {
@@ -29,19 +31,19 @@ impl<'a> SimulatorModelQueryView<'a> {
         })
     }
 
-    pub(crate) fn workers(&self) -> impl Iterator<Item = Worker<'a>> {
+    pub(crate) fn workers(&self) -> impl Iterator<Item = impl WorkerEvents> {
         let mut seen = HashSet::default();
         self.plan_tree
             .iter()
             .filter_map(|plan| plan.worker)
             .filter(move |id| seen.insert(*id))
-            .filter_map(|id| self.model.worker(id).ok())
+            .filter_map(|id| self.model.lookup(id).ok())
     }
 
-    pub(crate) fn plans(&self) -> impl Iterator<Item = Plan<'a>> {
+    pub(crate) fn plan_events(&self) -> impl Iterator<Item = impl PlanEvents> {
         self.plan_tree.iter().map(|plan| {
             self.model
-                .plan(plan.id)
+                .lookup(plan.id)
                 .expect("the plan tree was built from this immutable store")
         })
     }
@@ -56,20 +58,20 @@ impl<'a> SimulatorModelQueryView<'a> {
         })
     }
 
-    pub(crate) fn operators(&self) -> impl Iterator<Item = OperatorView<'a>> {
+    pub(crate) fn operator_events(&self) -> impl Iterator<Item = impl OperatorEvents> {
         self.operator_nodes().map(|operator| {
             self.model
-                .operator(operator.entity_id())
+                .lookup(operator.entity_id())
                 .expect("the reference tree was built from this immutable store")
         })
     }
 
-    pub(crate) fn ports(&self) -> impl Iterator<Item = Port<'a>> {
+    pub(crate) fn port_events(&self) -> impl Iterator<Item = impl PortEvents> {
         self.operator_nodes()
             .flat_map(|operator| operator.children::<schema::Port>())
             .map(|port| {
                 self.model
-                    .port(port.entity_id())
+                    .lookup(port.entity_id())
                     .expect("the reference tree was built from this immutable store")
             })
     }

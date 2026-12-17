@@ -1,14 +1,13 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use std::hash::Hash;
+use std::{fmt::Debug, hash::Hash};
 
-use quent_analyzer::entity::Id;
-use quent_events::EntityMarker;
 use quent_query_engine_ui as ui;
 use rustc_hash::FxHashMap as HashMap;
+use uuid::Uuid;
 
-use crate::{AnalyzerError, AnalyzerResult, PlanEntity};
+use crate::{AnalyzerError, AnalyzerResult, Plan, PlanParent};
 
 /// A tree of plans and their assigned workers.
 ///
@@ -25,98 +24,105 @@ use crate::{AnalyzerError, AnalyzerResult, PlanEntity};
 /// execute a plan, but the model is flexible enough to allow a `Worker`
 /// to locally "lower" the plan further.
 #[derive(Clone, Debug)]
-pub struct PlanTree<P: EntityMarker, W: EntityMarker> {
+pub struct PlanTree<PlanId, WorkerId> {
     /// The plan ID.
-    pub id: Id<P>,
+    pub id: PlanId,
     /// The ID of the `Worker` this plan is local to.
-    pub worker: Option<Id<W>>,
+    pub worker: Option<WorkerId>,
     /// The child plans. If this is an empty list, this is a leaf plan.
     pub children: Vec<Self>,
 }
 
-impl<P: EntityMarker, W: EntityMarker> PlanTree<P, W> {
-    fn build<H>(plan: &H, plans: &HashMap<Id<P>, H>) -> AnalyzerResult<Self>
+impl<PlanId, WorkerId> PlanTree<PlanId, WorkerId> {
+    fn attach_children(&mut self, children: &mut HashMap<PlanId, Vec<Self>>) -> AnalyzerResult<()>
     where
-        H: PlanEntity<Entity = P, Worker = W>,
-        P: PartialEq,
+        PlanId: Eq + Hash + Debug,
     {
-        let id = plan.id();
-        let children = plans
-            .values()
-            .filter(|child| child.parent_plan_id().as_ref() == Some(&id))
-            .map(|child| Self::build(child, plans))
-            .collect::<AnalyzerResult<Vec<_>>>()?;
-
-        let worker = plan.worker_id();
-        if children.is_empty() && worker.is_none() {
+        self.children = children.remove(&self.id).unwrap_or_default();
+        if self.children.is_empty() && self.worker.is_none() {
             return Err(AnalyzerError::Validation(format!(
-                "leaf plan {} must have a worker_id",
-                id.uuid()
+                "leaf plan {:?} must have a worker_id",
+                self.id
             )));
         }
-
-        Ok(Self {
-            id,
-            worker,
-            children,
-        })
+        for child in &mut self.children {
+            child.attach_children(children)?;
+        }
+        Ok(())
     }
 
     /// Builds the hierarchy rooted at the plan that belongs directly to the query.
-    pub fn try_new<H>(
-        plans: impl Iterator<Item = H>,
-        query_id: Id<H::Query>,
+    pub fn try_new<QueryId>(
+        plans: impl Iterator<Item = Plan<PlanId, QueryId, WorkerId>>,
+        query_id: QueryId,
     ) -> AnalyzerResult<Self>
     where
-        H: PlanEntity<Entity = P, Worker = W>,
-        H::Query: PartialEq,
-        P: Eq + Hash,
+        QueryId: PartialEq + Debug,
+        PlanId: Eq + Hash + Debug,
     {
-        let plans: HashMap<_, _> = plans.map(|plan| (plan.id(), plan)).collect();
-        let root_plans: Vec<_> = plans
-            .values()
-            .filter(|plan| plan.parent_query_id().as_ref() == Some(&query_id))
-            .collect();
+        let mut root_plans = Vec::new();
+        let mut children = HashMap::<_, Vec<Self>>::default();
+        for plan in plans {
+            let node = Self {
+                id: plan.id,
+                worker: plan.worker_id,
+                children: Vec::new(),
+            };
+            match plan.parent {
+                PlanParent::Query(id) if id == query_id => root_plans.push(node),
+                PlanParent::Query(_) => continue,
+                PlanParent::Plan(id) => children.entry(id).or_default().push(node),
+            }
+        }
 
         if root_plans.is_empty() {
             return Err(AnalyzerError::Validation(format!(
-                "no root plan found for query {}",
-                query_id.uuid()
+                "no root plan found for query {query_id:?}"
             )));
         }
 
         if root_plans.len() > 1 {
             return Err(AnalyzerError::Validation(format!(
-                "query {} has {} root plans (expected 1): {:?}",
-                query_id.uuid(),
+                "query {query_id:?} has {} root plans (expected 1): {:?}",
                 root_plans.len(),
-                root_plans.iter().map(|p| p.id().uuid()).collect::<Vec<_>>()
+                root_plans.iter().map(|p| &p.id).collect::<Vec<_>>()
             )));
         }
 
-        Self::build(root_plans[0], &plans)
+        let mut root = root_plans.remove(0);
+        root.attach_children(&mut children)?;
+        Ok(root)
     }
 
-    pub fn to_ui(&self) -> ui::PlanTree {
+    /// Converts the tree for the UI using a distinct UUID for each plan and worker.
+    pub fn to_ui(
+        &self,
+        plan_uuid: impl Fn(&PlanId) -> Uuid + Copy,
+        worker_uuid: impl Fn(&WorkerId) -> Uuid + Copy,
+    ) -> ui::PlanTree {
         ui::PlanTree {
-            id: self.id.uuid(),
-            worker: self.worker.as_ref().map(Id::uuid),
-            children: self.children.iter().map(|c| c.to_ui()).collect(),
+            id: plan_uuid(&self.id),
+            worker: self.worker.as_ref().map(worker_uuid),
+            children: self
+                .children
+                .iter()
+                .map(|c| c.to_ui(plan_uuid, worker_uuid))
+                .collect(),
         }
     }
 
     /// Return an iterator over [`PlanTree`] nodes in depth-first pre-order.
-    pub fn iter(&self) -> PlanTreeIter<'_, P, W> {
+    pub fn iter(&self) -> PlanTreeIter<'_, PlanId, WorkerId> {
         PlanTreeIter { stack: vec![self] }
     }
 }
 
-pub struct PlanTreeIter<'a, P: EntityMarker, W: EntityMarker> {
-    stack: Vec<&'a PlanTree<P, W>>,
+pub struct PlanTreeIter<'a, PlanId, WorkerId> {
+    stack: Vec<&'a PlanTree<PlanId, WorkerId>>,
 }
 
-impl<'a, P: EntityMarker, W: EntityMarker> Iterator for PlanTreeIter<'a, P, W> {
-    type Item = &'a PlanTree<P, W>;
+impl<'a, PlanId, WorkerId> Iterator for PlanTreeIter<'a, PlanId, WorkerId> {
+    type Item = &'a PlanTree<PlanId, WorkerId>;
     fn next(&mut self) -> Option<Self::Item> {
         let node = self.stack.pop()?;
         self.stack.extend(node.children.iter().rev());
@@ -126,152 +132,86 @@ impl<'a, P: EntityMarker, W: EntityMarker> Iterator for PlanTreeIter<'a, P, W> {
 
 #[cfg(test)]
 mod tests {
-    use std::num::NonZeroUsize;
-
-    use quent_analyzer::EntityHandle;
-    use quent_events::EventPayload;
-    use uuid::Uuid;
+    use quent_analyzer::entity::Id;
 
     use super::*;
-    use crate::PlanEntity;
 
-    struct TestPlan {
-        id: Uuid,
-        parent_query_id: Option<Uuid>,
-        parent_plan_id: Option<Uuid>,
-        worker_id: Option<Uuid>,
-    }
-
-    #[derive(Clone, Copy, PartialEq, Eq, Hash)]
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
     struct Marker<const ROLE: char>;
 
-    type Plan = Marker<'P'>;
-
-    impl<const ROLE: char> EntityMarker for Marker<ROLE> {
-        type Payload = PlanPayload;
+    #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+    enum PlanId {
+        Logical(Id<Marker<'L'>>),
+        Physical(Id<Marker<'P'>>),
     }
 
-    struct PlanPayload;
+    type TestPlan = Plan<PlanId, Id<Marker<'Q'>>, Id<Marker<'W'>>>;
 
-    impl EventPayload for PlanPayload {
-        const NAME: &'static str = "plan";
-    }
-
-    impl EntityHandle for TestPlan {
-        type Entity = Plan;
-
-        fn id(&self) -> Id<Plan> {
-            Id::new(self.id)
-        }
-
-        fn earliest_timestamp(&self) -> quent_time::TimeUnixNanoSec {
-            0
-        }
-
-        fn latest_timestamp(&self) -> quent_time::TimeUnixNanoSec {
-            0
-        }
-
-        fn num_events(&self) -> NonZeroUsize {
-            NonZeroUsize::MIN
-        }
-    }
-
-    impl PlanEntity for &TestPlan {
-        type Query = Marker<'Q'>;
-        type Worker = Marker<'W'>;
-        type Port = Marker<'E'>;
-
-        fn parent_query_id(&self) -> Option<Id<Self::Query>> {
-            self.parent_query_id.map(Id::new)
-        }
-
-        fn parent_plan_id(&self) -> Option<Id<Plan>> {
-            self.parent_plan_id.map(Id::new)
-        }
-
-        fn worker_id(&self) -> Option<Id<Self::Worker>> {
-            self.worker_id.map(Id::new)
-        }
-
-        fn edges(&self) -> impl Iterator<Item = (Id<Self::Port>, Id<Self::Port>)> + '_ {
-            std::iter::empty()
-        }
-    }
-
-    fn make_plan(
-        id: Uuid,
-        parent_query_id: Option<Uuid>,
-        parent_plan_id: Option<Uuid>,
-        worker_id: Option<Uuid>,
-    ) -> TestPlan {
-        TestPlan {
-            id,
-            parent_query_id,
-            parent_plan_id,
-            worker_id,
-        }
-    }
-
-    // Create a tree with a tunk of two plans, then split out into 3
-    // worker-local plans
+    /// Logical and physical plans with the same UUID remain distinct in the tree.
     #[test]
     fn try_new() {
-        let query_id = Uuid::now_v7();
-        let trunk_ids = [Uuid::now_v7(), Uuid::now_v7()];
-        let leaf_ids = [Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7()];
-        let worker_ids = [Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7()];
+        let query_id = Id::new(Uuid::now_v7());
+        let uuid = Uuid::now_v7();
+        let root = PlanId::Logical(uuid.into());
+        let derived = PlanId::Physical(uuid.into());
+        let leaf_ids = [(); 3].map(|_| PlanId::Physical(Id::new(Uuid::now_v7())));
+        let mut plans = vec![
+            TestPlan {
+                id: root,
+                parent: PlanParent::Query(query_id),
+                worker_id: None,
+            },
+            TestPlan {
+                id: derived,
+                parent: PlanParent::Plan(root),
+                worker_id: None,
+            },
+        ];
+        plans.extend(leaf_ids.map(|id| TestPlan {
+            id,
+            parent: PlanParent::Plan(derived),
+            worker_id: Some(Uuid::now_v7().into()),
+        }));
 
-        let mut plans = HashMap::default();
+        let tree = PlanTree::try_new(plans.into_iter(), query_id).unwrap();
 
-        plans.insert(
-            trunk_ids[0],
-            make_plan(trunk_ids[0], Some(query_id), None, None),
-        );
-        plans.insert(
-            trunk_ids[1],
-            make_plan(trunk_ids[1], None, Some(trunk_ids[0]), None),
-        );
-
-        for i in 0..3 {
-            plans.insert(
-                leaf_ids[i],
-                make_plan(leaf_ids[i], None, Some(trunk_ids[1]), Some(worker_ids[i])),
-            );
-        }
-
-        let tree = PlanTree::try_new(plans.values(), query_id.into()).unwrap();
-
-        assert_eq!(tree.id.uuid(), trunk_ids[0]);
+        assert_eq!(tree.id, root);
         assert_eq!(tree.children.len(), 1);
-        assert_eq!(tree.children[0].id.uuid(), trunk_ids[1]);
+        assert_eq!(tree.children[0].id, derived);
         assert_eq!(tree.children[0].children.len(), 3);
 
-        let tree_leaf_ids: Vec<Uuid> = tree.children[0]
-            .children
-            .iter()
-            .map(|c| c.id.uuid())
-            .collect();
+        let tree_leaf_ids: Vec<PlanId> = tree.children[0].children.iter().map(|c| c.id).collect();
         for leaf_id in &leaf_ids {
             assert!(tree_leaf_ids.contains(leaf_id));
         }
 
         for leaf in &tree.children[0].children {
             assert!(leaf.worker.is_some());
-            assert_eq!(leaf.children.len(), 0);
+            assert!(leaf.children.is_empty());
         }
+
+        let logical_uuid = Uuid::now_v7();
+        let ui = tree.to_ui(
+            |plan| match plan {
+                PlanId::Logical(_) => logical_uuid,
+                PlanId::Physical(id) => id.uuid(),
+            },
+            Id::uuid,
+        );
+        assert_eq!(ui.id, logical_uuid);
+        assert_eq!(ui.children[0].id, uuid);
     }
 
     // Leaf plans must have a worker id.
     #[test]
     fn try_new_leaf_no_worker() {
-        let query_id = Uuid::now_v7();
-        let plan_id = Uuid::now_v7();
-
-        let mut plans = HashMap::default();
-        plans.insert(plan_id, make_plan(plan_id, Some(query_id), None, None));
-
-        let result = PlanTree::try_new(plans.values(), query_id.into());
+        let query_id = Id::new(Uuid::now_v7());
+        let leaf = TestPlan {
+            id: PlanId::Logical(Id::new(Uuid::now_v7())),
+            parent: PlanParent::Query(query_id),
+            worker_id: None,
+        };
+        let result = PlanTree::try_new([leaf].into_iter(), query_id);
 
         assert!(matches!(result, Err(AnalyzerError::Validation(_))));
     }

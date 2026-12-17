@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 
-use quent_analyzer::EntityHandle;
+use quent_analyzer::{EntityHandle, entity::Id};
 use quent_events::EventModel;
 use quent_query_engine_analyzer::{AnalyzerError, AnalyzerResult, QueryEngineModel};
 use quent_query_engine_ui::{QueryBundle, QueryEntities};
@@ -16,33 +16,42 @@ use uuid::Uuid;
 use crate::boilerplate::{
     engine_to_ui, operator_to_ui, plan_to_ui, port_to_ui, query_to_ui, worker_to_ui,
 };
-use crate::{Task, entity_span, model::SimulatorModel, quantity, schema::Simulator};
+use crate::{
+    Task, entity_span,
+    model::SimulatorModel,
+    quantity,
+    schema::{self, Simulator},
+};
 
 pub(super) fn build(model: &SimulatorModel, query_id: Uuid) -> AnalyzerResult<QueryBundle> {
     debug!("building a view of the selected query");
-    let query = model.query(query_id.into())?;
+    let query = model.lookup::<schema::Query>(query_id.into())?;
     // TODO(johanpel): Consider caching the query view for repeated requests.
     let view = model.query_view(query.id())?;
     let epoch = query.earliest_timestamp();
     let duration_s = to_secs(entity_span(query)?.duration());
 
     debug!("converting query engine entities to their corresponding UI types");
-    let engine = engine_to_ui(model.engine()?)?;
+    let engine = engine_to_ui(model.engine_events()?)?;
     let query = query_to_ui(query)?;
     let workers = view
         .workers()
         .map(|worker| (worker.id().uuid(), worker_to_ui(worker)))
         .collect();
     let plans = view
-        .plans()
+        .plan_events()
         .map(|plan| (plan.id().uuid(), plan_to_ui(&plan)))
         .collect();
     let operators = view
-        .operators()
-        .map(|operator| (operator.id().uuid(), operator_to_ui(&operator, epoch)))
+        .operator_events()
+        .map(|operator| {
+            let id = operator.id();
+            let span = model.operator_active_span(id);
+            (id.uuid(), operator_to_ui(&operator, span, epoch))
+        })
         .collect::<HashMap<_, _>>();
     let ports = view
-        .ports()
+        .port_events()
         .map(|port| (port.id().uuid(), port_to_ui(&port)))
         .collect();
     let unique_operator_names = operators
@@ -143,7 +152,7 @@ pub(super) fn build(model: &SimulatorModel, query_id: Uuid) -> AnalyzerResult<Qu
     Ok(QueryBundle {
         query_id,
         entities,
-        plan_tree: view.plan_tree.to_ui(),
+        plan_tree: view.plan_tree.to_ui(Id::uuid, Id::uuid),
         resource_tree,
         unique_operator_names,
         quantity_specs: quantity::specs(),

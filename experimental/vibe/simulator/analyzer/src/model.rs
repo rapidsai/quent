@@ -7,22 +7,26 @@ use indexmap::IndexMap;
 use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 
 use crate::schema::{
-    self, SimulatorEntityId, SimulatorStore, gpu::GpuEvents, gpu_memory::GpuMemoryEvents,
-    host_memory::HostMemoryEvents, network::NetworkEvents, network_channel::NetworkChannelEvents,
-    pcie_channel::PcieChannelEvents, storage::StorageEvents, storage_channel::StorageChannelEvents,
-    task_executor::TaskExecutorEvents, task_executor_thread::TaskExecutorThreadEvents,
+    self, SimulatorEntityId, SimulatorStore, engine::EngineEvents, gpu::GpuEvents,
+    gpu_memory::GpuMemoryEvents, host_memory::HostMemoryEvents, network::NetworkEvents,
+    network_channel::NetworkChannelEvents, pcie_channel::PcieChannelEvents, storage::StorageEvents,
+    storage_channel::StorageChannelEvents, task_executor::TaskExecutorEvents,
+    task_executor_thread::TaskExecutorThreadEvents,
 };
-use quent_analyzer::entity::{EntityStore, Id, native::NativeEntity};
+use quent_analyzer::entity::{EntityHandle, EntityStore, Id};
+use quent_analyzer::fsm::FsmHandle;
 use quent_analyzer::ref_tree::RefTreeIndex;
 use quent_events::{EntityMarker, EventModel, EventPayload};
-use quent_query_engine_analyzer::{AnalyzerError, AnalyzerResult, QueryEngineModel};
+use quent_query_engine_analyzer::{
+    AnalyzerError, AnalyzerResult, Edge, Operator, Plan, Port, QueryEngineModel,
+};
 use quent_query_engine_ui::EntityRef;
 use quent_resource::{
     Resource,
     analysis::{CapacityDecl, ResourceMarker},
 };
 use quent_schema::DataType;
-use quent_time::span::SpanUnixNanoSec;
+use quent_time::{TimeUnixNanoSec, span::SpanUnixNanoSec};
 use quent_ui::{
     entities::request::EntityScope,
     fsm::FsmTypeSelection,
@@ -30,12 +34,20 @@ use quent_ui::{
 };
 use uuid::Uuid;
 
-pub use crate::boilerplate::{Engine, Operator, Plan, Port, Query, Worker};
-
 use crate::{
-    boilerplate::{Task, validate_fsm},
+    boilerplate::{self, Task},
     view::SimulatorModelQueryView,
 };
+
+fn validate_fsm(fsm: &impl FsmHandle) -> AnalyzerResult<()> {
+    if !fsm.is_valid() {
+        let id = fsm.id().uuid();
+        return Err(AnalyzerError::Validation(format!(
+            "FSM {id} has an invalid or incomplete transition sequence",
+        )));
+    }
+    Ok(())
+}
 
 fn resource<E: ResourceMarker>() -> (&'static str, &'static [CapacityDecl]) {
     (E::Payload::NAME, E::CAPACITIES)
@@ -144,8 +156,6 @@ fn ui_entity_ref(entity: SimulatorEntityId) -> EntityRef {
     }
 }
 
-pub(crate) type OperatorView<'a> = Operator<&'a NativeEntity<schema::Operator>>;
-
 /// A model of the simulator engine.
 pub struct SimulatorModel {
     engine_id: Id<schema::Engine>,
@@ -158,50 +168,35 @@ pub struct SimulatorModel {
     pub(crate) resource_group_types: HashMap<String, ResourceGroupTypeDecl>,
 }
 
-#[expect(
-    refining_impl_trait,
-    reason = "Simulator callers need the generated event accessors on the concrete handles."
-)]
 impl QueryEngineModel for SimulatorModel {
-    type Query = schema::Query;
-    type Worker = schema::Worker;
-    type Plan = schema::Plan;
-    type Operator = schema::Operator;
-    type Port = schema::Port;
+    type EngineId = Id<schema::Engine>;
+    type QueryId = Id<schema::Query>;
+    type WorkerId = Id<schema::Worker>;
+    type PlanId = Id<schema::Plan>;
+    type OperatorId = Id<schema::Operator>;
+    type PortId = Id<schema::Port>;
 
-    fn engine(&self) -> AnalyzerResult<Engine<'_>> {
-        self.lookup(self.engine_id)
+    fn engine(&self) -> Self::EngineId {
+        self.engine_id
     }
 
-    fn queries(&self) -> AnalyzerResult<impl Iterator<Item = Query<'_>>> {
-        Ok(self.store.entities::<schema::Query>()?)
+    fn engine_span(&self) -> AnalyzerResult<SpanUnixNanoSec> {
+        Ok(crate::entity_span(&self.engine_events()?)?)
     }
 
-    fn query(&self, query_id: Id<schema::Query>) -> AnalyzerResult<Query<'_>> {
-        self.lookup(query_id)
+    fn queries(&self) -> AnalyzerResult<impl Iterator<Item = Self::QueryId>> {
+        Ok(self.store.entity_ids::<schema::Query>()?)
     }
 
-    fn worker(&self, worker_id: Id<schema::Worker>) -> AnalyzerResult<Worker<'_>> {
-        self.lookup(worker_id)
-    }
-
-    fn plan(&self, plan_id: Id<schema::Plan>) -> AnalyzerResult<Plan<'_>> {
-        self.lookup(plan_id).map(Plan::from)
-    }
-
-    fn operator(&self, operator_id: Id<schema::Operator>) -> AnalyzerResult<OperatorView<'_>> {
-        let span = self.operator_spans.get(&operator_id).copied();
-        Ok(Operator::new(self.lookup(operator_id)?, span))
-    }
-
-    fn port(&self, port_id: Id<schema::Port>) -> AnalyzerResult<Port<'_>> {
-        self.lookup(port_id).map(Port::from)
+    fn query_epoch(&self, query_id: Self::QueryId) -> AnalyzerResult<TimeUnixNanoSec> {
+        Ok(self.lookup(query_id)?.earliest_timestamp())
     }
 
     fn query_plans(
         &self,
-        query_id: Id<schema::Query>,
-    ) -> AnalyzerResult<impl Iterator<Item = Plan<'_>>> {
+        query_id: Self::QueryId,
+    ) -> AnalyzerResult<impl Iterator<Item = Plan<Self::PlanId, Self::QueryId, Self::WorkerId>>>
+    {
         let query = self
             .ref_tree
             .ref_tree(query_id)
@@ -210,6 +205,35 @@ impl QueryEngineModel for SimulatorModel {
             self.plan(plan.entity_id())
                 .expect("the reference tree was built from this immutable store")
         }))
+    }
+
+    fn plan(
+        &self,
+        plan_id: Self::PlanId,
+    ) -> AnalyzerResult<Plan<Self::PlanId, Self::QueryId, Self::WorkerId>> {
+        Ok(boilerplate::plan(self.lookup(plan_id)?))
+    }
+
+    fn plan_edges(
+        &self,
+        id: Self::PlanId,
+    ) -> AnalyzerResult<impl Iterator<Item = Edge<Self::PortId>>> {
+        Ok(boilerplate::plan_edges(self.lookup(id)?))
+    }
+
+    fn operator(
+        &self,
+        operator_id: Self::OperatorId,
+    ) -> AnalyzerResult<Operator<'_, Self::OperatorId, Self::PlanId>> {
+        Ok(boilerplate::operator(self.lookup(operator_id)?))
+    }
+
+    fn operator_active_span(&self, id: Self::OperatorId) -> Option<SpanUnixNanoSec> {
+        self.operator_spans.get(&id).copied()
+    }
+
+    fn port(&self, port_id: Self::PortId) -> AnalyzerResult<Port<Self::PortId, Self::OperatorId>> {
+        Ok(boilerplate::port(self.lookup(port_id)?))
     }
 }
 
@@ -229,13 +253,20 @@ macro_rules! instance_name {
 impl SimulatorModel {
     /// Returns a stored handle or [`AnalyzerError::InvalidId`] if `id` does
     /// not identify an entity of type `E`.
-    fn lookup<E>(&self, id: Id<E>) -> AnalyzerResult<<SimulatorStore as EntityStore<E>>::Handle<'_>>
+    pub(crate) fn lookup<E>(
+        &self,
+        id: Id<E>,
+    ) -> AnalyzerResult<<SimulatorStore as EntityStore<E>>::Handle<'_>>
     where
         E: EntityMarker,
         SimulatorStore: EntityStore<E, Error = quent_analyzer::Error>,
     {
         let uuid = id.uuid();
         self.store.entity(id)?.ok_or(AnalyzerError::InvalidId(uuid))
+    }
+
+    pub(crate) fn engine_events(&self) -> AnalyzerResult<impl EngineEvents> {
+        self.lookup(self.engine_id)
     }
 
     pub(crate) fn tasks(&self) -> AnalyzerResult<impl Iterator<Item = Task<'_>>> {

@@ -46,6 +46,7 @@ fn entity_span(entity: &impl EntityHandle) -> Result<SpanNanoSec, quent_time::Ti
 
 impl UiAnalyzer for SimulatorUiAnalyzer {
     type Event = SimulatorEvent;
+    type Model = SimulatorModel;
 
     fn extract_engine(
         engine_id: Uuid,
@@ -117,18 +118,22 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
     }
 
     fn engine(&self) -> AnalyzerResult<quent_query_engine_ui::Engine> {
-        engine_to_ui(self.model.engine()?)
+        engine_to_ui(self.model.engine_events()?)
     }
 
     fn queries(&self) -> AnalyzerResult<Vec<quent_query_engine_ui::Query>> {
-        self.model.queries()?.map(query_to_ui).collect()
+        self.model
+            .store
+            .entities::<schema::Query>()?
+            .map(query_to_ui)
+            .collect()
     }
 
     fn query_bundle(&self, query_id: Uuid) -> AnalyzerResult<QueryBundle> {
         query_bundle::build(&self.model, query_id)
     }
 
-    fn query_engine_model(&self) -> &impl QueryEngineModel {
+    fn query_engine_model(&self) -> &Self::Model {
         &self.model
     }
 

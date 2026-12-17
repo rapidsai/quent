@@ -5,8 +5,6 @@ use crate::schema::worker::WorkerEvents;
 
 use super::*;
 
-pub type Worker<'a> = &'a NativeEntity<schema::Worker>;
-
 /// Returns the worker details for the UI, leaving the end time unset if
 /// no exit event was recorded.
 pub(crate) fn worker_to_ui(worker: impl WorkerEvents) -> query_engine_ui::Worker {

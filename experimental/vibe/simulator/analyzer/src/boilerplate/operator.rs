@@ -5,70 +5,46 @@ use crate::{quantity, schema::operator::OperatorEvents};
 
 use super::*;
 
-#[derive(Clone, Copy, Debug)]
-pub struct Operator<H> {
-    events: H,
-    active_span: Option<SpanUnixNanoSec>,
-}
-
-impl<H> Operator<H> {
-    pub(crate) fn new(events: H, active_span: Option<SpanUnixNanoSec>) -> Self {
-        Self {
-            events,
-            active_span,
-        }
-    }
-}
-
-impl<H> Deref for Operator<H> {
-    type Target = H;
-
-    fn deref(&self) -> &Self::Target {
-        &self.events
-    }
-}
-
-impl<H: OperatorEvents> OperatorEntity for Operator<H> {
-    type Plan = schema::Plan;
-
-    fn plan_id(&self) -> Option<Id<schema::Plan>> {
-        self.declaration().map(|event| event.plan_id().into())
-    }
-
-    fn parent_operator_ids(&self) -> impl ExactSizeIterator<Item = Id<schema::Operator>> + '_ {
-        self.declaration()
+pub(crate) fn operator(
+    events: &impl OperatorEvents,
+) -> domain::Operator<'_, Id<schema::Operator>, Id<schema::Plan>> {
+    let declaration = events.declaration();
+    domain::Operator {
+        id: events.id(),
+        plan_id: declaration.map(|event| event.plan_id().into()),
+        parent_operator_ids: declaration
             .map(|event| event.parent_operator_ids().as_slice())
             .unwrap_or_default()
             .iter()
             .map(Id::from)
-    }
-
-    fn active_span(&self) -> Option<SpanUnixNanoSec> {
-        self.active_span
-    }
-
-    fn operator_type_name(&self) -> Option<&str> {
-        self.declaration().map(|event| event.type_name().as_str())
+            .collect(),
+        operator_type_name: declaration.map(|event| event.type_name().as_str()),
     }
 }
 
 /// Returns the operator details with activity times relative to `epoch`.
 /// Statistics retain their recorded order, including repeated names.
 pub(crate) fn operator_to_ui(
-    operator: &Operator<impl OperatorEvents>,
+    events: &impl OperatorEvents,
+    active_span: Option<SpanUnixNanoSec>,
     epoch: TimeUnixNanoSec,
 ) -> query_engine_ui::Operator {
-    let declaration = operator.declaration();
+    let operator = operator(events);
+    let declaration = events.declaration();
     query_engine_ui::Operator {
-        id: operator.id().uuid(),
-        plan_id: operator.plan_id().map(|id| id.uuid()),
-        parent_operator_ids: operator.parent_operator_ids().map(|id| id.uuid()).collect(),
+        id: operator.id.uuid(),
+        plan_id: operator.plan_id.map(|id| id.uuid()),
+        parent_operator_ids: operator
+            .parent_operator_ids
+            .into_iter()
+            .map(|id| id.uuid())
+            .collect(),
         instance_name: declaration.map(|event| event.instance_name().clone()),
-        operator_type_name: declaration.map(|event| event.type_name().clone()),
+        operator_type_name: operator.operator_type_name.map(str::to_owned),
         custom_attributes: declaration
             .map(|event| event.custom_attributes().0.clone())
             .unwrap_or_default(),
-        statistics: operator
+        statistics: events
             .statistics()
             .map(|event| query_engine_ui::OperatorStatistics {
                 custom_statistics: event
@@ -77,9 +53,7 @@ pub(crate) fn operator_to_ui(
                     .map(quantity::operator_statistic)
                     .collect(),
             }),
-        active_span: operator
-            .active_span
-            .and_then(|span| span.try_to_secs_relative(epoch).ok()),
+        active_span: active_span.and_then(|span| span.try_to_secs_relative(epoch).ok()),
     }
 }
 
@@ -112,8 +86,8 @@ mod tests {
             },
         )])
         .unwrap();
-        let operator = Operator::new(events.entity(Uuid::from_u128(1)).unwrap().unwrap(), None);
-        let ui = operator_to_ui(&operator, TimeUnixNanoSec::default());
+        let operator = events.entity(Uuid::from_u128(1)).unwrap().unwrap();
+        let ui = operator_to_ui(operator, None, TimeUnixNanoSec::default());
         let statistics = ui.statistics.unwrap().custom_statistics;
         assert_eq!(
             statistics

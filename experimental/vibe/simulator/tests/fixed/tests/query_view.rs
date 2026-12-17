@@ -3,15 +3,12 @@
 
 use std::collections::HashSet;
 
-use quent_analyzer::{
-    EntityHandle,
-    event::{CombinedEventLoader, filesystem::Loader},
-};
+use quent_analyzer::event::{CombinedEventLoader, filesystem::Loader};
 use quent_dynamic_attributes::DynamicValue;
 use quent_events::{Event, EventModel, Schema};
 use quent_instrumentation::{ExporterOptions, FileSystemExporterOptions, FileSystemFormat};
 use quent_query_engine_analyzer::{
-    AnalyzerError, OperatorEntity, PlanEntity, PortEntity, QueryEngineModel,
+    AnalyzerError, QueryEngineModel,
     ui::{QuentViewer, UiAnalyzer},
 };
 use quent_query_engine_ui::{OperatorFilter, QueryFilter};
@@ -79,13 +76,52 @@ fn follows_port_to_worker() {
     let port = model
         .port(fixed::PORT_PHYS_SCAN_FILTER_W0_OUT.into())
         .unwrap();
-    let operator = model.operator(port.operator_id().unwrap()).unwrap();
-    let plan = model.plan(operator.plan_id().unwrap()).unwrap();
-    let worker = model.worker(plan.worker_id().unwrap()).unwrap();
+    let operator = model.operator(port.operator_id.unwrap()).unwrap();
+    let plan = model.plan(operator.plan_id.unwrap()).unwrap();
 
-    assert_eq!(operator.id().uuid(), fixed::PHYS_SCAN_FILTER_W0);
-    assert_eq!(plan.id().uuid(), fixed::PHYSICAL_PLAN_W0);
-    assert_eq!(worker.id().uuid(), fixed::WORKER_0);
+    assert_eq!(operator.id.uuid(), fixed::PHYS_SCAN_FILTER_W0);
+    assert_eq!(operator.operator_type_name, Some("ScanFilter"));
+    assert_eq!(
+        operator
+            .parent_operator_ids
+            .iter()
+            .map(|id| id.uuid())
+            .collect::<Vec<_>>(),
+        [fixed::LOG_SCAN, fixed::LOG_FILTER]
+    );
+    assert_eq!(plan.id.uuid(), fixed::PHYSICAL_PLAN_W0);
+    assert_eq!(plan.worker_id.unwrap().uuid(), fixed::WORKER_0);
+    assert!(model.plan_edges(plan.id).unwrap().any(|edge| {
+        edge.source.uuid() == port.id.uuid()
+            && edge.target.uuid() == fixed::PORT_PHYS_PARTIAL_AGG_W0_IN
+    }));
+}
+
+/// The model reports absolute operator activity and the UI shows it relative to the query.
+#[test]
+fn operator_activity_is_relative_to_the_query_in_the_ui() {
+    let output = tempfile::tempdir().unwrap();
+    let analyzer = fixed_analyzer(&output, simulator_context(&output));
+    let model = analyzer.query_engine_model();
+    assert_eq!(model.engine().uuid(), fixed::ENGINE);
+    let engine_span = model.engine_span().unwrap();
+    assert_eq!((engine_span.start(), engine_span.end()), (0, 7_000_000_000));
+    let mut queries = model.queries().unwrap();
+    let query_id = queries.next().unwrap();
+    assert_eq!(query_id.uuid(), fixed::QUERY);
+    assert!(queries.next().is_none());
+    assert_eq!(model.query_epoch(query_id).unwrap(), 1_000_000_000);
+
+    let scan = fixed::PHYS_SCAN_FILTER_W0;
+    let span = model.operator_active_span(scan.into()).unwrap();
+    assert_eq!((span.start(), span.end()), (2_000_000_000, 3_000_000_000));
+    assert!(model.operator_active_span(fixed::LOG_SCAN.into()).is_none());
+
+    let bundle = analyzer.query_bundle(fixed::QUERY).unwrap();
+    let operators = &bundle.entities.operators;
+    let span = operators[&scan].active_span.unwrap();
+    assert_eq!((span.start(), span.end()), (1.0, 2.0));
+    assert!(operators[&fixed::LOG_SCAN].active_span.is_none());
 }
 
 /// A single timeline respects the time window, operator filter and state grouping.
@@ -337,7 +373,7 @@ fn builds_each_query_view_when_queries_share_resources() {
             .query_engine_model()
             .query_plans(query_id.into())
             .unwrap();
-        let plan_ids = plans.map(|plan| plan.id().uuid()).collect::<Vec<_>>();
+        let plan_ids = plans.map(|plan| plan.id.uuid()).collect::<Vec<_>>();
         // Each query has one logical plan and one physical plan for the shared worker.
         assert_eq!(plan_ids.len(), 2);
         assert!(plan_ids.iter().all(|&id| seen_plans.insert(id)));

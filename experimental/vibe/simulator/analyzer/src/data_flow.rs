@@ -3,8 +3,8 @@
 
 use std::collections::HashMap as StdHashMap;
 
-use quent_analyzer::{EntityHandle, entity::Id};
-use quent_query_engine_analyzer::{AnalyzerResult, OperatorEntity, QueryEngineModel};
+use quent_analyzer::entity::Id;
+use quent_query_engine_analyzer::{AnalyzerResult, QueryEngineModel};
 use quent_query_engine_ui::{DataFlowTimelineBinned, QueryFilter};
 use quent_resource::analysis::categorical::{CategoricalKey, CategoricalTimelineBuilder};
 use quent_ui::{
@@ -51,13 +51,12 @@ pub(super) fn build(
 
     let query_view = model.query_view(query_id)?;
     let operator_series: HashMap<_, _> = query_view
-        .operators()
-        .map(|operator| {
-            let id = operator.id();
-            let parent_operator_ids = operator.parent_operator_ids();
-            let mut series = Vec::with_capacity(1 + parent_operator_ids.len());
+        .operator_events()
+        .map(|events| {
+            let operator = crate::boilerplate::operator(&events);
+            let id = operator.id;
+            let mut series = operator.parent_operator_ids;
             series.push(id);
-            series.extend(parent_operator_ids);
             series.sort_unstable_by_key(Id::uuid);
             series.dedup();
             (id, series)

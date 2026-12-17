@@ -21,10 +21,8 @@
 //! [`QueryEngineModel`] directly without having to implement the
 //! data conversions required by [`ui::UiAnalyzer`].
 
-use std::hash::Hash;
+use std::{fmt::Debug, hash::Hash};
 
-use quent_analyzer::{EntityHandle, entity::Id};
-use quent_events::EntityMarker;
 use quent_time::{TimeUnixNanoSec, span::SpanUnixNanoSec};
 
 mod error;
@@ -38,144 +36,94 @@ pub mod plan_tree;
 pub mod entities;
 pub mod ui;
 
-/// A plan describing how a query can be executed.
-///
-/// A plan may be derived from another plan, for example when an engine
-/// turns a logical plan into one or more physical plans.
-pub trait PlanEntity: EntityHandle {
-    type Query: EntityMarker;
-    type Worker: EntityMarker;
-    type Port: EntityMarker;
+/// A query's root plan or a plan derived from another plan.
+#[derive(Debug)]
+pub struct Plan<PlanId, QueryId, WorkerId> {
+    pub id: PlanId,
+    pub parent: PlanParent<QueryId, PlanId>,
+    /// The worker that executes this plan directly, if any.
+    pub worker_id: Option<WorkerId>,
+}
 
-    /// Returns the query ID for a root plan, or `None` for a derived plan.
-    fn parent_query_id(&self) -> Option<Id<Self::Query>>;
-
-    /// Returns the ID of the plan this plan was derived from, if any.
-    fn parent_plan_id(&self) -> Option<Id<Self::Entity>>;
-
-    /// Returns the worker ID if a worker executes this plan directly.
-    fn worker_id(&self) -> Option<Id<Self::Worker>>;
-
-    /// Returns each data flow edge as a pair of source and target port IDs.
-    fn edges(&self) -> impl Iterator<Item = (Id<Self::Port>, Id<Self::Port>)> + '_;
+/// A root plan belongs to a query. A derived plan belongs to its parent plan.
+#[derive(Debug)]
+pub enum PlanParent<QueryId, PlanId> {
+    Query(QueryId),
+    Plan(PlanId),
 }
 
 /// An operation within a query plan, such as a scan, filter or join.
-///
-/// An operator may be derived from one or more operators in a parent
-/// plan, allowing its origin to be traced across planning stages.
-pub trait OperatorEntity: EntityHandle {
-    type Plan: EntityMarker;
-
-    /// Returns the ID of the plan containing this operator, if known.
-    fn plan_id(&self) -> Option<Id<Self::Plan>>;
-
-    /// Returns the IDs of the operators in the parent plan from which this
-    /// operator was derived.
-    fn parent_operator_ids(&self) -> impl ExactSizeIterator<Item = Id<Self::Entity>> + '_;
-
-    /// Returns the time span covering the operator's activity, if known.
-    /// This span includes any idle time between periods of activity.
-    fn active_span(&self) -> Option<SpanUnixNanoSec>;
-
-    /// Returns the kind of operation, such as a scan or join, if known.
-    fn operator_type_name(&self) -> Option<&str>;
+#[derive(Debug)]
+pub struct Operator<'a, OperatorId, PlanId> {
+    pub id: OperatorId,
+    pub plan_id: Option<PlanId>,
+    /// Operators in the parent plan from which this operator was derived.
+    pub parent_operator_ids: Vec<OperatorId>,
+    pub operator_type_name: Option<&'a str>,
 }
 
 /// An input or output of an operator.
-///
-/// Connections between ports describe the flow of data between
-/// operators in a plan.
-pub trait PortEntity: EntityHandle {
-    type Operator: EntityMarker;
-
-    /// Returns the ID of the operator that owns this input or output, if known.
-    fn operator_id(&self) -> Option<Id<Self::Operator>>;
+#[derive(Debug)]
+pub struct Port<PortId, OperatorId> {
+    pub id: PortId,
+    pub operator_id: Option<OperatorId>,
 }
 
-/// Represents the concepts common to query engines and their relationships.
+/// A directed connection between two ports in a plan.
+#[derive(Debug)]
+pub struct Edge<PortId> {
+    pub source: PortId,
+    pub target: PortId,
+}
+
+/// Describes the relationships between queries, plans, operators, ports and workers.
 ///
-/// Implementers associate application-specific entities with the roles
-/// they fulfill in the query engine domain model.
+/// Each engine maps its recorded events to these relationships so that the
+/// same analysis can run on different engines. For example, [`Self::plan_tree`]
+/// builds a hierarchy of plans from [`Self::query_plans`].
 ///
-/// For example, an analysis can traverse the plans of a query and
-/// inspect how operators were derived from those in earlier plans,
-/// independently of how the engine recorded these events.
+/// Other analyses could use these relationships to answer questions like these.
+///
+/// - Which logical operators gave rise to a physical operator?
+/// - How does data flow between operators through their ports?
+/// - Which workers executed each part of a query?
+/// - How did different engines plan and execute the same query?
+///
+/// Each engine chooses how to identify its entities.
+/// A single plan type can use `Id<Plan>`. An engine with separate logical
+/// and physical plan types can use an enum holding `Id<LogicalPlan>` or
+/// `Id<PhysicalPlan>` so each lookup identifies the right store.
 ///
 /// Looking up a single entity by ID returns [`AnalyzerError::InvalidId`] if
 /// the model has no entity of the requested type with that ID.
 pub trait QueryEngineModel {
-    type Query: EntityMarker + Copy + PartialEq;
-    type Worker: EntityMarker;
-    type Plan: EntityMarker + Eq + Hash;
-    type Operator: EntityMarker;
-    type Port: EntityMarker;
+    type EngineId;
+    type QueryId: Copy + PartialEq + Debug;
+    // TODO(johanpel): Remove workers from the query engine domain model.
+    type WorkerId;
+    type PlanId: Eq + Hash + Debug;
+    type OperatorId;
+    type PortId;
 
-    /// Returns the engine that ran the queries in this model.
-    fn engine(&self) -> AnalyzerResult<impl EntityHandle>;
+    /// Identifies the engine that ran the queries in this model.
+    fn engine(&self) -> Self::EngineId;
 
-    /// Returns all recorded queries in unspecified order.
-    fn queries(
-        &self,
-    ) -> AnalyzerResult<impl Iterator<Item = impl EntityHandle<Entity = Self::Query>>>;
+    /// Returns the span from the engine's first recorded event to its last.
+    fn engine_span(&self) -> AnalyzerResult<SpanUnixNanoSec>;
 
-    /// Returns a query by ID. Use [`Self::query_plans`] to find its plans.
-    fn query(&self, id: Id<Self::Query>)
-    -> AnalyzerResult<impl EntityHandle<Entity = Self::Query>>;
+    /// Returns the IDs of all recorded queries in unspecified order.
+    fn queries(&self) -> AnalyzerResult<impl Iterator<Item = Self::QueryId>>;
 
-    /// Looks up a worker by ID, such as one from [`PlanEntity::worker_id`].
-    fn worker(
-        &self,
-        id: Id<Self::Worker>,
-    ) -> AnalyzerResult<impl EntityHandle<Entity = Self::Worker>>;
-
-    /// Looks up a plan by ID, such as one from [`OperatorEntity::plan_id`].
-    fn plan(
-        &self,
-        id: Id<Self::Plan>,
-    ) -> AnalyzerResult<
-        impl PlanEntity<
-            Entity = Self::Plan,
-            Query = Self::Query,
-            Worker = Self::Worker,
-            Port = Self::Port,
-        >,
-    >;
-
-    /// Looks up an operator by ID, such as one from [`PortEntity::operator_id`].
-    fn operator(
-        &self,
-        id: Id<Self::Operator>,
-    ) -> AnalyzerResult<impl OperatorEntity<Entity = Self::Operator, Plan = Self::Plan>>;
-
-    /// Looks up a port by ID, including either endpoint of an edge returned
-    /// by [`PlanEntity::edges`].
-    fn port(
-        &self,
-        id: Id<Self::Port>,
-    ) -> AnalyzerResult<impl PortEntity<Entity = Self::Port, Operator = Self::Operator>>;
+    /// Returns the timestamp of the query's earliest recorded event.
+    fn query_epoch(&self, query_id: Self::QueryId) -> AnalyzerResult<TimeUnixNanoSec>;
 
     /// Returns all plans belonging to a query in unspecified order.
     ///
     /// Use [`Self::plan_tree`] to validate and traverse the hierarchy.
     fn query_plans(
         &self,
-        query_id: Id<Self::Query>,
-    ) -> AnalyzerResult<
-        impl Iterator<
-            Item = impl PlanEntity<
-                Entity = Self::Plan,
-                Query = Self::Query,
-                Worker = Self::Worker,
-                Port = Self::Port,
-            >,
-        >,
-    >;
-
-    /// Returns the timestamp of the query's earliest recorded event.
-    fn query_epoch(&self, query_id: Id<Self::Query>) -> AnalyzerResult<TimeUnixNanoSec> {
-        Ok(self.query(query_id)?.earliest_timestamp())
-    }
+        query_id: Self::QueryId,
+    ) -> AnalyzerResult<impl Iterator<Item = Plan<Self::PlanId, Self::QueryId, Self::WorkerId>>>;
 
     /// Returns the hierarchy of plans derived from the query's root plan.
     ///
@@ -185,8 +133,34 @@ pub trait QueryEngineModel {
     /// has multiple roots, or has a leaf plan without a worker.
     fn plan_tree(
         &self,
-        query_id: Id<Self::Query>,
-    ) -> AnalyzerResult<plan_tree::PlanTree<Self::Plan, Self::Worker>> {
+        query_id: Self::QueryId,
+    ) -> AnalyzerResult<plan_tree::PlanTree<Self::PlanId, Self::WorkerId>> {
         plan_tree::PlanTree::try_new(self.query_plans(query_id)?, query_id)
     }
+
+    /// Looks up a plan by ID, such as one from [`Operator::plan_id`].
+    fn plan(
+        &self,
+        id: Self::PlanId,
+    ) -> AnalyzerResult<Plan<Self::PlanId, Self::QueryId, Self::WorkerId>>;
+
+    /// Returns the data flow edges in the plan.
+    fn plan_edges(
+        &self,
+        id: Self::PlanId,
+    ) -> AnalyzerResult<impl Iterator<Item = Edge<Self::PortId>>>;
+
+    /// Looks up an operator by ID, such as one from [`Port::operator_id`].
+    fn operator(
+        &self,
+        id: Self::OperatorId,
+    ) -> AnalyzerResult<Operator<'_, Self::OperatorId, Self::PlanId>>;
+
+    /// Returns the time span covering the operator's activity, if known.
+    /// This span includes any idle time between periods of activity.
+    fn operator_active_span(&self, id: Self::OperatorId) -> Option<SpanUnixNanoSec>;
+
+    /// Looks up a port by ID, including either endpoint of an edge returned
+    /// by [`Self::plan_edges`].
+    fn port(&self, id: Self::PortId) -> AnalyzerResult<Port<Self::PortId, Self::OperatorId>>;
 }

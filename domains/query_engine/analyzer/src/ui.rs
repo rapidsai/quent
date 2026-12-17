@@ -37,6 +37,7 @@ use crate::QueryEngineModel;
 // conversions. See https://github.com/rapidsai/quent/issues/288.
 pub trait UiAnalyzer {
     type Event;
+    type Model: QueryEngineModel;
 
     /// Builds an analyzer from the recorded events for one engine.
     fn try_new(
@@ -87,8 +88,8 @@ pub trait UiAnalyzer {
     /// non-volumous information related to this query.
     fn query_bundle(&self, query_id: Uuid) -> AnalyzerResult<ui::QueryBundle>;
 
-    /// Borrows the model to access entity handles and their relationships.
-    fn query_engine_model(&self) -> &impl QueryEngineModel;
+    /// Borrows the domain model with the engine's own plan, operator and port IDs.
+    fn query_engine_model(&self) -> &Self::Model;
 
     /// Return a resource timeline for a single resource (or resource group).
     fn single_resource_timeline(

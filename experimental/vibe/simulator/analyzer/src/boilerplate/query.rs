@@ -5,8 +5,6 @@ use crate::schema::query::QueryEvents;
 
 use super::*;
 
-pub type Query<'a> = &'a NativeEntity<schema::Query>;
-
 /// Returns the query summary with phase times relative to the query start.
 pub(crate) fn query_to_ui(query: impl QueryEvents) -> AnalyzerResult<query_engine_ui::Query> {
     let init = query.init();
