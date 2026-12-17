@@ -22,8 +22,8 @@ use quent_simulator_analyzer::{SimulatorUiAnalyzer, Viewer};
 use quent_simulator_fixed as fixed;
 use quent_simulator_instrumentation as instrumentation;
 use quent_ui::timeline::request::{
-    BulkTimelineRequest, EntityFilter, ResourceGroupTimelineRequest, ResourceTimelineRequest,
-    SingleTimelineRequest, TimelineConfig, TimelineRequest,
+    BulkChunkedTimelineRequest, BulkTimelineRequest, EntityFilter, ResourceGroupTimelineRequest,
+    ResourceTimelineRequest, SingleTimelineRequest, TimelineConfig, TimelineRequest,
 };
 use quent_ui::timeline::response::ResourceTimeline;
 use uuid::Uuid;
@@ -46,12 +46,11 @@ fn fixed_analyzer(output: &tempfile::TempDir, context: SimulatorContext) -> Simu
     SimulatorUiAnalyzer::try_new(fixed::ENGINE, events).unwrap()
 }
 
-/// A single timeline respects the time window, operator filter and state grouping.
-#[test]
-fn single_timeline_filters_memory_usage() {
-    let output = tempfile::tempdir().unwrap();
-    let analyzer = fixed_analyzer(&output, simulator_context(&output));
-    let request = |start, entity_type_name| SingleTimelineRequest {
+fn scan_memory_request(
+    start: f64,
+    entity_type_name: Option<String>,
+) -> SingleTimelineRequest<QueryFilter, OperatorFilter> {
+    SingleTimelineRequest {
         app_params: QueryFilter {
             query_id: fixed::QUERY,
         },
@@ -68,11 +67,17 @@ fn single_timeline_filters_memory_usage() {
                 num_bins: 2,
             },
         }),
-    };
+    }
+}
 
+/// A single timeline respects the time window, operator filter and state grouping.
+#[test]
+fn single_timeline_filters_memory_usage() {
+    let output = tempfile::tempdir().unwrap();
+    let analyzer = fixed_analyzer(&output, simulator_context(&output));
     let single = |start, name| {
         analyzer
-            .single_resource_timeline(request(start, name))
+            .single_resource_timeline(scan_memory_request(start, name))
             .unwrap()
             .data
     };
@@ -97,7 +102,7 @@ fn single_timeline_filters_memory_usage() {
     };
     assert!(later.capacities_values.is_empty());
 
-    let invalid = request(1.0, Some("Unknown".into()));
+    let invalid = scan_memory_request(1.0, Some("Unknown".into()));
     assert!(analyzer.single_resource_timeline(invalid.clone()).is_err());
     assert!(
         analyzer
@@ -107,6 +112,51 @@ fn single_timeline_filters_memory_usage() {
             })
             .is_err()
     );
+}
+
+/// Each chunk includes only tasks that overlap its own window, as in regular bulk requests.
+#[test]
+fn chunked_timelines_match_bulk_windows() {
+    let output = tempfile::tempdir().unwrap();
+    let analyzer = fixed_analyzer(&output, simulator_context(&output));
+    let request = scan_memory_request(0.0, None);
+    let entries = [
+        ("total".into(), request.entry),
+        (
+            "by_state".into(),
+            scan_memory_request(0.0, Some("Task".into())).entry,
+        ),
+    ];
+    // The scan tasks run from 1 to 2 seconds. Only the second chunk overlaps them.
+    let configs = [2.0, 1.5].map(|start| TimelineConfig {
+        start,
+        end: start + 0.5,
+        num_bins: 2,
+    });
+    let chunks = analyzer
+        .bulk_chunked_resource_timeline(BulkChunkedTimelineRequest {
+            app_params: request.app_params.clone(),
+            entries: entries.clone().into(),
+            configs: configs.to_vec(),
+        })
+        .unwrap();
+    for (i, config) in configs.into_iter().enumerate() {
+        let bulk = analyzer
+            .bulk_resource_timeline(BulkTimelineRequest {
+                app_params: request.app_params.clone(),
+                entries: entries
+                    .clone()
+                    .map(|(key, entry)| (key, entry.with_config(config)))
+                    .into(),
+            })
+            .unwrap();
+        for (key, expected) in bulk.entries {
+            assert_eq!(
+                serde_json::to_value(&chunks.entries[&key][i]).unwrap(),
+                serde_json::to_value(expected).unwrap(),
+            );
+        }
+    }
 }
 
 /// Single and bulk group timelines exclude workers that did not run the query.

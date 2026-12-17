@@ -26,6 +26,7 @@ use quent_ui::{
     },
 };
 use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
+use smallvec::SmallVec;
 use uuid::Uuid;
 
 use crate::{Task, entity_span, error::SimulatorError, model::SimulatorModel, operator_matches};
@@ -59,23 +60,29 @@ pub(super) fn single(
     }
 }
 
+fn visible_resources(
+    model: &SimulatorModel,
+    query_id: Uuid,
+    entries: &StdHashMap<String, TimelineRequest<OperatorFilter>>,
+) -> AnalyzerResult<HashSet<Uuid>> {
+    if entries
+        .values()
+        .any(|entry| matches!(entry, TimelineRequest::ResourceGroup(_)))
+    {
+        return Ok(model
+            .query_view(query_id.into())?
+            .visible_resource_tree_ids());
+    }
+    Ok(HashSet::default())
+}
+
 pub(super) fn bulk(
     model: &SimulatorModel,
     request: BulkTimelineRequest<QueryFilter, OperatorFilter>,
 ) -> AnalyzerResult<BulkTimelinesResponse> {
     let query_id = request.app_params.query_id;
     let epoch = model.query_epoch(query_id)?;
-    let visible = if request
-        .entries
-        .values()
-        .any(|entry| matches!(entry, TimelineRequest::ResourceGroup(_)))
-    {
-        model
-            .query_view(query_id.into())?
-            .visible_resource_tree_ids()
-    } else {
-        HashSet::default()
-    };
+    let visible = visible_resources(model, query_id, &request.entries)?;
 
     let mut plain_entries = Vec::new();
     let mut per_state_entries = Vec::new();
@@ -116,12 +123,12 @@ pub(super) fn bulk(
         }
     }
 
-    if let Some(window) = window {
-        let tasks = model
-            .tasks()?
-            .filter(|task| entity_span(task).is_ok_and(|span| span.intersects(&window)));
-        populate_bulk_entries(&mut plain_entries, &mut per_state_entries, tasks)?;
-    }
+    populate_bulk_entries(
+        model,
+        &mut plain_entries,
+        &mut per_state_entries,
+        window.as_slice(),
+    )?;
 
     let mut entries = std::collections::HashMap::default();
     for entry in plain_entries {
@@ -158,9 +165,19 @@ pub(super) fn bulk_chunked(
     model: &SimulatorModel,
     request: BulkChunkedTimelineRequest<QueryFilter, OperatorFilter>,
 ) -> AnalyzerResult<BulkChunkedTimelinesResponse> {
-    let view = model.query_view(request.app_params.query_id.into())?;
-    let epoch = view.query.earliest_timestamp();
-    let visible = view.visible_resource_tree_ids();
+    let query_id = request.app_params.query_id;
+    let epoch = model.query_epoch(query_id)?;
+    if request.entries.is_empty() {
+        return Ok(BulkChunkedTimelinesResponse {
+            entries: StdHashMap::new(),
+        });
+    }
+    let visible = visible_resources(model, query_id, &request.entries)?;
+    let configs = request
+        .configs
+        .into_iter()
+        .map(|config| config.try_into_binned_span(epoch))
+        .collect::<Result<Vec<_>, _>>()?;
 
     let mut plain_entries = Vec::new();
     let mut per_state_entries = Vec::new();
@@ -173,16 +190,12 @@ pub(super) fn bulk_chunked(
             operator_ids,
             long_entities_threshold,
         } = try_prepare_bulk_entry(model, entry, &visible)?;
-        let configs = request
-            .configs
-            .iter()
-            .map(|config| config.try_into_binned_span(epoch));
         if entity_filter.entity_type_name.is_some() {
-            let mut builders = Vec::with_capacity(request.configs.len());
-            for config in configs {
+            let mut builders = Vec::with_capacity(configs.len());
+            for &config in &configs {
                 builders.push(ResourceTimelineByKeyBuilder::try_new(
                     capacities,
-                    config?,
+                    config,
                     long_entities_threshold,
                 )?);
             }
@@ -193,11 +206,11 @@ pub(super) fn bulk_chunked(
                 operator_ids,
             });
         } else {
-            let mut builders = Vec::with_capacity(request.configs.len());
-            for config in configs {
+            let mut builders = Vec::with_capacity(configs.len());
+            for &config in &configs {
                 builders.push(ResourceTimelineBuilder::try_new(
                     capacities,
-                    config?,
+                    config,
                     long_entities_threshold,
                 )?);
             }
@@ -210,7 +223,8 @@ pub(super) fn bulk_chunked(
         }
     }
 
-    populate_bulk_entries(&mut plain_entries, &mut per_state_entries, model.tasks()?)?;
+    let windows: Vec<_> = configs.into_iter().map(|config| config.span).collect();
+    populate_bulk_entries(model, &mut plain_entries, &mut per_state_entries, &windows)?;
 
     let mut entries = StdHashMap::with_capacity(plain_entries.len() + per_state_entries.len());
     for entry in plain_entries {
@@ -282,19 +296,40 @@ fn try_prepare_bulk_entry(
     Ok(entry)
 }
 
-fn populate_bulk_entries<'a, 'task, Plain, PerState>(
+fn populate_bulk_entries<'a, Plain, PerState>(
+    model: &SimulatorModel,
     plain_entries: &mut [BulkEntry<Plain>],
     per_state_entries: &mut [BulkEntry<PerState>],
-    tasks: impl Iterator<Item = Task<'task>>,
+    windows: &[SpanNanoSec],
 ) -> AnalyzerResult<()>
 where
     Plain: AsMut<[ResourceTimelineBuilder<'a>]>,
     PerState: AsMut<[ResourceTimelineByKeyBuilder<'a, &'a str>]>,
 {
+    let Some(window) = windows.iter().copied().reduce(|a, b| a.extend(&b)) else {
+        return Ok(());
+    };
     let plain_index = index_entries_by_resource(plain_entries);
     let per_state_index = index_entries_by_resource(per_state_entries);
 
-    for task in tasks {
+    let mut chunks = SmallVec::<[usize; 1]>::new();
+    for task in model.tasks()? {
+        let task_span = entity_span(&task)?;
+        if !task_span.intersects(&window) {
+            continue;
+        }
+
+        // Sending a task to an unrelated chunk would create an all-zero series there.
+        chunks.clear();
+        for (i, chunk) in windows.iter().enumerate() {
+            if task_span.intersects(chunk) {
+                chunks.push(i);
+            }
+        }
+        if chunks.is_empty() {
+            continue;
+        }
+
         let task_id = task.id().uuid();
         let operator_id = task.operator_id();
         for (state_name, span, claim) in task.usages() {
@@ -304,6 +339,7 @@ where
                 &plain_index,
                 claim.resource_id,
                 operator_id,
+                &chunks,
                 |builder| builder.try_push(task_id, span, capacities()),
             )?;
             try_for_each_matching_builder(
@@ -311,6 +347,7 @@ where
                 &per_state_index,
                 claim.resource_id,
                 operator_id,
+                &chunks,
                 |builder| builder.try_push(state_name, task_id, span, capacities()),
             )?;
         }
@@ -401,6 +438,7 @@ fn try_for_each_matching_builder<B>(
     index: &HashMap<Uuid, Vec<usize>>,
     resource_id: Uuid,
     operator_id: Option<Uuid>,
+    chunks: &[usize],
     mut push: impl FnMut(&mut B) -> Result<(), UnknownCapacity>,
 ) -> AnalyzerResult<()> {
     for &idx in index.get(&resource_id).into_iter().flatten() {
@@ -408,12 +446,10 @@ fn try_for_each_matching_builder<B>(
         if !operator_matches(&entry.operator_ids, operator_id) {
             continue;
         }
-        entry
-            .builders
-            .as_mut()
-            .iter_mut()
-            .try_for_each(&mut push)
-            .map_err(AnalyzerError::from_source)?;
+        let builders = entry.builders.as_mut();
+        for &chunk in chunks {
+            push(&mut builders[chunk]).map_err(AnalyzerError::from_source)?;
+        }
     }
     Ok(())
 }
