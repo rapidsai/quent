@@ -10,7 +10,7 @@ use quent_resource::analysis::{
     CapacityDecl, ResourceTimeline, ResourceTimelineBuilder, ResourceTimelineByKey,
     ResourceTimelineByKeyBuilder, UnknownCapacity,
 };
-use quent_time::{SpanNanoSec, TimeNanoSec, TimeUnixNanoSec, to_nanosecs};
+use quent_time::{SpanNanoSec, TimeNanoSec, TimeUnixNanoSec, bin::BinnedSpan, to_nanosecs};
 use quent_ui::{
     fsm::FiniteStateMachine,
     timeline::{
@@ -91,35 +91,13 @@ pub(super) fn bulk(
     for (entry_id, entry) in request.entries {
         let entry_config = entry.config().try_into_binned_span(epoch)?;
         window = Some(window.map_or(entry_config.span, |span| span.extend(&entry_config.span)));
-        let BulkEntryPrep {
-            capacities,
-            resource_id_filter,
-            entity_filter,
-            operator_ids,
-            long_entities_threshold,
-        } = try_prepare_bulk_entry(model, entry, &visible)?;
-        if entity_filter.entity_type_name.is_some() {
-            per_state_entries.push(BulkEntry {
-                entry_id,
-                builders: [ResourceTimelineByKeyBuilder::try_new(
-                    capacities,
-                    entry_config,
-                    long_entities_threshold,
-                )?],
-                resource_id_filter,
-                operator_ids,
-            });
+        let prep = try_prepare_bulk_entry(model, entry, &visible)?;
+        if prep.entity_filter.entity_type_name.is_some() {
+            let builder = prep.per_state_builder(entry_config)?;
+            per_state_entries.push(prep.with_builders(entry_id, [builder]));
         } else {
-            plain_entries.push(BulkEntry {
-                entry_id,
-                builders: [ResourceTimelineBuilder::try_new(
-                    capacities,
-                    entry_config,
-                    long_entities_threshold,
-                )?],
-                resource_id_filter,
-                operator_ids,
-            });
+            let builder = prep.plain_builder(entry_config)?;
+            plain_entries.push(prep.with_builders(entry_id, [builder]));
         }
     }
 
@@ -171,43 +149,19 @@ pub(super) fn bulk_chunked(
     let mut per_state_entries = Vec::new();
 
     for (entry_id, entry) in request.entries {
-        let BulkEntryPrep {
-            capacities,
-            resource_id_filter,
-            entity_filter,
-            operator_ids,
-            long_entities_threshold,
-        } = try_prepare_bulk_entry(model, entry, &visible)?;
-        if entity_filter.entity_type_name.is_some() {
+        let prep = try_prepare_bulk_entry(model, entry, &visible)?;
+        if prep.entity_filter.entity_type_name.is_some() {
             let mut builders = Vec::with_capacity(configs.len());
             for &config in &configs {
-                builders.push(ResourceTimelineByKeyBuilder::try_new(
-                    capacities,
-                    config,
-                    long_entities_threshold,
-                )?);
+                builders.push(prep.per_state_builder(config)?);
             }
-            per_state_entries.push(BulkEntry {
-                entry_id,
-                builders,
-                resource_id_filter,
-                operator_ids,
-            });
+            per_state_entries.push(prep.with_builders(entry_id, builders));
         } else {
             let mut builders = Vec::with_capacity(configs.len());
             for &config in &configs {
-                builders.push(ResourceTimelineBuilder::try_new(
-                    capacities,
-                    config,
-                    long_entities_threshold,
-                )?);
+                builders.push(prep.plain_builder(config)?);
             }
-            plain_entries.push(BulkEntry {
-                entry_id,
-                builders,
-                resource_id_filter,
-                operator_ids,
-            });
+            plain_entries.push(prep.with_builders(entry_id, builders));
         }
     }
 
@@ -231,6 +185,39 @@ pub(super) fn bulk_chunked(
     }
 
     Ok(BulkChunkedTimelinesResponse { entries })
+}
+
+struct BulkEntryPrep {
+    capacities: &'static [CapacityDecl],
+    resource_id_filter: HashSet<Uuid>,
+    entity_filter: EntityFilter,
+    operator_ids: HashSet<Uuid>,
+    long_entities_threshold: Option<TimeNanoSec>,
+}
+
+impl BulkEntryPrep {
+    fn plain_builder(
+        &self,
+        config: BinnedSpan,
+    ) -> quent_time::Result<ResourceTimelineBuilder<'static>> {
+        ResourceTimelineBuilder::try_new(self.capacities, config, self.long_entities_threshold)
+    }
+
+    fn per_state_builder(
+        &self,
+        config: BinnedSpan,
+    ) -> quent_time::Result<ResourceTimelineByKeyBuilder<'static, &'static str>> {
+        ResourceTimelineByKeyBuilder::try_new(self.capacities, config, self.long_entities_threshold)
+    }
+
+    fn with_builders<B>(self, entry_id: String, builders: B) -> BulkEntry<B> {
+        BulkEntry {
+            entry_id,
+            builders,
+            resource_id_filter: self.resource_id_filter,
+            operator_ids: self.operator_ids,
+        }
+    }
 }
 
 /// Resolves the selected resources and validates the entity type filter.
@@ -398,14 +385,6 @@ fn timeline_to_ui_keyed(
         config,
         data,
     })
-}
-
-struct BulkEntryPrep {
-    capacities: &'static [CapacityDecl],
-    resource_id_filter: HashSet<Uuid>,
-    entity_filter: EntityFilter,
-    operator_ids: HashSet<Uuid>,
-    long_entities_threshold: Option<TimeNanoSec>,
 }
 
 /// Returns the indices of the requests that include each resource.
