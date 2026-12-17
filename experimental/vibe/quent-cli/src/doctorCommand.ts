@@ -4,6 +4,8 @@
 import { access } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import semver from 'semver';
+import packageJson from '../package.json' with { type: 'json' };
 import { renderCommandUsage, type AskCommand, type CliOptionDescriptor } from './askCommand.types';
 import { cliExitCodes } from './cliErrors';
 import { machineResult, serializeMachineOutput } from './machineOutput';
@@ -40,11 +42,6 @@ const defaultRuntime: DoctorRuntime = {
   },
 };
 
-function supportsNode(version: string): boolean {
-  const [major = 0, minor = 0] = version.split('.').map(Number);
-  return major > 24 || (major === 24 && minor >= 11);
-}
-
 function configured(value: string | undefined): boolean {
   return Boolean(value?.trim());
 }
@@ -65,10 +62,11 @@ export async function runDoctor(
     },
   });
   const checks: DoctorCheck[] = [];
+  const nodeRange = packageJson.engines.node;
   checks.push({
     id: 'node',
-    status: supportsNode(runtime.nodeVersion) ? 'ok' : 'fail',
-    message: `Node ${runtime.nodeVersion}; requires >=24.11.0.`,
+    status: semver.satisfies(runtime.nodeVersion, nodeRange) ? 'ok' : 'fail',
+    message: `Node ${runtime.nodeVersion}; requires ${nodeRange}.`,
   });
 
   const workspaceFiles = ['pixi.toml', 'Cargo.toml', 'crates/open/Cargo.toml'];

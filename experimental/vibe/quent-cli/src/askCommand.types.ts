@@ -12,6 +12,12 @@ export interface CliOptionDescriptor {
   sensitive?: boolean;
 }
 
+export const nonInteractiveOption: CliOptionDescriptor = {
+  name: 'non-interactive',
+  type: 'boolean',
+  description: 'Disable every prompt and fail when a required selection is omitted.',
+};
+
 export interface AskCommand {
   id: string;
   explanation: string;
@@ -49,14 +55,15 @@ export function renderCommandUsage(
   synopsis = '[options]',
   footer?: string
 ): string {
-  const labels = options.map(option => {
+  const allOptions = [...options, nonInteractiveOption];
+  const labels = allOptions.map(option => {
     const value = option.type === 'string' ? ` ${option.valueName ?? 'VALUE'}` : '';
     const prefix = option.negatable ? '--[no-]' : '--';
     return `  ${prefix}${option.name}${value}`;
   });
   const width = Math.max(0, ...labels.map(label => label.length)) + 2;
   const rendered = labels
-    .map((label, index) => `${label.padEnd(width)}${options[index]!.description}`)
+    .map((label, index) => `${label.padEnd(width)}${allOptions[index]!.description}`)
     .join('\n');
   return `Usage:
   pixi run quent ${id} ${synopsis}

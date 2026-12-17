@@ -1,6 +1,5 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://quent.dev/schemas/cli/query-diff-output.schema.json",
   "$comment": "SPDX-License-Identifier: Apache-2.0",
   "title": "Quent CLI query diff output",
   "type": "object",

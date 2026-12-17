@@ -99,64 +99,14 @@ name the long state, its duration, and the transition that ends it.
 
 ## Exact-task Timeline view
 
-The entity chart must be visible and scoped to a row that can resolve the task.
-Expand the full resource path, pin the exact executor, open its synthetic
-Entities disclosure row, and configure every displayed row:
-
-```json
-{
-  "timeline": {
-    "zoomRange": {
-      "start": 0.0,
-      "end": 1.0
-    },
-    "selectedEntityId": "TASK_ID"
-  },
-  "selection": {
-    "operatorNodeIds": ["OPERATOR_ID"]
-  },
-  "resources": {
-    "expandedRowIds": [
-      "ENGINE_ID",
-      "WORKER_ID",
-      "GPU_ID",
-      "EXECUTOR_GROUP_ID",
-      "EXECUTOR_RESOURCE_ID",
-      "__long_entities_disclosure__RESOURCE_ID"
-    ],
-    "pinnedRowIds": ["EXECUTOR_RESOURCE_ID"],
-    "showNestedChartRows": true,
-    "rootResourceType": "executor_thread",
-    "resourceFilter": {
-      "resourceTypes": ["executor_thread"],
-      "fsmTypes": ["task"],
-      "showOthers": true
-    },
-    "resourceTypeSelections": [
-      { "rowId": "ENGINE_ID", "resourceType": "executor_thread" },
-      { "rowId": "WORKER_ID", "resourceType": "executor_thread" },
-      { "rowId": "GPU_ID", "resourceType": "executor_thread" },
-      { "rowId": "EXECUTOR_GROUP_ID", "resourceType": "executor_thread" },
-      { "rowId": "EXECUTOR_RESOURCE_ID", "resourceType": "executor_thread" }
-    ],
-    "fsmSelections": [
-      { "rowId": "ENGINE_ID", "fsmType": "task" },
-      { "rowId": "WORKER_ID", "fsmType": "task" },
-      { "rowId": "GPU_ID", "fsmType": "task" },
-      { "rowId": "EXECUTOR_GROUP_ID", "fsmType": "task" },
-      { "rowId": "EXECUTOR_RESOURCE_ID", "fsmType": "task" }
-    ]
-  }
-}
-```
+Use the Timeline snapshot example in the
+[UI deep-link reference](../../../ui/docs/deep-links.md) for the state shape
+and synthetic Entities row ID. Expand the full resource path, pin the exact
+executor, and open its Entities row. Set the implicated operators, select the
+task, and zoom to its transition interval with context.
 
 A global resource filter does not configure each row. Missing per-row
 `resourceTypeSelections` or `fsmSelections` can leave timelines blank.
-
-For task evidence, both `showNestedChartRows: true` and the exact synthetic
-`__long_entities_disclosure__RESOURCE_ID` entry are required to open the entity
-chart immediately. `timeline.selectedEntityId` restores the highlighted task
-and its detail drawer after that chart loads.
 
 ## Slow versus normal
 
@@ -183,29 +133,10 @@ Present them together and explicitly invite opening them side by side:
 
 ## Generate and verify
 
-Create links from state files; never hand-build compressed state:
-
-```sh
-pixi run pnpm --dir ui deep-link create \
-  --engine "$ENGINE_ID" \
-  --query "$QUERY_ID" \
-  --tab entities \
-  --state /path/to/entities-state.json \
-  --base "$VIEWER"
-
-pixi run pnpm --dir ui deep-link create \
-  --engine "$ENGINE_ID" \
-  --query "$QUERY_ID" \
-  --tab timeline \
-  --state /path/to/timeline-state.json \
-  --base "$VIEWER"
-```
-
-Use `--tab operators` for custom Operators state. Decode every generated link:
-
-```sh
-pixi run pnpm --dir ui deep-link decode 'GENERATED_URL'
-```
+Use the [UI deep-link commands](../../../ui/docs/deep-links.md#agent-commands)
+to create and decode links. Pass the appropriate `--tab`, the evidence state
+file, and the matching viewer URL as `--base`. Never hand-build compressed
+state.
 
 Before reporting a link, confirm:
 

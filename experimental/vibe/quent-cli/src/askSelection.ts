@@ -294,7 +294,7 @@ export function createTerminalSelector(
 export function createNonInteractiveSelector(): SelectFromList {
   return async prompt => {
     throw missingSelection(
-      `${prompt} is required in non-interactive mode; pass its ID explicitly or use a discovery command.`
+      `Non-interactive mode cannot prompt: "${prompt}". Pass the corresponding ID or use a discovery command.`
     );
   };
 }
@@ -307,7 +307,7 @@ export function createNonInteractiveTreeSelector(): SelectFromQueryTree {
 
 export function missingQueryTreeSelection(prompt: string) {
   return missingSelection(
-    `${prompt} is required in non-interactive mode; pass source, engine, and query IDs explicitly.`
+    `Non-interactive mode cannot prompt: "${prompt}". Pass the corresponding IDs explicitly.`
   );
 }
 
@@ -319,7 +319,7 @@ export function createNonInteractiveMultiSelector(): (
 ) => Promise<string[]> {
   return async prompt => {
     throw missingSelection(
-      `${prompt} is required in non-interactive mode; pass the values explicitly.`
+      `Non-interactive mode cannot prompt: "${prompt}". Pass the values explicitly.`
     );
   };
 }

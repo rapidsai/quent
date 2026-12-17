@@ -494,12 +494,12 @@ export async function runQueryDiffCommand(
       !optionalId(values.engine)
     ) {
       throw missingSelection(
-        'Select the candidate engine is required in non-interactive mode; pass --candidate-engine or --engine explicitly.'
+        'A candidate engine is required in non-interactive mode; pass --candidate-engine or --engine explicitly.'
       );
     }
     if (ids(values.metric).length === 0) {
       throw missingSelection(
-        'Select metrics to compare is required in non-interactive mode; pass --metric explicitly.'
+        'At least one metric is required in non-interactive mode; pass --metric explicitly.'
       );
     }
   }
@@ -605,7 +605,7 @@ const queryDiffOptions = [
     type: 'string',
     valueName: 'ID',
     multiple: true,
-    description: 'Candidate engine.',
+    description: 'Candidate engine: pass one for all --candidate-query entries or one per entry.',
   },
   {
     name: 'candidate-query',
@@ -619,7 +619,8 @@ const queryDiffOptions = [
     type: 'string',
     valueName: 'ID',
     multiple: true,
-    description: 'Candidate source.',
+    description:
+      'Candidate source IDs in order: --candidate entries first, then --candidate-query.',
   },
   {
     name: 'metric',

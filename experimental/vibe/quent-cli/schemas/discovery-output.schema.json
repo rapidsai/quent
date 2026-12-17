@@ -1,6 +1,5 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://quent.dev/schemas/cli/discovery-output.schema.json",
   "$comment": "SPDX-License-Identifier: Apache-2.0",
   "title": "Quent CLI discovery output",
   "type": "object",

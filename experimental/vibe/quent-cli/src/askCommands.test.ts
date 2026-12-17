@@ -22,6 +22,7 @@ describe('ask command dispatcher', () => {
       'session',
     ]);
     expect(askUsage).toContain('pixi run quent <command>');
+    expect(askUsage).toContain('--non-interactive');
     expect(askUsage).not.toContain('query-groups');
     expect(askUsage).toContain('query-lifecycle');
     expect(askUsage).toContain('query-structure');
@@ -42,6 +43,15 @@ describe('ask command dispatcher', () => {
     );
     expect(getAskCommand('query-diff').usage).toContain('pixi run quent query-diff');
     expect(getAskCommand('query-diff').usage).toContain('--[no-]combined-table');
+    expect(getAskCommand('query-diff').usage).toContain(
+      '--candidate entries first, then --candidate-query'
+    );
+    expect(getAskCommand('query-diff').usage).toContain(
+      'one for all --candidate-query entries or one per entry'
+    );
+    for (const command of askCommandRegistry.values()) {
+      expect(command.usage, command.id).toContain('--non-interactive');
+    }
   });
 
   it('supports database-backed sources in every command', () => {

@@ -1,6 +1,5 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://quent.dev/schemas/cli/capabilities-output.schema.json",
   "$comment": "SPDX-License-Identifier: Apache-2.0",
   "title": "Quent CLI capabilities output",
   "type": "object",
@@ -21,7 +20,7 @@
       "properties": {
         "schemaVersion": { "const": 1 },
         "machineOutputSchemaVersion": { "const": 3 },
-        "globalOptions": { "type": "array", "items": { "type": "object" } },
+        "globalOptions": { "type": "array", "items": { "$ref": "#/$defs/option" } },
         "commands": {
           "type": "array",
           "items": {
@@ -38,18 +37,63 @@
               "id": { "type": "string" },
               "explanation": { "type": "string" },
               "usage": { "type": "string" },
-              "options": { "type": "array", "items": { "type": "object" } },
+              "options": { "type": "array", "items": { "$ref": "#/$defs/option" } },
               "outputSchema": { "type": "string" },
               "promptsWhenOmitted": { "type": "array", "items": { "type": "string" } }
             },
             "additionalProperties": false
           }
         },
-        "exitCodes": { "type": "object" },
-        "schemas": { "type": "object" }
+        "exitCodes": {
+          "type": "object",
+          "required": [
+            "success",
+            "internal",
+            "usage",
+            "missing_selection",
+            "trust_auth",
+            "connectivity"
+          ],
+          "properties": {
+            "success": { "$ref": "#/$defs/exitCode" },
+            "internal": { "$ref": "#/$defs/exitCode" },
+            "usage": { "$ref": "#/$defs/exitCode" },
+            "missing_selection": { "$ref": "#/$defs/exitCode" },
+            "trust_auth": { "$ref": "#/$defs/exitCode" },
+            "connectivity": { "$ref": "#/$defs/exitCode" }
+          },
+          "additionalProperties": false
+        },
+        "schemas": {
+          "type": "object",
+          "required": ["root", "sessionRequest"],
+          "properties": {
+            "root": { "type": "string", "minLength": 1 },
+            "sessionRequest": { "type": "string", "minLength": 1 }
+          },
+          "additionalProperties": false
+        }
       },
       "additionalProperties": false
     }
   },
-  "additionalProperties": false
+  "additionalProperties": false,
+  "$defs": {
+    "exitCode": { "type": "integer", "minimum": 0, "maximum": 255 },
+    "option": {
+      "type": "object",
+      "required": ["name", "description", "type"],
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "type": { "enum": ["boolean", "string"] },
+        "valueName": { "type": "string" },
+        "multiple": { "type": "boolean" },
+        "negatable": { "type": "boolean" },
+        "requiredInNonInteractive": { "type": "boolean" },
+        "sensitive": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    }
+  }
 }

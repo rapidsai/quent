@@ -341,7 +341,7 @@ describe('ask CLI selections', () => {
     const select = createNonInteractiveSelector();
 
     await expect(select('Select an engine', [])).rejects.toThrow(
-      'Select an engine is required in non-interactive mode'
+      'Non-interactive mode cannot prompt: "Select an engine".'
     );
   });
 });

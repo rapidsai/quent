@@ -38,20 +38,20 @@ Exit codes: ${exits}; signals retain \`130\` and \`143\`.
 ${END}`;
 }
 
-function replaceGenerated(content: string): string {
+function replaceGenerated(path: string, content: string): string {
   const start = content.indexOf(START);
   const end = content.indexOf(END);
   if (start < 0 || end < start) {
-    throw new Error(`Missing generated catalog markers.`);
+    throw new Error(`Missing generated catalog markers in ${path}.`);
   }
   return `${content.slice(0, start)}${generatedCatalog()}${content.slice(end + END.length)}`;
 }
 
-export async function generateAgentArtifacts(check: boolean): Promise<void> {
+async function generateAgentArtifacts(check: boolean): Promise<void> {
   const stale: string[] = [];
   for (const path of targets) {
     const current = await readFile(path, 'utf8');
-    const generated = await format(replaceGenerated(current), {
+    const generated = await format(replaceGenerated(path, current), {
       parser: 'markdown',
       printWidth: 80,
       proseWrap: 'always',

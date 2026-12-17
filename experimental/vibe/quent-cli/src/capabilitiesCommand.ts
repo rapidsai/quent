@@ -2,7 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { parseArgs } from 'node:util';
-import { commandCapability, renderCommandUsage, type AskCommand } from './askCommand.types';
+import {
+  commandCapability,
+  nonInteractiveOption,
+  renderCommandUsage,
+  type AskCommand,
+} from './askCommand.types';
 import { cliExitCodes } from './cliErrors';
 import { ASK_OUTPUT_SCHEMA_VERSION, machineResult, serializeMachineOutput } from './machineOutput';
 
@@ -27,13 +32,7 @@ export const capabilitiesCommand: AskCommand = {
     const data = {
       schemaVersion: CAPABILITIES_SCHEMA_VERSION,
       machineOutputSchemaVersion: ASK_OUTPUT_SCHEMA_VERSION,
-      globalOptions: [
-        {
-          name: 'non-interactive',
-          type: 'boolean',
-          description: 'Disable every prompt and fail when a required selection is omitted.',
-        },
-      ],
+      globalOptions: [nonInteractiveOption],
       commands: [...askCommandRegistry.values()].map(commandCapability),
       exitCodes: cliExitCodes,
       schemas: {

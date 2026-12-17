@@ -4,10 +4,29 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import Ajv2020 from 'ajv/dist/2020.js';
-import { describe, expect, it } from 'vitest';
-import { machineError, machineResult } from './machineOutput';
+import { describe, expect, it, vi } from 'vitest';
+import { askCommandRegistry } from './askCommands';
+import { capabilitiesCommand } from './capabilitiesCommand';
+import { runDoctor } from './doctorCommand';
+import { ASK_OUTPUT_SCHEMA_VERSION, machineError, machineResult } from './machineOutput';
 
 const schemaDirectory = fileURLToPath(new URL('../schemas', import.meta.url));
+
+async function readSchema(path: string) {
+  return JSON.parse(await readFile(new URL(`../${path}`, import.meta.url), 'utf8'));
+}
+
+async function captureJson(run: () => Promise<unknown>) {
+  const write = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+  const previousExitCode = process.exitCode;
+  try {
+    await run();
+    return JSON.parse(write.mock.calls.map(([chunk]) => String(chunk)).join(''));
+  } finally {
+    write.mockRestore();
+    process.exitCode = previousExitCode;
+  }
+}
 
 describe('published JSON Schemas', () => {
   it('compiles every checked-in schema', async () => {
@@ -17,6 +36,7 @@ describe('published JSON Schemas', () => {
     for (const file of files) {
       const schema = JSON.parse(await readFile(`${schemaDirectory}/${file}`, 'utf8'));
       expect(ajv.validateSchema(schema), `${file}: ${ajv.errorsText()}`).toBe(true);
+      expect(() => ajv.compile(schema), file).not.toThrow();
     }
   });
 
@@ -30,27 +50,46 @@ describe('published JSON Schemas', () => {
     expect(validate(machineError('queries', new Error('failed')))).toBe(true);
   });
 
+  it('validates real capabilities output and its advertised schemas', async () => {
+    const output = await captureJson(() => capabilitiesCommand.run(['--json']));
+    const ajv = new Ajv2020({ strict: true });
+    const validate = ajv.compile(await readSchema(capabilitiesCommand.outputSchema));
+    expect(validate(output), ajv.errorsText(validate.errors)).toBe(true);
+    expect(output.data.commands.map((command: { id: string }) => command.id)).toEqual([
+      ...askCommandRegistry.keys(),
+    ]);
+    expect(output.data.machineOutputSchemaVersion).toBe(ASK_OUTPUT_SCHEMA_VERSION);
+    const root = await readSchema(output.data.schemas.root);
+    for (const envelope of root.oneOf) {
+      expect(envelope.properties.schemaVersion.const).toBe(ASK_OUTPUT_SCHEMA_VERSION);
+    }
+    await readSchema(output.data.schemas.sessionRequest);
+    for (const { outputSchema } of output.data.commands) {
+      const schema = await readSchema(outputSchema);
+      if (outputSchema !== output.data.schemas.root) {
+        expect(schema.properties.schemaVersion.const, outputSchema).toBe(ASK_OUTPUT_SCHEMA_VERSION);
+      }
+    }
+  });
+
+  it.each([true, false])('validates real doctor output (healthy: %s)', async healthy => {
+    const output = await captureJson(() =>
+      runDoctor(['--json', '--api-base', 'http://quent.test/api'], {
+        fetch: async () => new Response(null, { status: healthy ? 200 : 503 }),
+        nodeVersion: process.versions.node,
+        environment: {},
+        canAccess: async () => true,
+      })
+    );
+    const ajv = new Ajv2020({ strict: true });
+    const validate = ajv.compile(await readSchema('schemas/doctor-output.schema.json'));
+    expect(validate(output), ajv.errorsText(validate.errors)).toBe(true);
+    expect(output.data.healthy).toBe(healthy);
+  });
+
   it('validates representative command outputs', async () => {
     const ajv = new Ajv2020({ strict: true });
     const examples = [
-      [
-        'capabilities-output.schema.json',
-        machineResult('capabilities', {
-          schemaVersion: 1,
-          machineOutputSchemaVersion: 3,
-          globalOptions: [],
-          commands: [],
-          exitCodes: {},
-          schemas: {},
-        }),
-      ],
-      [
-        'doctor-output.schema.json',
-        machineResult('doctor', {
-          healthy: true,
-          checks: [{ id: 'node', status: 'ok', message: 'ready' }],
-        }),
-      ],
       ['discovery-output.schema.json', machineResult('engines', [])],
       [
         'analysis-output.schema.json',

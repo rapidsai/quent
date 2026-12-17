@@ -89,10 +89,10 @@ describe('query diff selections', () => {
     },
     {
       args: ['--engine', 'engine-1', '--baseline-query', 'query-1', '--candidate-query', 'query-2'],
-      missing: 'metrics to compare',
+      missing: 'metric',
     },
   ])(
-    'reports a missing $missing without contacting sources in non-interactive mode',
+    'reports missing selection ($missing) without contacting sources in non-interactive mode',
     async ({ args, missing }) => {
       setNonInteractive(true);
       const api = discoveryApi();

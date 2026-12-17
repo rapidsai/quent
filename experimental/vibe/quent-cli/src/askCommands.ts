@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { questionRegistry } from './questions/questionRegistry';
-import type { AskCommand } from './askCommand.types';
+import { nonInteractiveOption, type AskCommand } from './askCommand.types';
 import { capabilitiesCommand } from './capabilitiesCommand';
 import { CliError } from './cliErrors';
 import { discoveryCommands } from './discoveryCommands';
@@ -29,6 +29,9 @@ export const askUsage = `Usage:
 
 Commands:
 ${commands.map(command => `  ${command.id.padEnd(28)} ${command.explanation}`).join('\n')}
+
+Global options:
+  --${nonInteractiveOption.name}  ${nonInteractiveOption.description}
 
 Run "pixi run quent <command> --help" for command options.`;
 
