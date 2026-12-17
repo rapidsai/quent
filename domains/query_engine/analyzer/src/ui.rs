@@ -23,8 +23,18 @@ use uuid::Uuid;
 
 use crate::QueryEngineModel;
 
-/// Trait for types that can analyze query engine telemetry for the purpose of
-/// visualization in a UI.
+/// Provides the analyses and data representations required by the Quent UI for
+/// query engines.
+///
+/// Implementers combine information from the [`QueryEngineModel`] with
+/// application-specific information to produce query summaries, query
+/// bundles, resource timelines and other data for visualization.
+///
+/// Quent has no semantic module for query engines yet. Each analyzer
+/// therefore maps its schema to the UI types by hand, for example by
+/// selecting which fields describe an operator and its statistics.
+// TODO(johanpel): Use the query engine semantic module to generate these
+// conversions. See https://github.com/rapidsai/quent/issues/288.
 pub trait UiAnalyzer {
     type Event;
 

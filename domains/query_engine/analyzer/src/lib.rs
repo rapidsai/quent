@@ -1,20 +1,25 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-//! Analyzes raw events to produce useful performance insights.
+//! A common domain model for analyzing query engines.
 //!
-//! General analyzer TODOs for post-PoC:
+//! Query engines can describe their application-specific entities and
+//! events in their own Quent schemas. Many of the concepts represented
+//! by these schemas, such as queries, plans and operators, are common
+//! across query engines.
 //!
-//! - Arrow-fication of the data. Right now, everything is deserialized into
-//!   Rust native types. It's subjectively easier for now to capture modeling
-//!   rules but when queries become more complicated, more run-time defined and
-//!   interactive, it's most likely best to move this to a query engine in order
-//!   to get better performance and scalability without too much engineering
-//!   investment. Prior art used DataFusion.
+//! [`QueryEngineModel`] defines these common concepts and their
+//! relationships. This allows analyses to be reused across query
+//! engines and provides a common basis for comparing their behavior.
 //!
-//! - Timeseries databases like InfluxDB have the ability to do various things
-//!   like time binned aggregations etc. as well. How modeling rules and
-//!   validation can be expressed in such frameworks is to be investigated.
+//! [`ui::UiAnalyzer`] defines the additional functionality required
+//! to visualize query engine recordings in the Quent UI.
+//!
+//! The two traits are separate because analyses of query engine
+//! recordings may also be useful outside the UI. For example, a
+//! command-line tool or an automated benchmark may use
+//! [`QueryEngineModel`] directly without having to implement the
+//! data conversions required by [`ui::UiAnalyzer`].
 
 use std::hash::Hash;
 
@@ -33,7 +38,10 @@ pub mod plan_tree;
 pub mod entities;
 pub mod ui;
 
-/// Read-only analyzer API for a plan entity.
+/// A plan describing how a query can be executed.
+///
+/// A plan may be derived from another plan, for example when an engine
+/// turns a logical plan into one or more physical plans.
 pub trait PlanEntity: EntityHandle {
     type Query: EntityMarker;
     type Worker: EntityMarker;
@@ -52,7 +60,10 @@ pub trait PlanEntity: EntityHandle {
     fn edges(&self) -> impl Iterator<Item = (Id<Self::Port>, Id<Self::Port>)> + '_;
 }
 
-/// Read-only analyzer API for an operator entity.
+/// An operation within a query plan, such as a scan, filter or join.
+///
+/// An operator may be derived from one or more operators in a parent
+/// plan, allowing its origin to be traced across planning stages.
 pub trait OperatorEntity: EntityHandle {
     type Plan: EntityMarker;
 
@@ -71,7 +82,10 @@ pub trait OperatorEntity: EntityHandle {
     fn operator_type_name(&self) -> Option<&str>;
 }
 
-/// Read-only analyzer API for a port entity.
+/// An input or output of an operator.
+///
+/// Connections between ports describe the flow of data between
+/// operators in a plan.
 pub trait PortEntity: EntityHandle {
     type Operator: EntityMarker;
 
@@ -79,7 +93,14 @@ pub trait PortEntity: EntityHandle {
     fn operator_id(&self) -> Option<Id<Self::Operator>>;
 }
 
-/// Provides borrowed handles for the entities in a query engine.
+/// Represents the concepts common to query engines and their relationships.
+///
+/// Implementers associate application-specific entities with the roles
+/// they fulfill in the query engine domain model.
+///
+/// For example, an analysis can traverse the plans of a query and
+/// inspect how operators were derived from those in earlier plans,
+/// independently of how the engine recorded these events.
 ///
 /// Looking up a single entity by ID returns [`AnalyzerError::InvalidId`] if
 /// the model has no entity of the requested type with that ID.
