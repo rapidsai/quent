@@ -166,6 +166,11 @@ responses in order, reports individual request errors without exiting, and stops
 viewers on `exit` or EOF. Pass `--db-run` explicitly; session mode does not
 accept the interactive `--db` prompt.
 
-One-shot errors write a versioned JSON envelope to stderr and exit nonzero.
+With `--json`, one-shot command errors (such as invalid options) write a
+versioned JSON error envelope to stderr and exit nonzero. Failed checks in
+`doctor --json` are reported differently: the completed report goes to stdout
+with `data.healthy: false` and a nonzero exit status. Doctor does not write an
+error envelope to stderr for failed checks.
+
 Session errors are response lines. Check `schemaVersion` before relying on
 fields and preserve evidence, resolution, and limitation metadata in summaries.

@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util';
 import semver from 'semver';
 import packageJson from '../package.json' with { type: 'json' };
 import { renderCommandUsage, type AskCommand, type CliOptionDescriptor } from './askCommand.types';
-import { cliExitCodes } from './cliErrors';
+import { cliExitCodes, type CliErrorCode } from './cliErrors';
 import { machineResult, serializeMachineOutput } from './machineOutput';
 
 type DoctorStatus = 'fail' | 'ok' | 'skip' | 'warn';
@@ -42,8 +42,14 @@ const defaultRuntime: DoctorRuntime = {
   },
 };
 
-function configured(value: string | undefined): boolean {
-  return Boolean(value?.trim());
+async function probeApi(
+  runtime: DoctorRuntime,
+  url: string,
+  options?: RequestInit
+): Promise<{ status: number; ok: boolean }> {
+  const response = await runtime.fetch(url, { ...options, signal: AbortSignal.timeout(5_000) });
+  void response.body?.cancel().catch(() => {});
+  return { status: response.status, ok: response.ok };
 }
 
 export async function runDoctor(
@@ -90,14 +96,12 @@ export async function runDoctor(
       : 'Run the CLI pnpm install command.',
   });
 
-  const localApi = values['api-base'] ?? runtime.environment.QUENT_API_BASE_URL;
-  if (configured(localApi)) {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 5_000);
+  const localApi = (values['api-base'] ?? runtime.environment.QUENT_API_BASE_URL)?.trim();
+  if (localApi) {
     try {
-      const response = await runtime.fetch(
-        `${localApi!.replace(/\/+$/u, '')}/engines?with_metadata=true`,
-        { signal: controller.signal }
+      const response = await probeApi(
+        runtime,
+        `${localApi.replace(/\/+$/u, '')}/engines?with_metadata=true`
       );
       checks.push({
         id: 'local-api',
@@ -112,8 +116,6 @@ export async function runDoctor(
         status: 'fail',
         message: `Local API is unreachable: ${error instanceof Error ? error.message : String(error)}`,
       });
-    } finally {
-      clearTimeout(timeout);
     }
   } else {
     checks.push({
@@ -124,30 +126,50 @@ export async function runDoctor(
   }
 
   const dbRuns = values['db-run'] ?? [];
+  let databaseFailure: Extract<CliErrorCode, 'trust_auth' | 'connectivity'> | undefined;
   if (dbRuns.length > 0) {
-    const apiConfigured = configured(
+    const databaseApi = (
       values['db-api-base-url'] ?? runtime.environment.QUENT_OPEN_API_BASE_URL
-    );
-    const tokenConfigured = configured(values['db-token'] ?? runtime.environment.QUENT_OPEN_TOKEN);
-    checks.push({
-      id: 'database-api',
-      status: apiConfigured ? 'ok' : 'fail',
-      message: apiConfigured
-        ? 'Benchmarking API is configured.'
-        : 'Set --db-api-base-url or QUENT_OPEN_API_BASE_URL.',
-    });
+    )?.trim();
+    const token = (values['db-token'] ?? runtime.environment.QUENT_OPEN_TOKEN)?.trim();
+    if (databaseApi && token) {
+      const response = await probeApi(
+        runtime,
+        `${databaseApi.replace(/\/+$/u, '')}/api/benchmark-runs/?limit=1`,
+        { redirect: 'manual', headers: { Authorization: `Bearer ${token}` } }
+      ).catch(() => undefined);
+      if (!response?.ok) {
+        databaseFailure =
+          response?.status === 401 || response?.status === 403 ? 'trust_auth' : 'connectivity';
+      }
+      checks.push({
+        id: 'database-api',
+        status: response?.ok ? 'ok' : 'fail',
+        message: !response
+          ? 'Benchmarking API is unreachable.'
+          : response.ok
+            ? 'Benchmarking API is reachable.'
+            : `Benchmarking API returned HTTP ${response.status}.`,
+      });
+    } else {
+      checks.push({
+        id: 'database-api',
+        status: 'skip',
+        message: databaseApi
+          ? 'Set --db-token or QUENT_OPEN_TOKEN to probe the Benchmarking API.'
+          : 'Set --db-api-base-url or QUENT_OPEN_API_BASE_URL to probe the Benchmarking API.',
+      });
+    }
     checks.push({
       id: 'database-token',
-      status: tokenConfigured ? 'ok' : 'warn',
-      message: tokenConfigured
-        ? 'Benchmarking token is configured.'
-        : 'QUENT_OPEN_TOKEN is not set; public APIs may still work.',
+      status: token ? 'ok' : 'warn',
+      message: token ? 'Benchmarking token is configured.' : 'No Benchmarking token is configured.',
     });
   } else {
     checks.push({
       id: 'database',
       status: 'skip',
-      message: 'Pass --db-run to check database configuration.',
+      message: 'Pass --db-run to check Benchmarking API connectivity.',
     });
   }
 
@@ -163,10 +185,11 @@ export async function runDoctor(
     );
   }
   if (!data.healthy) {
-    const connectivityFailed = checks.some(
+    const localApiFailed = checks.some(
       check => check.id === 'local-api' && check.status === 'fail'
     );
-    process.exitCode = connectivityFailed ? cliExitCodes.connectivity : cliExitCodes.internal;
+    process.exitCode =
+      cliExitCodes[localApiFailed ? 'connectivity' : (databaseFailure ?? 'internal')];
   }
   return checks;
 }
@@ -183,7 +206,7 @@ const doctorOptions = [
     type: 'string',
     valueName: 'RUN',
     multiple: true,
-    description: 'Database run whose configuration should be checked.',
+    description: 'Enable the Benchmarking API probe without loading the run.',
   },
   {
     name: 'db-api-base-url',

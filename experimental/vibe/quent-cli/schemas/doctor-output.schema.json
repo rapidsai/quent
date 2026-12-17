@@ -2,6 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$comment": "SPDX-License-Identifier: Apache-2.0",
   "title": "Quent CLI doctor output",
+  "description": "The completed doctor report is written to stdout even when checks fail and the command exits nonzero.",
   "type": "object",
   "required": ["schemaVersion", "command", "data"],
   "properties": {

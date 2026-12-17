@@ -82,6 +82,12 @@ Exit codes: `0` success, `1` internal, `2` usage, `3` missing_selection, `4`
 trust_auth, `5` connectivity; signals retain `130` and `143`.
 <!-- END GENERATED: QUENT-CLI-CATALOG -->
 
+`doctor --db-run RUN_ID` probes the Benchmarking API without loading that run or
+starting a viewer. It skips the probe if either the API URL or token is missing.
+HTTP 401/403 exits `4`, and a failed connectivity check exits `5`. For completed
+checks, `doctor --json` writes the report to stdout even when `data.healthy` is
+`false` and the command exits nonzero.
+
 Pass explicit IDs with `--non-interactive --json` for automation:
 
 ```sh
