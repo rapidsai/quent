@@ -3,6 +3,9 @@
 
 //! Shared event forwarding state for entity observers.
 
+#[cfg(feature = "channel-per-thread")]
+pub mod indexed;
+
 use crate::context::Runtime;
 use quent_events::{Event, EventPayload};
 use quent_io::Exporter;
@@ -35,7 +38,9 @@ type TransportSender<T> = quent_channel::mpsc::Sender<Event<T>>;
 /// Hidden because generated `Observer<E>` and `Handle<E>` types expose this
 /// lifecycle.
 #[doc(hidden)]
-pub struct ObserverInner<T> {
+pub struct ObserverInner<T: 'static> {
+    #[cfg(feature = "channel-per-thread")]
+    index: Option<indexed::Index<T>>,
     /// Queues events for export, or discards them for a no-op observer.
     tx: Option<TransportSender<T>>,
     /// Suppresses repeated send errors across all handles.
@@ -56,7 +61,7 @@ pub struct ObserverInner<T> {
     runtime: Option<Arc<Runtime>>,
 }
 
-impl<T> ObserverInner<T> {
+impl<T: 'static> ObserverInner<T> {
     pub(crate) fn num_events_forwarded_to_exporter(&self) -> u64 {
         self.forwarded
             .as_ref()
@@ -67,6 +72,8 @@ impl<T> ObserverInner<T> {
     /// resources whatsoever.
     pub fn noop() -> Self {
         Self {
+            #[cfg(feature = "channel-per-thread")]
+            index: None,
             tx: None,
             forwarded: None,
             disable_error_log: AtomicBool::new(true),
@@ -98,9 +105,15 @@ impl<T: Send + 'static> ObserverInner<T> {
         payload: P,
         make_event: impl FnOnce(P) -> Event<T>,
     ) {
-        if tx.send(make_event(payload)).is_err()
-            && !self.disable_error_log.swap(true, Ordering::Relaxed)
-        {
+        let event = make_event(payload);
+        #[cfg(feature = "channel-per-thread")]
+        let result = match &self.index {
+            Some(index) => tx.send_indexed(index.key, event),
+            None => tx.send(event),
+        };
+        #[cfg(not(feature = "channel-per-thread"))]
+        let result = tx.send(event);
+        if result.is_err() && !self.disable_error_log.swap(true, Ordering::Relaxed) {
             tracing::error!("unable to send event, suppressing further errors");
         }
     }
@@ -176,6 +189,8 @@ where
     });
 
     ObserverInner {
+        #[cfg(feature = "channel-per-thread")]
+        index: None,
         tx: Some(events_sender),
         forwarded: Some(forwarded),
         disable_error_log: AtomicBool::new(false),

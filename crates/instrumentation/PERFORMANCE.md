@@ -89,6 +89,18 @@ To use `channel-per-thread`, add it to the feature list of your existing
 any dependency enables this feature, all uses of `quent-instrumentation` use the
 new channel. You cannot choose a different channel for each `Context`.
 
+With `channel-per-thread`, each generated entity type has a fixed number of
+thread-local producer slots.
+Each active observer reserves a slot and selects its thread-local key once.
+Every thread reserves space for the configured slots, even for entity types
+it never emits. Queue buffers are allocated on first use.
+
+By default, each entity type has one slot. To support multiple active contexts
+of the same model, set `channel_slots` in `quent_instrumentation_build::Options`
+to a value from 1 to 64. Creating a context panics if any entity type has no
+free slots. A handle or observer that outlives its context keeps that entity's
+slot until the last owner drops. No-op contexts use no slots.
+
 Generated instrumentation calls read the clock unless you supply a timestamp
 or use the no-op exporter. By default, Quent uses Rust's `std::time::Instant`.
 You can enable `clock-quanta` to use Quanta's clock instead, which may make

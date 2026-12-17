@@ -94,6 +94,10 @@ pub struct RuntimeOptions {
 ///
 /// # Panics
 ///
+/// With `channel-per-thread`, creating an active context panics if any generated
+/// entity type has no free producer slot. The default is one slot per type.
+/// Set `channel_slots` during code generation to allow more concurrent contexts.
+///
 /// Dropping the last owner of an active observer inside a task on a
 /// current-thread Tokio runtime panics.
 pub struct Context<M: InstrumentedModel> {

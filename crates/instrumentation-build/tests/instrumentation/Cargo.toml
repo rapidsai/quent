@@ -7,7 +7,10 @@ publish = false
 # A separate crate lets build.rs use quent-instrumentation-build without a dependency cycle.
 [workspace]
 
-[dependencies]
+[features]
+channel-per-thread = ["quent-instrumentation/channel-per-thread"]
+
+[dev-dependencies]
 quent-instrumentation = { path = "../../../instrumentation", features = ["io-callback", "serde"] }
 
 [build-dependencies]
