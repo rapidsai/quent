@@ -17,7 +17,7 @@ use quent_instrumentation::{ExporterOptions, FileSystemExporterOptions, FileSyst
 use quent_query_engine_analyzer::ui::{QuentViewer, UiAnalyzer};
 use quent_query_engine_ui::EntityListResponse;
 use quent_query_engine_ui::{OperatorFilter, QueryFilter};
-use quent_simulator_analyzer::schema::{Simulator, SimulatorEvent};
+use quent_simulator_analyzer::schema::{PlanEvent, Simulator, SimulatorEvent};
 use quent_simulator_analyzer::{SimulatorUiAnalyzer, Viewer};
 use quent_simulator_fixed as fixed;
 use quent_simulator_instrumentation as instrumentation;
@@ -64,8 +64,7 @@ const ALL_TASKS_RANKED: [Uuid; 12] = [
     fixed::TASK_7,
 ];
 
-/// Emits the fixed scenario and builds an analyzer from its stored events.
-fn fixed_analyzer() -> SimulatorUiAnalyzer {
+fn fixed_events() -> Vec<Event<SimulatorEvent>> {
     let output = tempfile::tempdir().unwrap();
     let ctx = SimulatorContext::try_new(ExporterOptions::FileSystem(
         FileSystemExporterOptions::new(FileSystemFormat::Ndjson, output.path().to_path_buf()),
@@ -74,16 +73,19 @@ fn fixed_analyzer() -> SimulatorUiAnalyzer {
     let context_id = ctx.id();
     fixed::emit(&ctx);
     drop(ctx);
-    let events = Loader::<Simulator>::try_new(
+    Loader::<Simulator>::try_new(
         output.path(),
         quent_analyzer::context::ContextSet::one(context_id),
     )
     .unwrap()
     .combined_events()
     .unwrap()
-    .collect::<Result<Vec<Event<SimulatorEvent>>, _>>()
-    .unwrap();
-    SimulatorUiAnalyzer::try_new(fixed::ENGINE, events.into_iter()).unwrap()
+    .collect::<Result<_, _>>()
+    .unwrap()
+}
+
+fn fixed_analyzer() -> SimulatorUiAnalyzer {
+    SimulatorUiAnalyzer::try_new(fixed::ENGINE, fixed_events().into_iter()).unwrap()
 }
 
 #[test]
@@ -179,6 +181,33 @@ fn no_scope_lists_every_entity() {
     // Every task is ranked regardless of which resource it used.
     assert_eq!(resp.total, 12);
     assert_eq!(ids(&resp), ALL_TASKS_RANKED);
+}
+
+/// Tasks on a plan with a missing parent are excluded from the query's task list.
+#[test]
+fn excludes_tasks_on_disconnected_plans() {
+    let mut events = fixed_events();
+    for event in &mut events {
+        if event.id == fixed::PHYSICAL_PLAN_W1
+            && let SimulatorEvent::Plan(PlanEvent::Declaration { parent, .. }) = &mut event.data
+        {
+            parent.plan_id.as_mut().unwrap().target = Uuid::now_v7();
+        }
+    }
+
+    let analyzer = SimulatorUiAnalyzer::try_new(fixed::ENGINE, events.into_iter()).unwrap();
+    let bundle = analyzer.query_bundle(fixed::QUERY).unwrap();
+    let response = analyzer
+        .list_entities(request_scoped(None, None, None))
+        .unwrap();
+
+    assert_eq!(ids(&response), MEMORY_W0_TASKS);
+    assert!(response.items.iter().all(|item| {
+        bundle
+            .entities
+            .operators
+            .contains_key(&item.entity.operator_id.unwrap())
+    }));
 }
 
 #[test]

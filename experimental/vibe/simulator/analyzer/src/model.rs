@@ -13,7 +13,7 @@ use crate::schema::{
     task_executor::TaskExecutorEvents, task_executor_thread::TaskExecutorThreadEvents,
 };
 use quent_analyzer::entity::{EntityStore, Id, native::NativeEntity};
-use quent_analyzer::ref_tree::{RefTreeIndex, RefTreeNode};
+use quent_analyzer::ref_tree::RefTreeIndex;
 use quent_events::{EntityMarker, EventModel, EventPayload};
 use quent_query_engine_analyzer::{AnalyzerError, AnalyzerResult, QueryEngineModel};
 use quent_query_engine_ui::EntityRef;
@@ -202,7 +202,11 @@ impl QueryEngineModel for SimulatorModel {
         &self,
         query_id: Id<schema::Query>,
     ) -> AnalyzerResult<impl Iterator<Item = Plan<'_>>> {
-        Ok(self.query_plan_nodes(query_id)?.map(|plan| {
+        let query = self
+            .ref_tree
+            .ref_tree(query_id)
+            .map_err(quent_analyzer::Error::from)?;
+        Ok(query.children::<schema::Plan>().map(|plan| {
             self.plan(plan.entity_id())
                 .expect("the reference tree was built from this immutable store")
         }))
@@ -236,32 +240,6 @@ impl SimulatorModel {
 
     pub(crate) fn tasks(&self) -> AnalyzerResult<impl Iterator<Item = Task<'_>>> {
         Ok(self.store.entities::<schema::Task>()?.map(Task::new))
-    }
-
-    fn query_plan_nodes(
-        &self,
-        query_id: Id<schema::Query>,
-    ) -> AnalyzerResult<impl Iterator<Item = RefTreeNode<'_, schema::Plan>>> {
-        let query = self
-            .ref_tree
-            .ref_tree(query_id)
-            .map_err(quent_analyzer::Error::from)?;
-        Ok(query.children::<schema::Plan>())
-    }
-
-    pub(crate) fn query_tasks(
-        &self,
-        query_id: Id<schema::Query>,
-    ) -> AnalyzerResult<impl Iterator<Item = Task<'_>>> {
-        Ok(self
-            .query_plan_nodes(query_id)?
-            .flat_map(|plan| plan.children::<schema::Operator>())
-            .flat_map(|operator| operator.children::<schema::Task>())
-            .map(|task| {
-                self.task(task.entity_id())
-                    .expect("native store lookups are infallible")
-                    .expect("the reference tree was built from this immutable store")
-            }))
     }
 
     pub(crate) fn task(&self, id: Id<schema::Task>) -> AnalyzerResult<Option<Task<'_>>> {

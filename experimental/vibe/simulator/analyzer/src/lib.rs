@@ -148,9 +148,9 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
             .transpose()?;
         let operator_ids = operator_ids(entry.application);
 
+        let view = self.model.query_view(query_id)?;
         entities::list_entities(
-            self.model
-                .query_tasks(query_id)?
+            view.tasks()
                 .filter(|task| operator_matches(&operator_ids, task.operator_id())),
             |task| {
                 task.usages()

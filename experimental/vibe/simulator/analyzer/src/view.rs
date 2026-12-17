@@ -7,7 +7,7 @@ use rustc_hash::FxHashSet as HashSet;
 use uuid::Uuid;
 
 use crate::{
-    boilerplate::{Plan, Port, Worker},
+    boilerplate::{Plan, Port, Task, Worker},
     model::{OperatorView, SimulatorModel},
     schema,
 };
@@ -74,9 +74,15 @@ impl<'a> SimulatorModelQueryView<'a> {
             })
     }
 
-    pub(crate) fn has_tasks(&self) -> bool {
+    pub(crate) fn tasks(&self) -> impl Iterator<Item = Task<'a>> {
         self.operator_nodes()
-            .any(|operator| operator.children::<schema::Task>().next().is_some())
+            .flat_map(|operator| operator.children::<schema::Task>())
+            .map(|task| {
+                self.model
+                    .task(task.entity_id())
+                    .expect("native store lookups are infallible")
+                    .expect("the reference tree was built from this immutable store")
+            })
     }
 
     // TODO(johanpel): Account for work done by other queries when determining

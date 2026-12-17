@@ -118,9 +118,9 @@ pub(super) fn build(model: &SimulatorModel, query_id: Uuid) -> AnalyzerResult<Qu
         .collect();
 
     let recorded_fsm_paths = view
-        .has_tasks()
-        .then(|| Task::TYPE_NAME.to_owned())
-        .into_iter()
+        .tasks()
+        .take(1)
+        .map(|_| Task::TYPE_NAME.to_owned())
         .collect();
 
     let entities = QueryEntities {

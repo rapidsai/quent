@@ -91,7 +91,7 @@ pub(super) fn build(
     let mut present_dimensions: HashSet<&str> = HashSet::default();
 
     let mut builder = CategoricalTimelineBuilder::new(config);
-    for task in model.query_tasks(query_id)? {
+    for task in query_view.tasks() {
         let Some(operator_id) = task.operator_id() else {
             continue;
         };
