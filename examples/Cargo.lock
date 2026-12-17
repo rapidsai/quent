@@ -476,8 +476,8 @@ dependencies = [
 name = "quent-full-analysis"
 version = "0.2.0"
 dependencies = [
- "quent-store",
- "quent-store-build",
+ "quent-analyzer",
+ "quent-analyzer-build",
  "quent-yaml",
 ]
 
@@ -644,9 +644,9 @@ dependencies = [
 name = "quent-readme-analysis"
 version = "0.2.0"
 dependencies = [
- "quent-readme-instrumentation",
  "quent-analyzer",
  "quent-analyzer-build",
+ "quent-readme-instrumentation",
  "quent-yaml",
  "tempfile",
 ]

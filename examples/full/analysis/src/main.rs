@@ -5,7 +5,7 @@
 
 use std::{env, path::Path};
 
-use quent_store::{
+use quent_analyzer::{
     Timestamp,
     context::ContextSet,
     entity::EntityHandle,

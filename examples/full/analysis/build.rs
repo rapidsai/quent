@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use quent_store_build::{Options, generate};
+use quent_analyzer_build::{Options, generate};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let model = Path::new(env!("CARGO_MANIFEST_DIR")).join("../model.yaml");
