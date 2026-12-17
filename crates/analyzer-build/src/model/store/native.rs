@@ -122,6 +122,15 @@ pub(super) fn generate(
 
                 #build_ref_tree_index
 
+                /// Returns the span from the earliest to the latest event across
+                /// all entity types, or `None` if the store is empty.
+                pub fn time_span(&self) -> ::core::option::Option<::quent_analyzer::SpanUnixNanoSec> {
+                    let spans: &[::core::option::Option<::quent_analyzer::SpanUnixNanoSec>] = &[
+                        #(self.#fields.time_span(),)*
+                    ];
+                    spans.iter().copied().flatten().reduce(|a, b| a.extend(&b))
+                }
+
                 /// Lists the IDs of one entity type.
                 pub fn entity_ids<E: ::quent_analyzer::events::EntityMarker>(&self) -> ::quent_analyzer::Result<impl Iterator<Item = ::quent_analyzer::entity::Id<E>>>
                 where

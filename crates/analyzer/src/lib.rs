@@ -14,7 +14,7 @@ pub mod resource;
 pub use quent_build_info as build_info;
 /// Event types and traits used by generated stores and event loaders.
 pub use quent_events as events;
-pub use quent_time::{OrderKey, TimeUnixNanoSec, Timestamp};
+pub use quent_time::{OrderKey, TimeUnixNanoSec, Timestamp, span::SpanUnixNanoSec};
 /// Serde traits and derives used by generated types; requires the `serde` feature.
 #[cfg(feature = "serde")]
 pub use serde;

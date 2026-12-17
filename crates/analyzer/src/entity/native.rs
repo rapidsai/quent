@@ -6,7 +6,7 @@
 use std::{marker::PhantomData, num::NonZeroUsize};
 
 use quent_events::{EntityMarker, Event};
-use quent_time::{OrderKey, OrderedCollector, TimeUnixNanoSec};
+use quent_time::{OrderKey, OrderedCollector, TimeUnixNanoSec, span::SpanUnixNanoSec};
 use rustc_hash::FxHashMap as HashMap;
 use uuid::Uuid;
 
@@ -23,6 +23,7 @@ use crate::{
 pub struct EntityMap<E: EntityMarker, T> {
     entities: HashMap<Uuid, T>,
     num_events: usize,
+    time_span: Option<SpanUnixNanoSec>,
     marker: PhantomData<fn() -> E>,
 }
 
@@ -128,18 +129,22 @@ where
     /// Returns [`Error::EntityIndex`] if event indexing fails.
     pub fn try_build(self) -> Result<NativeStore<E>, Error> {
         let mut num_events = 0;
+        let mut time_span: Option<SpanUnixNanoSec> = None;
         let entities = self
             .entities
             .into_iter()
             .map(|(id, events)| {
                 let sequence = EventSequence::try_from_ordered(id, events)?;
                 num_events += sequence.events().len();
+                let span = sequence.time_span();
+                time_span = Some(time_span.map_or(span, |previous| previous.extend(&span)));
                 NativeEntity::try_from(sequence).map(|entity| (id, entity))
             })
             .collect::<Result<_, _>>()?;
         Ok(EntityMap {
             entities,
             num_events,
+            time_span,
             marker: PhantomData,
         })
     }
@@ -149,6 +154,12 @@ impl<E: NativeEntityMarker> NativeStore<E> {
     /// Returns the total number of events stored across all instances of `E`.
     pub fn num_events(&self) -> usize {
         self.num_events
+    }
+
+    /// Returns the span from the earliest to the latest event across all
+    /// instances of `E`, or `None` if the store is empty.
+    pub fn time_span(&self) -> Option<SpanUnixNanoSec> {
+        self.time_span
     }
 
     pub(crate) fn handles(&self) -> impl Iterator<Item = &NativeEntity<E>> {
@@ -525,6 +536,8 @@ mod tests {
             .collect::<Vec<_>>();
         ids.sort_unstable();
         assert_eq!(ids, [first, second]);
+        let span = store.time_span().unwrap();
+        assert_eq!((span.start(), span.end()), (1, 3));
         let handle = store.entity(first).unwrap().unwrap();
         assert_eq!(EventSequence::<Task>::type_name(), "Task");
         assert_eq!(handle.earliest_timestamp(), 1);

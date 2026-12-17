@@ -13,5 +13,6 @@ mod empty {
 
 #[test]
 fn builds_empty_model_store_from_no_events() {
-    empty::EmptyStore::try_from_events([]).unwrap();
+    let store = empty::EmptyStore::try_from_events([]).unwrap();
+    assert_eq!(store.time_span(), None);
 }

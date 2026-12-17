@@ -52,6 +52,9 @@ fn loads_example_events_into_the_model_store() {
     );
     let server_ref = connection.opened().unwrap().host();
     let server = store.entity(server_ref).unwrap().unwrap();
+    let span = store.time_span().unwrap();
+    assert!(span.contains(&server.time_span()));
+    assert!(span.contains(&connection.time_span()));
     assert!(std::ptr::eq(
         server,
         store.entity(server.id()).unwrap().unwrap()

@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use quent_analyzer::event::{CombinedEventLoader, filesystem::Loader};
 use quent_dynamic_attributes::DynamicValue;
-use quent_events::{Event, EventModel, Schema};
+use quent_events::{EntityRef, Event, EventModel, Schema};
 use quent_instrumentation::{ExporterOptions, FileSystemExporterOptions, FileSystemFormat};
 use quent_query_engine_analyzer::{
     AnalyzerError, QueryEngineModel,
@@ -16,7 +16,7 @@ use quent_schema_wasm::SchemaInspector;
 use quent_simulator::{SimulationConfig, simulate};
 use quent_simulator_analyzer::{
     SimulatorUiAnalyzer, Viewer,
-    schema::{Simulator, SimulatorEvent},
+    schema::{EngineEvent, Simulator, SimulatorEvent, WorkerEvent},
 };
 use quent_simulator_fixed as fixed;
 use quent_simulator_instrumentation as instrumentation;
@@ -132,6 +132,24 @@ fn follows_plan_to_operators_and_ports() {
     );
 }
 
+/// Worker events can extend both ends of the model span beyond the engine's own events.
+#[test]
+fn time_span_includes_worker_events() {
+    let init = WorkerEvent::Init {
+        parent_engine_id: EntityRef::new(fixed::ENGINE, ()),
+        instance_name: "worker".into(),
+    };
+    let events = [
+        Event::new(fixed::WORKER_0, 30, WorkerEvent::Exit.into()),
+        Event::new(fixed::ENGINE, 20, EngineEvent::Exit.into()),
+        Event::new(fixed::WORKER_0, 10, init.into()),
+    ];
+    let analyzer = SimulatorUiAnalyzer::try_new(fixed::ENGINE, events.into_iter()).unwrap();
+    let span = analyzer.query_engine_model().time_span();
+    assert_eq!((span.start(), span.end()), (10, 30));
+    assert_eq!(analyzer.engine().unwrap().start_time_unix_ns, Some(20));
+}
+
 /// The model reports absolute operator activity and the UI shows it relative to the query.
 #[test]
 fn operator_activity_is_relative_to_the_query_in_the_ui() {
@@ -139,8 +157,8 @@ fn operator_activity_is_relative_to_the_query_in_the_ui() {
     let analyzer = fixed_analyzer(&output, simulator_context(&output));
     let model = analyzer.query_engine_model();
     assert_eq!(model.engine().uuid(), fixed::ENGINE);
-    let engine_span = model.engine_span().unwrap();
-    assert_eq!((engine_span.start(), engine_span.end()), (0, 7_000_000_000));
+    let span = model.time_span();
+    assert_eq!((span.start(), span.end()), (0, 7_000_000_000));
     let mut queries = model.queries().unwrap();
     let query_id = queries.next().unwrap();
     assert_eq!(query_id.uuid(), fixed::QUERY);

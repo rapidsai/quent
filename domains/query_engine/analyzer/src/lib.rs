@@ -108,8 +108,9 @@ pub trait QueryEngineModel {
     /// Identifies the engine that ran the queries in this model.
     fn engine(&self) -> Self::EngineId;
 
-    /// Returns the span from the engine's first recorded event to its last.
-    fn engine_span(&self) -> Result<SpanUnixNanoSec>;
+    /// Returns the span from the earliest to the latest recorded event
+    /// across all entities in the model.
+    fn time_span(&self) -> SpanUnixNanoSec;
 
     /// Returns the IDs of all recorded queries in unspecified order.
     fn queries(&self) -> Result<impl Iterator<Item = Self::QueryId>>;

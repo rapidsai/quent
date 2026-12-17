@@ -180,8 +180,10 @@ impl QueryEngineModel for SimulatorModel {
         self.engine_id
     }
 
-    fn engine_span(&self) -> Result<SpanUnixNanoSec> {
-        Ok(self.engine_events()?.time_span())
+    fn time_span(&self) -> SpanUnixNanoSec {
+        self.store
+            .time_span()
+            .expect("the model contains at least one engine event")
     }
 
     fn queries(&self) -> Result<impl Iterator<Item = Self::QueryId>> {
