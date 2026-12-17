@@ -477,6 +477,10 @@ impl SimulatorModel {
             &ref_tree,
             SimulatorEntityId::Engine(engine_id),
             |entity, depth| {
+                // Tasks use resources, but the simulator declares all resources outside queries.
+                if matches!(entity, SimulatorEntityId::Query(_)) {
+                    return false;
+                }
                 path.truncate(depth);
                 path.push(entity);
                 if is_resource_group(entity) || resource_types.contains_key(entity.type_name()) {
