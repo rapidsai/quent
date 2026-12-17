@@ -739,6 +739,8 @@ fn combine_chunks(
         }
     }
 
+    // Chunks can omit inactive series. Fill gaps before appending the next
+    // values, then pad each series to the full length after the last chunk.
     if is_binned_by_state {
         let mut combined: std::collections::HashMap<
             String,
@@ -753,7 +755,6 @@ fn combine_chunks(
             if start_idx >= end_idx {
                 continue;
             }
-            total_bins += (end_idx - start_idx) as u64;
             let (bin_start, bin_end) = selected_bin_span(chunk, start_idx, end_idx, epoch);
             combined_start.get_or_insert(bin_start);
             combined_end = Some(bin_end);
@@ -762,13 +763,16 @@ fn combine_chunks(
                 for (cap_name, states) in &data.capacities_states_values {
                     let cap_entry = combined.entry(cap_name.clone()).or_default();
                     for (state_name, values) in states {
-                        cap_entry
-                            .entry(state_name.clone())
-                            .or_default()
-                            .extend_from_slice(&values[start_idx..end_idx]);
+                        let series = cap_entry.entry(state_name.clone()).or_default();
+                        series.resize(total_bins as usize, 0.0);
+                        series.extend_from_slice(&values[start_idx..end_idx]);
                     }
                 }
             }
+            total_bins += (end_idx - start_idx) as u64;
+        }
+        for series in combined.values_mut().flat_map(|states| states.values_mut()) {
+            series.resize(total_bins as usize, 0.0);
         }
 
         let combined_span = SpanNanoSec::try_new(
@@ -803,19 +807,21 @@ fn combine_chunks(
             if start_idx >= end_idx {
                 continue;
             }
-            total_bins += (end_idx - start_idx) as u64;
             let (bin_start, bin_end) = selected_bin_span(chunk, start_idx, end_idx, epoch);
             combined_start.get_or_insert(bin_start);
             combined_end = Some(bin_end);
 
             if let ResourceTimeline::Binned(ref data) = chunk.data {
                 for (cap_name, values) in &data.capacities_values {
-                    combined
-                        .entry(cap_name.clone())
-                        .or_default()
-                        .extend_from_slice(&values[start_idx..end_idx]);
+                    let series = combined.entry(cap_name.clone()).or_default();
+                    series.resize(total_bins as usize, 0.0);
+                    series.extend_from_slice(&values[start_idx..end_idx]);
                 }
             }
+            total_bins += (end_idx - start_idx) as u64;
+        }
+        for series in combined.values_mut() {
+            series.resize(total_bins as usize, 0.0);
         }
 
         let combined_span = SpanNanoSec::try_new(
@@ -1233,6 +1239,56 @@ mod tests {
             .build()
             .unwrap()
             .block_on(future)
+    }
+
+    /// Missing series leave zeros in their original bins when chunks are combined.
+    #[test]
+    fn missing_series_preserve_bin_positions() {
+        let span = SpanNanoSec::try_new(0, to_nanosecs(3.0)).unwrap();
+        for by_state in [false, true] {
+            let chunks = [0.0, 1.0, 2.0].map(|start| {
+                let config = TimelineConfig {
+                    start,
+                    end: start + 1.0,
+                    num_bins: 1,
+                }
+                .try_into_binned_span(0)
+                .unwrap()
+                .try_to_secs_relative(0)
+                .unwrap();
+                let mut values = HashMap::new();
+                let mut by_state_values = HashMap::new();
+                if start == 1.0 {
+                    values.insert("bytes".into(), vec![42.0]);
+                    by_state_values.insert(
+                        "bytes".into(),
+                        HashMap::from([("running".into(), vec![42.0])]),
+                    );
+                }
+                let data = if by_state {
+                    ResourceTimeline::BinnedByState(ResourceTimelineBinnedByState {
+                        config,
+                        capacities_states_values: by_state_values,
+                        long_fsms: vec![],
+                    })
+                } else {
+                    ResourceTimeline::Binned(ResourceTimelineBinned {
+                        config,
+                        capacities_values: values,
+                        long_fsms: vec![],
+                    })
+                };
+                SingleTimelineResponse { config, data }
+            });
+            let combined = combine_chunks(&chunks, span, 0).unwrap();
+            let values = match &combined.data {
+                ResourceTimeline::Binned(data) => &data.capacities_values["bytes"],
+                ResourceTimeline::BinnedByState(data) => {
+                    &data.capacities_states_values["bytes"]["running"]
+                }
+            };
+            assert_eq!(values, &[0.0, 42.0, 0.0]);
+        }
     }
 
     #[test]
