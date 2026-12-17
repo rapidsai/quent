@@ -8,7 +8,7 @@ use quent_dynamic_attributes::DynamicAttribute;
 use quent_events::Event;
 use quent_query_engine_analyzer::{
     PlanParent, QueryEngineModel, Result, entities,
-    ui::{TimelineAnalyzer, UiAnalyzer},
+    ui::{UiAnalyzer, UiTimelineAnalyzer},
 };
 use quent_query_engine_ui::{
     self as query_engine_ui, DataFlowTimelineBinned, OperatorFilter, QueryBundle, QueryFilter,
@@ -181,7 +181,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
     }
 }
 
-impl TimelineAnalyzer for SimulatorUiAnalyzer {
+impl UiTimelineAnalyzer for SimulatorUiAnalyzer {
     fn single_resource_timeline(
         &self,
         request: SingleTimelineRequest<QueryFilter, OperatorFilter>,

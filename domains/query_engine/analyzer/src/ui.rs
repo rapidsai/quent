@@ -33,7 +33,7 @@ use crate::{AnalyzerError, QueryEngineModel, Result, plan_tree::PlanTree};
 /// selecting which fields describe an operator and its statistics.
 // TODO(johanpel): Use the query engine semantic module to generate these
 // conversions. See https://github.com/rapidsai/quent/issues/288.
-pub trait UiAnalyzer: TimelineAnalyzer {
+pub trait UiAnalyzer: UiTimelineAnalyzer {
     type Event;
     type Model: QueryEngineModel;
 
@@ -110,7 +110,7 @@ pub trait UiAnalyzer: TimelineAnalyzer {
 }
 
 /// Provides resource usage timelines for time windows relative to the query start.
-pub trait TimelineAnalyzer {
+pub trait UiTimelineAnalyzer {
     /// Returns a timeline for one resource or resource group.
     fn single_resource_timeline(
         &self,

@@ -131,7 +131,7 @@ pub struct BulkTimelineRequest<GlobalParams, TimelineParams> {
 ///
 /// The embedded `config` on each `TimelineRequest` is ignored — the actual
 /// time windows come from the top-level `configs` vector and apply to every
-/// entry. See `TimelineAnalyzer::bulk_chunked_resource_timeline`.
+/// entry. See `UiTimelineAnalyzer::bulk_chunked_resource_timeline`.
 #[derive(Debug, Clone)]
 pub struct BulkChunkedTimelineRequest<GlobalParams, TimelineParams> {
     pub entries: HashMap<String, TimelineRequest<TimelineParams>>,

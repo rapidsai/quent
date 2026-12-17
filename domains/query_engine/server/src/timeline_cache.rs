@@ -9,7 +9,7 @@ use std::{
 };
 
 use moka::future::Cache;
-use quent_query_engine_analyzer::ui::TimelineAnalyzer;
+use quent_query_engine_analyzer::ui::UiTimelineAnalyzer;
 use quent_query_engine_ui::{OperatorFilter, QueryFilter};
 use quent_time::{SpanNanoSec, TimeNanoSec, bin::BinnedSpan, to_nanosecs, to_secs};
 use quent_ui::timeline::{
@@ -205,7 +205,7 @@ impl TimelineCache {
         request: BulkTimelineRequest<QueryFilter, OperatorFilter>,
     ) -> ServerResult<BulkTimelinesResponse>
     where
-        A: TimelineAnalyzer + Send + Sync + 'static,
+        A: UiTimelineAnalyzer + Send + Sync + 'static,
     {
         let Some(geometry) = compute_chunk_geometry(model_duration, &request) else {
             return Ok(tokio::task::spawn_blocking(move || {
@@ -304,7 +304,7 @@ impl TimelineCache {
         error_entries: &mut HashMap<String, BulkTimelinesResponseEntry>,
     ) -> ServerResult<()>
     where
-        A: TimelineAnalyzer + Send + Sync + 'static,
+        A: UiTimelineAnalyzer + Send + Sync + 'static,
     {
         // Union of missed chunk indices, sorted for stable response slot ordering.
         let mut miss_chunk_indices: Vec<u64> = chunk_misses.keys().copied().collect();
@@ -417,7 +417,7 @@ impl TimelineCache {
         request: SingleTimelineRequest<QueryFilter, OperatorFilter>,
     ) -> ServerResult<SingleTimelineResponse>
     where
-        A: TimelineAnalyzer + Send + Sync + 'static,
+        A: UiTimelineAnalyzer + Send + Sync + 'static,
     {
         let Some(geometry) = ChunkGeometry::new(model_duration, request.entry.config()) else {
             return Ok(analyzer.single_resource_timeline(request)?);
@@ -836,7 +836,7 @@ mod tests {
         }
     }
 
-    impl TimelineAnalyzer for TestAnalyzer {
+    impl UiTimelineAnalyzer for TestAnalyzer {
         fn single_resource_timeline(
             &self,
             request: SingleTimelineRequest<QueryFilter, OperatorFilter>,
