@@ -19,13 +19,13 @@ use uuid::Uuid;
 use crate::{Task, entity_span, model::SimulatorModel, quantity, schema::Simulator};
 
 pub(super) fn build(model: &SimulatorModel, query_id: Uuid) -> AnalyzerResult<QueryBundle> {
-    debug!("constructing view");
+    debug!("building a view of the selected query");
     // TODO(johanpel): Consider caching the query view for repeated requests.
     let view = model.query_view(query_id.into())?;
     let epoch = view.query.earliest_timestamp();
     let duration_s = to_secs(entity_span(&view.query)?.duration());
 
-    debug!("converting query engine model entities");
+    debug!("converting query engine entities to their corresponding UI types");
     let engine = view.engine.to_ui()?;
     let query = view.query.to_ui()?;
     let workers = view
@@ -52,7 +52,9 @@ pub(super) fn build(model: &SimulatorModel, query_id: Uuid) -> AnalyzerResult<Qu
         .map(str::to_owned)
         .collect();
 
-    debug!("converting simulator model entities");
+    debug!("converting simulator entities to type-erased resources and resource groups for the UI");
+    // For example, host memory and GPU memory both become `Resource` records.
+    // The UI can tell them apart by `type_name`.
     let resources = model
         .resources()
         .map(|resource| {
@@ -134,7 +136,7 @@ pub(super) fn build(model: &SimulatorModel, query_id: Uuid) -> AnalyzerResult<Qu
         recorded_fsm_paths,
     };
 
-    debug!("deriving resource tree");
+    debug!("building the UI resource tree for the selected query");
     let resource_tree = model.resource_tree_ui(&view.visible_resource_tree_ids())?;
 
     Ok(QueryBundle {

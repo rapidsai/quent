@@ -86,6 +86,7 @@ impl<'a> Task<'a> {
         SpanUnixNanoSec::try_new(start, end).ok()
     }
 
+    /// Returns a type-erased FSM for the UI, with transition times relative to `epoch`.
     pub fn try_to_ui_fsm(&self, epoch: TimeUnixNanoSec) -> AnalyzerResult<FiniteStateMachine> {
         let mut next_transitions = self.transitions().skip(1);
         let transitions = self

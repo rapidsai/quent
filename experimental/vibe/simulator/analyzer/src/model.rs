@@ -120,6 +120,8 @@ fn derive_resource_scope_types(model: &SimulatorModel) -> HashMap<String, Resour
         .collect()
 }
 
+// The UI has dedicated references for query engine entities. It refers to
+// simulator resources and groups by UUID and to tasks by type name and UUID.
 fn ui_entity_ref(entity: SimulatorEntityId) -> EntityRef {
     let uuid = entity.uuid();
     match entity {
