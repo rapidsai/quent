@@ -97,6 +97,36 @@ fn follows_port_to_worker() {
     }));
 }
 
+/// Traversal includes the aggregate output that has no edge in worker 1's plan.
+#[test]
+fn follows_plan_to_operators_and_ports() {
+    let output = tempfile::tempdir().unwrap();
+    let analyzer = fixed_analyzer(&output, simulator_context(&output));
+    let model = analyzer.query_engine_model();
+    let operators = model
+        .plan_operators(fixed::PHYSICAL_PLAN_W1.into())
+        .unwrap()
+        .map(|operator| operator.id.uuid())
+        .collect::<HashSet<_>>();
+    assert_eq!(
+        operators,
+        HashSet::from([fixed::PHYS_SCAN_FILTER_W1, fixed::PHYS_PARTIAL_AGG_W1])
+    );
+
+    let ports = model
+        .operator_ports(fixed::PHYS_PARTIAL_AGG_W1.into())
+        .unwrap()
+        .map(|port| port.id.uuid())
+        .collect::<HashSet<_>>();
+    assert_eq!(
+        ports,
+        HashSet::from([
+            fixed::PORT_PHYS_PARTIAL_AGG_W1_IN,
+            fixed::PORT_PHYS_PARTIAL_AGG_W1_OUT
+        ])
+    );
+}
+
 /// The model reports absolute operator activity and the UI shows it relative to the query.
 #[test]
 fn operator_activity_is_relative_to_the_query_in_the_ui() {

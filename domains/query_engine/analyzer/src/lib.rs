@@ -144,6 +144,13 @@ pub trait QueryEngineModel {
         id: Self::PlanId,
     ) -> AnalyzerResult<Plan<Self::PlanId, Self::QueryId, Self::WorkerId>>;
 
+    /// Returns all operators in the plan in unspecified order, including
+    /// operators with no data flow edges.
+    fn plan_operators(
+        &self,
+        plan_id: Self::PlanId,
+    ) -> AnalyzerResult<impl Iterator<Item = Operator<'_, Self::OperatorId, Self::PlanId>>>;
+
     /// Returns the data flow edges in the plan.
     fn plan_edges(
         &self,
@@ -155,6 +162,13 @@ pub trait QueryEngineModel {
         &self,
         id: Self::OperatorId,
     ) -> AnalyzerResult<Operator<'_, Self::OperatorId, Self::PlanId>>;
+
+    /// Returns all ports of the operator in unspecified order, including
+    /// ports with no data flow edges.
+    fn operator_ports(
+        &self,
+        operator_id: Self::OperatorId,
+    ) -> AnalyzerResult<impl Iterator<Item = Port<Self::PortId, Self::OperatorId>>>;
 
     /// Returns the time span covering the operator's activity, if known.
     /// This span includes any idle time between periods of activity.

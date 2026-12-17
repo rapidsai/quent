@@ -15,7 +15,7 @@ use crate::schema::{
 };
 use quent_analyzer::entity::{EntityHandle, EntityStore, Id};
 use quent_analyzer::fsm::FsmHandle;
-use quent_analyzer::ref_tree::RefTreeIndex;
+use quent_analyzer::ref_tree::{RefTreeChildOf, RefTreeEntityMarker, RefTreeIndex};
 use quent_events::{EntityMarker, EventModel, EventPayload};
 use quent_query_engine_analyzer::{
     AnalyzerError, AnalyzerResult, Edge, Operator, Plan, Port, QueryEngineModel,
@@ -197,14 +197,9 @@ impl QueryEngineModel for SimulatorModel {
         query_id: Self::QueryId,
     ) -> AnalyzerResult<impl Iterator<Item = Plan<Self::PlanId, Self::QueryId, Self::WorkerId>>>
     {
-        let query = self
-            .ref_tree
-            .ref_tree(query_id)
-            .map_err(quent_analyzer::Error::from)?;
-        Ok(query.children::<schema::Plan>().map(|plan| {
-            self.plan(plan.entity_id())
-                .expect("the reference tree was built from this immutable store")
-        }))
+        Ok(self
+            .child_events::<_, schema::Plan>(query_id)?
+            .map(boilerplate::plan))
     }
 
     fn plan(
@@ -212,6 +207,15 @@ impl QueryEngineModel for SimulatorModel {
         plan_id: Self::PlanId,
     ) -> AnalyzerResult<Plan<Self::PlanId, Self::QueryId, Self::WorkerId>> {
         Ok(boilerplate::plan(self.lookup(plan_id)?))
+    }
+
+    fn plan_operators(
+        &self,
+        plan_id: Self::PlanId,
+    ) -> AnalyzerResult<impl Iterator<Item = Operator<'_, Self::OperatorId, Self::PlanId>>> {
+        Ok(self
+            .child_events::<_, schema::Operator>(plan_id)?
+            .map(boilerplate::operator))
     }
 
     fn plan_edges(
@@ -226,6 +230,15 @@ impl QueryEngineModel for SimulatorModel {
         operator_id: Self::OperatorId,
     ) -> AnalyzerResult<Operator<'_, Self::OperatorId, Self::PlanId>> {
         Ok(boilerplate::operator(self.lookup(operator_id)?))
+    }
+
+    fn operator_ports(
+        &self,
+        operator_id: Self::OperatorId,
+    ) -> AnalyzerResult<impl Iterator<Item = Port<Self::PortId, Self::OperatorId>>> {
+        Ok(self
+            .child_events::<_, schema::Port>(operator_id)?
+            .map(boilerplate::port))
     }
 
     fn operator_active_span(&self, id: Self::OperatorId) -> Option<SpanUnixNanoSec> {
@@ -263,6 +276,25 @@ impl SimulatorModel {
     {
         let uuid = id.uuid();
         self.store.entity(id)?.ok_or(AnalyzerError::InvalidId(uuid))
+    }
+
+    fn child_events<Parent, Child>(
+        &self,
+        parent_id: Id<Parent>,
+    ) -> AnalyzerResult<impl Iterator<Item = <SimulatorStore as EntityStore<Child>>::Handle<'_>>>
+    where
+        Parent: RefTreeEntityMarker,
+        Child: RefTreeChildOf<Parent>,
+        SimulatorStore: EntityStore<Child, Error = quent_analyzer::Error>,
+    {
+        let parent = self
+            .ref_tree
+            .ref_tree(parent_id)
+            .map_err(quent_analyzer::Error::from)?;
+        Ok(parent.children::<Child>().map(|child| {
+            self.lookup(child.entity_id())
+                .expect("the reference tree was built from this immutable store")
+        }))
     }
 
     pub(crate) fn engine_events(&self) -> AnalyzerResult<impl EngineEvents> {
