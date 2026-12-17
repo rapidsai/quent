@@ -6,7 +6,10 @@
 use quent_analyzer::{EntityHandle, fsm::TransitionHandle};
 use quent_dynamic_attributes::DynamicAttribute;
 use quent_events::Event;
-use quent_query_engine_analyzer::{PlanParent, QueryEngineModel, Result, entities, ui::UiAnalyzer};
+use quent_query_engine_analyzer::{
+    PlanParent, QueryEngineModel, Result, entities,
+    ui::{TimelineAnalyzer, UiAnalyzer},
+};
 use quent_query_engine_ui::{
     self as query_engine_ui, DataFlowTimelineBinned, OperatorFilter, QueryBundle, QueryFilter,
 };
@@ -170,6 +173,15 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         )
     }
 
+    fn data_flow_timeline(
+        &self,
+        request: CategoricalTimelineRequest<QueryFilter>,
+    ) -> Result<DataFlowTimelineBinned> {
+        data_flow::build(&self.model, request)
+    }
+}
+
+impl TimelineAnalyzer for SimulatorUiAnalyzer {
     fn single_resource_timeline(
         &self,
         request: SingleTimelineRequest<QueryFilter, OperatorFilter>,
@@ -189,13 +201,6 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         request: BulkChunkedTimelineRequest<QueryFilter, OperatorFilter>,
     ) -> Result<BulkChunkedTimelinesResponse> {
         resource_timeline::bulk_chunked(&self.model, request)
-    }
-
-    fn data_flow_timeline(
-        &self,
-        request: CategoricalTimelineRequest<QueryFilter>,
-    ) -> Result<DataFlowTimelineBinned> {
-        data_flow::build(&self.model, request)
     }
 }
 

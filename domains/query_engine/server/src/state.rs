@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use quent_query_engine_analyzer::ui::UiAnalyzer;
+use quent_query_engine_analyzer::{QueryEngineModel, ui::UiAnalyzer};
 use quent_query_engine_ui::{self as ui, ServerContract};
 use quent_ui::{
     entities::request::EntityListRequest,
@@ -94,8 +94,9 @@ where
         request: SingleTimelineRequest<ui::QueryFilter, ui::OperatorFilter>,
     ) -> ServerResult<SingleTimelineResponse> {
         let analyzer = self.analyzers.get(engine_id).await?;
+        let model_duration = analyzer.query_engine_model().time_span().duration();
         self.timelines
-            .cached_single_timeline(analyzer, engine_id, request)
+            .cached_single_timeline(analyzer, engine_id, model_duration, request)
             .await
     }
 
@@ -105,8 +106,9 @@ where
         request: BulkTimelineRequest<ui::QueryFilter, ui::OperatorFilter>,
     ) -> ServerResult<BulkTimelinesResponse> {
         let analyzer = self.analyzers.get(engine_id).await?;
+        let model_duration = analyzer.query_engine_model().time_span().duration();
         self.timelines
-            .cached_bulk_timeline(analyzer, engine_id, request)
+            .cached_bulk_timeline(analyzer, engine_id, model_duration, request)
             .await
     }
 

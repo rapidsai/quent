@@ -9,7 +9,7 @@ use quent_events::{EntityRef, Event, EventModel, Schema};
 use quent_instrumentation::{ExporterOptions, FileSystemExporterOptions, FileSystemFormat};
 use quent_query_engine_analyzer::{
     AnalyzerError, QueryEngineModel,
-    ui::{QuentViewer, UiAnalyzer},
+    ui::{QuentViewer, TimelineAnalyzer, UiAnalyzer},
 };
 use quent_query_engine_ui::{OperatorFilter, QueryFilter};
 use quent_schema_wasm::SchemaInspector;

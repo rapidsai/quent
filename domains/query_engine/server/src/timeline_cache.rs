@@ -9,20 +9,17 @@ use std::{
 };
 
 use moka::future::Cache;
-use quent_query_engine_analyzer::{QueryEngineModel, Result as QueryEngineResult, ui::UiAnalyzer};
+use quent_query_engine_analyzer::ui::TimelineAnalyzer;
 use quent_query_engine_ui::{OperatorFilter, QueryFilter};
-use quent_time::{
-    SpanNanoSec, TimeNanoSec, bin::BinnedSpan, span::SpanUnixNanoSec, to_nanosecs, to_secs,
-};
+use quent_time::{SpanNanoSec, TimeNanoSec, bin::BinnedSpan, to_nanosecs, to_secs};
 use quent_ui::timeline::{
     request::{
         BulkChunkedTimelineRequest, BulkTimelineRequest, SingleTimelineRequest, TimelineConfig,
         TimelineRequest,
     },
     response::{
-        BulkChunkedTimelinesResponse, BulkTimelinesResponse, BulkTimelinesResponseEntry,
-        ResourceTimeline, ResourceTimelineBinned, ResourceTimelineBinnedByState,
-        SingleTimelineResponse,
+        BulkTimelinesResponse, BulkTimelinesResponseEntry, ResourceTimeline,
+        ResourceTimelineBinned, ResourceTimelineBinnedByState, SingleTimelineResponse,
     },
 };
 use tracing::{debug, trace};
@@ -32,80 +29,6 @@ use crate::error::{ServerError, ServerResult};
 
 /// Target number of chunks visible in the current view range.
 const TARGET_CHUNKS_PER_VIEW: u64 = 2;
-
-/// Analyzer operations required by the timeline cache.
-pub(crate) trait TimelineAnalyzer {
-    fn time_span(&self) -> SpanUnixNanoSec;
-
-    fn single_resource_timeline(
-        &self,
-        request: SingleTimelineRequest<QueryFilter, OperatorFilter>,
-    ) -> QueryEngineResult<SingleTimelineResponse>;
-
-    fn bulk_resource_timeline(
-        &self,
-        request: BulkTimelineRequest<QueryFilter, OperatorFilter>,
-    ) -> QueryEngineResult<BulkTimelinesResponse>;
-
-    fn bulk_chunked_resource_timeline(
-        &self,
-        request: BulkChunkedTimelineRequest<QueryFilter, OperatorFilter>,
-    ) -> QueryEngineResult<BulkChunkedTimelinesResponse> {
-        let mut entries: HashMap<String, Vec<BulkTimelinesResponseEntry>> = request
-            .entries
-            .keys()
-            .map(|key| (key.clone(), Vec::with_capacity(request.configs.len())))
-            .collect();
-
-        for config in &request.configs {
-            let chunk_entries = request
-                .entries
-                .iter()
-                .map(|(key, entry)| (key.clone(), entry.clone().with_config(*config)))
-                .collect();
-            let mut response = self.bulk_resource_timeline(BulkTimelineRequest {
-                entries: chunk_entries,
-                app_params: request.app_params.clone(),
-            })?;
-            for (key, slots) in &mut entries {
-                slots.push(response.entries.remove(key).unwrap_or_else(|| {
-                    BulkTimelinesResponseEntry::Error {
-                        message: format!("missing entry '{key}' in chunked fallback"),
-                    }
-                }));
-            }
-        }
-
-        Ok(BulkChunkedTimelinesResponse { entries })
-    }
-}
-
-impl<A: UiAnalyzer> TimelineAnalyzer for A {
-    fn time_span(&self) -> SpanUnixNanoSec {
-        self.query_engine_model().time_span()
-    }
-
-    fn single_resource_timeline(
-        &self,
-        request: SingleTimelineRequest<QueryFilter, OperatorFilter>,
-    ) -> QueryEngineResult<SingleTimelineResponse> {
-        UiAnalyzer::single_resource_timeline(self, request)
-    }
-
-    fn bulk_resource_timeline(
-        &self,
-        request: BulkTimelineRequest<QueryFilter, OperatorFilter>,
-    ) -> QueryEngineResult<BulkTimelinesResponse> {
-        UiAnalyzer::bulk_resource_timeline(self, request)
-    }
-
-    fn bulk_chunked_resource_timeline(
-        &self,
-        request: BulkChunkedTimelineRequest<QueryFilter, OperatorFilter>,
-    ) -> QueryEngineResult<BulkChunkedTimelinesResponse> {
-        UiAnalyzer::bulk_chunked_resource_timeline(self, request)
-    }
-}
 
 /// Newtype wrapper for `f64` that provides `Hash` and `Eq` via bit representation.
 /// Two floats are considered equal when their bits are identical (NaN == NaN).
@@ -240,12 +163,13 @@ impl TimelineCache {
         &self,
         analyzer: Arc<A>,
         engine_id: Uuid,
+        model_duration: TimeNanoSec,
         request: BulkTimelineRequest<QueryFilter, OperatorFilter>,
     ) -> ServerResult<BulkTimelinesResponse>
     where
         A: TimelineAnalyzer + Send + Sync + 'static,
     {
-        let Some(geometry) = compute_chunk_geometry(&*analyzer, &request) else {
+        let Some(geometry) = compute_chunk_geometry(model_duration, &request) else {
             return Ok(tokio::task::spawn_blocking(move || {
                 analyzer.bulk_resource_timeline(request)
             })
@@ -463,13 +387,12 @@ impl TimelineCache {
         &self,
         analyzer: Arc<A>,
         engine_id: Uuid,
+        model_duration: TimeNanoSec,
         request: SingleTimelineRequest<QueryFilter, OperatorFilter>,
     ) -> ServerResult<SingleTimelineResponse>
     where
         A: TimelineAnalyzer + Send + Sync + 'static,
     {
-        let model_duration = analyzer.time_span().duration();
-
         if model_duration == 0 {
             return Ok(analyzer.single_resource_timeline(request)?);
         }
@@ -583,15 +506,10 @@ fn determine_zoom_level(view_duration: TimeNanoSec, total_duration: TimeNanoSec)
 ///
 /// Returns `None` for empty or invalid windows and when entries need different
 /// windows or bin counts. These requests bypass the cache.
-fn compute_chunk_geometry<A>(
-    analyzer: &A,
+fn compute_chunk_geometry(
+    model_duration: TimeNanoSec,
     request: &BulkTimelineRequest<QueryFilter, OperatorFilter>,
-) -> Option<ChunkGeometry>
-where
-    A: TimelineAnalyzer,
-{
-    let model_duration = analyzer.time_span().duration();
-
+) -> Option<ChunkGeometry> {
     let mut configs = request.entries.values().map(|entry| entry.config());
     let timeline_config = configs.next()?;
     if model_duration == 0
@@ -873,6 +791,7 @@ mod tests {
         sync::{Arc, Mutex},
     };
 
+    use quent_query_engine_analyzer::Result as QueryEngineResult;
     use quent_ui::{
         fsm::{FiniteStateMachine, FsmTransition},
         timeline::{
@@ -889,6 +808,8 @@ mod tests {
     use uuid::Uuid;
 
     use super::*;
+
+    const MODEL_DURATION: TimeNanoSec = 100_000_000_000;
 
     #[derive(Clone, Debug, PartialEq)]
     struct BulkCallEntry {
@@ -962,10 +883,6 @@ mod tests {
     }
 
     impl TimelineAnalyzer for TestAnalyzer {
-        fn time_span(&self) -> SpanUnixNanoSec {
-            SpanUnixNanoSec::try_new(10_000_000_000, 110_000_000_000).unwrap()
-        }
-
         fn single_resource_timeline(
             &self,
             request: SingleTimelineRequest<QueryFilter, OperatorFilter>,
@@ -1284,6 +1201,7 @@ mod tests {
                 .cached_bulk_timeline(
                     Arc::clone(&analyzer),
                     analyzer.engine_id,
+                    MODEL_DURATION,
                     request(vec![("a", 0.0, 1e-9, None)]),
                 )
                 .await
@@ -1312,6 +1230,7 @@ mod tests {
                 .cached_single_timeline(
                     Arc::clone(&analyzer),
                     analyzer.engine_id,
+                    MODEL_DURATION,
                     single_request(0.0, 1e-9),
                 )
                 .await
@@ -1327,9 +1246,8 @@ mod tests {
     /// Entries with different windows or bin counts cannot share cached chunks.
     #[test]
     fn mixed_timeline_configs_bypass_cache() {
-        let analyzer = TestAnalyzer::new();
         let mut batch = request(vec![("a", 30.0, 40.0, None), ("b", 50.0, 60.0, None)]);
-        assert!(compute_chunk_geometry(&analyzer, &batch).is_none());
+        assert!(compute_chunk_geometry(MODEL_DURATION, &batch).is_none());
 
         let config = TimelineConfig {
             num_bins: 8,
@@ -1337,7 +1255,7 @@ mod tests {
         };
         let entry = batch.entries["b"].clone().with_config(config);
         batch.entries.insert("b".into(), entry);
-        assert!(compute_chunk_geometry(&analyzer, &batch).is_none());
+        assert!(compute_chunk_geometry(MODEL_DURATION, &batch).is_none());
     }
 
     #[test]
@@ -1350,6 +1268,7 @@ mod tests {
                 .cached_bulk_timeline(
                     Arc::clone(&analyzer),
                     analyzer.engine_id,
+                    MODEL_DURATION,
                     request(vec![("a", 30.0, 80.0, None)]),
                 )
                 .await
@@ -1385,6 +1304,7 @@ mod tests {
                 .cached_bulk_timeline(
                     Arc::clone(&analyzer),
                     analyzer.engine_id,
+                    MODEL_DURATION,
                     request(vec![("a", 25.0, 75.0, None)]),
                 )
                 .await
@@ -1393,6 +1313,7 @@ mod tests {
                 .cached_bulk_timeline(
                     Arc::clone(&analyzer),
                     analyzer.engine_id,
+                    MODEL_DURATION,
                     request(vec![("a", 30.0, 80.0, None)]),
                 )
                 .await
@@ -1424,6 +1345,7 @@ mod tests {
                 .cached_bulk_timeline(
                     Arc::clone(&analyzer),
                     analyzer.engine_id,
+                    MODEL_DURATION,
                     request(vec![("a", 25.0, 75.0, None), ("b", 25.0, 75.0, None)]),
                 )
                 .await
@@ -1432,6 +1354,7 @@ mod tests {
                 .cached_bulk_timeline(
                     Arc::clone(&analyzer),
                     analyzer.engine_id,
+                    MODEL_DURATION,
                     request(vec![
                         ("a", 25.0, 75.0, None),
                         ("b", 25.0, 75.0, None),
@@ -1472,6 +1395,7 @@ mod tests {
                 .cached_bulk_timeline(
                     Arc::clone(&analyzer),
                     analyzer.engine_id,
+                    MODEL_DURATION,
                     request(vec![("a", 25.0, 75.0, Some(first_operator))]),
                 )
                 .await
@@ -1480,6 +1404,7 @@ mod tests {
                 .cached_bulk_timeline(
                     Arc::clone(&analyzer),
                     analyzer.engine_id,
+                    MODEL_DURATION,
                     request(vec![("a", 25.0, 75.0, Some(second_operator))]),
                 )
                 .await
@@ -1520,6 +1445,7 @@ mod tests {
                 .cached_bulk_timeline(
                     Arc::clone(&analyzer),
                     analyzer.engine_id,
+                    MODEL_DURATION,
                     request_with_operator_ids(vec![(
                         "a",
                         25.0,
@@ -1535,6 +1461,7 @@ mod tests {
                 .cached_bulk_timeline(
                     Arc::clone(&analyzer),
                     analyzer.engine_id,
+                    MODEL_DURATION,
                     request_with_operator_ids(vec![(
                         "a",
                         25.0,
@@ -1566,6 +1493,7 @@ mod tests {
                 .cached_bulk_timeline(
                     Arc::clone(&analyzer),
                     analyzer.engine_id,
+                    MODEL_DURATION,
                     request(vec![("bad", 25.0, 75.0, None)]),
                 )
                 .await
@@ -1576,6 +1504,7 @@ mod tests {
                 .cached_bulk_timeline(
                     Arc::clone(&analyzer),
                     analyzer.engine_id,
+                    MODEL_DURATION,
                     request(vec![("a", 25.0, 75.0, None)]),
                 )
                 .await
@@ -1584,6 +1513,7 @@ mod tests {
                 .cached_bulk_timeline(
                     Arc::clone(&analyzer),
                     analyzer.engine_id,
+                    MODEL_DURATION,
                     request(vec![("a", 25.0, 75.0, None), ("bad", 25.0, 75.0, None)]),
                 )
                 .await

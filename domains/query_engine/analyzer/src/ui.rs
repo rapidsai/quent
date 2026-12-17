@@ -33,7 +33,7 @@ use crate::{AnalyzerError, QueryEngineModel, Result, plan_tree::PlanTree};
 /// selecting which fields describe an operator and its statistics.
 // TODO(johanpel): Use the query engine semantic module to generate these
 // conversions. See https://github.com/rapidsai/quent/issues/288.
-pub trait UiAnalyzer {
+pub trait UiAnalyzer: TimelineAnalyzer {
     type Event;
     type Model: QueryEngineModel;
 
@@ -86,12 +86,6 @@ pub trait UiAnalyzer {
     /// Borrows the domain model with the engine's own plan, operator and port IDs.
     fn query_engine_model(&self) -> &Self::Model;
 
-    /// Return a resource timeline for a single resource (or resource group).
-    fn single_resource_timeline(
-        &self,
-        request: SingleTimelineRequest<ui::QueryFilter, ui::OperatorFilter>,
-    ) -> Result<SingleTimelineResponse>;
-
     /// List the entities matching a scope, window, and filter, ranked by the
     /// requested sort key and sliced to the requested page.
     fn list_entities(
@@ -99,19 +93,40 @@ pub trait UiAnalyzer {
         request: EntityListRequest<ui::QueryFilter, ui::OperatorFilter>,
     ) -> Result<ui::EntityListResponse>;
 
-    /// Return a set of resource timelines in bulk.
+    /// Return, for every operator of a query, a binned categorical timeline
+    /// over (entity state, analyzer-defined dimension), for one or more
+    /// analyzer-declared measures. Powers the UI's data-flow-over-time view of
+    /// the query plan.
+    ///
+    /// The default implementation returns [`AnalyzerError::Unsupported`]
+    /// (served as HTTP 501), so existing analyzers keep compiling and the UI
+    /// hides the view.
+    fn data_flow_timeline(
+        &self,
+        _request: CategoricalTimelineRequest<ui::QueryFilter>,
+    ) -> Result<ui::DataFlowTimelineBinned> {
+        Err(AnalyzerError::Unsupported)
+    }
+}
+
+/// Provides resource usage timelines for time windows relative to the query start.
+pub trait TimelineAnalyzer {
+    /// Returns a timeline for one resource or resource group.
+    fn single_resource_timeline(
+        &self,
+        request: SingleTimelineRequest<ui::QueryFilter, ui::OperatorFilter>,
+    ) -> Result<SingleTimelineResponse>;
+
+    /// Returns a set of resource timelines in bulk.
     fn bulk_resource_timeline(
         &self,
         request: BulkTimelineRequest<ui::QueryFilter, ui::OperatorFilter>,
     ) -> Result<BulkTimelinesResponse>;
 
-    /// Return chunked bulk timelines: multiple time windows per entry.
+    /// Returns a timeline for each requested window per entry, in window order.
     ///
-    /// The default implementation falls back to one `bulk_resource_timeline`
-    /// call per config — correct, but pays the per-call setup cost N times.
-    /// Implementors should override this to amortize expensive per-call work
-    /// (e.g. iterating every task in the model) across all configs in a
-    /// single pass.
+    /// The default calls [`Self::bulk_resource_timeline`] once per window.
+    /// Override this method to process multiple windows in one pass.
     fn bulk_chunked_resource_timeline(
         &self,
         request: BulkChunkedTimelineRequest<ui::QueryFilter, ui::OperatorFilter>,
@@ -143,21 +158,6 @@ pub trait UiAnalyzer {
         }
 
         Ok(BulkChunkedTimelinesResponse { entries })
-    }
-
-    /// Return, for every operator of a query, a binned categorical timeline
-    /// over (entity state, analyzer-defined dimension), for one or more
-    /// analyzer-declared measures. Powers the UI's data-flow-over-time view of
-    /// the query plan.
-    ///
-    /// The default implementation returns [`AnalyzerError::Unsupported`]
-    /// (served as HTTP 501), so existing analyzers keep compiling and the UI
-    /// hides the view.
-    fn data_flow_timeline(
-        &self,
-        _request: CategoricalTimelineRequest<ui::QueryFilter>,
-    ) -> Result<ui::DataFlowTimelineBinned> {
-        Err(AnalyzerError::Unsupported)
     }
 }
 
