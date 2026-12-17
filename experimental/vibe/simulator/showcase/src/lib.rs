@@ -946,14 +946,15 @@ fn emit_statistics(context: &SimulatorContext, logical: &PlanSpec, physical: &[P
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use quent_analyzer::event::{CombinedEventLoader, filesystem::Loader};
     use quent_events::Event;
     use quent_instrumentation::{ExporterOptions, FileSystemExporterOptions, FileSystemFormat};
     use quent_query_engine_analyzer::ui::UiAnalyzer;
     use quent_query_engine_ui::{OperatorFilter, QueryFilter};
-    use quent_simulator_analyzer::SimulatorUiAnalyzer;
-    use quent_simulator_analyzer::schema::{Simulator, SimulatorEvent};
+    use quent_simulator_analyzer::{
+        SimulatorUiAnalyzer,
+        schema::{Simulator, SimulatorEvent},
+    };
     use quent_ui::{
         entities::request::{
             EntityListEntry, EntityListFilter, EntityListRequest, EntityScope, EntitySortKey, Sort,
@@ -961,6 +962,8 @@ mod tests {
         },
         paginate::PageParams,
     };
+
+    use super::*;
 
     fn events() -> Vec<Event<SimulatorEvent>> {
         let output = tempfile::tempdir().unwrap();

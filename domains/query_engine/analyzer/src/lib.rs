@@ -28,7 +28,7 @@ use quent_time::{TimeUnixNanoSec, span::SpanUnixNanoSec};
 mod error;
 pub use error::AnalyzerError;
 
-pub type AnalyzerResult<T> = Result<T, AnalyzerError>;
+pub type Result<T> = std::result::Result<T, AnalyzerError>;
 
 pub mod plan_tree;
 
@@ -109,13 +109,13 @@ pub trait QueryEngineModel {
     fn engine(&self) -> Self::EngineId;
 
     /// Returns the span from the engine's first recorded event to its last.
-    fn engine_span(&self) -> AnalyzerResult<SpanUnixNanoSec>;
+    fn engine_span(&self) -> Result<SpanUnixNanoSec>;
 
     /// Returns the IDs of all recorded queries in unspecified order.
-    fn queries(&self) -> AnalyzerResult<impl Iterator<Item = Self::QueryId>>;
+    fn queries(&self) -> Result<impl Iterator<Item = Self::QueryId>>;
 
     /// Returns the timestamp of the query's earliest recorded event.
-    fn query_epoch(&self, query_id: Self::QueryId) -> AnalyzerResult<TimeUnixNanoSec>;
+    fn query_epoch(&self, query_id: Self::QueryId) -> Result<TimeUnixNanoSec>;
 
     /// Returns all plans belonging to a query in unspecified order.
     ///
@@ -123,7 +123,7 @@ pub trait QueryEngineModel {
     fn query_plans(
         &self,
         query_id: Self::QueryId,
-    ) -> AnalyzerResult<impl Iterator<Item = Plan<Self::PlanId, Self::QueryId, Self::WorkerId>>>;
+    ) -> Result<impl Iterator<Item = Plan<Self::PlanId, Self::QueryId, Self::WorkerId>>>;
 
     /// Returns the hierarchy of plans derived from the query's root plan.
     ///
@@ -134,41 +134,35 @@ pub trait QueryEngineModel {
     fn plan_tree(
         &self,
         query_id: Self::QueryId,
-    ) -> AnalyzerResult<plan_tree::PlanTree<Self::PlanId, Self::WorkerId>> {
+    ) -> Result<plan_tree::PlanTree<Self::PlanId, Self::WorkerId>> {
         plan_tree::PlanTree::try_new(self.query_plans(query_id)?, query_id)
     }
 
     /// Looks up a plan by ID, such as one from [`Operator::plan_id`].
-    fn plan(
-        &self,
-        id: Self::PlanId,
-    ) -> AnalyzerResult<Plan<Self::PlanId, Self::QueryId, Self::WorkerId>>;
+    fn plan(&self, id: Self::PlanId) -> Result<Plan<Self::PlanId, Self::QueryId, Self::WorkerId>>;
 
     /// Returns all operators in the plan in unspecified order, including
     /// operators with no data flow edges.
     fn plan_operators(
         &self,
         plan_id: Self::PlanId,
-    ) -> AnalyzerResult<impl Iterator<Item = Operator<'_, Self::OperatorId, Self::PlanId>>>;
+    ) -> Result<impl Iterator<Item = Operator<'_, Self::OperatorId, Self::PlanId>>>;
 
     /// Returns the data flow edges in the plan.
-    fn plan_edges(
-        &self,
-        id: Self::PlanId,
-    ) -> AnalyzerResult<impl Iterator<Item = Edge<Self::PortId>>>;
+    fn plan_edges(&self, id: Self::PlanId) -> Result<impl Iterator<Item = Edge<Self::PortId>>>;
 
     /// Looks up an operator by ID, such as one from [`Port::operator_id`].
     fn operator(
         &self,
         id: Self::OperatorId,
-    ) -> AnalyzerResult<Operator<'_, Self::OperatorId, Self::PlanId>>;
+    ) -> Result<Operator<'_, Self::OperatorId, Self::PlanId>>;
 
     /// Returns all ports of the operator in unspecified order, including
     /// ports with no data flow edges.
     fn operator_ports(
         &self,
         operator_id: Self::OperatorId,
-    ) -> AnalyzerResult<impl Iterator<Item = Port<Self::PortId, Self::OperatorId>>>;
+    ) -> Result<impl Iterator<Item = Port<Self::PortId, Self::OperatorId>>>;
 
     /// Returns the time span covering the operator's activity, if known.
     /// This span includes any idle time between periods of activity.
@@ -176,5 +170,5 @@ pub trait QueryEngineModel {
 
     /// Looks up a port by ID, including either endpoint of an edge returned
     /// by [`Self::plan_edges`].
-    fn port(&self, id: Self::PortId) -> AnalyzerResult<Port<Self::PortId, Self::OperatorId>>;
+    fn port(&self, id: Self::PortId) -> Result<Port<Self::PortId, Self::OperatorId>>;
 }

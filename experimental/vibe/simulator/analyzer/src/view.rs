@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use quent_analyzer::{EntityHandle, entity::Id, ref_tree::RefTreeNode};
-use quent_query_engine_analyzer::{AnalyzerResult, QueryEngineModel, plan_tree::PlanTree};
+use quent_query_engine_analyzer::{QueryEngineModel, Result, plan_tree::PlanTree};
 use rustc_hash::FxHashSet as HashSet;
 use uuid::Uuid;
 
 use crate::{
-    boilerplate::Task,
+    Task,
     model::SimulatorModel,
     schema::{
         self, operator::OperatorEvents, plan::PlanEvents, port::PortEvents, worker::WorkerEvents,
@@ -21,10 +21,7 @@ pub(crate) struct SimulatorModelQueryView<'a> {
 }
 
 impl<'a> SimulatorModelQueryView<'a> {
-    pub(crate) fn try_new(
-        model: &'a SimulatorModel,
-        query_id: Id<schema::Query>,
-    ) -> AnalyzerResult<Self> {
+    pub(crate) fn try_new(model: &'a SimulatorModel, query_id: Id<schema::Query>) -> Result<Self> {
         Ok(Self {
             model,
             plan_tree: model.plan_tree(query_id)?,

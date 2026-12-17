@@ -14,15 +14,20 @@ use quent_query_engine_analyzer::{
 use quent_query_engine_ui::{OperatorFilter, QueryFilter};
 use quent_schema_wasm::SchemaInspector;
 use quent_simulator::{SimulationConfig, simulate};
-use quent_simulator_analyzer::schema::{Simulator, SimulatorEvent};
-use quent_simulator_analyzer::{SimulatorUiAnalyzer, Viewer};
+use quent_simulator_analyzer::{
+    SimulatorUiAnalyzer, Viewer,
+    schema::{Simulator, SimulatorEvent},
+};
 use quent_simulator_fixed as fixed;
 use quent_simulator_instrumentation as instrumentation;
-use quent_ui::timeline::request::{
-    BulkChunkedTimelineRequest, BulkTimelineRequest, EntityFilter, ResourceGroupTimelineRequest,
-    ResourceTimelineRequest, SingleTimelineRequest, TimelineConfig, TimelineRequest,
+use quent_ui::timeline::{
+    request::{
+        BulkChunkedTimelineRequest, BulkTimelineRequest, EntityFilter,
+        ResourceGroupTimelineRequest, ResourceTimelineRequest, SingleTimelineRequest,
+        TimelineConfig, TimelineRequest,
+    },
+    response::ResourceTimeline,
 };
-use quent_ui::timeline::response::ResourceTimeline;
 use uuid::Uuid;
 
 type SimulatorContext = instrumentation::Context<instrumentation::Simulator>;

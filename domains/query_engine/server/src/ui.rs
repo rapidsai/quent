@@ -6,14 +6,15 @@ use axum::{
     extract::{Path, Query, State},
     routing::{get, post},
 };
-
 use quent_query_engine_analyzer::ui::UiAnalyzer;
 use quent_query_engine_ui::{self as ui, ServerContract};
-use quent_ui::entities::request::EntityListRequest;
-use quent_ui::timeline::{
-    categorical::CategoricalTimelineRequest,
-    request::{BulkTimelineRequest, SingleTimelineRequest},
-    response::{BulkTimelinesResponse, SingleTimelineResponse},
+use quent_ui::{
+    entities::request::EntityListRequest,
+    timeline::{
+        categorical::CategoricalTimelineRequest,
+        request::{BulkTimelineRequest, SingleTimelineRequest},
+        response::{BulkTimelinesResponse, SingleTimelineResponse},
+    },
 };
 use serde::Deserialize;
 use uuid::Uuid;

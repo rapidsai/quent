@@ -1,10 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use std::collections::HashMap;
-use std::path::Path;
+use std::{collections::HashMap, path::Path};
 
-use crate::{AnalyzerError, AnalyzerResult};
 use quent_events::Event;
 use quent_io_types::ImporterResult;
 use quent_query_engine_ui as ui;
@@ -21,7 +19,7 @@ use quent_ui::{
 };
 use uuid::Uuid;
 
-use crate::{QueryEngineModel, plan_tree::PlanTree};
+use crate::{AnalyzerError, QueryEngineModel, Result, plan_tree::PlanTree};
 
 /// Provides the analyses and data representations required by the Quent UI for
 /// query engines.
@@ -40,10 +38,7 @@ pub trait UiAnalyzer {
     type Model: QueryEngineModel;
 
     /// Builds an analyzer from the recorded events for one engine.
-    fn try_new(
-        engine_id: Uuid,
-        events: impl Iterator<Item = Event<Self::Event>>,
-    ) -> AnalyzerResult<Self>
+    fn try_new(engine_id: Uuid, events: impl Iterator<Item = Event<Self::Event>>) -> Result<Self>
     where
         Self: Sized;
 
@@ -59,7 +54,7 @@ pub trait UiAnalyzer {
     fn extract_engine(
         engine_id: Uuid,
         events: impl Iterator<Item = Event<Self::Event>>,
-    ) -> AnalyzerResult<ui::Engine>
+    ) -> Result<ui::Engine>
     where
         Self: Sized;
 
@@ -79,14 +74,14 @@ pub trait UiAnalyzer {
     }
 
     /// Returns the engine metadata for display, including the duration if known.
-    fn engine(&self) -> AnalyzerResult<ui::Engine>;
+    fn engine(&self) -> Result<ui::Engine>;
 
     /// Returns a summary of each recorded query for the engine's query list.
-    fn queries(&self) -> AnalyzerResult<Vec<ui::Query>>;
+    fn queries(&self) -> Result<Vec<ui::Query>>;
 
     /// Deliver a UI-friendly `QueryBundle` with all high-level yet
     /// non-volumous information related to this query.
-    fn query_bundle(&self, query_id: Uuid) -> AnalyzerResult<ui::QueryBundle>;
+    fn query_bundle(&self, query_id: Uuid) -> Result<ui::QueryBundle>;
 
     /// Borrows the domain model with the engine's own plan, operator and port IDs.
     fn query_engine_model(&self) -> &Self::Model;
@@ -95,20 +90,20 @@ pub trait UiAnalyzer {
     fn single_resource_timeline(
         &self,
         request: SingleTimelineRequest<ui::QueryFilter, ui::OperatorFilter>,
-    ) -> AnalyzerResult<SingleTimelineResponse>;
+    ) -> Result<SingleTimelineResponse>;
 
     /// List the entities matching a scope, window, and filter, ranked by the
     /// requested sort key and sliced to the requested page.
     fn list_entities(
         &self,
         request: EntityListRequest<ui::QueryFilter, ui::OperatorFilter>,
-    ) -> AnalyzerResult<ui::EntityListResponse>;
+    ) -> Result<ui::EntityListResponse>;
 
     /// Return a set of resource timelines in bulk.
     fn bulk_resource_timeline(
         &self,
         request: BulkTimelineRequest<ui::QueryFilter, ui::OperatorFilter>,
-    ) -> AnalyzerResult<BulkTimelinesResponse>;
+    ) -> Result<BulkTimelinesResponse>;
 
     /// Return chunked bulk timelines: multiple time windows per entry.
     ///
@@ -120,7 +115,7 @@ pub trait UiAnalyzer {
     fn bulk_chunked_resource_timeline(
         &self,
         request: BulkChunkedTimelineRequest<ui::QueryFilter, ui::OperatorFilter>,
-    ) -> AnalyzerResult<BulkChunkedTimelinesResponse> {
+    ) -> Result<BulkChunkedTimelinesResponse> {
         let mut entries: HashMap<String, Vec<BulkTimelinesResponseEntry>> = request
             .entries
             .keys()
@@ -161,7 +156,7 @@ pub trait UiAnalyzer {
     fn data_flow_timeline(
         &self,
         _request: CategoricalTimelineRequest<ui::QueryFilter>,
-    ) -> AnalyzerResult<ui::DataFlowTimelineBinned> {
+    ) -> Result<ui::DataFlowTimelineBinned> {
         Err(AnalyzerError::Unsupported)
     }
 }

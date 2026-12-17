@@ -5,8 +5,6 @@
 
 mod loader;
 
-pub use loader::{BundleIdentity, load_browser_service};
-
 use quent_query_engine_analyzer::{AnalyzerError, ui::UiAnalyzer};
 use quent_query_engine_ui::{
     self as ui, EngineContexts, OperatorFilter, QueryFilter, ServerContract,
@@ -18,9 +16,10 @@ use quent_ui::{
         request::{BulkTimelineRequest, SingleTimelineRequest},
     },
 };
-use serde::Serialize;
-use serde::de::DeserializeOwned;
+use serde::{Serialize, de::DeserializeOwned};
 use uuid::Uuid;
+
+pub use self::loader::{BundleIdentity, load_browser_service};
 
 /// A single-engine analyzer exposed through the query-engine browser contract.
 pub struct BrowserService<A> {
@@ -310,11 +309,7 @@ fn serialize<T: Serialize>(result: Result<T, BrowserError>) -> Result<String, Br
 
 #[cfg(feature = "wasm")]
 #[doc(hidden)]
-pub use wasm_bindgen as __wasm_bindgen;
-
-#[cfg(feature = "wasm")]
-#[doc(hidden)]
-pub use wasm_bindgen::prelude::wasm_bindgen;
+pub use wasm_bindgen::{self as __wasm_bindgen, prelude::wasm_bindgen};
 
 /// Export the standard `BrowserServer` JavaScript class for a model-specific loader.
 ///

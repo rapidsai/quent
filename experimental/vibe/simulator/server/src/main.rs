@@ -5,17 +5,20 @@ use std::{net::ToSocketAddrs, path::PathBuf};
 
 use clap::Parser;
 use nvtx_server::{import_context_events, routes as nvtx_routes};
-use quent_analyzer::context::index_contexts;
-use quent_analyzer::event::{CombinedEventLoader, filesystem::Loader};
-use quent_io::ExporterOptions;
-use quent_io::filesystem::{self, Format};
+use quent_analyzer::{
+    context::index_contexts,
+    event::{CombinedEventLoader, filesystem::Loader},
+};
+use quent_io::{
+    ExporterOptions,
+    filesystem::{self, Format},
+};
 use quent_mcp::{http_routes as mcp_routes, local_api_base};
 use quent_query_engine_analyzer::ui::QuentViewer;
 use quent_query_engine_server::{
     analyzer_service_router_with_routes, collector_service, initialize_tracing,
 };
-use quent_simulator_analyzer::schema::Simulator;
-use quent_simulator_analyzer::{SimulatorUiAnalyzer, Viewer};
+use quent_simulator_analyzer::{SimulatorUiAnalyzer, Viewer, schema::Simulator};
 use quent_simulator_instrumentation::SimulatorCollectorSink;
 use tokio::net::TcpListener;
 

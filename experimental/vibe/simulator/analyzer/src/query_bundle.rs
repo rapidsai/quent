@@ -5,9 +5,7 @@ use std::collections::HashMap;
 
 use quent_analyzer::{EntityHandle, entity::Id};
 use quent_events::EventModel;
-use quent_query_engine_analyzer::{
-    AnalyzerError, AnalyzerResult, QueryEngineModel, ui::plan_tree_to_ui,
-};
+use quent_query_engine_analyzer::{AnalyzerError, QueryEngineModel, Result, ui::plan_tree_to_ui};
 use quent_query_engine_ui::{QueryBundle, QueryEntities};
 use quent_time::to_secs;
 use quent_ui::resource::{Resource, ResourceGroup, ResourceTypePresentation};
@@ -15,17 +13,15 @@ use rustc_hash::FxHashSet as HashSet;
 use tracing::debug;
 use uuid::Uuid;
 
-use crate::boilerplate::{
-    engine_to_ui, operator_to_ui, plan_to_ui, port_to_ui, query_to_ui, worker_to_ui,
-};
 use crate::{
     Task, entity_span,
     model::SimulatorModel,
     quantity,
     schema::{self, Simulator},
+    ui::{engine_to_ui, operator_to_ui, plan_to_ui, port_to_ui, query_to_ui, worker_to_ui},
 };
 
-pub(super) fn build(model: &SimulatorModel, query_id: Uuid) -> AnalyzerResult<QueryBundle> {
+pub(super) fn build(model: &SimulatorModel, query_id: Uuid) -> Result<QueryBundle> {
     debug!("building a view of the selected query");
     let query = model.lookup::<schema::Query>(query_id.into())?;
     // TODO(johanpel): Consider caching the query view for repeated requests.
@@ -87,7 +83,7 @@ pub(super) fn build(model: &SimulatorModel, query_id: Uuid) -> AnalyzerResult<Qu
                 },
             ))
         })
-        .collect::<AnalyzerResult<_>>()?;
+        .collect::<Result<_>>()?;
     let resource_types = model
         .resource_types
         .iter()

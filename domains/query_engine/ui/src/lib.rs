@@ -4,9 +4,9 @@
 //! Types shared with the UI.
 
 mod data_flow;
-pub use data_flow::DataFlowTimelineBinned;
 mod server;
-pub use server::ServerContract;
+
+use std::collections::HashMap;
 
 use quent_dynamic_attributes::DynamicAttribute;
 use quent_time::{SpanSec, TimeSec, TimeUnixNanoSec};
@@ -18,9 +18,10 @@ use quent_ui::{
     },
 };
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use ts_rs::TS;
 use uuid::Uuid;
+
+pub use self::{data_flow::DataFlowTimelineBinned, server::ServerContract};
 
 /// A reference to an entity included in a query-engine view.
 #[derive(TS, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

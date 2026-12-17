@@ -5,7 +5,7 @@ use std::{fmt::Debug, hash::Hash};
 
 use rustc_hash::FxHashMap as HashMap;
 
-use crate::{AnalyzerError, AnalyzerResult, Plan, PlanParent};
+use crate::{AnalyzerError, Plan, PlanParent, Result};
 
 /// A tree of plans and their assigned workers.
 ///
@@ -32,7 +32,7 @@ pub struct PlanTree<PlanId, WorkerId> {
 }
 
 impl<PlanId, WorkerId> PlanTree<PlanId, WorkerId> {
-    fn attach_children(&mut self, children: &mut HashMap<PlanId, Vec<Self>>) -> AnalyzerResult<()>
+    fn attach_children(&mut self, children: &mut HashMap<PlanId, Vec<Self>>) -> Result<()>
     where
         PlanId: Eq + Hash + Debug,
     {
@@ -53,7 +53,7 @@ impl<PlanId, WorkerId> PlanTree<PlanId, WorkerId> {
     pub fn try_new<QueryId>(
         plans: impl Iterator<Item = Plan<PlanId, QueryId, WorkerId>>,
         query_id: QueryId,
-    ) -> AnalyzerResult<Self>
+    ) -> Result<Self>
     where
         QueryId: PartialEq + Debug,
         PlanId: Eq + Hash + Debug,

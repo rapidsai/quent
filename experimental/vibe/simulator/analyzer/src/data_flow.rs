@@ -4,7 +4,7 @@
 use std::collections::HashMap as StdHashMap;
 
 use quent_analyzer::entity::Id;
-use quent_query_engine_analyzer::{AnalyzerResult, QueryEngineModel};
+use quent_query_engine_analyzer::{QueryEngineModel, Result};
 use quent_query_engine_ui::{DataFlowTimelineBinned, QueryFilter};
 use quent_resource::analysis::categorical::{CategoricalKey, CategoricalTimelineBuilder};
 use quent_ui::{
@@ -18,13 +18,14 @@ use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 use uuid::Uuid;
 
 use crate::{
-    Task, error::SimulatorError, model::SimulatorModel, quantity, schema::SimulatorEntityId,
+    Task, domain, error::SimulatorError, model::SimulatorModel, quantity,
+    schema::SimulatorEntityId, task::claims,
 };
 
 pub(super) fn build(
     model: &SimulatorModel,
     request: CategoricalTimelineRequest<QueryFilter>,
-) -> AnalyzerResult<DataFlowTimelineBinned> {
+) -> Result<DataFlowTimelineBinned> {
     const MEASURE_TASKS: &str = "tasks";
     const MEASURE_BYTES: &str = "bytes";
     const DIMENSION_NONE: &str = "none";
@@ -53,7 +54,7 @@ pub(super) fn build(
     let operator_series: HashMap<_, _> = query_view
         .operator_events()
         .map(|events| {
-            let operator = crate::boilerplate::operator(&events);
+            let operator = domain::operator(&events);
             let id = operator.id;
             let mut series = operator.parent_operator_ids;
             series.push(id);
@@ -98,7 +99,7 @@ pub(super) fn build(
             continue;
         };
         for state in task.states() {
-            let usages = crate::boilerplate::claims(state.opening_transition());
+            let usages = claims(state.opening_transition());
             let span = state.span();
             let state = state.name();
             let memory_usage = usages

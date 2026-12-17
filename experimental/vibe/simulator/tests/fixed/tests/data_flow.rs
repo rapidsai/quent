@@ -14,10 +14,11 @@ use quent_analyzer::event::{CombinedEventLoader, filesystem::Loader};
 use quent_events::Event;
 use quent_instrumentation::{ExporterOptions, FileSystemExporterOptions, FileSystemFormat};
 use quent_query_engine_analyzer::ui::UiAnalyzer;
-use quent_query_engine_ui::DataFlowTimelineBinned;
-use quent_query_engine_ui::QueryFilter;
-use quent_simulator_analyzer::SimulatorUiAnalyzer;
-use quent_simulator_analyzer::schema::{Simulator, SimulatorEvent};
+use quent_query_engine_ui::{DataFlowTimelineBinned, QueryFilter};
+use quent_simulator_analyzer::{
+    SimulatorUiAnalyzer,
+    schema::{Simulator, SimulatorEvent},
+};
 use quent_simulator_fixed as fixed;
 use quent_simulator_instrumentation as instrumentation;
 use quent_ui::{

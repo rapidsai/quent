@@ -4,7 +4,7 @@
 use std::collections::HashMap as StdHashMap;
 
 use quent_analyzer::{EntityHandle, entity::Id};
-use quent_query_engine_analyzer::{AnalyzerError, AnalyzerResult, QueryEngineModel};
+use quent_query_engine_analyzer::{AnalyzerError, QueryEngineModel, Result as QueryEngineResult};
 use quent_query_engine_ui::{OperatorFilter, QueryFilter};
 use quent_resource::analysis::{
     CapacityDecl, ResourceTimeline, ResourceTimelineBuilder, ResourceTimelineByKey,
@@ -46,7 +46,7 @@ struct BulkEntry<B> {
 pub(super) fn single(
     model: &SimulatorModel,
     request: SingleTimelineRequest<QueryFilter, OperatorFilter>,
-) -> AnalyzerResult<SingleTimelineResponse> {
+) -> QueryEngineResult<SingleTimelineResponse> {
     let response = bulk(
         model,
         BulkTimelineRequest {
@@ -69,7 +69,7 @@ fn visible_resources(
     model: &SimulatorModel,
     query_id: Id<schema::Query>,
     entries: &StdHashMap<String, TimelineRequest<OperatorFilter>>,
-) -> AnalyzerResult<HashSet<Uuid>> {
+) -> QueryEngineResult<HashSet<Uuid>> {
     if entries
         .values()
         .any(|entry| matches!(entry, TimelineRequest::ResourceGroup(_)))
@@ -82,7 +82,7 @@ fn visible_resources(
 pub(super) fn bulk(
     model: &SimulatorModel,
     request: BulkTimelineRequest<QueryFilter, OperatorFilter>,
-) -> AnalyzerResult<BulkTimelinesResponse> {
+) -> QueryEngineResult<BulkTimelinesResponse> {
     let query_id = request.app_params.query_id.into();
     let epoch = model.query_epoch(query_id)?;
     let visible = visible_resources(model, query_id, &request.entries)?;
@@ -137,7 +137,7 @@ pub(super) fn bulk(
 pub(super) fn bulk_chunked(
     model: &SimulatorModel,
     request: BulkChunkedTimelineRequest<QueryFilter, OperatorFilter>,
-) -> AnalyzerResult<BulkChunkedTimelinesResponse> {
+) -> QueryEngineResult<BulkChunkedTimelinesResponse> {
     let query_id = request.app_params.query_id.into();
     let epoch = model.query_epoch(query_id)?;
     if request.entries.is_empty() {
@@ -238,7 +238,7 @@ fn try_prepare_bulk_entry(
     model: &SimulatorModel,
     request: TimelineRequest<OperatorFilter>,
     visible: &HashSet<Uuid>,
-) -> AnalyzerResult<BulkEntryPrep> {
+) -> QueryEngineResult<BulkEntryPrep> {
     let entry = match request {
         TimelineRequest::Resource(r) => BulkEntryPrep {
             capacities: model.resource_capacities_of(r.resource_id)?,
@@ -279,7 +279,7 @@ fn populate_bulk_entries<'a, Plain, PerState>(
     plain_entries: &mut [BulkEntry<Plain>],
     per_state_entries: &mut [BulkEntry<PerState>],
     windows: &[SpanNanoSec],
-) -> AnalyzerResult<()>
+) -> QueryEngineResult<()>
 where
     Plain: AsMut<[ResourceTimelineBuilder<'a>]>,
     PerState: AsMut<[ResourceTimelineByKeyBuilder<'a, &'a str>]>,
@@ -340,7 +340,7 @@ fn task_entities_to_ui_fsm(
     model: &SimulatorModel,
     entity_ids: &[Uuid],
     epoch: TimeUnixNanoSec,
-) -> AnalyzerResult<Vec<FiniteStateMachine>> {
+) -> QueryEngineResult<Vec<FiniteStateMachine>> {
     let mut fsms = Vec::new();
     for &id in entity_ids {
         if let Some(task) = model.task(id.into())? {
@@ -355,7 +355,7 @@ fn timeline_to_ui(
     model: &SimulatorModel,
     result: ResourceTimeline,
     epoch: TimeUnixNanoSec,
-) -> AnalyzerResult<BulkTimelinesResponseEntry> {
+) -> QueryEngineResult<BulkTimelinesResponseEntry> {
     let config = result.config.try_to_secs_relative(epoch)?;
     let capacities_values = result
         .data
@@ -380,7 +380,7 @@ fn timeline_to_ui_keyed(
     model: &SimulatorModel,
     result: ResourceTimelineByKey<&str>,
     epoch: TimeUnixNanoSec,
-) -> AnalyzerResult<BulkTimelinesResponseEntry> {
+) -> QueryEngineResult<BulkTimelinesResponseEntry> {
     let config = result.config.try_to_secs_relative(epoch)?;
     let mut capacities_states_values = StdHashMap::new();
     for ((state_name, capacity_name), values) in result.data {
@@ -421,7 +421,7 @@ fn try_for_each_matching_builder<B>(
     task_span: SpanNanoSec,
     chunks: &[usize],
     mut push: impl FnMut(&mut B) -> Result<(), UnknownCapacity>,
-) -> AnalyzerResult<()> {
+) -> QueryEngineResult<()> {
     for &idx in index.get(&resource_id).into_iter().flatten() {
         let entry = &mut entries[idx];
         if entry

@@ -1,24 +1,15 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use crate::error::SimulatorError;
-
 use indexmap::IndexMap;
-use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
-
-use crate::schema::{
-    self, SimulatorEntityId, SimulatorStore, engine::EngineEvents, gpu::GpuEvents,
-    gpu_memory::GpuMemoryEvents, host_memory::HostMemoryEvents, network::NetworkEvents,
-    network_channel::NetworkChannelEvents, pcie_channel::PcieChannelEvents, storage::StorageEvents,
-    storage_channel::StorageChannelEvents, task_executor::TaskExecutorEvents,
-    task_executor_thread::TaskExecutorThreadEvents,
+use quent_analyzer::{
+    entity::{EntityHandle, EntityStore, Id},
+    fsm::FsmHandle,
+    ref_tree::{RefTreeChildOf, RefTreeEntityMarker, RefTreeIndex},
 };
-use quent_analyzer::entity::{EntityHandle, EntityStore, Id};
-use quent_analyzer::fsm::FsmHandle;
-use quent_analyzer::ref_tree::{RefTreeChildOf, RefTreeEntityMarker, RefTreeIndex};
 use quent_events::{EntityMarker, EventModel, EventPayload};
 use quent_query_engine_analyzer::{
-    AnalyzerError, AnalyzerResult, Edge, Operator, Plan, Port, QueryEngineModel,
+    AnalyzerError, Edge, Operator, Plan, Port, QueryEngineModel, Result,
 };
 use quent_query_engine_ui::EntityRef;
 use quent_resource::{
@@ -32,14 +23,23 @@ use quent_ui::{
     fsm::FsmTypeSelection,
     resource::{ResourceGroupNode, ResourceGroupTypeDecl, ResourceTree},
 };
+use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 use uuid::Uuid;
 
 use crate::{
-    boilerplate::{self, Task},
+    Task, domain,
+    error::SimulatorError,
+    schema::{
+        self, SimulatorEntityId, SimulatorStore, engine::EngineEvents, gpu::GpuEvents,
+        gpu_memory::GpuMemoryEvents, host_memory::HostMemoryEvents, network::NetworkEvents,
+        network_channel::NetworkChannelEvents, pcie_channel::PcieChannelEvents,
+        storage::StorageEvents, storage_channel::StorageChannelEvents,
+        task_executor::TaskExecutorEvents, task_executor_thread::TaskExecutorThreadEvents,
+    },
     view::SimulatorModelQueryView,
 };
 
-fn validate_fsm(fsm: &impl FsmHandle) -> AnalyzerResult<()> {
+fn validate_fsm(fsm: &impl FsmHandle) -> Result<()> {
     if !fsm.is_valid() {
         let id = fsm.id().uuid();
         return Err(AnalyzerError::Validation(format!(
@@ -53,7 +53,7 @@ fn resource<E: ResourceMarker>() -> (&'static str, &'static [CapacityDecl]) {
     (E::Payload::NAME, E::CAPACITIES)
 }
 
-fn task_resources() -> AnalyzerResult<HashSet<String>> {
+fn task_resources() -> Result<HashSet<String>> {
     let schema = schema::Simulator::schema();
     let task = schema
         .entities()
@@ -180,73 +180,69 @@ impl QueryEngineModel for SimulatorModel {
         self.engine_id
     }
 
-    fn engine_span(&self) -> AnalyzerResult<SpanUnixNanoSec> {
+    fn engine_span(&self) -> Result<SpanUnixNanoSec> {
         Ok(crate::entity_span(&self.engine_events()?)?)
     }
 
-    fn queries(&self) -> AnalyzerResult<impl Iterator<Item = Self::QueryId>> {
+    fn queries(&self) -> Result<impl Iterator<Item = Self::QueryId>> {
         Ok(self.store.entity_ids::<schema::Query>()?)
     }
 
-    fn query_epoch(&self, query_id: Self::QueryId) -> AnalyzerResult<TimeUnixNanoSec> {
+    fn query_epoch(&self, query_id: Self::QueryId) -> Result<TimeUnixNanoSec> {
         Ok(self.lookup(query_id)?.earliest_timestamp())
     }
 
     fn query_plans(
         &self,
         query_id: Self::QueryId,
-    ) -> AnalyzerResult<impl Iterator<Item = Plan<Self::PlanId, Self::QueryId, Self::WorkerId>>>
-    {
+    ) -> Result<impl Iterator<Item = Plan<Self::PlanId, Self::QueryId, Self::WorkerId>>> {
         Ok(self
             .child_events::<_, schema::Plan>(query_id)?
-            .map(boilerplate::plan))
+            .map(domain::plan))
     }
 
     fn plan(
         &self,
         plan_id: Self::PlanId,
-    ) -> AnalyzerResult<Plan<Self::PlanId, Self::QueryId, Self::WorkerId>> {
-        Ok(boilerplate::plan(self.lookup(plan_id)?))
+    ) -> Result<Plan<Self::PlanId, Self::QueryId, Self::WorkerId>> {
+        Ok(domain::plan(self.lookup(plan_id)?))
     }
 
     fn plan_operators(
         &self,
         plan_id: Self::PlanId,
-    ) -> AnalyzerResult<impl Iterator<Item = Operator<'_, Self::OperatorId, Self::PlanId>>> {
+    ) -> Result<impl Iterator<Item = Operator<'_, Self::OperatorId, Self::PlanId>>> {
         Ok(self
             .child_events::<_, schema::Operator>(plan_id)?
-            .map(boilerplate::operator))
+            .map(domain::operator))
     }
 
-    fn plan_edges(
-        &self,
-        id: Self::PlanId,
-    ) -> AnalyzerResult<impl Iterator<Item = Edge<Self::PortId>>> {
-        Ok(boilerplate::plan_edges(self.lookup(id)?))
+    fn plan_edges(&self, id: Self::PlanId) -> Result<impl Iterator<Item = Edge<Self::PortId>>> {
+        Ok(domain::plan_edges(self.lookup(id)?))
     }
 
     fn operator(
         &self,
         operator_id: Self::OperatorId,
-    ) -> AnalyzerResult<Operator<'_, Self::OperatorId, Self::PlanId>> {
-        Ok(boilerplate::operator(self.lookup(operator_id)?))
+    ) -> Result<Operator<'_, Self::OperatorId, Self::PlanId>> {
+        Ok(domain::operator(self.lookup(operator_id)?))
     }
 
     fn operator_ports(
         &self,
         operator_id: Self::OperatorId,
-    ) -> AnalyzerResult<impl Iterator<Item = Port<Self::PortId, Self::OperatorId>>> {
+    ) -> Result<impl Iterator<Item = Port<Self::PortId, Self::OperatorId>>> {
         Ok(self
             .child_events::<_, schema::Port>(operator_id)?
-            .map(boilerplate::port))
+            .map(domain::port))
     }
 
     fn operator_active_span(&self, id: Self::OperatorId) -> Option<SpanUnixNanoSec> {
         self.operator_spans.get(&id).copied()
     }
 
-    fn port(&self, port_id: Self::PortId) -> AnalyzerResult<Port<Self::PortId, Self::OperatorId>> {
-        Ok(boilerplate::port(self.lookup(port_id)?))
+    fn port(&self, port_id: Self::PortId) -> Result<Port<Self::PortId, Self::OperatorId>> {
+        Ok(domain::port(self.lookup(port_id)?))
     }
 }
 
@@ -269,7 +265,7 @@ impl SimulatorModel {
     pub(crate) fn lookup<E>(
         &self,
         id: Id<E>,
-    ) -> AnalyzerResult<<SimulatorStore as EntityStore<E>>::Handle<'_>>
+    ) -> Result<<SimulatorStore as EntityStore<E>>::Handle<'_>>
     where
         E: EntityMarker,
         SimulatorStore: EntityStore<E, Error = quent_analyzer::Error>,
@@ -281,7 +277,7 @@ impl SimulatorModel {
     fn child_events<Parent, Child>(
         &self,
         parent_id: Id<Parent>,
-    ) -> AnalyzerResult<impl Iterator<Item = <SimulatorStore as EntityStore<Child>>::Handle<'_>>>
+    ) -> Result<impl Iterator<Item = <SimulatorStore as EntityStore<Child>>::Handle<'_>>>
     where
         Parent: RefTreeEntityMarker,
         Child: RefTreeChildOf<Parent>,
@@ -297,22 +293,22 @@ impl SimulatorModel {
         }))
     }
 
-    pub(crate) fn engine_events(&self) -> AnalyzerResult<impl EngineEvents> {
+    pub(crate) fn engine_events(&self) -> Result<impl EngineEvents> {
         self.lookup(self.engine_id)
     }
 
-    pub(crate) fn tasks(&self) -> AnalyzerResult<impl Iterator<Item = Task<'_>>> {
+    pub(crate) fn tasks(&self) -> Result<impl Iterator<Item = Task<'_>>> {
         Ok(self.store.entities::<schema::Task>()?.map(Task::new))
     }
 
-    pub(crate) fn task(&self, id: Id<schema::Task>) -> AnalyzerResult<Option<Task<'_>>> {
+    pub(crate) fn task(&self, id: Id<schema::Task>) -> Result<Option<Task<'_>>> {
         Ok(self.store.entity(id)?.map(Task::new))
     }
 
     pub(crate) fn query_view(
         &self,
         query_id: Id<schema::Query>,
-    ) -> AnalyzerResult<SimulatorModelQueryView<'_>> {
+    ) -> Result<SimulatorModelQueryView<'_>> {
         SimulatorModelQueryView::try_new(self, query_id)
     }
 
@@ -350,10 +346,7 @@ impl SimulatorModel {
         order
     }
 
-    pub(crate) fn resource_capacities_of(
-        &self,
-        id: Uuid,
-    ) -> AnalyzerResult<&'static [CapacityDecl]> {
+    pub(crate) fn resource_capacities_of(&self, id: Uuid) -> Result<&'static [CapacityDecl]> {
         self.resource_tree_entities
             .get(&id)
             .and_then(|(entity, _)| self.resource_types.get(entity.type_name()))
@@ -361,10 +354,7 @@ impl SimulatorModel {
             .ok_or(AnalyzerError::InvalidId(id))
     }
 
-    pub(crate) fn resource_capacities(
-        &self,
-        name: &str,
-    ) -> AnalyzerResult<&'static [CapacityDecl]> {
+    pub(crate) fn resource_capacities(&self, name: &str) -> Result<&'static [CapacityDecl]> {
         self.resource_types
             .get(name)
             .copied()
@@ -396,7 +386,7 @@ impl SimulatorModel {
         root: Uuid,
         name: &str,
         visible: Option<&HashSet<Uuid>>,
-    ) -> AnalyzerResult<HashSet<Uuid>> {
+    ) -> Result<HashSet<Uuid>> {
         if visible.is_some_and(|ids| !ids.contains(&root)) {
             return Err(AnalyzerError::InvalidId(root));
         }
@@ -430,7 +420,7 @@ impl SimulatorModel {
         Ok(resources)
     }
 
-    pub(crate) fn resolve_scope(&self, scope: &EntityScope) -> AnalyzerResult<HashSet<Uuid>> {
+    pub(crate) fn resolve_scope(&self, scope: &EntityScope) -> Result<HashSet<Uuid>> {
         match scope {
             EntityScope::Resource { resource_id } => {
                 self.resource_capacities_of(*resource_id)?;
@@ -446,7 +436,7 @@ impl SimulatorModel {
     pub(crate) fn resource_tree_ui(
         &self,
         visible: &HashSet<Uuid>,
-    ) -> AnalyzerResult<ResourceTree<EntityRef>> {
+    ) -> Result<ResourceTree<EntityRef>> {
         Ok(self
             .resource_tree_node(self.engine_id.uuid(), visible)?
             .unwrap_or_else(|| {
@@ -461,7 +451,7 @@ impl SimulatorModel {
         &self,
         id: Uuid,
         visible: &HashSet<Uuid>,
-    ) -> AnalyzerResult<Option<ResourceTree<EntityRef>>> {
+    ) -> Result<Option<ResourceTree<EntityRef>>> {
         let Some(&(entity, _)) = self.resource_tree_entities.get(&id) else {
             return Ok(None);
         };
@@ -493,10 +483,7 @@ impl SimulatorModel {
 }
 
 impl SimulatorModel {
-    pub(crate) fn try_new(
-        engine_id: Id<schema::Engine>,
-        store: SimulatorStore,
-    ) -> AnalyzerResult<Self> {
+    pub(crate) fn try_new(engine_id: Id<schema::Engine>, store: SimulatorStore) -> Result<Self> {
         if engine_id.uuid().is_nil() {
             return Err(AnalyzerError::Validation(
                 "engine id cannot be nil".to_owned(),

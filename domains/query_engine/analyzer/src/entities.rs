@@ -3,7 +3,6 @@
 
 //! Generic entity-list query over any application FSM type.
 
-use crate::AnalyzerResult;
 use quent_analyzer::EntityHandle;
 use quent_query_engine_ui::{EntityListItem, EntityListResponse, QueryEngineFsm};
 use quent_time::{TimeNanoSec, TimeUnixNanoSec, span::SpanUnixNanoSec, to_nanosecs, to_secs};
@@ -14,6 +13,8 @@ use quent_ui::{
 };
 use rustc_hash::FxHashSet as HashSet;
 use uuid::Uuid;
+
+use crate::Result;
 
 /// A single entity-list query with its scope already resolved to resource IDs.
 pub struct ListQuery<'a> {
@@ -34,9 +35,9 @@ pub fn list_entities<F, I>(
     fsms: impl Iterator<Item = F>,
     usage_spans: impl Fn(&F) -> I,
     operator_id: impl Fn(&F) -> Option<Uuid>,
-    to_ui: impl Fn(&F, TimeUnixNanoSec) -> AnalyzerResult<FiniteStateMachine>,
+    to_ui: impl Fn(&F, TimeUnixNanoSec) -> Result<FiniteStateMachine>,
     query: ListQuery<'_>,
-) -> AnalyzerResult<EntityListResponse>
+) -> Result<EntityListResponse>
 where
     F: EntityHandle,
     I: Iterator<Item = (Uuid, SpanUnixNanoSec)>,
@@ -93,11 +94,11 @@ fn finalize<F, O, C>(
     epoch: TimeUnixNanoSec,
     operator_id: O,
     to_ui: C,
-) -> AnalyzerResult<EntityListResponse>
+) -> Result<EntityListResponse>
 where
     F: EntityHandle,
     O: Fn(&F) -> Option<Uuid>,
-    C: Fn(&F, TimeUnixNanoSec) -> AnalyzerResult<FiniteStateMachine>,
+    C: Fn(&F, TimeUnixNanoSec) -> Result<FiniteStateMachine>,
 {
     ranked.sort_by(|(fa, ma), (fb, mb)| {
         let by_key = match sort.key {
@@ -131,7 +132,7 @@ where
                 },
             })
         })
-        .collect::<AnalyzerResult<Vec<_>>>()?;
+        .collect::<Result<Vec<_>>>()?;
 
     Ok(EntityListResponse { items, total })
 }

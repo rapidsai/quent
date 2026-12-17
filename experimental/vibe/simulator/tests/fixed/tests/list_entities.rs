@@ -15,17 +15,20 @@ use quent_analyzer::event::{CombinedEventLoader, filesystem::Loader};
 use quent_events::Event;
 use quent_instrumentation::{ExporterOptions, FileSystemExporterOptions, FileSystemFormat};
 use quent_query_engine_analyzer::ui::{QuentViewer, UiAnalyzer};
-use quent_query_engine_ui::EntityListResponse;
-use quent_query_engine_ui::{OperatorFilter, QueryFilter};
-use quent_simulator_analyzer::schema::{PlanEvent, Simulator, SimulatorEvent};
-use quent_simulator_analyzer::{SimulatorUiAnalyzer, Viewer};
+use quent_query_engine_ui::{EntityListResponse, OperatorFilter, QueryFilter};
+use quent_simulator_analyzer::{
+    SimulatorUiAnalyzer, Viewer,
+    schema::{PlanEvent, Simulator, SimulatorEvent},
+};
 use quent_simulator_fixed as fixed;
 use quent_simulator_instrumentation as instrumentation;
-use quent_ui::entities::request::{
-    EntityListEntry, EntityListFilter, EntityListRequest, EntityScope, EntitySortKey, Sort,
-    SortDir, TimeWindow,
+use quent_ui::{
+    entities::request::{
+        EntityListEntry, EntityListFilter, EntityListRequest, EntityScope, EntitySortKey, Sort,
+        SortDir, TimeWindow,
+    },
+    paginate::PageParams,
 };
-use quent_ui::paginate::PageParams;
 use uuid::Uuid;
 
 type SimulatorContext = instrumentation::Context<instrumentation::Simulator>;

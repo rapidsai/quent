@@ -9,8 +9,7 @@ use std::{
 };
 
 use moka::future::Cache;
-use quent_query_engine_analyzer::AnalyzerResult;
-use quent_query_engine_analyzer::{QueryEngineModel, ui::UiAnalyzer};
+use quent_query_engine_analyzer::{QueryEngineModel, Result as QueryEngineResult, ui::UiAnalyzer};
 use quent_query_engine_ui::{OperatorFilter, QueryFilter};
 use quent_time::{SpanNanoSec, TimeNanoSec, bin::BinnedSpan, to_nanosecs, to_secs_relative};
 use quent_ui::timeline::{
@@ -34,22 +33,22 @@ const TARGET_CHUNKS_PER_VIEW: u64 = 2;
 
 /// Analyzer operations required by the timeline cache.
 pub(crate) trait TimelineAnalyzer {
-    fn engine_span(&self) -> AnalyzerResult<quent_time::span::SpanUnixNanoSec>;
+    fn engine_span(&self) -> QueryEngineResult<quent_time::span::SpanUnixNanoSec>;
 
     fn single_resource_timeline(
         &self,
         request: SingleTimelineRequest<QueryFilter, OperatorFilter>,
-    ) -> AnalyzerResult<SingleTimelineResponse>;
+    ) -> QueryEngineResult<SingleTimelineResponse>;
 
     fn bulk_resource_timeline(
         &self,
         request: BulkTimelineRequest<QueryFilter, OperatorFilter>,
-    ) -> AnalyzerResult<BulkTimelinesResponse>;
+    ) -> QueryEngineResult<BulkTimelinesResponse>;
 
     fn bulk_chunked_resource_timeline(
         &self,
         request: BulkChunkedTimelineRequest<QueryFilter, OperatorFilter>,
-    ) -> AnalyzerResult<BulkChunkedTimelinesResponse> {
+    ) -> QueryEngineResult<BulkChunkedTimelinesResponse> {
         let mut entries: HashMap<String, Vec<BulkTimelinesResponseEntry>> = request
             .entries
             .keys()
@@ -80,28 +79,28 @@ pub(crate) trait TimelineAnalyzer {
 }
 
 impl<A: UiAnalyzer> TimelineAnalyzer for A {
-    fn engine_span(&self) -> AnalyzerResult<quent_time::span::SpanUnixNanoSec> {
+    fn engine_span(&self) -> QueryEngineResult<quent_time::span::SpanUnixNanoSec> {
         self.query_engine_model().engine_span()
     }
 
     fn single_resource_timeline(
         &self,
         request: SingleTimelineRequest<QueryFilter, OperatorFilter>,
-    ) -> AnalyzerResult<SingleTimelineResponse> {
+    ) -> QueryEngineResult<SingleTimelineResponse> {
         UiAnalyzer::single_resource_timeline(self, request)
     }
 
     fn bulk_resource_timeline(
         &self,
         request: BulkTimelineRequest<QueryFilter, OperatorFilter>,
-    ) -> AnalyzerResult<BulkTimelinesResponse> {
+    ) -> QueryEngineResult<BulkTimelinesResponse> {
         UiAnalyzer::bulk_resource_timeline(self, request)
     }
 
     fn bulk_chunked_resource_timeline(
         &self,
         request: BulkChunkedTimelineRequest<QueryFilter, OperatorFilter>,
-    ) -> AnalyzerResult<BulkChunkedTimelinesResponse> {
+    ) -> QueryEngineResult<BulkChunkedTimelinesResponse> {
         UiAnalyzer::bulk_chunked_resource_timeline(self, request)
     }
 }
@@ -897,7 +896,6 @@ mod tests {
         sync::{Arc, Mutex},
     };
 
-    use quent_query_engine_analyzer::AnalyzerResult;
     use quent_time::span::SpanUnixNanoSec;
     use quent_ui::{
         fsm::{FiniteStateMachine, FsmTransition},
@@ -990,14 +988,14 @@ mod tests {
     }
 
     impl TimelineAnalyzer for TestAnalyzer {
-        fn engine_span(&self) -> AnalyzerResult<SpanUnixNanoSec> {
+        fn engine_span(&self) -> QueryEngineResult<SpanUnixNanoSec> {
             Ok(self.engine_span)
         }
 
         fn single_resource_timeline(
             &self,
             request: SingleTimelineRequest<QueryFilter, OperatorFilter>,
-        ) -> AnalyzerResult<SingleTimelineResponse> {
+        ) -> QueryEngineResult<SingleTimelineResponse> {
             match response_entry("single".to_string(), request.entry, 0)?.1 {
                 BulkTimelinesResponseEntry::Ok { config, data, .. } => {
                     Ok(SingleTimelineResponse { config, data })
@@ -1011,7 +1009,7 @@ mod tests {
         fn bulk_resource_timeline(
             &self,
             request: BulkTimelineRequest<QueryFilter, OperatorFilter>,
-        ) -> AnalyzerResult<BulkTimelinesResponse> {
+        ) -> QueryEngineResult<BulkTimelinesResponse> {
             let mut call = request
                 .entries
                 .iter()
@@ -1032,7 +1030,7 @@ mod tests {
                     let series_offset = self.series_offset(&key);
                     response_entry(key, entry, series_offset)
                 })
-                .collect::<AnalyzerResult<HashMap<_, _>>>()?;
+                .collect::<QueryEngineResult<HashMap<_, _>>>()?;
 
             Ok(BulkTimelinesResponse { entries })
         }
@@ -1049,7 +1047,7 @@ mod tests {
         key: String,
         entry: TimelineRequest<OperatorFilter>,
         series_offset: u32,
-    ) -> AnalyzerResult<(String, BulkTimelinesResponseEntry)> {
+    ) -> QueryEngineResult<(String, BulkTimelinesResponseEntry)> {
         if series_offset == 999 {
             return Ok((
                 key,
