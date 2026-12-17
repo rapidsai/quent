@@ -133,28 +133,16 @@ pub(super) fn bulk(
     let mut entries = std::collections::HashMap::default();
     for entry in plain_entries {
         let [builder] = entry.builders;
-        let built = builder.build();
-        let config = built.config.try_to_secs_relative(epoch)?;
         entries.insert(
             entry.entry_id,
-            BulkTimelinesResponseEntry::Ok {
-                message: String::new(),
-                config,
-                data: timeline_to_ui(model, built, epoch)?,
-            },
+            timeline_to_ui(model, builder.build(), epoch)?,
         );
     }
     for entry in per_state_entries {
         let [builder] = entry.builders;
-        let built = builder.build();
-        let config = built.config.try_to_secs_relative(epoch)?;
         entries.insert(
             entry.entry_id,
-            BulkTimelinesResponseEntry::Ok {
-                message: String::new(),
-                config,
-                data: timeline_to_ui_keyed(model, built, epoch)?,
-            },
+            timeline_to_ui_keyed(model, builder.build(), epoch)?,
         );
     }
 
@@ -230,24 +218,14 @@ pub(super) fn bulk_chunked(
     for entry in plain_entries {
         let mut timelines = Vec::with_capacity(entry.builders.len());
         for builder in entry.builders {
-            let built = builder.build();
-            timelines.push(BulkTimelinesResponseEntry::Ok {
-                message: String::new(),
-                config: built.config.try_to_secs_relative(epoch)?,
-                data: timeline_to_ui(model, built, epoch)?,
-            });
+            timelines.push(timeline_to_ui(model, builder.build(), epoch)?);
         }
         entries.insert(entry.entry_id, timelines);
     }
     for entry in per_state_entries {
         let mut timelines = Vec::with_capacity(entry.builders.len());
         for builder in entry.builders {
-            let built = builder.build();
-            timelines.push(BulkTimelinesResponseEntry::Ok {
-                message: String::new(),
-                config: built.config.try_to_secs_relative(epoch)?,
-                data: timeline_to_ui_keyed(model, built, epoch)?,
-            });
+            timelines.push(timeline_to_ui_keyed(model, builder.build(), epoch)?);
         }
         entries.insert(entry.entry_id, timelines);
     }
@@ -375,7 +353,7 @@ fn timeline_to_ui(
     model: &SimulatorModel,
     result: ResourceTimeline,
     epoch: TimeUnixNanoSec,
-) -> AnalyzerResult<UiResourceTimeline> {
+) -> AnalyzerResult<BulkTimelinesResponseEntry> {
     let config = result.config.try_to_secs_relative(epoch)?;
     let capacities_values = result
         .data
@@ -383,11 +361,16 @@ fn timeline_to_ui(
         .map(|(k, v)| (k.to_owned(), v))
         .collect();
     let long_fsms = task_entities_to_ui_fsm(model, &result.long_entities, epoch)?;
-    Ok(UiResourceTimeline::Binned(ResourceTimelineBinned {
+    let data = UiResourceTimeline::Binned(ResourceTimelineBinned {
         config,
         capacities_values,
         long_fsms,
-    }))
+    });
+    Ok(BulkTimelinesResponseEntry::Ok {
+        message: String::new(),
+        config,
+        data,
+    })
 }
 
 /// Returns resource usage by task state with times relative to the query start.
@@ -395,7 +378,7 @@ fn timeline_to_ui_keyed(
     model: &SimulatorModel,
     result: ResourceTimelineByKey<&str>,
     epoch: TimeUnixNanoSec,
-) -> AnalyzerResult<UiResourceTimeline> {
+) -> AnalyzerResult<BulkTimelinesResponseEntry> {
     let config = result.config.try_to_secs_relative(epoch)?;
     let mut capacities_states_values = StdHashMap::new();
     for ((state_name, capacity_name), values) in result.data {
@@ -405,13 +388,16 @@ fn timeline_to_ui_keyed(
             .insert(state_name.to_owned(), values);
     }
     let long_fsms = task_entities_to_ui_fsm(model, &result.long_entities, epoch)?;
-    Ok(UiResourceTimeline::BinnedByState(
-        ResourceTimelineBinnedByState {
-            config,
-            capacities_states_values,
-            long_fsms,
-        },
-    ))
+    let data = UiResourceTimeline::BinnedByState(ResourceTimelineBinnedByState {
+        config,
+        capacities_states_values,
+        long_fsms,
+    });
+    Ok(BulkTimelinesResponseEntry::Ok {
+        message: String::new(),
+        config,
+        data,
+    })
 }
 
 struct BulkEntryPrep {
