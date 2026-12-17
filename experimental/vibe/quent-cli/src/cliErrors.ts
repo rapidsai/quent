@@ -35,6 +35,9 @@ function errorMessage(error: unknown): string {
 }
 
 export function classifyHttpStatus(status: number): CliErrorCode {
+  if (status === 400) {
+    return 'usage';
+  }
   if (status === 401 || status === 403) {
     return 'trust_auth';
   }

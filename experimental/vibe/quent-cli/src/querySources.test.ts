@@ -4,8 +4,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SelectFromList } from './askSelection';
 import { setNonInteractive } from './cliContext';
+import { classifyCliError } from './cliErrors';
 import type { QuentOpenDbHandle } from './quentOpenDb';
 import {
+  createHttpQuerySourceApi,
   databaseQuerySources,
   resolveDatabaseRunIds,
   selectQuerySource,
@@ -21,6 +23,7 @@ const api = {} as QuerySourceApi;
 afterEach(() => {
   setNonInteractive(false);
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -34,6 +37,19 @@ function sources(): QuerySource[] {
 describe('query sources', () => {
   beforeEach(() => {
     vi.stubEnv('QUENT_API_BASE_URL', undefined);
+  });
+
+  it.each([
+    [400, 'usage', 2, 'API Error: 400'],
+    [404, 'usage', 2, 'Query "query-1" was not found for engine "engine-1".'],
+    [500, 'connectivity', 5, 'API Error: 500'],
+  ])('classifies query bundle HTTP %i', async (status, code, exitCode, message) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status })));
+    const api = createHttpQuerySourceApi('http://local.test/api');
+    const error = await api
+      .fetchQueryBundle('engine-1', 'query-1')
+      .catch((error: unknown) => error);
+    expect(classifyCliError(error)).toEqual({ code, exitCode, message });
   });
 
   it('rejects interactive database selection in non-interactive mode', async () => {

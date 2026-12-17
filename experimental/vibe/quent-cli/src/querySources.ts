@@ -215,10 +215,15 @@ export function createHttpQuerySourceApi(baseUrl: string, signal?: AbortSignal):
         initial_group_by_attribute: null,
       };
     },
-    fetchQueryBundle: async (engineId: string, queryId: string) =>
-      parseApiResponse(
-        await get(`/engines/${encodeURIComponent(engineId)}/query/${encodeURIComponent(queryId)}`)
-      ),
+    fetchQueryBundle: async (engineId: string, queryId: string) => {
+      const response = await get(
+        `/engines/${encodeURIComponent(engineId)}/query/${encodeURIComponent(queryId)}`
+      );
+      if (response.status === 404) {
+        throw new CliError(`Query "${queryId}" was not found for engine "${engineId}".`, 'usage');
+      }
+      return parseApiResponse(response);
+    },
     fetchEntityList: client.fetchEntityList,
   };
 }

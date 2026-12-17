@@ -90,7 +90,9 @@ where
 
     async fn query(&self, engine_id: Uuid, query_id: Uuid) -> ServerResult<ui::QueryBundle> {
         let analyzer = self.analyzers.get(engine_id).await?;
-        analyzer.query_bundle(query_id).map_err(Into::into)
+        analyzer
+            .query_bundle(query_id)
+            .map_err(|error| ServerError::from_query_bundle_error(query_id, error))
     }
 
     async fn single_timeline(

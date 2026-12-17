@@ -162,7 +162,9 @@ where
         ("query_id" = Uuid, Path, description = "The query ID")
     ),
     responses(
-        (status = 200, description = "Query bundle with entities, plan tree, and resource tree", body = Object)
+        (status = 200, description = "Query bundle with entities, plan tree, and resource tree", body = Object),
+        (status = 400, description = "Malformed engine or query ID"),
+        (status = 404, description = "Query not found")
     )
 ))]
 #[tracing::instrument(skip_all, err)]

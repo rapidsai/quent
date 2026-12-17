@@ -15,10 +15,12 @@ describe('CLI errors', () => {
   });
 
   it.each([
+    [400, 'usage', 2],
     [401, 'trust_auth', 4],
     [403, 'trust_auth', 4],
     [408, 'connectivity', 5],
     [429, 'connectivity', 5],
+    [500, 'connectivity', 5],
     [503, 'connectivity', 5],
     [404, 'internal', 1],
   ])('classifies HTTP %i by status with or without a typed error', (status, code, exitCode) => {
