@@ -54,6 +54,15 @@ describe('ask command dispatcher', () => {
     }
   });
 
+  it('marks required options in non-interactive help', () => {
+    const usage = getAskCommand('queries').usage;
+    expect(usage).toMatch(/^  --engine ID +Engine ID\.? \(required with --non-interactive\)$/mu);
+    expect(usage).not.toMatch(/^  --source .*required with --non-interactive/mu);
+    expect(getAskCommand('query-diff').usage).toMatch(
+      /^  --metric NAME +Metric to compare or all\. \(required with --non-interactive\)$/mu
+    );
+  });
+
   it('supports database-backed sources in every command', () => {
     for (const command of [...askCommandRegistry.values()].filter(command =>
       [

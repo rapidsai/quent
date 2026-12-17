@@ -63,7 +63,11 @@ export function renderCommandUsage(
   });
   const width = Math.max(0, ...labels.map(label => label.length)) + 2;
   const rendered = labels
-    .map((label, index) => `${label.padEnd(width)}${allOptions[index]!.description}`)
+    .map((label, index) => {
+      const option = allOptions[index]!;
+      const required = option.requiredInNonInteractive ? ' (required with --non-interactive)' : '';
+      return `${label.padEnd(width)}${option.description}${required}`;
+    })
     .join('\n');
   return `Usage:
   pixi run quent ${id} ${synopsis}
