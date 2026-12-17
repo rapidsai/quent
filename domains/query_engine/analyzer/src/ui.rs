@@ -28,6 +28,7 @@ use crate::QueryEngineModel;
 pub trait UiAnalyzer {
     type Event;
 
+    /// Builds an analyzer from the recorded events for one engine.
     fn try_new(
         engine_id: Uuid,
         events: impl Iterator<Item = Event<Self::Event>>,
@@ -66,12 +67,18 @@ pub trait UiAnalyzer {
         None
     }
 
+    /// Returns the engine metadata for display, including the duration if known.
+    fn engine(&self) -> AnalyzerResult<ui::Engine>;
+
+    /// Returns a summary of each recorded query for the engine's query list.
+    fn queries(&self) -> AnalyzerResult<Vec<ui::Query>>;
+
     /// Deliver a UI-friendly `QueryBundle` with all high-level yet
     /// non-volumous information related to this query.
     fn query_bundle(&self, query_id: Uuid) -> AnalyzerResult<ui::QueryBundle>;
 
-    /// Access the underlying query engine model of this analyzer.
-    fn query_engine_model(&self) -> &impl QueryEngineModel<'_>;
+    /// Borrows the model to access entity handles and their relationships.
+    fn query_engine_model(&self) -> &impl QueryEngineModel;
 
     /// Return a resource timeline for a single resource (or resource group).
     fn single_resource_timeline(

@@ -3,7 +3,7 @@
 
 use std::collections::HashMap as StdHashMap;
 
-use quent_analyzer::EntityHandle;
+use quent_analyzer::{EntityHandle, entity::Id};
 use quent_query_engine_analyzer::{AnalyzerResult, OperatorEntity, QueryEngineModel};
 use quent_query_engine_ui::{DataFlowTimelineBinned, QueryFilter};
 use quent_resource::analysis::categorical::{CategoricalKey, CategoricalTimelineBuilder};
@@ -29,7 +29,7 @@ pub(super) fn build(
     const MEASURE_BYTES: &str = "bytes";
     const DIMENSION_NONE: &str = "none";
 
-    let query_id = request.app_params.query_id;
+    let query_id = request.app_params.query_id.into();
     let epoch = model.query_epoch(query_id)?;
     let config = request.config.try_into_binned_span(epoch)?;
 
@@ -49,16 +49,16 @@ pub(super) fn build(
     let want_tasks = want(MEASURE_TASKS);
     let want_bytes = want(MEASURE_BYTES);
 
-    let query_view = model.query_view(query_id.into())?;
-    let operator_series: HashMap<Uuid, Vec<Uuid>> = query_view
+    let query_view = model.query_view(query_id)?;
+    let operator_series: HashMap<_, _> = query_view
         .operators()
         .map(|operator| {
-            let id = operator.id().uuid();
+            let id = operator.id();
             let parent_operator_ids = operator.parent_operator_ids();
             let mut series = Vec::with_capacity(1 + parent_operator_ids.len());
             series.push(id);
             series.extend(parent_operator_ids);
-            series.sort_unstable();
+            series.sort_unstable_by_key(Id::uuid);
             series.dedup();
             (id, series)
         })
@@ -91,7 +91,7 @@ pub(super) fn build(
     let mut present_dimensions: HashSet<&str> = HashSet::default();
 
     let mut builder = CategoricalTimelineBuilder::new(config);
-    for task in model.query_tasks(query_id.into())? {
+    for task in model.query_tasks(query_id)? {
         let Some(operator_id) = task.operator_id() else {
             continue;
         };
@@ -158,7 +158,7 @@ pub(super) fn build(
             continue;
         }
         operators
-            .entry(key.series)
+            .entry(key.series.uuid())
             .or_default()
             .values
             .entry(key.measure.to_owned())

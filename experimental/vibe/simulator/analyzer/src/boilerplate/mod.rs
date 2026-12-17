@@ -9,12 +9,12 @@
 use std::ops::Deref;
 
 use crate::schema;
-use quent_analyzer::{EntityHandle, entity::native::NativeEntity};
-use quent_dynamic_attributes::DynamicAttribute;
-use quent_query_engine_analyzer::AnalyzerResult;
-use quent_query_engine_analyzer::{
-    EngineEntity, OperatorEntity, PlanEntity, PortEntity, QueryEntity, WorkerEntity,
+use quent_analyzer::{
+    EntityHandle,
+    entity::{Id, native::NativeEntity},
 };
+use quent_dynamic_attributes::DynamicAttribute;
+use quent_query_engine_analyzer::{AnalyzerResult, OperatorEntity, PlanEntity, PortEntity};
 use quent_query_engine_ui as query_engine_ui;
 use quent_time::{TimeUnixNanoSec, span::SpanUnixNanoSec, try_to_secs_relative};
 
@@ -27,14 +27,19 @@ mod task;
 mod worker;
 
 pub use engine::Engine;
-pub(crate) use engine::engine_custom_attributes;
+pub(crate) use engine::{engine_custom_attributes, engine_to_ui};
 pub use operator::Operator;
+pub(crate) use operator::operator_to_ui;
 pub use plan::Plan;
+pub(crate) use plan::plan_to_ui;
 pub use port::Port;
+pub(crate) use port::port_to_ui;
 pub use query::Query;
+pub(crate) use query::query_to_ui;
 pub use task::Task;
 pub(crate) use task::claims;
 pub use worker::Worker;
+pub(crate) use worker::worker_to_ui;
 
 /// A simulator-owned wrapper for a stored entity handle.
 ///
@@ -62,7 +67,7 @@ macro_rules! forward_entity_handle {
         impl $($generics)* EntityHandle for $entity {
             type Entity = <$target as EntityHandle>::Entity;
 
-            fn id(&self) -> quent_analyzer::entity::Id<Self::Entity> {
+            fn id(&self) -> Id<Self::Entity> {
                 self.deref().id()
             }
 

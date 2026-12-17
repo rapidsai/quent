@@ -12,14 +12,10 @@ use crate::schema::{
     pcie_channel::PcieChannelEvents, storage::StorageEvents, storage_channel::StorageChannelEvents,
     task_executor::TaskExecutorEvents, task_executor_thread::TaskExecutorThreadEvents,
 };
+use quent_analyzer::entity::{EntityStore, Id, native::NativeEntity};
 use quent_analyzer::ref_tree::{RefTreeIndex, RefTreeNode};
-use quent_analyzer::{
-    EntityHandle,
-    entity::{EntityStore, Id, native::NativeEntity},
-};
-use quent_events::{EventModel, EventPayload};
-use quent_query_engine_analyzer::QueryEngineModel;
-use quent_query_engine_analyzer::{AnalyzerError, AnalyzerResult};
+use quent_events::{EntityMarker, EventModel, EventPayload};
+use quent_query_engine_analyzer::{AnalyzerError, AnalyzerResult, QueryEngineModel};
 use quent_query_engine_ui::EntityRef;
 use quent_resource::{
     Resource,
@@ -152,76 +148,62 @@ pub(crate) type OperatorView<'a> = Operator<&'a NativeEntity<schema::Operator>>;
 
 /// A model of the simulator engine.
 pub struct SimulatorModel {
-    engine_id: Uuid,
+    engine_id: Id<schema::Engine>,
     pub(crate) store: SimulatorStore,
     pub(crate) ref_tree: RefTreeIndex,
     resource_tree_entities: HashMap<Uuid, (SimulatorEntityId, Option<Uuid>)>,
-    operator_spans: HashMap<Uuid, SpanUnixNanoSec>,
+    operator_spans: HashMap<Id<schema::Operator>, SpanUnixNanoSec>,
     pub(crate) resource_types: IndexMap<&'static str, &'static [CapacityDecl]>,
     task_resources: HashSet<String>,
     pub(crate) resource_group_types: HashMap<String, ResourceGroupTypeDecl>,
 }
 
-macro_rules! entity_store {
-    ($marker:ident, $handle:ty, |$model:ident, $entity:ident| $view:expr) => {
-        impl EntityStore<schema::$marker> for SimulatorModel {
-            type Error = AnalyzerError;
-            type Handle<'a> = $handle;
+#[expect(
+    refining_impl_trait,
+    reason = "Simulator callers need the generated event accessors on the concrete handles."
+)]
+impl QueryEngineModel for SimulatorModel {
+    type Query = schema::Query;
+    type Worker = schema::Worker;
+    type Plan = schema::Plan;
+    type Operator = schema::Operator;
+    type Port = schema::Port;
 
-            fn entity_ids(&self) -> AnalyzerResult<impl Iterator<Item = Id<schema::$marker>>> {
-                Ok(self.store.entity_ids::<schema::$marker>()?)
-            }
+    fn engine(&self) -> AnalyzerResult<Engine<'_>> {
+        self.lookup(self.engine_id)
+    }
 
-            fn entities(&self) -> AnalyzerResult<impl Iterator<Item = Self::Handle<'_>>> {
-                let $model = self;
-                Ok(self
-                    .store
-                    .entities::<schema::$marker>()?
-                    .map(move |$entity| $view))
-            }
+    fn queries(&self) -> AnalyzerResult<impl Iterator<Item = Query<'_>>> {
+        Ok(self.store.entities::<schema::Query>()?)
+    }
 
-            fn entity(
-                &self,
-                id: impl Into<Id<schema::$marker>>,
-            ) -> AnalyzerResult<Option<Self::Handle<'_>>> {
-                let $model = self;
-                Ok(self
-                    .store
-                    .entity::<schema::$marker>(id)?
-                    .map(|$entity| $view))
-            }
-        }
-    };
-}
+    fn query(&self, query_id: Id<schema::Query>) -> AnalyzerResult<Query<'_>> {
+        self.lookup(query_id)
+    }
 
-entity_store!(Engine, Engine<'a>, |_model, entity| Engine::from(entity));
-entity_store!(Query, Query<'a>, |_model, entity| Query::from(entity));
-entity_store!(Worker, Worker<'a>, |_model, entity| Worker::from(entity));
-entity_store!(Plan, Plan<'a>, |_model, entity| Plan::from(entity));
-entity_store!(Operator, OperatorView<'a>, |model, entity| Operator::new(
-    entity,
-    model.operator_spans.get(&entity.id().uuid()).copied(),
-));
-entity_store!(Port, Port<'a>, |_model, entity| Port::from(entity));
+    fn worker(&self, worker_id: Id<schema::Worker>) -> AnalyzerResult<Worker<'_>> {
+        self.lookup(worker_id)
+    }
 
-impl<'store> QueryEngineModel<'store> for SimulatorModel {
-    type EngineMarker = schema::Engine;
-    type QueryMarker = schema::Query;
-    type WorkerMarker = schema::Worker;
-    type PlanMarker = schema::Plan;
-    type OperatorMarker = schema::Operator;
-    type PortMarker = schema::Port;
+    fn plan(&self, plan_id: Id<schema::Plan>) -> AnalyzerResult<Plan<'_>> {
+        self.lookup(plan_id).map(Plan::from)
+    }
 
-    fn engine(&'store self) -> AnalyzerResult<Engine<'store>> {
-        self.lookup::<schema::Engine>(self.engine_id)
+    fn operator(&self, operator_id: Id<schema::Operator>) -> AnalyzerResult<OperatorView<'_>> {
+        let span = self.operator_spans.get(&operator_id).copied();
+        Ok(Operator::new(self.lookup(operator_id)?, span))
+    }
+
+    fn port(&self, port_id: Id<schema::Port>) -> AnalyzerResult<Port<'_>> {
+        self.lookup(port_id).map(Port::from)
     }
 
     fn query_plans(
-        &'store self,
-        query_id: Uuid,
-    ) -> AnalyzerResult<impl Iterator<Item = Plan<'store>>> {
-        Ok(self.query_plan_nodes(query_id.into())?.map(|plan| {
-            self.lookup::<schema::Plan>(plan.entity_id())
+        &self,
+        query_id: Id<schema::Query>,
+    ) -> AnalyzerResult<impl Iterator<Item = Plan<'_>>> {
+        Ok(self.query_plan_nodes(query_id)?.map(|plan| {
+            self.plan(plan.entity_id())
                 .expect("the reference tree was built from this immutable store")
         }))
     }
@@ -241,6 +223,17 @@ macro_rules! instance_name {
 }
 
 impl SimulatorModel {
+    /// Returns a stored handle or [`AnalyzerError::InvalidId`] if `id` does
+    /// not identify an entity of type `E`.
+    fn lookup<E>(&self, id: Id<E>) -> AnalyzerResult<<SimulatorStore as EntityStore<E>>::Handle<'_>>
+    where
+        E: EntityMarker,
+        SimulatorStore: EntityStore<E, Error = quent_analyzer::Error>,
+    {
+        let uuid = id.uuid();
+        self.store.entity(id)?.ok_or(AnalyzerError::InvalidId(uuid))
+    }
+
     pub(crate) fn tasks(&self) -> AnalyzerResult<impl Iterator<Item = Task<'_>>> {
         Ok(self.store.entities::<schema::Task>()?.map(Task::new))
     }
@@ -414,10 +407,10 @@ impl SimulatorModel {
         visible: &HashSet<Uuid>,
     ) -> AnalyzerResult<ResourceTree<EntityRef>> {
         Ok(self
-            .resource_tree_node(self.engine_id, visible)?
+            .resource_tree_node(self.engine_id.uuid(), visible)?
             .unwrap_or_else(|| {
                 ResourceTree::ResourceGroup(ResourceGroupNode {
-                    id: EntityRef::Engine(self.engine_id),
+                    id: EntityRef::Engine(self.engine_id.uuid()),
                     children: Vec::new(),
                 })
             }))
@@ -459,8 +452,11 @@ impl SimulatorModel {
 }
 
 impl SimulatorModel {
-    pub(crate) fn try_new(engine_id: Uuid, store: SimulatorStore) -> AnalyzerResult<Self> {
-        if engine_id.is_nil() {
+    pub(crate) fn try_new(
+        engine_id: Id<schema::Engine>,
+        store: SimulatorStore,
+    ) -> AnalyzerResult<Self> {
+        if engine_id.uuid().is_nil() {
             return Err(AnalyzerError::Validation(
                 "engine id cannot be nil".to_owned(),
             ));
@@ -468,18 +464,19 @@ impl SimulatorModel {
         let mut engine_ids = store.entity_ids::<schema::Engine>()?;
         let Some(first_engine_id) = engine_ids.next() else {
             return Err(SimulatorError::IncompleteEntity(format!(
-                "engine {engine_id} has no events"
+                "engine {} has no events",
+                engine_id.uuid()
             ))
             .into());
         };
-        if first_engine_id.uuid() != engine_id || engine_ids.next().is_some() {
+        if first_engine_id != engine_id || engine_ids.next().is_some() {
             return Err(AnalyzerError::Validation(
                 "multiple engine instances in one model".to_owned(),
             ));
         }
         drop(engine_ids);
         let ref_tree = store.build_ref_tree_index()?;
-        if !ref_tree.roots().eq([engine_id]) {
+        if !ref_tree.roots().eq([engine_id.uuid()]) {
             return Err(AnalyzerError::Validation(
                 "Reference Tree must have the engine as its only root".to_owned(),
             ));
@@ -501,7 +498,7 @@ impl SimulatorModel {
         let mut has_nil_id = false;
         schema::walk_tree(
             &ref_tree,
-            SimulatorEntityId::Engine(Id::new(engine_id)),
+            SimulatorEntityId::Engine(engine_id),
             |entity, depth| {
                 has_nil_id |= entity.uuid().is_nil();
                 path.truncate(depth);

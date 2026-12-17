@@ -7,8 +7,7 @@ mod loader;
 
 pub use loader::{BundleIdentity, load_browser_service};
 
-use quent_query_engine_analyzer::{AnalyzerError, AnalyzerResult};
-use quent_query_engine_analyzer::{EngineEntity, QueryEngineModel, QueryEntity, ui::UiAnalyzer};
+use quent_query_engine_analyzer::{AnalyzerError, ui::UiAnalyzer};
 use quent_query_engine_ui::{
     self as ui, EngineContexts, OperatorFilter, QueryFilter, ServerContract,
 };
@@ -140,7 +139,7 @@ where
         with_metadata: bool,
     ) -> Result<ui::EngineListResponse, BrowserError> {
         let items = if with_metadata {
-            vec![self.analyzer.query_engine_model().engine()?.to_ui()?]
+            vec![self.analyzer.engine()?]
         } else {
             vec![ui::Engine::new(self.engine_id)]
         };
@@ -151,11 +150,7 @@ where
     }
 
     async fn engine(&self, engine_id: Uuid) -> Result<ui::Engine, BrowserError> {
-        Ok(self
-            .analyzer_for(engine_id)?
-            .query_engine_model()
-            .engine()?
-            .to_ui()?)
+        Ok(self.analyzer_for(engine_id)?.engine()?)
     }
 
     async fn engine_contexts(&self, engine_id: Uuid) -> Result<EngineContexts, BrowserError> {
@@ -168,13 +163,8 @@ where
 
     async fn queries(&self, engine_id: Uuid) -> Result<ui::QueryListResponse, BrowserError> {
         let analyzer = self.analyzer_for(engine_id)?;
-        let items = analyzer
-            .query_engine_model()
-            .queries()?
-            .map(|query| query.to_ui())
-            .collect::<AnalyzerResult<Vec<_>>>()?;
         Ok(ui::QueryListResponse {
-            items,
+            items: analyzer.queries()?,
             initial_group_by_attribute: analyzer.query_initial_group_by_attribute(),
         })
     }

@@ -16,16 +16,11 @@
 //!   like time binned aggregations etc. as well. How modeling rules and
 //!   validation can be expressed in such frameworks is to be investigated.
 
-use std::collections::HashSet;
+use std::hash::Hash;
 
-use quent_analyzer::{
-    EntityHandle,
-    entity::{EntityStore, Id},
-    events::EntityMarker,
-};
-use quent_query_engine_ui as qe_ui;
+use quent_analyzer::{EntityHandle, entity::Id};
+use quent_events::EntityMarker;
 use quent_time::{TimeUnixNanoSec, span::SpanUnixNanoSec};
-use uuid::Uuid;
 
 mod error;
 pub use error::AnalyzerError;
@@ -38,167 +33,139 @@ pub mod plan_tree;
 pub mod entities;
 pub mod ui;
 
-/// Read-only analyzer API for an engine entity.
-pub trait EngineEntity {
-    fn to_ui(&self) -> AnalyzerResult<qe_ui::Engine>;
-}
-
-/// Read-only analyzer API for a worker entity.
-pub trait WorkerEntity {
-    fn to_ui(&self, epoch: TimeUnixNanoSec) -> qe_ui::Worker;
-}
-
-/// Read-only analyzer API for a query entity.
-pub trait QueryEntity {
-    fn to_ui(&self) -> AnalyzerResult<qe_ui::Query>;
-}
-
 /// Read-only analyzer API for a plan entity.
-pub trait PlanEntity {
-    fn parent_query_id(&self) -> Option<Uuid>;
-    fn parent_plan_id(&self) -> Option<Uuid>;
-    fn worker_id(&self) -> Option<Uuid>;
-    fn edges(&self) -> impl Iterator<Item = (Uuid, Uuid)> + '_;
-    fn to_ui(&self) -> qe_ui::Plan;
+pub trait PlanEntity: EntityHandle {
+    type Query: EntityMarker;
+    type Worker: EntityMarker;
+    type Port: EntityMarker;
+
+    /// Returns the query ID for a root plan, or `None` for a derived plan.
+    fn parent_query_id(&self) -> Option<Id<Self::Query>>;
+
+    /// Returns the ID of the plan this plan was derived from, if any.
+    fn parent_plan_id(&self) -> Option<Id<Self::Entity>>;
+
+    /// Returns the worker ID if a worker executes this plan directly.
+    fn worker_id(&self) -> Option<Id<Self::Worker>>;
+
+    /// Returns each data flow edge as a pair of source and target port IDs.
+    fn edges(&self) -> impl Iterator<Item = (Id<Self::Port>, Id<Self::Port>)> + '_;
 }
 
 /// Read-only analyzer API for an operator entity.
-pub trait OperatorEntity {
-    fn plan_id(&self) -> Option<Uuid>;
-    fn parent_operator_ids(&self) -> impl ExactSizeIterator<Item = Uuid> + '_;
+pub trait OperatorEntity: EntityHandle {
+    type Plan: EntityMarker;
+
+    /// Returns the ID of the plan containing this operator, if known.
+    fn plan_id(&self) -> Option<Id<Self::Plan>>;
+
+    /// Returns the IDs of the operators in the parent plan from which this
+    /// operator was derived.
+    fn parent_operator_ids(&self) -> impl ExactSizeIterator<Item = Id<Self::Entity>> + '_;
+
+    /// Returns the time span covering the operator's activity, if known.
+    /// This span includes any idle time between periods of activity.
     fn active_span(&self) -> Option<SpanUnixNanoSec>;
+
+    /// Returns the kind of operation, such as a scan or join, if known.
     fn operator_type_name(&self) -> Option<&str>;
-    fn to_ui(&self, epoch: TimeUnixNanoSec) -> qe_ui::Operator;
 }
 
 /// Read-only analyzer API for a port entity.
-pub trait PortEntity {
-    fn operator_id(&self) -> Option<Uuid>;
-    fn to_ui(&self, epoch: TimeUnixNanoSec) -> qe_ui::Port;
+pub trait PortEntity: EntityHandle {
+    type Operator: EntityMarker;
+
+    /// Returns the ID of the operator that owns this input or output, if known.
+    fn operator_id(&self) -> Option<Id<Self::Operator>>;
 }
 
-/// Provides query-engine relationships over typed entity stores.
-pub trait QueryEngineModel<'store>:
-    'store
-    + EntityStore<Self::EngineMarker, Error = AnalyzerError, Handle<'store>: EngineEntity>
-    + EntityStore<Self::QueryMarker, Error = AnalyzerError, Handle<'store>: QueryEntity>
-    + EntityStore<Self::WorkerMarker, Error = AnalyzerError, Handle<'store>: WorkerEntity>
-    + EntityStore<Self::PlanMarker, Error = AnalyzerError, Handle<'store>: PlanEntity>
-    + EntityStore<Self::OperatorMarker, Error = AnalyzerError, Handle<'store>: OperatorEntity>
-    + EntityStore<Self::PortMarker, Error = AnalyzerError, Handle<'store>: PortEntity>
-{
-    type EngineMarker: EntityMarker;
-    type QueryMarker: EntityMarker;
-    type WorkerMarker: EntityMarker;
-    type PlanMarker: EntityMarker;
-    type OperatorMarker: EntityMarker;
-    type PortMarker: EntityMarker;
+/// Provides borrowed handles for the entities in a query engine.
+///
+/// Looking up a single entity by ID returns [`AnalyzerError::InvalidId`] if
+/// the model has no entity of the requested type with that ID.
+pub trait QueryEngineModel {
+    type Query: EntityMarker + Copy + PartialEq;
+    type Worker: EntityMarker;
+    type Plan: EntityMarker + Eq + Hash;
+    type Operator: EntityMarker;
+    type Port: EntityMarker;
 
-    /// Looks up an entity by its typed ID.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`AnalyzerError::InvalidId`] if absent, or propagates the store's
-    /// lookup error.
-    fn lookup<E>(
-        &'store self,
-        id: impl Into<Id<E>>,
-    ) -> AnalyzerResult<<Self as EntityStore<E>>::Handle<'store>>
-    where
-        E: EntityMarker,
-        Self: EntityStore<E, Error = AnalyzerError>,
-    {
-        let id = id.into();
-        let uuid = id.uuid();
-        <Self as EntityStore<E>>::entity(self, id)?.ok_or(AnalyzerError::InvalidId(uuid))
-    }
+    /// Returns the engine that ran the queries in this model.
+    fn engine(&self) -> AnalyzerResult<impl EntityHandle>;
 
-    /// Iterates over handles of the selected entity type.
-    fn iter<E>(
-        &'store self,
-    ) -> AnalyzerResult<impl Iterator<Item = <Self as EntityStore<E>>::Handle<'store>>>
-    where
-        E: EntityMarker,
-        Self: EntityStore<E, Error = AnalyzerError>,
-    {
-        <Self as EntityStore<E>>::entities(self)
-    }
-
-    fn engine(
-        &'store self,
-    ) -> AnalyzerResult<<Self as EntityStore<Self::EngineMarker>>::Handle<'store>>;
-
+    /// Returns all recorded queries in unspecified order.
     fn queries(
-        &'store self,
-    ) -> AnalyzerResult<
-        impl Iterator<Item = <Self as EntityStore<Self::QueryMarker>>::Handle<'store>>,
-    > {
-        self.iter::<Self::QueryMarker>()
-    }
+        &self,
+    ) -> AnalyzerResult<impl Iterator<Item = impl EntityHandle<Entity = Self::Query>>>;
 
-    // Query-related functions.
+    /// Returns a query by ID. Use [`Self::query_plans`] to find its plans.
+    fn query(&self, id: Id<Self::Query>)
+    -> AnalyzerResult<impl EntityHandle<Entity = Self::Query>>;
+
+    /// Looks up a worker by ID, such as one from [`PlanEntity::worker_id`].
+    fn worker(
+        &self,
+        id: Id<Self::Worker>,
+    ) -> AnalyzerResult<impl EntityHandle<Entity = Self::Worker>>;
+
+    /// Looks up a plan by ID, such as one from [`OperatorEntity::plan_id`].
+    fn plan(
+        &self,
+        id: Id<Self::Plan>,
+    ) -> AnalyzerResult<
+        impl PlanEntity<
+            Entity = Self::Plan,
+            Query = Self::Query,
+            Worker = Self::Worker,
+            Port = Self::Port,
+        >,
+    >;
+
+    /// Looks up an operator by ID, such as one from [`PortEntity::operator_id`].
+    fn operator(
+        &self,
+        id: Id<Self::Operator>,
+    ) -> AnalyzerResult<impl OperatorEntity<Entity = Self::Operator, Plan = Self::Plan>>;
+
+    /// Looks up a port by ID, including either endpoint of an edge returned
+    /// by [`PlanEntity::edges`].
+    fn port(
+        &self,
+        id: Id<Self::Port>,
+    ) -> AnalyzerResult<impl PortEntity<Entity = Self::Port, Operator = Self::Operator>>;
 
     /// Returns all plans belonging to a query in unspecified order.
     ///
     /// Use [`Self::plan_tree`] to validate and traverse the hierarchy.
     fn query_plans(
-        &'store self,
-        query_id: Uuid,
-    ) -> AnalyzerResult<impl Iterator<Item = <Self as EntityStore<Self::PlanMarker>>::Handle<'store>>>;
-
-    /// Return an iterator over all workers that contributed to a query.
-    fn query_workers(
-        &'store self,
-        query_id: Uuid,
+        &self,
+        query_id: Id<Self::Query>,
     ) -> AnalyzerResult<
-        impl Iterator<Item = <Self as EntityStore<Self::WorkerMarker>>::Handle<'store>>,
-    > {
-        Ok(self.query_plans(query_id)?.filter_map(|p| {
-            p.worker_id()
-                .and_then(|w| self.lookup::<Self::WorkerMarker>(w).ok())
-        }))
+        impl Iterator<
+            Item = impl PlanEntity<
+                Entity = Self::Plan,
+                Query = Self::Query,
+                Worker = Self::Worker,
+                Port = Self::Port,
+            >,
+        >,
+    >;
+
+    /// Returns the timestamp of the query's earliest recorded event.
+    fn query_epoch(&self, query_id: Id<Self::Query>) -> AnalyzerResult<TimeUnixNanoSec> {
+        Ok(self.query(query_id)?.earliest_timestamp())
     }
 
-    /// Return the time at which a query started.
-    fn query_epoch(&'store self, query_id: Uuid) -> AnalyzerResult<TimeUnixNanoSec> {
-        Ok(self
-            .lookup::<Self::QueryMarker>(query_id)?
-            .earliest_timestamp())
-    }
-
-    // Plan-related functions.
-
-    /// Return the tree of plans that processed a query.
-    fn plan_tree(&'store self, query_id: Uuid) -> AnalyzerResult<plan_tree::PlanTree> {
+    /// Returns the hierarchy of plans derived from the query's root plan.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AnalyzerError::Validation`] if the query has no root plan,
+    /// has multiple roots, or has a leaf plan without a worker.
+    fn plan_tree(
+        &self,
+        query_id: Id<Self::Query>,
+    ) -> AnalyzerResult<plan_tree::PlanTree<Self::Plan, Self::Worker>> {
         plan_tree::PlanTree::try_new(self.query_plans(query_id)?, query_id)
-    }
-
-    /// Return all operators that worked on any of the supplied plans.
-    fn plans_operators(
-        &'store self,
-        plans: impl Iterator<Item = <Self as EntityStore<Self::PlanMarker>>::Handle<'store>>,
-    ) -> AnalyzerResult<
-        impl Iterator<Item = <Self as EntityStore<Self::OperatorMarker>>::Handle<'store>>,
-    > {
-        let plan_ids = plans.map(|plan| plan.id().uuid()).collect::<HashSet<_>>();
-        Ok(self.iter::<Self::OperatorMarker>()?.filter(move |op| {
-            op.plan_id()
-                .is_some_and(|plan_id| plan_ids.contains(&plan_id))
-        }))
-    }
-
-    // Operator-related functions.
-
-    /// Return all ports of the supplied operators.
-    fn operators_ports(
-        &'store self,
-        operators: impl Iterator<Item = <Self as EntityStore<Self::OperatorMarker>>::Handle<'store>>,
-    ) -> AnalyzerResult<impl Iterator<Item = <Self as EntityStore<Self::PortMarker>>::Handle<'store>>>
-    {
-        let operator_ids = operators.map(|op| op.id().uuid()).collect::<HashSet<_>>();
-        Ok(self.iter::<Self::PortMarker>()?.filter(move |port| {
-            port.operator_id()
-                .is_some_and(|op_id| operator_ids.contains(&op_id))
-        }))
     }
 }

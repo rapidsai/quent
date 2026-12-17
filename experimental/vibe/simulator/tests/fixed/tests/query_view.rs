@@ -11,7 +11,7 @@ use quent_dynamic_attributes::DynamicValue;
 use quent_events::{Event, EventModel, Schema};
 use quent_instrumentation::{ExporterOptions, FileSystemExporterOptions, FileSystemFormat};
 use quent_query_engine_analyzer::{
-    AnalyzerError, EngineEntity, QueryEngineModel, QueryEntity,
+    AnalyzerError, OperatorEntity, PlanEntity, PortEntity, QueryEngineModel,
     ui::{QuentViewer, UiAnalyzer},
 };
 use quent_query_engine_ui::{OperatorFilter, QueryFilter};
@@ -68,6 +68,24 @@ fn scan_memory_request(
             },
         }),
     }
+}
+
+/// A physical port leads to its operator, execution plan and worker through the model.
+#[test]
+fn follows_port_to_worker() {
+    let output = tempfile::tempdir().unwrap();
+    let analyzer = fixed_analyzer(&output, simulator_context(&output));
+    let model = analyzer.query_engine_model();
+    let port = model
+        .port(fixed::PORT_PHYS_SCAN_FILTER_W0_OUT.into())
+        .unwrap();
+    let operator = model.operator(port.operator_id().unwrap()).unwrap();
+    let plan = model.plan(operator.plan_id().unwrap()).unwrap();
+    let worker = model.worker(plan.worker_id().unwrap()).unwrap();
+
+    assert_eq!(operator.id().uuid(), fixed::PHYS_SCAN_FILTER_W0);
+    assert_eq!(plan.id().uuid(), fixed::PHYSICAL_PLAN_W0);
+    assert_eq!(worker.id().uuid(), fixed::WORKER_0);
 }
 
 /// A single timeline respects the time window, operator filter and state grouping.
@@ -245,12 +263,7 @@ fn builds_each_query_view_when_queries_share_resources() {
     .collect::<Result<Vec<Event<SimulatorEvent>>, _>>()
     .unwrap();
     let analyzer = SimulatorUiAnalyzer::try_new(engine_id, events.into_iter()).unwrap();
-    let engine = analyzer
-        .query_engine_model()
-        .engine()
-        .unwrap()
-        .to_ui()
-        .unwrap();
+    let engine = analyzer.engine().unwrap();
     for (key, value) in [
         ("workers", 1),
         ("threads_per_worker", 1),
@@ -271,13 +284,7 @@ fn builds_each_query_view_when_queries_share_resources() {
         Some("workload")
     );
 
-    let queries = analyzer
-        .query_engine_model()
-        .queries()
-        .unwrap()
-        .map(|query| query.to_ui().unwrap())
-        .collect::<Vec<_>>();
-
+    let queries = analyzer.queries().unwrap();
     assert_eq!(queries.len(), 2);
     assert!(queries.iter().all(|query| {
         query
@@ -300,7 +307,10 @@ fn builds_each_query_view_when_queries_share_resources() {
 
     let mut seen_plans = HashSet::new();
     for query_id in queries.into_iter().map(|query| query.id) {
-        let plans = analyzer.query_engine_model().query_plans(query_id).unwrap();
+        let plans = analyzer
+            .query_engine_model()
+            .query_plans(query_id.into())
+            .unwrap();
         let plan_ids = plans.map(|plan| plan.id().uuid()).collect::<Vec<_>>();
         // Each query has one logical plan and one physical plan for the shared worker.
         assert_eq!(plan_ids.len(), 2);

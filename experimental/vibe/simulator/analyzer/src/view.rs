@@ -7,7 +7,7 @@ use rustc_hash::FxHashSet as HashSet;
 use uuid::Uuid;
 
 use crate::{
-    boilerplate::{Engine, Plan, Port, Query, Worker},
+    boilerplate::{Plan, Port, Worker},
     model::{OperatorView, SimulatorModel},
     schema,
 };
@@ -15,9 +15,7 @@ use crate::{
 /// A view of the simulator model filtered to a specific query.
 pub(crate) struct SimulatorModelQueryView<'a> {
     model: &'a SimulatorModel,
-    pub(crate) engine: Engine<'a>,
-    pub(crate) query: Query<'a>,
-    pub(crate) plan_tree: PlanTree,
+    pub(crate) plan_tree: PlanTree<schema::Plan, schema::Worker>,
 }
 
 impl<'a> SimulatorModelQueryView<'a> {
@@ -27,9 +25,7 @@ impl<'a> SimulatorModelQueryView<'a> {
     ) -> AnalyzerResult<Self> {
         Ok(Self {
             model,
-            engine: model.engine()?,
-            query: model.lookup(query_id)?,
-            plan_tree: model.plan_tree(query_id.uuid())?,
+            plan_tree: model.plan_tree(query_id)?,
         })
     }
 
@@ -39,13 +35,13 @@ impl<'a> SimulatorModelQueryView<'a> {
             .iter()
             .filter_map(|plan| plan.worker)
             .filter(move |id| seen.insert(*id))
-            .filter_map(|id| self.model.lookup::<schema::Worker>(id).ok())
+            .filter_map(|id| self.model.worker(id).ok())
     }
 
     pub(crate) fn plans(&self) -> impl Iterator<Item = Plan<'a>> {
         self.plan_tree.iter().map(|plan| {
             self.model
-                .lookup::<schema::Plan>(plan.id)
+                .plan(plan.id)
                 .expect("the plan tree was built from this immutable store")
         })
     }
@@ -54,7 +50,7 @@ impl<'a> SimulatorModelQueryView<'a> {
         self.plan_tree.iter().flat_map(|plan| {
             self.model
                 .ref_tree
-                .ref_tree(Id::<schema::Plan>::new(plan.id))
+                .ref_tree(plan.id)
                 .expect("the plan tree was built from this reference tree")
                 .children::<schema::Operator>()
         })
@@ -63,7 +59,7 @@ impl<'a> SimulatorModelQueryView<'a> {
     pub(crate) fn operators(&self) -> impl Iterator<Item = OperatorView<'a>> {
         self.operator_nodes().map(|operator| {
             self.model
-                .lookup::<schema::Operator>(operator.entity_id())
+                .operator(operator.entity_id())
                 .expect("the reference tree was built from this immutable store")
         })
     }
@@ -73,7 +69,7 @@ impl<'a> SimulatorModelQueryView<'a> {
             .flat_map(|operator| operator.children::<schema::Port>())
             .map(|port| {
                 self.model
-                    .lookup::<schema::Port>(port.entity_id())
+                    .port(port.entity_id())
                     .expect("the reference tree was built from this immutable store")
             })
     }
@@ -87,7 +83,7 @@ impl<'a> SimulatorModelQueryView<'a> {
     // the state of shared resources.
     pub(crate) fn visible_resource_tree_ids(&self) -> HashSet<Uuid> {
         let mut visible: HashSet<_> = self.workers().map(|worker| worker.id().uuid()).collect();
-        visible.insert(self.engine.id().uuid());
+        visible.extend(self.model.ref_tree.roots());
 
         // Groups belong to the engine or a worker. Visit them before their resources.
         for entity in self.model.resource_groups().chain(self.model.resources()) {

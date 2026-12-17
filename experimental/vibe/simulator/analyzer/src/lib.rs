@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use quent_analyzer::EntityHandle;
+use quent_analyzer::{EntityHandle, entity::Id};
 use quent_events::Event;
 use quent_query_engine_analyzer::{AnalyzerResult, entities, ui::UiAnalyzer};
 use quent_query_engine_ui::{DataFlowTimelineBinned, OperatorFilter, QueryBundle, QueryFilter};
@@ -14,7 +14,7 @@ use quent_ui::timeline::{
 use rustc_hash::FxHashSet as HashSet;
 use uuid::Uuid;
 
-use crate::boilerplate::engine_custom_attributes;
+use crate::boilerplate::{engine_custom_attributes, engine_to_ui, query_to_ui};
 use crate::model::SimulatorModel;
 use crate::schema::{SimulatorEvent, SimulatorStore};
 
@@ -88,7 +88,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         events: impl Iterator<Item = Event<SimulatorEvent>>,
     ) -> AnalyzerResult<Self> {
         let store = SimulatorStore::try_from_events(events)?;
-        let model = SimulatorModel::try_new(engine_id, store)?;
+        let model = SimulatorModel::try_new(engine_id.into(), store)?;
 
         tracing::info!(
             engines = 1,
@@ -116,11 +116,19 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         Ok(Self { model })
     }
 
+    fn engine(&self) -> AnalyzerResult<quent_query_engine_ui::Engine> {
+        engine_to_ui(self.model.engine()?)
+    }
+
+    fn queries(&self) -> AnalyzerResult<Vec<quent_query_engine_ui::Query>> {
+        self.model.queries()?.map(query_to_ui).collect()
+    }
+
     fn query_bundle(&self, query_id: Uuid) -> AnalyzerResult<QueryBundle> {
         query_bundle::build(&self.model, query_id)
     }
 
-    fn query_engine_model(&self) -> &impl QueryEngineModel<'_> {
+    fn query_engine_model(&self) -> &impl QueryEngineModel {
         &self.model
     }
 
@@ -128,8 +136,8 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         &self,
         request: quent_ui::entities::request::EntityListRequest<QueryFilter, OperatorFilter>,
     ) -> AnalyzerResult<quent_query_engine_ui::EntityListResponse> {
-        let query_id = request.app_params.query_id;
-        let epoch = self.query_engine_model().query_epoch(query_id)?;
+        let query_id = request.app_params.query_id.into();
+        let epoch = self.model.query_epoch(query_id)?;
         let entry = request.entry;
         let window = entry.window.try_into_span(epoch)?;
         let scope = entry
@@ -138,17 +146,17 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
             .as_ref()
             .map(|scope| self.model.resolve_scope(scope))
             .transpose()?;
-        let operator_ids = entry.application.operator_ids.into_iter().collect();
+        let operator_ids = operator_ids(entry.application);
 
         entities::list_entities(
             self.model
-                .query_tasks(query_id.into())?
+                .query_tasks(query_id)?
                 .filter(|task| operator_matches(&operator_ids, task.operator_id())),
             |task| {
                 task.usages()
                     .map(|(_, span, claim)| (claim.resource_id, span))
             },
-            Task::operator_id,
+            |task| task.operator_id().map(|id| id.uuid()),
             Task::try_to_ui_fsm,
             entities::ListQuery {
                 scope: scope.as_ref(),
@@ -190,7 +198,14 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
     }
 }
 
+fn operator_ids(filter: OperatorFilter) -> HashSet<Id<schema::Operator>> {
+    filter.operator_ids.into_iter().map(Id::from).collect()
+}
+
 /// True when `operator_ids` is empty (no filter) or contains `task_operator_id`.
-fn operator_matches(operator_ids: &HashSet<Uuid>, task_operator_id: Option<Uuid>) -> bool {
+fn operator_matches(
+    operator_ids: &HashSet<Id<schema::Operator>>,
+    task_operator_id: Option<Id<schema::Operator>>,
+) -> bool {
     operator_ids.is_empty() || task_operator_id.is_some_and(|id| operator_ids.contains(&id))
 }

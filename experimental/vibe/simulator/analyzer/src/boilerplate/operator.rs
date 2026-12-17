@@ -3,8 +3,6 @@
 
 use crate::{quantity, schema::operator::OperatorEvents};
 
-use uuid::Uuid;
-
 use super::*;
 
 #[derive(Clone, Copy, Debug)]
@@ -31,16 +29,18 @@ impl<H> Deref for Operator<H> {
 }
 
 impl<H: OperatorEvents> OperatorEntity for Operator<H> {
-    fn plan_id(&self) -> Option<Uuid> {
-        self.declaration().map(|event| event.plan_id().target)
+    type Plan = schema::Plan;
+
+    fn plan_id(&self) -> Option<Id<schema::Plan>> {
+        self.declaration().map(|event| event.plan_id().into())
     }
 
-    fn parent_operator_ids(&self) -> impl ExactSizeIterator<Item = Uuid> + '_ {
+    fn parent_operator_ids(&self) -> impl ExactSizeIterator<Item = Id<schema::Operator>> + '_ {
         self.declaration()
             .map(|event| event.parent_operator_ids().as_slice())
             .unwrap_or_default()
             .iter()
-            .map(|operator| operator.target)
+            .map(Id::from)
     }
 
     fn active_span(&self) -> Option<SpanUnixNanoSec> {
@@ -50,31 +50,36 @@ impl<H: OperatorEvents> OperatorEntity for Operator<H> {
     fn operator_type_name(&self) -> Option<&str> {
         self.declaration().map(|event| event.type_name().as_str())
     }
+}
 
-    fn to_ui(&self, epoch: TimeUnixNanoSec) -> query_engine_ui::Operator {
-        let declaration = self.declaration();
-        query_engine_ui::Operator {
-            id: self.id().uuid(),
-            plan_id: self.plan_id(),
-            parent_operator_ids: self.parent_operator_ids().collect(),
-            instance_name: declaration.map(|event| event.instance_name().clone()),
-            operator_type_name: declaration.map(|event| event.type_name().clone()),
-            custom_attributes: declaration
-                .map(|event| event.custom_attributes().0.clone())
-                .unwrap_or_default(),
-            statistics: self
-                .statistics()
-                .map(|event| query_engine_ui::OperatorStatistics {
-                    custom_statistics: event
-                        .custom_attributes()
-                        .iter()
-                        .map(quantity::operator_statistic)
-                        .collect(),
-                }),
-            active_span: self
-                .active_span
-                .and_then(|span| span.try_to_secs_relative(epoch).ok()),
-        }
+/// Returns the operator details with activity times relative to `epoch`.
+/// Statistics retain their recorded order, including repeated names.
+pub(crate) fn operator_to_ui(
+    operator: &Operator<impl OperatorEvents>,
+    epoch: TimeUnixNanoSec,
+) -> query_engine_ui::Operator {
+    let declaration = operator.declaration();
+    query_engine_ui::Operator {
+        id: operator.id().uuid(),
+        plan_id: operator.plan_id().map(|id| id.uuid()),
+        parent_operator_ids: operator.parent_operator_ids().map(|id| id.uuid()).collect(),
+        instance_name: declaration.map(|event| event.instance_name().clone()),
+        operator_type_name: declaration.map(|event| event.type_name().clone()),
+        custom_attributes: declaration
+            .map(|event| event.custom_attributes().0.clone())
+            .unwrap_or_default(),
+        statistics: operator
+            .statistics()
+            .map(|event| query_engine_ui::OperatorStatistics {
+                custom_statistics: event
+                    .custom_attributes()
+                    .iter()
+                    .map(quantity::operator_statistic)
+                    .collect(),
+            }),
+        active_span: operator
+            .active_span
+            .and_then(|span| span.try_to_secs_relative(epoch).ok()),
     }
 }
 
@@ -83,6 +88,7 @@ mod tests {
     use quent_analyzer::{EntityStore, entity::native::NativeStore};
     use quent_dynamic_attributes::{DynamicAttribute, DynamicStruct};
     use quent_events::Event;
+    use uuid::Uuid;
 
     use super::*;
 
@@ -107,7 +113,7 @@ mod tests {
         )])
         .unwrap();
         let operator = Operator::new(events.entity(Uuid::from_u128(1)).unwrap().unwrap(), None);
-        let ui = operator.to_ui(TimeUnixNanoSec::default());
+        let ui = operator_to_ui(&operator, TimeUnixNanoSec::default());
         let statistics = ui.statistics.unwrap().custom_statistics;
         assert_eq!(
             statistics

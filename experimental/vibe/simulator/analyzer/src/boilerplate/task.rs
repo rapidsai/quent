@@ -6,7 +6,7 @@
 use crate::schema::{self, task::TaskTransitionHandle};
 use quent_analyzer::EntityHandle;
 use quent_analyzer::{
-    entity::native::NativeEntity,
+    entity::{Id, native::NativeEntity},
     events::EntityMarker,
     fsm::{FsmHandle, FsmStateHandle, TransitionHandle},
     resource::{CapacityValue, ResourceClaim, ResourceClaims},
@@ -76,8 +76,8 @@ impl std::ops::Deref for Task<'_> {
 }
 
 impl<'a> Task<'a> {
-    pub fn operator_id(&self) -> Option<Uuid> {
-        self.0.parent_id().map(|id| id.uuid())
+    pub fn operator_id(&self) -> Option<Id<schema::Operator>> {
+        self.0.parent_id()
     }
 
     pub fn active_span(&self) -> Option<SpanUnixNanoSec> {

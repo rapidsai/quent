@@ -3,7 +3,7 @@
 
 use std::collections::HashMap as StdHashMap;
 
-use quent_analyzer::EntityHandle;
+use quent_analyzer::{EntityHandle, entity::Id};
 use quent_query_engine_analyzer::{AnalyzerError, AnalyzerResult, QueryEngineModel};
 use quent_query_engine_ui::{OperatorFilter, QueryFilter};
 use quent_resource::analysis::{
@@ -29,13 +29,16 @@ use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
 use smallvec::SmallVec;
 use uuid::Uuid;
 
-use crate::{Task, entity_span, error::SimulatorError, model::SimulatorModel, operator_matches};
+use crate::{
+    Task, entity_span, error::SimulatorError, model::SimulatorModel, operator_ids,
+    operator_matches, schema,
+};
 
 struct BulkEntry<B> {
     entry_id: String,
     builders: B,
     resource_id_filter: HashSet<Uuid>,
-    operator_ids: HashSet<Uuid>,
+    operator_ids: HashSet<Id<schema::Operator>>,
 }
 
 pub(super) fn single(
@@ -62,16 +65,14 @@ pub(super) fn single(
 
 fn visible_resources(
     model: &SimulatorModel,
-    query_id: Uuid,
+    query_id: Id<schema::Query>,
     entries: &StdHashMap<String, TimelineRequest<OperatorFilter>>,
 ) -> AnalyzerResult<HashSet<Uuid>> {
     if entries
         .values()
         .any(|entry| matches!(entry, TimelineRequest::ResourceGroup(_)))
     {
-        return Ok(model
-            .query_view(query_id.into())?
-            .visible_resource_tree_ids());
+        return Ok(model.query_view(query_id)?.visible_resource_tree_ids());
     }
     Ok(HashSet::default())
 }
@@ -80,7 +81,7 @@ pub(super) fn bulk(
     model: &SimulatorModel,
     request: BulkTimelineRequest<QueryFilter, OperatorFilter>,
 ) -> AnalyzerResult<BulkTimelinesResponse> {
-    let query_id = request.app_params.query_id;
+    let query_id = request.app_params.query_id.into();
     let epoch = model.query_epoch(query_id)?;
     let visible = visible_resources(model, query_id, &request.entries)?;
 
@@ -131,7 +132,7 @@ pub(super) fn bulk_chunked(
     model: &SimulatorModel,
     request: BulkChunkedTimelineRequest<QueryFilter, OperatorFilter>,
 ) -> AnalyzerResult<BulkChunkedTimelinesResponse> {
-    let query_id = request.app_params.query_id;
+    let query_id = request.app_params.query_id.into();
     let epoch = model.query_epoch(query_id)?;
     if request.entries.is_empty() {
         return Ok(BulkChunkedTimelinesResponse {
@@ -191,7 +192,7 @@ struct BulkEntryPrep {
     capacities: &'static [CapacityDecl],
     resource_id_filter: HashSet<Uuid>,
     entity_filter: EntityFilter,
-    operator_ids: HashSet<Uuid>,
+    operator_ids: HashSet<Id<schema::Operator>>,
     long_entities_threshold: Option<TimeNanoSec>,
 }
 
@@ -231,7 +232,7 @@ fn try_prepare_bulk_entry(
             capacities: model.resource_capacities_of(r.resource_id)?,
             resource_id_filter: [r.resource_id].into_iter().collect(),
             entity_filter: r.entity_filter,
-            operator_ids: r.application.operator_ids.into_iter().collect(),
+            operator_ids: operator_ids(r.application),
             long_entities_threshold: r.long_entities_threshold_s.map(to_nanosecs),
         },
         TimelineRequest::ResourceGroup(rg) => {
@@ -245,7 +246,7 @@ fn try_prepare_bulk_entry(
                 capacities,
                 resource_id_filter: resource_ids,
                 entity_filter: rg.entity_filter,
-                operator_ids: rg.app_params.operator_ids.into_iter().collect(),
+                operator_ids: operator_ids(rg.app_params),
                 long_entities_threshold: rg.long_entities_threshold_s.map(to_nanosecs),
             }
         }
@@ -402,7 +403,7 @@ fn try_for_each_matching_builder<B>(
     entries: &mut [BulkEntry<impl AsMut<[B]>>],
     index: &HashMap<Uuid, Vec<usize>>,
     resource_id: Uuid,
-    operator_id: Option<Uuid>,
+    operator_id: Option<Id<schema::Operator>>,
     chunks: &[usize],
     mut push: impl FnMut(&mut B) -> Result<(), UnknownCapacity>,
 ) -> AnalyzerResult<()> {

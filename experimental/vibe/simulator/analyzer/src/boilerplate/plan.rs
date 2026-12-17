@@ -3,50 +3,56 @@
 
 use crate::schema::plan::PlanEvents;
 
-use uuid::Uuid;
-
 use super::*;
 
 pub type Plan<'a> = QueryEngineEntity<&'a NativeEntity<schema::Plan>>;
 
 impl<H: PlanEvents> PlanEntity for QueryEngineEntity<H> {
-    fn parent_query_id(&self) -> Option<Uuid> {
+    type Query = schema::Query;
+    type Worker = schema::Worker;
+    type Port = schema::Port;
+
+    fn parent_query_id(&self) -> Option<Id<schema::Query>> {
         let parent = self.declaration().parent();
-        parent.plan_id.is_none().then_some(parent.query_id.target)
-    }
-
-    fn parent_plan_id(&self) -> Option<Uuid> {
-        self.declaration()
-            .parent()
+        parent
             .plan_id
-            .as_ref()
-            .map(|plan| plan.target)
+            .is_none()
+            .then_some(Id::from(&parent.query_id))
     }
 
-    fn worker_id(&self) -> Option<Uuid> {
-        self.declaration()
-            .worker_id()
-            .as_ref()
-            .map(|worker| worker.target)
+    fn parent_plan_id(&self) -> Option<Id<schema::Plan>> {
+        self.declaration().parent().plan_id.as_ref().map(Id::from)
     }
 
-    fn edges(&self) -> impl Iterator<Item = (Uuid, Uuid)> + '_ {
+    fn worker_id(&self) -> Option<Id<schema::Worker>> {
+        self.declaration().worker_id().as_ref().map(Id::from)
+    }
+
+    fn edges(&self) -> impl Iterator<Item = (Id<schema::Port>, Id<schema::Port>)> + '_ {
         self.declaration()
             .edges()
             .iter()
-            .map(|edge| (edge.source.target, edge.target.target))
+            .map(|edge| (Id::from(&edge.source), Id::from(&edge.target)))
     }
+}
 
-    fn to_ui(&self) -> query_engine_ui::Plan {
-        query_engine_ui::Plan {
-            id: self.id().uuid(),
-            instance_name: Some(self.declaration().instance_name().clone()),
-            parent: self.parent_plan_id().or(self.parent_query_id()),
-            worker_id: self.worker_id(),
-            edges: self
-                .edges()
-                .map(|(source, target)| query_engine_ui::Edge { source, target })
-                .collect(),
-        }
+/// Returns the plan for the UI with its parent plan ID, or its query ID
+/// for a root plan.
+pub(crate) fn plan_to_ui(plan: &QueryEngineEntity<impl PlanEvents>) -> query_engine_ui::Plan {
+    query_engine_ui::Plan {
+        id: plan.id().uuid(),
+        instance_name: Some(plan.declaration().instance_name().clone()),
+        parent: plan
+            .parent_plan_id()
+            .map(|id| id.uuid())
+            .or_else(|| plan.parent_query_id().map(|id| id.uuid())),
+        worker_id: plan.worker_id().map(|id| id.uuid()),
+        edges: plan
+            .edges()
+            .map(|(source, target)| query_engine_ui::Edge {
+                source: source.uuid(),
+                target: target.uuid(),
+            })
+            .collect(),
     }
 }

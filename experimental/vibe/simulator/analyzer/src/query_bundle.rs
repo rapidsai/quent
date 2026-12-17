@@ -5,10 +5,7 @@ use std::collections::HashMap;
 
 use quent_analyzer::EntityHandle;
 use quent_events::EventModel;
-use quent_query_engine_analyzer::{
-    AnalyzerError, AnalyzerResult, EngineEntity, OperatorEntity, PlanEntity, PortEntity,
-    QueryEntity, WorkerEntity,
-};
+use quent_query_engine_analyzer::{AnalyzerError, AnalyzerResult, QueryEngineModel};
 use quent_query_engine_ui::{QueryBundle, QueryEntities};
 use quent_time::to_secs;
 use quent_ui::resource::{Resource, ResourceGroup, ResourceTypePresentation};
@@ -16,33 +13,37 @@ use rustc_hash::FxHashSet as HashSet;
 use tracing::debug;
 use uuid::Uuid;
 
+use crate::boilerplate::{
+    engine_to_ui, operator_to_ui, plan_to_ui, port_to_ui, query_to_ui, worker_to_ui,
+};
 use crate::{Task, entity_span, model::SimulatorModel, quantity, schema::Simulator};
 
 pub(super) fn build(model: &SimulatorModel, query_id: Uuid) -> AnalyzerResult<QueryBundle> {
     debug!("building a view of the selected query");
+    let query = model.query(query_id.into())?;
     // TODO(johanpel): Consider caching the query view for repeated requests.
-    let view = model.query_view(query_id.into())?;
-    let epoch = view.query.earliest_timestamp();
-    let duration_s = to_secs(entity_span(&view.query)?.duration());
+    let view = model.query_view(query.id())?;
+    let epoch = query.earliest_timestamp();
+    let duration_s = to_secs(entity_span(query)?.duration());
 
     debug!("converting query engine entities to their corresponding UI types");
-    let engine = view.engine.to_ui()?;
-    let query = view.query.to_ui()?;
+    let engine = engine_to_ui(model.engine()?)?;
+    let query = query_to_ui(query)?;
     let workers = view
         .workers()
-        .map(|worker| (worker.id().uuid(), worker.to_ui(epoch)))
+        .map(|worker| (worker.id().uuid(), worker_to_ui(worker)))
         .collect();
     let plans = view
         .plans()
-        .map(|plan| (plan.id().uuid(), plan.to_ui()))
+        .map(|plan| (plan.id().uuid(), plan_to_ui(&plan)))
         .collect();
     let operators = view
         .operators()
-        .map(|operator| (operator.id().uuid(), operator.to_ui(epoch)))
+        .map(|operator| (operator.id().uuid(), operator_to_ui(&operator, epoch)))
         .collect::<HashMap<_, _>>();
     let ports = view
         .ports()
-        .map(|port| (port.id().uuid(), port.to_ui(epoch)))
+        .map(|port| (port.id().uuid(), port_to_ui(&port)))
         .collect();
     let unique_operator_names = operators
         .values()
