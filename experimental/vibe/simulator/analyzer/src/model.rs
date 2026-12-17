@@ -5,7 +5,7 @@ use indexmap::IndexMap;
 use quent_analyzer::{
     entity::{EntityHandle, EntityStore, Id},
     fsm::FsmHandle,
-    ref_tree::{RefTreeChildOf, RefTreeEntityMarker, RefTreeIndex},
+    ref_tree::{RefTreeChildOf, RefTreeEntityMarker, RefTreeError, RefTreeIndex},
 };
 use quent_events::{EntityMarker, EventModel, EventPayload};
 use quent_query_engine_analyzer::{
@@ -288,7 +288,10 @@ impl SimulatorModel {
         let parent = self
             .ref_tree
             .ref_tree(parent_id)
-            .map_err(quent_analyzer::Error::from)?;
+            .map_err(|error| match error {
+                RefTreeError::MissingEntity(id) => AnalyzerError::InvalidId(id),
+                other => quent_analyzer::Error::from(other).into(),
+            })?;
         Ok(parent.children::<Child>().map(|child| {
             self.lookup(child.entity_id())
                 .expect("the reference tree was built from this immutable store")

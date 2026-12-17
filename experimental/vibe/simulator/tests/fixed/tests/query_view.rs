@@ -132,6 +132,27 @@ fn follows_plan_to_operators_and_ports() {
     );
 }
 
+/// Traversal reports the parent ID when it is missing or belongs to another entity type.
+#[test]
+fn traversal_rejects_invalid_parent_ids() {
+    let output = tempfile::tempdir().unwrap();
+    let analyzer = fixed_analyzer(&output, simulator_context(&output));
+    let model = analyzer.query_engine_model();
+
+    for parent in [Uuid::max(), fixed::ENGINE] {
+        for error in [
+            model.query_plans(parent.into()).err(),
+            model.plan_operators(parent.into()).err(),
+            model.operator_ports(parent.into()).err(),
+        ] {
+            assert!(
+                matches!(error, Some(AnalyzerError::InvalidId(id)) if id == parent),
+                "{error:?}"
+            );
+        }
+    }
+}
+
 /// Worker events can extend both ends of the model span beyond the engine's own events.
 #[test]
 fn time_span_includes_worker_events() {
