@@ -317,19 +317,16 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         let engine = view.engine.to_ui()?;
         let query = view.query.to_ui()?;
         let workers = view
-            .workers
-            .iter()
-            .map(|(&id, worker)| (id, worker.to_ui(epoch)))
+            .workers()
+            .map(|worker| (worker.id().uuid(), worker.to_ui(epoch)))
             .collect();
         let plans = view
-            .plans
-            .iter()
-            .map(|(&id, plan)| (id, plan.to_ui()))
+            .plans()
+            .map(|plan| (plan.id().uuid(), plan.to_ui()))
             .collect();
         let operators = view
-            .operators
-            .iter()
-            .map(|(&id, operator)| {
+            .operators()
+            .map(|operator| {
                 let mut ui_operator = operator.to_ui(epoch);
                 if let Some(statistics) = &mut ui_operator.statistics {
                     statistics.custom_statistics =
@@ -353,20 +350,19 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                             })
                             .collect();
                 }
-                (id, ui_operator)
+                (ui_operator.id, ui_operator)
             })
-            .collect();
+            .collect::<StdHashMap<_, _>>();
         let ports = view
-            .ports
-            .iter()
-            .map(|(&id, port)| (id, port.to_ui(epoch)))
+            .ports()
+            .map(|port| (port.id().uuid(), port.to_ui(epoch)))
             .collect();
-        let unique_operator_names = view
-            .operators
+        let unique_operator_names = operators
             .values()
-            .filter_map(|v| v.operator_type_name().map(|s| s.to_owned()))
+            .filter_map(|operator| operator.operator_type_name.as_deref())
             .collect::<HashSet<_>>()
             .into_iter()
+            .map(str::to_owned)
             .collect();
 
         debug!("converting simulator model entities");
@@ -438,7 +434,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
             .collect();
 
         let recorded_fsm_paths = view
-            .has_tasks
+            .has_tasks()
             .then(|| Task::TYPE_NAME.to_owned())
             .into_iter()
             .collect();
@@ -460,7 +456,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         debug!("deriving resource tree");
         let resource_tree = self
             .model
-            .resource_tree_ui(&view.visible_resource_tree_ids)?;
+            .resource_tree_ui(&view.visible_resource_tree_ids())?;
 
         Ok(QueryBundle {
             query_id,
@@ -643,6 +639,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
     ) -> AnalyzerResult<BulkTimelinesResponse> {
         let view = self.model.query_view(request.app_params.query_id.into())?;
         let epoch = view.query.earliest_timestamp();
+        let visible = view.visible_resource_tree_ids();
 
         let mut plain_entries = Vec::new();
         let mut per_state_entries = Vec::new();
@@ -655,7 +652,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                 entity_filter,
                 operator_ids,
                 long_entities_threshold,
-            } = self.try_prepare_bulk_entry(entry, &view.visible_resource_tree_ids)?;
+            } = self.try_prepare_bulk_entry(entry, &visible)?;
             if entity_filter.entity_type_name.is_some() {
                 per_state_entries.push(BulkEntry {
                     entry_id,
@@ -721,6 +718,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
     ) -> AnalyzerResult<BulkChunkedTimelinesResponse> {
         let view = self.model.query_view(request.app_params.query_id.into())?;
         let epoch = view.query.earliest_timestamp();
+        let visible = view.visible_resource_tree_ids();
 
         let mut plain_entries = Vec::new();
         let mut per_state_entries = Vec::new();
@@ -732,7 +730,7 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                 entity_filter,
                 operator_ids,
                 long_entities_threshold,
-            } = self.try_prepare_bulk_entry(entry, &view.visible_resource_tree_ids)?;
+            } = self.try_prepare_bulk_entry(entry, &visible)?;
             let configs = request
                 .configs
                 .iter()
@@ -828,9 +826,9 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
 
         let query_view = self.model.query_view(query_id.into())?;
         let operator_series: HashMap<Uuid, Vec<Uuid>> = query_view
-            .operators
-            .iter()
-            .map(|(&id, operator)| {
+            .operators()
+            .map(|operator| {
+                let id = operator.id().uuid();
                 let parent_operator_ids = operator.parent_operator_ids();
                 let mut series = Vec::with_capacity(1 + parent_operator_ids.len());
                 series.push(id);

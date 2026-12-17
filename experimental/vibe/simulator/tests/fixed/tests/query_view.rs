@@ -114,13 +114,22 @@ fn builds_each_query_view_when_queries_share_resources() {
         let plan_ids = plans.map(|plan| plan.id().uuid()).collect::<Vec<_>>();
         // Each query has one logical plan and one physical plan for the shared worker.
         assert_eq!(plan_ids.len(), 2);
-        assert!(plan_ids.into_iter().all(|id| seen_plans.insert(id)));
+        assert!(plan_ids.iter().all(|&id| seen_plans.insert(id)));
 
         let bundle = analyzer.query_bundle(query_id).unwrap();
         assert_eq!(bundle.query_id, query_id);
+        let entities = &bundle.entities;
+        assert_eq!(entities.plans.len(), plan_ids.len());
+        assert!(plan_ids.iter().all(|id| entities.plans.contains_key(id)));
+        for operator in entities.operators.values() {
+            assert!(entities.plans.contains_key(&operator.plan_id.unwrap()));
+        }
+        assert!(!entities.ports.is_empty());
+        for port in entities.ports.values() {
+            assert!(entities.operators.contains_key(&port.operator_id.unwrap()));
+        }
         assert!(
-            bundle
-                .entities
+            entities
                 .operators
                 .values()
                 .any(|operator| operator.active_span.is_some())
