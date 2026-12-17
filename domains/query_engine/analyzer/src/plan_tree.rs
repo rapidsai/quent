@@ -3,9 +3,7 @@
 
 use std::{fmt::Debug, hash::Hash};
 
-use quent_query_engine_ui as ui;
 use rustc_hash::FxHashMap as HashMap;
-use uuid::Uuid;
 
 use crate::{AnalyzerError, AnalyzerResult, Plan, PlanParent};
 
@@ -94,23 +92,6 @@ impl<PlanId, WorkerId> PlanTree<PlanId, WorkerId> {
         Ok(root)
     }
 
-    /// Converts the tree for the UI using a distinct UUID for each plan and worker.
-    pub fn to_ui(
-        &self,
-        plan_uuid: impl Fn(&PlanId) -> Uuid + Copy,
-        worker_uuid: impl Fn(&WorkerId) -> Uuid + Copy,
-    ) -> ui::PlanTree {
-        ui::PlanTree {
-            id: plan_uuid(&self.id),
-            worker: self.worker.as_ref().map(worker_uuid),
-            children: self
-                .children
-                .iter()
-                .map(|c| c.to_ui(plan_uuid, worker_uuid))
-                .collect(),
-        }
-    }
-
     /// Return an iterator over [`PlanTree`] nodes in depth-first pre-order.
     pub fn iter(&self) -> PlanTreeIter<'_, PlanId, WorkerId> {
         PlanTreeIter { stack: vec![self] }
@@ -133,6 +114,7 @@ impl<'a, PlanId, WorkerId> Iterator for PlanTreeIter<'a, PlanId, WorkerId> {
 #[cfg(test)]
 mod tests {
     use quent_analyzer::entity::Id;
+    use uuid::Uuid;
 
     use super::*;
 
@@ -189,17 +171,6 @@ mod tests {
             assert!(leaf.worker.is_some());
             assert!(leaf.children.is_empty());
         }
-
-        let logical_uuid = Uuid::now_v7();
-        let ui = tree.to_ui(
-            |plan| match plan {
-                PlanId::Logical(_) => logical_uuid,
-                PlanId::Physical(id) => id.uuid(),
-            },
-            Id::uuid,
-        );
-        assert_eq!(ui.id, logical_uuid);
-        assert_eq!(ui.children[0].id, uuid);
     }
 
     // Leaf plans must have a worker id.

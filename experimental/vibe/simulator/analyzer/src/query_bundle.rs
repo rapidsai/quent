@@ -5,7 +5,9 @@ use std::collections::HashMap;
 
 use quent_analyzer::{EntityHandle, entity::Id};
 use quent_events::EventModel;
-use quent_query_engine_analyzer::{AnalyzerError, AnalyzerResult, QueryEngineModel};
+use quent_query_engine_analyzer::{
+    AnalyzerError, AnalyzerResult, QueryEngineModel, ui::plan_tree_to_ui,
+};
 use quent_query_engine_ui::{QueryBundle, QueryEntities};
 use quent_time::to_secs;
 use quent_ui::resource::{Resource, ResourceGroup, ResourceTypePresentation};
@@ -152,7 +154,7 @@ pub(super) fn build(model: &SimulatorModel, query_id: Uuid) -> AnalyzerResult<Qu
     Ok(QueryBundle {
         query_id,
         entities,
-        plan_tree: view.plan_tree.to_ui(Id::uuid, Id::uuid),
+        plan_tree: plan_tree_to_ui(&view.plan_tree, Id::uuid, Id::uuid),
         resource_tree,
         unique_operator_names,
         quantity_specs: quantity::specs(),

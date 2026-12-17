@@ -21,7 +21,7 @@ use quent_ui::{
 };
 use uuid::Uuid;
 
-use crate::QueryEngineModel;
+use crate::{QueryEngineModel, plan_tree::PlanTree};
 
 /// Provides the analyses and data representations required by the Quent UI for
 /// query engines.
@@ -198,4 +198,48 @@ pub trait QuentViewer {
     /// events of the [`Analyzer`](Self::Analyzer)'s event type. Wraps the model
     /// marker's generated `import_events`.
     fn import_events(dir: &Path) -> ImporterResult<ViewerEventStream<Self::Analyzer>>;
+}
+
+/// Converts a plan hierarchy for the UI using a distinct UUID for each plan and worker.
+pub fn plan_tree_to_ui<PlanId, WorkerId>(
+    tree: &PlanTree<PlanId, WorkerId>,
+    plan_uuid: impl Fn(&PlanId) -> Uuid + Copy,
+    worker_uuid: impl Fn(&WorkerId) -> Uuid + Copy,
+) -> ui::PlanTree {
+    ui::PlanTree {
+        id: plan_uuid(&tree.id),
+        worker: tree.worker.as_ref().map(worker_uuid),
+        children: tree
+            .children
+            .iter()
+            .map(|child| plan_tree_to_ui(child, plan_uuid, worker_uuid))
+            .collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Plan and worker IDs are mapped independently throughout the hierarchy.
+    #[test]
+    fn converts_plan_tree_ids() {
+        let tree = PlanTree {
+            id: 0,
+            worker: None,
+            children: vec![PlanTree {
+                id: 1,
+                worker: Some(0),
+                children: vec![],
+            }],
+        };
+        let plans = [Uuid::now_v7(), Uuid::now_v7()];
+        let worker = Uuid::now_v7();
+        let ui = plan_tree_to_ui(&tree, |id| plans[*id], |_| worker);
+
+        assert_eq!(ui.id, plans[0]);
+        assert_eq!(ui.worker, None);
+        assert_eq!(ui.children[0].id, plans[1]);
+        assert_eq!(ui.children[0].worker, Some(worker));
+    }
 }
