@@ -1,15 +1,18 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+mod barrier;
+
 use std::{
     error::Error,
     sync::{
-        Arc, Barrier,
+        Arc,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant},
 };
 
+use barrier::BatchBarrier;
 use quent_bench_types::MeasurementArgs;
 
 pub type BenchResult<T> = Result<T, Box<dyn Error>>;
@@ -45,7 +48,8 @@ where
     let threads = workload.threads.get();
     let preflight_call = !workload.batch.no_preflight_call;
     let total_batches = config.num_warmup_batches + config.num_batches.get();
-    let barrier = Arc::new(Barrier::new(threads));
+    let available = std::thread::available_parallelism().map_or(0, |n| n.get());
+    let barrier = Arc::new(BatchBarrier::new(threads, available));
     let failed = Arc::new(AtomicBool::new(false));
     let mut joins = Vec::with_capacity(threads);
     for _ in 0..threads {

@@ -107,6 +107,10 @@ The measurement proceeds as follows across all implementations / languages:
 5. Threads meet at another barrier, then busy-wait for at least
    `--batch-pause-us` before the next batch when the pause is nonzero.
 
+Rust benchmarks use a spin barrier so producers can start short batches
+together. If the producer count exceeds the available parallelism or the
+system cannot report it, they use a blocking barrier instead.
+
 The benchmark reports `sum(thread_batch_elapsed_ns) / (threads * num_batches *
 batch_size)` in nanoseconds per call, plus sample standard deviation and
 nearest-rank p50/p95/p99 of batch averages.
