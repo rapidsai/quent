@@ -58,6 +58,10 @@ entities:
           - cluster: { scope-ref: Cluster }
           # A field using a previously declared record.
           - details: Details
+      os_identified:
+        attributes:
+          - process: { os: process }
+          - thread: { os: thread }
 
   # Quent's flexible application event model allows you to easily express
   # traditional telemetry signals. Here is an example of how a stream of info
@@ -132,6 +136,61 @@ entities:
         multi: true
         attributes:
           - limits: { sets-resource-bounds: true }
+
+  Pipeline:
+    doc: A file processing pipeline.
+    dag: true
+    events:
+      created:
+        attributes:
+          - worker: { scope-ref: Worker }
+
+  Stage:
+    doc: A stage in a file processing pipeline.
+    dag: vertex
+    events:
+      declared:
+        attributes:
+          - pipeline: { dag: { in: Pipeline } }
+          - name: string
+
+  StageEdge:
+    doc: A dependency between pipeline stages.
+    dag: edge
+    events:
+      connected:
+        attributes:
+          - pipeline: { dag: { in: Pipeline } }
+          - source: { dag: { source: Stage } }
+          - target: { dag: { target: Stage } }
+
+# Each log level generates a repeatable event with a `message: string` field.
+logs:
+  WorkerLog:
+    doc: Diagnostic messages from a worker.
+    # Attach the sink to its worker once, then emit messages through the sink.
+    events:
+      initialized:
+        attributes:
+          - worker: { scope-ref: Worker }
+    levels:
+      - name: info
+      - name: warning
+
+# A metric records a time series. Each sample event has a `value` field of
+# the declared `type`, with the same unit across all samples.
+metrics:
+  QueueDepth:
+    doc: Number of tasks waiting in a queue.
+    type: u64
+    unit: '{item}'
+    # Attach the series to its queue once, then record each observed depth.
+    events:
+      initialized:
+        attributes:
+          - queue: { scope-ref: Queue }
+    samples:
+      observed: {}
 
 # FSMs are specialized entities that add finite-state-machine semantics to
 # entities.

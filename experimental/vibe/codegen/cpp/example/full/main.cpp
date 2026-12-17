@@ -8,7 +8,56 @@
 #endif
 #include QUENT_CPP_BRIDGE_HEADER
 
+#include <cerrno>
+#include <cstdint>
+#include <iostream>
+#include <string>
+#include <system_error>
 #include <type_traits>
+
+#if defined(_WIN32)
+#include <windows.h>
+#elif defined(__APPLE__)
+#include <pthread.h>
+#include <unistd.h>
+#elif defined(__linux__)
+#include <sys/syscall.h>
+#include <unistd.h>
+#else
+#error "This example requires Linux, macOS, or Windows"
+#endif
+
+namespace {
+
+std::uint32_t native_process_id() {
+#if defined(_WIN32)
+  return static_cast<std::uint32_t>(GetCurrentProcessId());
+#else
+  return static_cast<std::uint32_t>(getpid());
+#endif
+}
+
+std::uint64_t native_thread_id() {
+#if defined(_WIN32)
+  return static_cast<std::uint64_t>(GetCurrentThreadId());
+#elif defined(__APPLE__)
+  std::uint64_t native_id = 0;
+  const int error = pthread_threadid_np(nullptr, &native_id);
+  if (error != 0) {
+    throw std::system_error(error, std::generic_category(),
+                            "pthread_threadid_np");
+  }
+  return native_id;
+#else
+  const long native_id = syscall(SYS_gettid);
+  if (native_id == -1) {
+    throw std::system_error(errno, std::generic_category(), "gettid");
+  }
+  return static_cast<std::uint64_t>(native_id);
+#endif
+}
+
+} // namespace
 
 static_assert(
     !std::is_same_v<quent::cluster::ClusterId, quent::worker::WorkerId>);
@@ -73,7 +122,7 @@ quent::DynamicAttributes make_dynamic_attributes() {
   return custom;
 }
 
-int run_example() {
+static int record_example(std::string &context_id) {
 #ifdef QUENT_DEMO_LIBRARY
   auto context = quent::Context::none();
 #else
@@ -106,12 +155,35 @@ int run_example() {
               .custom = std::move(custom),
           },
   });
+  worker.os_identified(quent::worker::OsIdentified{
+      .process =
+          quent::records::QuentOsProcess{.native_id = native_process_id()},
+      .thread = quent::records::QuentOsThread{.native_id = native_thread_id()},
+  });
 
   auto queue = context.queue_observer()->handle();
   queue.declaration(quent::queue::Declaration{
       .instance_name = "my_queue",
       .worker = worker.id(),
   });
+
+  auto depth = context.queue_depth_observer()->handle();
+  depth.initialized(quent::queue_depth::Initialized{.queue = queue.id()});
+
+  auto pipeline = context.pipeline_observer()->handle();
+  pipeline.created(quent::pipeline::Created{.worker = worker.id()});
+  auto checksum = context.stage_observer()->handle();
+  checksum.declared(
+      quent::stage::Declared{.pipeline = pipeline.id(), .name = "checksum"});
+  auto decompress = context.stage_observer()->handle();
+  decompress.declared(
+      quent::stage::Declared{.pipeline = pipeline.id(), .name = "decompress"});
+  context.stage_edge_observer()->handle().connected(
+      quent::stage_edge::Connected{
+          .pipeline = pipeline.id(),
+          .source = checksum.id(),
+          .target = decompress.id(),
+      });
 
   auto memory = context.memory_pool_observer()->handle();
   memory.declaration(quent::memory_pool::Declaration{
@@ -128,15 +200,11 @@ int run_example() {
                     .idle(quent::thread::Idle{.worker = worker.id()})
                     .active();
 
-  auto info = context.info_observer()->handle();
-  info.recorded(quent::info::Recorded{
-      .message = "ready to operate",
-      .source = std::string(__FILE__),
-      .worker = worker.id(),
-  });
+  auto log = context.worker_log_observer()->handle();
+  log.initialized(quent::worker_log::Initialized{.worker = worker.id()});
+  log.info(quent::worker_log::Info{.message = "ready to operate"});
 
   auto file_stats = context.file_stats_observer()->handle();
-  file_stats.scheduled();
   file_stats.checksum(quent::file_stats::Checksum{
       .details =
           quent::records::Checksum{
@@ -153,26 +221,28 @@ int run_example() {
           },
   });
 
-  context.task_observer()
-      ->handle()
-      .queued(quent::task::Queued{
-          .instance_name = "my_task_31415",
-          .index = 1,
-          .worker = worker.id(),
-          .use_queue =
-              quent::refs::QueueUsageRef{
-                  .target = queue.id(),
-                  .data = quent::records::QueueUsage{.entries = 1},
-              },
-      })
-      .computing(quent::task::Computing{
-          .use_thread =
-              quent::refs::ThreadUsageRef{
-                  .target = thread.id(),
-                  .data = quent::records::ThreadUsage{},
-              },
-          .use_memory = std::nullopt,
-      })
+  auto queued = context.task_observer()->handle().queued(quent::task::Queued{
+      .instance_name = "my_task_31415",
+      .index = 1,
+      .worker = worker.id(),
+      .use_queue =
+          quent::refs::QueueUsageRef{
+              .target = queue.id(),
+              .data = quent::records::QueueUsage{.entries = 1},
+          },
+  });
+  depth.observed(quent::queue_depth::Observed{.value = 1});
+  log.warning(quent::worker_log::Warning{.message = "task waiting in queue"});
+  auto computing = std::move(queued).computing(quent::task::Computing{
+      .use_thread =
+          quent::refs::ThreadUsageRef{
+              .target = thread.id(),
+              .data = quent::records::ThreadUsage{},
+          },
+      .use_memory = std::nullopt,
+  });
+  depth.observed(quent::queue_depth::Observed{.value = 0});
+  std::move(computing)
       .computing(quent::task::Computing{
           .use_thread =
               quent::refs::ThreadUsageRef{
@@ -197,7 +267,21 @@ int run_example() {
   auto detached_cluster = detached_observer->handle();
   detached_cluster.declaration(
       quent::cluster::Declaration{.instance_name = "detached_cluster"});
+  context_id = quent::to_string(context.id());
   return 0;
+}
+
+int run_example() try {
+  std::string context_id;
+  const int status = record_example(context_id);
+#ifndef QUENT_DEMO_LIBRARY
+  if (status == 0)
+    std::cout << context_id << std::endl;
+#endif
+  return status;
+} catch (const std::system_error &error) {
+  std::cerr << error.what() << '\n';
+  return 3;
 }
 
 #ifndef QUENT_DEMO_LIBRARY

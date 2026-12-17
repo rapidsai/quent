@@ -436,13 +436,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "quent-full-analysis"
+version = "0.2.0"
+dependencies = [
+ "quent-store",
+ "quent-store-build",
+ "quent-yaml",
+]
+
+[[package]]
 name = "quent-full-instrumentation"
 version = "0.2.0"
 dependencies = [
+ "libc",
  "quent-instrumentation",
  "quent-instrumentation-build",
  "quent-yaml",
  "serde",
+ "windows-sys",
 ]
 
 [[package]]

@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-//! Runs instrumentation and loads its filesystem-exported events.
+//! Analyzes a filesystem trace from the connection server example.
+
+use std::{env, path::Path};
 
 use quent_store::{
     context::ContextSet,
@@ -22,12 +24,33 @@ mod demo {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // Run the instrumentation example to produce some telemetry we can inspect.
-    let output = tempfile::tempdir()?;
-    let context_id = quent_simple_instrumentation::run_with_ndjson(output.path())?;
+    let args: Vec<_> = env::args_os().skip(1).collect();
+    match args.as_slice() {
+        [] => {
+            let output = tempfile::tempdir()?;
+            let context_id = quent_simple_instrumentation::run_with_ndjson(output.path())?;
+            analyze(filesystem::Loader::try_new(
+                output.path(),
+                ContextSet::one(context_id),
+            )?)
+        }
+        [directory, id] => {
+            let context_id = id.to_str().ok_or("Expected a context UUID")?.parse()?;
+            analyze(filesystem::Loader::try_new(
+                Path::new(directory),
+                ContextSet::one(context_id),
+            )?)
+        }
+        _ => Err("Usage: quent-simple-analysis [EVENTS_DIRECTORY CONTEXT_UUID]".into()),
+    }
+}
 
-    // Prepare the filesystem event loader.
-    let loader = filesystem::Loader::<Demo>::try_new(output.path(), ContextSet::one(context_id))?;
+fn analyze(loader: filesystem::Loader<Demo>) -> Result<(), Box<dyn std::error::Error>> {
+    // Load all entity types into the generated schema-wide store.
+    let store = DemoStore::try_from_loader(&loader)?;
+    if store.num_events::<Server>() == 0 {
+        return Err("No Server events found.".into());
+    }
 
     // A loader loads raw events through the [`EventLoader`] trait. This is a
     // trait such that loading can be backed by various implementations without
@@ -37,16 +60,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         println!("{event:?}");
     }
     println!("  ...");
-
-    // Load all entity types into the generated schema-wide store.
-    //
-    // An entity store can list entities and look up their events by id through
-    // the [`EntityStore`] trait.
-    //
-    // Note that [`EntityStore`] implementations may choose to initialize
-    // without using an explicit event iterator such as is provided in this
-    // example by the [`EventLoader`] above.
-    let store = DemoStore::try_from_loader(&loader)?;
 
     // Take the first Connection handle. It borrows the stored entity and
     // gives us access to its events through schema-defined accessors.
@@ -160,10 +173,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    // Build the entity relationship index, then select a Server as the root.
-    // The tree walk starts from a typed entity ID, so use `entity_ids()`.
-    let index = store.build_ref_tree_index()?;
+    // Start the tree walk from a typed Server ID.
     if let Some(root) = store.entity_ids::<Server>()?.next() {
+        let index = store.build_ref_tree_index()?;
         println!("\nEntity tree:");
         walk_tree(&index, DemoEntityId::Server(root), |id, depth| {
             let indent = "  ".repeat(depth);

@@ -19,6 +19,7 @@ quent-full-instrumentation = { path = "../../../../../../../examples/full/instru
 
 [features]
 nvtx = ["dep:quent-nvtx-bridge", "dep:quent-nvtx-events", "dep:nvtx-injection"]
+standalone = []
 
 [dependencies.quent-nvtx-bridge]
 path = "../../../../../../../integrations/nvtx/bridge"

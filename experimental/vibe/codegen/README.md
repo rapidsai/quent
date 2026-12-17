@@ -19,6 +19,66 @@ The C++ and Python examples use matching directory names:
 - `example/readme` uses the
   [top-level README model](../../../examples/readme/model.yaml) and its
   generated Rust instrumentation.
+- `example/simple` uses the
+  [connection server model](../../../examples/simple/model.yaml).
+
+## Record and analyze a trace
+
+Run the commands from the repository root. The Simple and Full producers write
+NDJSON to `./events` and print the context UUID.
+
+### C++ on Linux
+
+```bash
+example=full # or simple
+bridge=$example
+features=()
+if [ "$example" = full ]; then
+  bridge=demo
+  features=(--features standalone)
+fi
+
+codegen=experimental/vibe/codegen
+target_dir="${CARGO_TARGET_DIR:-$codegen/target}"
+pixi run cargo build --manifest-path "$codegen/Cargo.toml" \
+  --target-dir "$target_dir" --locked -p "quent-${bridge}-cpp-bridge" \
+  "${features[@]}"
+library="$target_dir/debug/libquent_${bridge}_cpp_bridge.a"
+producer="$target_dir/quent-${example}-cpp"
+pixi run c++ -Wl,--whole-archive "$library" -Wl,--no-whole-archive \
+  -ldl -lpthread -lm -lrt -lutil -o "$producer"
+context_id=$("$producer")
+```
+
+### Python
+
+```sh
+example=full # or simple
+example_dir="experimental/vibe/codegen/python/example/$example"
+pixi run maturin develop --uv -m "$example_dir/bridge/Cargo.toml"
+context_id=$(pixi run python "$example_dir/main.py")
+```
+
+### Analyze the recorded events
+
+After running either producer, pass its context UUID to the matching analyzer.
+
+```sh
+pixi run cargo run --manifest-path examples/Cargo.toml \
+  -p "quent-${example}-analysis" -- events "$context_id"
+```
+
+### Record and analyze a Full trace with Rust
+
+```sh
+context_id=$(pixi run cargo run --manifest-path examples/Cargo.toml \
+  -p quent-full-instrumentation)
+pixi run cargo run --manifest-path examples/Cargo.toml \
+  -p quent-full-analysis -- events "$context_id"
+```
+
+## Tutorial examples
+
 The examples under `cpp/example/tutorial` and `python/example/tutorial` mirror
 every tutorial in `crates/yaml/examples`. Each tutorial is independently
 buildable and reads its canonical `model.yaml` from the YAML crate; schemas are

@@ -64,7 +64,7 @@ extern "C" int quent_demo_cpp_dynamic_try_into() {
   return initial ? 0 : 2;
 }
 
-extern "C" int quent_demo_cpp_dynamic_values(const char *output_dir) {
+extern "C" int quent_demo_cpp_export_values(const char *output_dir) {
   auto context = quent::Context::ndjson(output_dir);
   auto worker = context.worker_observer()->handle();
   worker.declaration(quent::worker::Declaration{
@@ -75,6 +75,17 @@ extern "C" int quent_demo_cpp_dynamic_values(const char *output_dir) {
               .version = "1.0",
               .custom = make_dynamic_attributes(),
           },
+  });
+  auto info = context.info_observer()->handle();
+  info.recorded(quent::info::Recorded{
+      .message = "with source",
+      .source = "worker.cpp",
+      .worker = worker.id(),
+  });
+  info.recorded(quent::info::Recorded{
+      .message = "without source",
+      .source = std::nullopt,
+      .worker = worker.id(),
   });
   return 0;
 }

@@ -99,10 +99,15 @@ jobs:
           pixi run pytest -v -o faulthandler_timeout=60 experimental/vibe/codegen/python/test/
       - name: Build and verify schema codegen Python examples
         run: |
-          for example in full readme; do
+          for example in full readme simple; do
             example_dir="experimental/vibe/codegen/python/example/$example"
             pixi run maturin develop --uv -m "$example_dir/bridge/Cargo.toml"
-            pixi run python "$example_dir/main.py"
+            if [ "$example" = readme ]; then
+              pixi run python "$example_dir/main.py"
+            else
+              context_id="$(pixi run python "$example_dir/main.py")"
+              pixi run cargo run --manifest-path examples/Cargo.toml -p "quent-${example}-analysis" --locked -- events "$context_id"
+            fi
             pixi run ty check "$example_dir/"
           done
       - name: Build schema codegen Python tutorials

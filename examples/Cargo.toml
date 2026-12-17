@@ -6,6 +6,7 @@ members = [
     "readme/instrumentation",
     "readme/analysis",
     "full/instrumentation",
+    "full/analysis",
 ]
 
 [workspace.package]

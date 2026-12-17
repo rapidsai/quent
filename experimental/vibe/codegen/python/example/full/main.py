@@ -1,14 +1,18 @@
 # SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 
+import os
 from pathlib import Path
+from threading import get_native_id
+from uuid import UUID
 
 import quent_demo as quent
 
 
-def main() -> None:
+def record_example() -> UUID:
     context = quent.Context(quent.ExporterOptions.ndjson(Path("./events")))
     with context:
+        context_id = context.id
         cluster_observer = context.cluster_observer()
         scoped_cluster_telemetry = cluster_observer
         cluster = scoped_cluster_telemetry.handle(context.id)
@@ -65,6 +69,23 @@ def main() -> None:
         queue = context.queue_observer().handle()
         queue.declaration(instance_name="my_queue", worker=worker)
 
+        worker.os_identified(
+            process={"native_id": os.getpid()},
+            thread={"native_id": get_native_id()},
+        )
+
+        queue_depth = context.queue_depth_observer().handle()
+        queue_depth.initialized(queue=queue)
+
+        pipeline = context.pipeline_observer().handle()
+        pipeline.created(worker=worker)
+        checksum = context.stage_observer().handle()
+        checksum.declared(pipeline=pipeline, name="checksum")
+        decompress = context.stage_observer().handle()
+        decompress.declared(pipeline=pipeline, name="decompress")
+        edge = context.stage_edge_observer().handle()
+        edge.connected(pipeline=pipeline, source=checksum, target=decompress)
+
         memory = context.memory_pool_observer().handle()
         memory.declaration(
             instance_name="my_memory_pool",
@@ -77,15 +98,11 @@ def main() -> None:
         idle_thread = thread.idle(worker=worker)
         active_thread = idle_thread.active()
 
-        info = context.info_observer().handle()
-        info.recorded(
-            message="ready to operate",
-            source=__file__,
-            worker=worker,
-        )
+        log = context.worker_log_observer().handle()
+        log.initialized(worker=worker)
+        log.info(message="ready to operate")
 
         file_stats = context.file_stats_observer().handle()
-        file_stats.scheduled()
         file_stats.checksum(
             details={"algorithm": "sha256", "value": "abc123def456"},
             worker=worker,
@@ -104,20 +121,30 @@ def main() -> None:
                 "data": {"entries": 1},
             },
         )
+        queue_depth.observed(value=1)
+        log.warning(message="task waiting in queue")
         computing_task = queued_task.computing(
             use_thread={"target": active_thread, "data": {}},
             use_memory=None,
         )
+        queue_depth.observed(value=0)
         computing_task = computing_task.computing(
             use_thread={"target": active_thread, "data": {}},
             use_memory={"target": memory, "data": {"bytes": 1024}},
         )
-        exited_task = computing_task.exit()
+        computing_task.exit()
         idle_thread = active_thread.idle(worker=worker)
-        exited_thread = idle_thread.exit()
+        idle_thread.exit()
 
-    detached_cluster = cluster_observer.handle()
+    with quent.Context() as detached_context:
+        detached_observer = detached_context.cluster_observer()
+    detached_cluster = detached_observer.handle()
     detached_cluster.declaration(instance_name="detached_cluster")
+    return context_id
+
+
+def main() -> None:
+    print(record_example(), flush=True)
 
 
 if __name__ == "__main__":
