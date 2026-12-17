@@ -18,28 +18,20 @@
         "schemas"
       ],
       "properties": {
-        "schemaVersion": { "const": 1 },
+        "schemaVersion": { "const": 2 },
         "machineOutputSchemaVersion": { "const": 3 },
         "globalOptions": { "type": "array", "items": { "$ref": "#/$defs/option" } },
         "commands": {
           "type": "array",
           "items": {
             "type": "object",
-            "required": [
-              "id",
-              "explanation",
-              "usage",
-              "options",
-              "outputSchema",
-              "promptsWhenOmitted"
-            ],
+            "required": ["id", "explanation", "usage", "options", "outputSchema"],
             "properties": {
               "id": { "type": "string" },
               "explanation": { "type": "string" },
               "usage": { "type": "string" },
               "options": { "type": "array", "items": { "$ref": "#/$defs/option" } },
-              "outputSchema": { "type": "string" },
-              "promptsWhenOmitted": { "type": "array", "items": { "type": "string" } }
+              "outputSchema": { "type": "string" }
             },
             "additionalProperties": false
           }
@@ -90,7 +82,10 @@
         "valueName": { "type": "string" },
         "multiple": { "type": "boolean" },
         "negatable": { "type": "boolean" },
-        "requiredInNonInteractive": { "type": "boolean" },
+        "whenOmitted": {
+          "enum": ["required-in-non-interactive", "may-prompt"],
+          "description": "Whether this option is always required with --non-interactive or may prompt in interactive mode depending on other options or available sources."
+        },
         "sensitive": { "type": "boolean" }
       },
       "additionalProperties": false

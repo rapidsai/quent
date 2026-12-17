@@ -3,7 +3,7 @@
 
 import { parseArgs } from 'node:util';
 import type { QuestionCliValues, RegisteredQuestion } from './questions/question.types';
-import { renderCommandUsage, type AskCommand } from './askCommand.types';
+import { renderCommandUsage, type AskCommand, type CliOptionDescriptor } from './askCommand.types';
 import {
   createNonInteractiveSelector,
   createNonInteractiveTreeSelector,
@@ -30,34 +30,35 @@ export function createQuestionCommand(question: RegisteredQuestion): AskCommand 
   const parameterOptions = Object.fromEntries(
     parameters.map(({ name }) => [name, { type: 'string' as const }])
   );
-  const options = [
+  const options: CliOptionDescriptor[] = [
     ...querySourceOptionDescriptors,
     {
       name: 'engine',
       type: 'string' as const,
       valueName: 'ID',
       description: 'Engine ID.',
-      requiredInNonInteractive: true,
+      whenOmitted: 'required-in-non-interactive',
     },
     {
       name: 'query',
       type: 'string' as const,
       valueName: 'ID',
       description: 'Query ID.',
-      requiredInNonInteractive: true,
+      whenOmitted: 'required-in-non-interactive',
     },
     {
       name: 'source',
       type: 'string' as const,
       valueName: 'ID',
       description: 'Query source when multiple sources are available.',
+      whenOmitted: 'may-prompt',
     },
-    ...parameters.map(parameter => ({
+    ...parameters.map((parameter): CliOptionDescriptor => ({
       name: parameter.name,
       type: 'string' as const,
       valueName: 'VALUE',
       description: parameter.description,
-      requiredInNonInteractive: parameter.required,
+      ...(parameter.required && { whenOmitted: 'required-in-non-interactive' }),
     })),
     {
       name: 'base',
@@ -73,12 +74,6 @@ export function createQuestionCommand(question: RegisteredQuestion): AskCommand 
     usage: renderCommandUsage(question.metadata.id, options),
     options,
     outputSchema: 'schemas/analysis-output.schema.json',
-    promptsWhenOmitted: [
-      'source when multiple sources are available',
-      'engine',
-      'query',
-      ...parameters.filter(parameter => parameter.required).map(parameter => parameter.name),
-    ],
     async run(args) {
       const { values } = parseArgs({
         args,

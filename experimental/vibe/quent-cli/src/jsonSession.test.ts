@@ -91,7 +91,9 @@ describe('JSON command session', () => {
       expect(isNonInteractive()).toBe(false);
       expect(process.exitCode).toBe(previousExitCode);
       expect(enginesRun).toHaveBeenCalledWith(['--json']);
-      expect(jsonSessionCommand.promptsWhenOmitted).toEqual([]);
+      expect(jsonSessionCommand.options?.every(option => option.whenOmitted === undefined)).toBe(
+        true
+      );
     } finally {
       process.exitCode = previousExitCode;
     }

@@ -131,7 +131,6 @@ export const jsonSessionCommand: AskCommand = {
   usage: jsonSessionUsage,
   options: sessionOptions,
   outputSchema: 'schemas/machine-output.schema.json',
-  promptsWhenOmitted: [],
   availableInLoop: false,
   run: runJsonSession,
 };

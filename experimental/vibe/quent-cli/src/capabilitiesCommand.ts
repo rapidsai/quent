@@ -11,7 +11,7 @@ import {
 import { cliExitCodes } from './cliErrors';
 import { ASK_OUTPUT_SCHEMA_VERSION, machineResult, serializeMachineOutput } from './machineOutput';
 
-export const CAPABILITIES_SCHEMA_VERSION = 1;
+export const CAPABILITIES_SCHEMA_VERSION = 2;
 
 const options = [{ name: 'json', type: 'boolean' as const, description: 'Emit versioned JSON.' }];
 

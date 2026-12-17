@@ -8,7 +8,7 @@ export interface CliOptionDescriptor {
   valueName?: string;
   multiple?: boolean;
   negatable?: boolean;
-  requiredInNonInteractive?: boolean;
+  whenOmitted?: 'required-in-non-interactive' | 'may-prompt';
   sensitive?: boolean;
 }
 
@@ -24,7 +24,6 @@ export interface AskCommand {
   usage: string;
   options?: readonly CliOptionDescriptor[];
   outputSchema: string;
-  promptsWhenOmitted?: readonly string[];
   availableInLoop?: boolean;
   run(args: string[]): Promise<void>;
 }
@@ -35,7 +34,6 @@ export interface CommandCapability {
   usage: string;
   options: readonly CliOptionDescriptor[];
   outputSchema: string;
-  promptsWhenOmitted: readonly string[];
 }
 
 export function commandCapability(command: AskCommand): CommandCapability {
@@ -45,7 +43,6 @@ export function commandCapability(command: AskCommand): CommandCapability {
     usage: command.usage,
     options: command.options ?? [],
     outputSchema: command.outputSchema,
-    promptsWhenOmitted: command.promptsWhenOmitted ?? [],
   };
 }
 
@@ -65,7 +62,10 @@ export function renderCommandUsage(
   const rendered = labels
     .map((label, index) => {
       const option = allOptions[index]!;
-      const required = option.requiredInNonInteractive ? ' (required with --non-interactive)' : '';
+      const required =
+        option.whenOmitted === 'required-in-non-interactive'
+          ? ' (required with --non-interactive)'
+          : '';
       return `${label.padEnd(width)}${option.description}${required}`;
     })
     .join('\n');

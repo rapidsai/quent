@@ -17,7 +17,7 @@ describe('capabilities command', () => {
       schemaVersion: 3,
       command: 'capabilities',
       data: {
-        schemaVersion: 1,
+        schemaVersion: 2,
         machineOutputSchemaVersion: 3,
         exitCodes: { missing_selection: 3, connectivity: 5 },
       },
@@ -27,7 +27,11 @@ describe('capabilities command', () => {
       output.data.commands.find((command: { id: string }) => command.id === 'query-diff')
     ).toMatchObject({
       outputSchema: 'schemas/query-diff-output.schema.json',
-      promptsWhenOmitted: expect.arrayContaining(['metric']),
+      options: expect.arrayContaining([
+        expect.objectContaining({ name: 'metric', whenOmitted: 'required-in-non-interactive' }),
+        expect.objectContaining({ name: 'candidate-query', whenOmitted: 'may-prompt' }),
+        expect.objectContaining({ name: 'baseline-source', whenOmitted: 'may-prompt' }),
+      ]),
     });
   });
 });

@@ -67,7 +67,6 @@ export const enginesCommand: AskCommand = {
   usage: renderCommandUsage('engines', enginesOptions),
   options: enginesOptions,
   outputSchema: 'schemas/discovery-output.schema.json',
-  promptsWhenOmitted: [],
   async run(args) {
     const { values } = parseArgs({
       args,
@@ -149,13 +148,14 @@ const queriesOptions = [
     type: 'string',
     valueName: 'ID',
     description: 'Engine ID.',
-    requiredInNonInteractive: true,
+    whenOmitted: 'required-in-non-interactive',
   },
   {
     name: 'source',
     type: 'string',
     valueName: 'ID',
     description: 'Query source when multiple sources are available.',
+    whenOmitted: 'may-prompt',
   },
   { name: 'json', type: 'boolean', description: 'Emit versioned JSON.' },
 ] satisfies readonly CliOptionDescriptor[];
@@ -166,7 +166,6 @@ export const queriesCommand: AskCommand = {
   usage: renderCommandUsage('queries', queriesOptions),
   options: queriesOptions,
   outputSchema: 'schemas/discovery-output.schema.json',
-  promptsWhenOmitted: ['engine', 'source'],
   async run(args) {
     const { values } = parseArgs({
       args,

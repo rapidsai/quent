@@ -93,12 +93,15 @@ describe('ask command dispatcher', () => {
     }
   });
 
-  it('describes selections that may prompt independently of JSON output', () => {
-    for (const command of ['operator-facts', 'query-diff']) {
-      const descriptor = getAskCommand(command);
-      expect(descriptor.options?.map(option => option.name)).toContain('json');
-      expect(descriptor.promptsWhenOmitted?.length).toBeGreaterThan(0);
-    }
+  it('describes omission behavior on the corresponding flags', () => {
+    const options = new Map(
+      getAskCommand('operator-facts').options?.map(option => [option.name, option.whenOmitted])
+    );
+    expect(options.get('engine')).toBe('required-in-non-interactive');
+    expect(options.get('query')).toBe('required-in-non-interactive');
+    expect(options.get('source')).toBe('may-prompt');
+    expect(options.has('json')).toBe(true);
+    expect(options.get('json')).toBeUndefined();
   });
 
   it('only advertises options used by current questions', () => {

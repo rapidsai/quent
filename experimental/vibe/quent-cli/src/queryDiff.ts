@@ -577,20 +577,22 @@ const queryDiffOptions = [
     name: 'baseline-engine',
     type: 'string',
     valueName: 'ID',
-    description: 'Baseline engine.',
+    description: 'Baseline engine; defaults to --engine.',
+    whenOmitted: 'may-prompt',
   },
   {
     name: 'baseline-query',
     type: 'string',
     valueName: 'ID',
     description: 'Baseline query.',
-    requiredInNonInteractive: true,
+    whenOmitted: 'required-in-non-interactive',
   },
   {
     name: 'baseline-source',
     type: 'string',
     valueName: 'ID',
-    description: 'Baseline source.',
+    description: 'Baseline source when multiple sources are available.',
+    whenOmitted: 'may-prompt',
   },
   {
     name: 'candidate',
@@ -599,6 +601,7 @@ const queryDiffOptions = [
     multiple: true,
     description:
       'Qualified candidate. In non-interactive mode, pass --candidate or --candidate-query.',
+    whenOmitted: 'may-prompt',
   },
   {
     name: 'candidate-engine',
@@ -606,6 +609,7 @@ const queryDiffOptions = [
     valueName: 'ID',
     multiple: true,
     description: 'Candidate engine: pass one for all --candidate-query entries or one per entry.',
+    whenOmitted: 'may-prompt',
   },
   {
     name: 'candidate-query',
@@ -613,6 +617,7 @@ const queryDiffOptions = [
     valueName: 'ID',
     multiple: true,
     description: 'Candidate query. In non-interactive mode, pass --candidate-query or --candidate.',
+    whenOmitted: 'may-prompt',
   },
   {
     name: 'candidate-source',
@@ -621,6 +626,7 @@ const queryDiffOptions = [
     multiple: true,
     description:
       'Candidate source IDs in order: --candidate entries first, then --candidate-query.',
+    whenOmitted: 'may-prompt',
   },
   {
     name: 'metric',
@@ -628,7 +634,7 @@ const queryDiffOptions = [
     valueName: 'NAME',
     multiple: true,
     description: 'Metric to compare or all.',
-    requiredInNonInteractive: true,
+    whenOmitted: 'required-in-non-interactive',
   },
   {
     name: 'combined-table',
@@ -645,6 +651,5 @@ export const queryDiffCommand: AskCommand = {
   usage: renderCommandUsage('query-diff', queryDiffOptions),
   options: queryDiffOptions,
   outputSchema: 'schemas/query-diff-output.schema.json',
-  promptsWhenOmitted: ['baseline query', 'candidate queries', 'metric', 'ambiguous sources'],
   run: runQueryDiffCommand,
 };
