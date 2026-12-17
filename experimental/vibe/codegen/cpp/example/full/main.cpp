@@ -270,7 +270,7 @@ static int record_example(std::string &context_id) {
   return 0;
 }
 
-int run_example() {
+int run_example() try {
   std::string context_id;
   const int status = record_example(context_id);
 #ifndef QUENT_DEMO_LIBRARY
@@ -278,6 +278,9 @@ int run_example() {
     std::cout << context_id << std::endl;
 #endif
   return status;
+} catch (const std::system_error &error) {
+  std::cerr << error.what() << '\n';
+  return 3;
 }
 
 #ifndef QUENT_DEMO_LIBRARY
