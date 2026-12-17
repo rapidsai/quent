@@ -11,24 +11,96 @@ use quent_dynamic_attributes::DynamicValue;
 use quent_events::{Event, EventModel, Schema};
 use quent_instrumentation::{ExporterOptions, FileSystemExporterOptions, FileSystemFormat};
 use quent_query_engine_analyzer::{
-    EngineEntity, QueryEngineModel, QueryEntity,
+    AnalyzerError, EngineEntity, QueryEngineModel, QueryEntity,
     ui::{QuentViewer, UiAnalyzer},
 };
+use quent_query_engine_ui::{OperatorFilter, QueryFilter};
 use quent_schema_wasm::SchemaInspector;
 use quent_simulator::{SimulationConfig, simulate};
 use quent_simulator_analyzer::schema::{Simulator, SimulatorEvent};
 use quent_simulator_analyzer::{SimulatorUiAnalyzer, Viewer};
+use quent_simulator_fixed as fixed;
 use quent_simulator_instrumentation as instrumentation;
+use quent_ui::timeline::request::{
+    BulkTimelineRequest, EntityFilter, ResourceGroupTimelineRequest, SingleTimelineRequest,
+    TimelineConfig, TimelineRequest,
+};
+use uuid::Uuid;
 
 type SimulatorContext = instrumentation::Context<instrumentation::Simulator>;
+
+fn simulator_context(output: &tempfile::TempDir) -> SimulatorContext {
+    SimulatorContext::try_new(ExporterOptions::FileSystem(FileSystemExporterOptions::new(
+        FileSystemFormat::Ndjson,
+        output.path().to_path_buf(),
+    )))
+    .unwrap()
+}
+
+/// Single and bulk group timelines exclude workers that did not run the query.
+#[test]
+fn group_timelines_exclude_idle_workers() {
+    let output = tempfile::tempdir().unwrap();
+    let context = simulator_context(&output);
+    let dir = output.path().join(context.id().to_string());
+    let idle = Uuid::from_u128(100);
+    quent_time::set_timestamp(0);
+    context
+        .observer::<instrumentation::Worker>()
+        .handle_with_id(idle)
+        .init(instrumentation::EntityRef::new(fixed::ENGINE, ()), "idle")
+        .unwrap();
+    quent_time::set_timestamp(0);
+    context
+        .observer::<instrumentation::HostMemory>()
+        .handle_with_id(Uuid::from_u128(101))
+        .declaration("memory", instrumentation::EntityRef::new(idle, ()))
+        .unwrap();
+    fixed::emit(&context);
+    drop(context);
+    let events = Viewer::import_events(&dir).unwrap();
+    let analyzer = SimulatorUiAnalyzer::try_new(fixed::ENGINE, events).unwrap();
+    let app_params = QueryFilter {
+        query_id: fixed::QUERY,
+    };
+    let entry = |resource_group_id| {
+        TimelineRequest::ResourceGroup(ResourceGroupTimelineRequest {
+            resource_group_id,
+            resource_type_name: "HostMemory".into(),
+            long_entities_threshold_s: None,
+            entity_filter: EntityFilter {
+                entity_type_name: None,
+            },
+            app_params: OperatorFilter {
+                operator_ids: vec![],
+            },
+            config: TimelineConfig {
+                start: 0.0,
+                end: 7.0,
+                num_bins: 7,
+            },
+        })
+    };
+
+    let single = |worker| {
+        analyzer.single_resource_timeline(SingleTimelineRequest {
+            app_params: app_params.clone(),
+            entry: entry(worker),
+        })
+    };
+    single(fixed::WORKER_0).unwrap();
+    assert!(matches!(single(idle), Err(AnalyzerError::InvalidId(id)) if id == idle));
+    let bulk = analyzer.bulk_resource_timeline(BulkTimelineRequest {
+        app_params,
+        entries: [("memory".into(), entry(idle))].into(),
+    });
+    assert!(matches!(bulk, Err(AnalyzerError::InvalidId(id)) if id == idle));
+}
 
 #[test]
 fn builds_each_query_view_when_queries_share_resources() {
     let output = tempfile::tempdir().unwrap();
-    let context = SimulatorContext::try_new(ExporterOptions::FileSystem(
-        FileSystemExporterOptions::new(FileSystemFormat::Ndjson, output.path().to_path_buf()),
-    ))
-    .unwrap();
+    let context = simulator_context(&output);
     let context_id = context.id();
     simulate(
         context,

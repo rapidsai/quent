@@ -517,18 +517,15 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         &self,
         request: SingleTimelineRequest<QueryFilter, OperatorFilter>,
     ) -> AnalyzerResult<SingleTimelineResponse> {
-        // TODO(johanpel): we may want to sanity-check whether the requested
-        // resource/group is actually in the resource tree for a given query.
-
         // Calculate this ASAP to help fail quickly.
-        let epoch = self
-            .query_engine_model()
-            .query_epoch(request.app_params.query_id)?;
+        let query_id = request.app_params.query_id;
+        let epoch = self.query_engine_model().query_epoch(query_id)?;
         let config = request.entry.config().try_into_binned_span(epoch)?;
         let config_secs = config.try_to_secs_relative(epoch)?;
 
         match request.entry {
             TimelineRequest::Resource(req) => {
+                // TODO(johanpel): Check whether the resource is visible to this query.
                 let capacities = self.model.resource_capacities_of(req.resource_id)?;
                 let long_entities_threshold = req.long_entities_threshold_s.map(to_nanosecs);
                 let operator_ids: HashSet<Uuid> =
@@ -579,10 +576,11 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
                 let capacities = self.model.resource_capacities(&req.resource_type_name)?;
                 let long_entities_threshold = req.long_entities_threshold_s.map(to_nanosecs);
 
+                let view = self.model.query_view(query_id.into())?;
                 let resource_ids = self.model.resource_ids_of_type(
                     req.resource_group_id,
                     &req.resource_type_name,
-                    None,
+                    Some(&view.visible_resource_tree_ids()),
                 )?;
 
                 if req.entity_filter.entity_type_name.is_some() {
