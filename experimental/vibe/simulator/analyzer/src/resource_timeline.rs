@@ -37,6 +37,8 @@ use crate::{
 struct BulkEntry<B> {
     entry_id: String,
     builders: B,
+    // Chunked requests use the same set of windows for every entry.
+    window: Option<SpanNanoSec>,
     resource_id_filter: HashSet<Uuid>,
     operator_ids: HashSet<Id<schema::Operator>>,
 }
@@ -95,10 +97,14 @@ pub(super) fn bulk(
         let prep = try_prepare_bulk_entry(model, entry, &visible)?;
         if prep.entity_filter.entity_type_name.is_some() {
             let builder = prep.per_state_builder(entry_config)?;
-            per_state_entries.push(prep.with_builders(entry_id, [builder]));
+            per_state_entries.push(prep.with_builders(
+                entry_id,
+                [builder],
+                Some(entry_config.span),
+            ));
         } else {
             let builder = prep.plain_builder(entry_config)?;
-            plain_entries.push(prep.with_builders(entry_id, [builder]));
+            plain_entries.push(prep.with_builders(entry_id, [builder], Some(entry_config.span)));
         }
     }
 
@@ -156,13 +162,13 @@ pub(super) fn bulk_chunked(
             for &config in &configs {
                 builders.push(prep.per_state_builder(config)?);
             }
-            per_state_entries.push(prep.with_builders(entry_id, builders));
+            per_state_entries.push(prep.with_builders(entry_id, builders, None));
         } else {
             let mut builders = Vec::with_capacity(configs.len());
             for &config in &configs {
                 builders.push(prep.plain_builder(config)?);
             }
-            plain_entries.push(prep.with_builders(entry_id, builders));
+            plain_entries.push(prep.with_builders(entry_id, builders, None));
         }
     }
 
@@ -211,10 +217,16 @@ impl BulkEntryPrep {
         ResourceTimelineByKeyBuilder::try_new(self.capacities, config, self.long_entities_threshold)
     }
 
-    fn with_builders<B>(self, entry_id: String, builders: B) -> BulkEntry<B> {
+    fn with_builders<B>(
+        self,
+        entry_id: String,
+        builders: B,
+        window: Option<SpanNanoSec>,
+    ) -> BulkEntry<B> {
         BulkEntry {
             entry_id,
             builders,
+            window,
             resource_id_filter: self.resource_id_filter,
             operator_ids: self.operator_ids,
         }
@@ -305,6 +317,7 @@ where
                 &plain_index,
                 claim.resource_id,
                 operator_id,
+                task_span,
                 &chunks,
                 |builder| builder.try_push(task_id, span, capacities()),
             )?;
@@ -313,6 +326,7 @@ where
                 &per_state_index,
                 claim.resource_id,
                 operator_id,
+                task_span,
                 &chunks,
                 |builder| builder.try_push(state_name, task_id, span, capacities()),
             )?;
@@ -404,12 +418,17 @@ fn try_for_each_matching_builder<B>(
     index: &HashMap<Uuid, Vec<usize>>,
     resource_id: Uuid,
     operator_id: Option<Id<schema::Operator>>,
+    task_span: SpanNanoSec,
     chunks: &[usize],
     mut push: impl FnMut(&mut B) -> Result<(), UnknownCapacity>,
 ) -> AnalyzerResult<()> {
     for &idx in index.get(&resource_id).into_iter().flatten() {
         let entry = &mut entries[idx];
-        if !operator_matches(&entry.operator_ids, operator_id) {
+        if entry
+            .window
+            .is_some_and(|window| !task_span.intersects(&window))
+            || !operator_matches(&entry.operator_ids, operator_id)
+        {
             continue;
         }
         let builders = entry.builders.as_mut();

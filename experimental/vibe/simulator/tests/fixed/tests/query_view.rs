@@ -132,6 +132,32 @@ fn single_timeline_filters_memory_usage() {
     );
 }
 
+/// Adding an earlier window to a batch cannot introduce series in a later window.
+#[test]
+fn bulk_timelines_respect_each_entry_window() {
+    let output = tempfile::tempdir().unwrap();
+    let analyzer = fixed_analyzer(&output, simulator_context(&output));
+    for filter in [None, Some("Task".into())] {
+        let later = scan_memory_request(2.0, filter);
+        let fetch = |entries| {
+            analyzer
+                .bulk_resource_timeline(BulkTimelineRequest {
+                    app_params: later.app_params.clone(),
+                    entries,
+                })
+                .unwrap()
+        };
+        let mut entries = std::collections::HashMap::from([("later".into(), later.entry)]);
+        let alone = fetch(entries.clone());
+        entries.insert("earlier".into(), scan_memory_request(1.0, None).entry);
+        let together = fetch(entries);
+        assert_eq!(
+            serde_json::to_value(&together.entries["later"]).unwrap(),
+            serde_json::to_value(&alone.entries["later"]).unwrap(),
+        );
+    }
+}
+
 /// Each chunk includes only tasks that overlap its own window, as in regular bulk requests.
 #[test]
 fn chunked_timelines_match_bulk_windows() {

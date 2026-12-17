@@ -592,8 +592,8 @@ fn determine_zoom_level(view_duration: TimeNanoSec, total_duration: TimeNanoSec)
 
 /// Compute chunk geometry from engine metadata and the current viewport.
 ///
-/// Returns `None` for degenerate requests (empty, zero-duration, invalid span)
-/// that should fall through to an uncached bulk fetch.
+/// Returns `None` for empty or invalid windows and when entries need different
+/// windows or bin counts. These requests bypass the cache.
 fn compute_chunk_geometry<A>(
     analyzer: &A,
     request: &BulkTimelineRequest<QueryFilter, OperatorFilter>,
@@ -605,12 +605,19 @@ where
     let engine_duration = engine_span.duration();
     let epoch = engine_span.start();
 
-    if engine_duration == 0 || request.entries.is_empty() {
+    let mut configs = request.entries.values().map(|entry| entry.config());
+    let Some(timeline_config) = configs.next() else {
+        return Ok(None);
+    };
+    if engine_duration == 0
+        || configs.any(|config| {
+            config.start != timeline_config.start
+                || config.end != timeline_config.end
+                || config.num_bins != timeline_config.num_bins
+        })
+    {
         return Ok(None);
     }
-
-    // Safety: unwrap OK — empty entries returns None above.
-    let timeline_config = request.entries.values().next().unwrap().config();
 
     let req_start = epoch + to_nanosecs(timeline_config.start);
     let req_end = epoch + to_nanosecs(timeline_config.end);
@@ -1349,6 +1356,22 @@ mod tests {
                 &[0.0, 1e-9],
             );
         });
+    }
+
+    /// Entries with different windows or bin counts cannot share cached chunks.
+    #[test]
+    fn mixed_timeline_configs_bypass_cache() {
+        let analyzer = TestAnalyzer::new();
+        let mut batch = request(vec![("a", 30.0, 40.0, None), ("b", 50.0, 60.0, None)]);
+        assert!(compute_chunk_geometry(&analyzer, &batch).unwrap().is_none());
+
+        let config = TimelineConfig {
+            num_bins: 8,
+            ..*batch.entries["a"].config()
+        };
+        let entry = batch.entries["b"].clone().with_config(config);
+        batch.entries.insert("b".into(), entry);
+        assert!(compute_chunk_geometry(&analyzer, &batch).unwrap().is_none());
     }
 
     #[test]
