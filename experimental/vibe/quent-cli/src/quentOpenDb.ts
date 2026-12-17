@@ -3,6 +3,7 @@
 
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import path from 'node:path';
+import { classifyHttpStatus, CliError, type CliErrorCode } from './cliErrors';
 
 const REPOSITORY_ROOT = path.resolve(import.meta.dirname, '../../../..');
 const MAX_CAPTURED_OUTPUT = 64 * 1024;
@@ -132,6 +133,30 @@ function outputTail(output: string): string {
 
 function captureOutput(output: string, chunk: string): string {
   return `${output}${chunk}`.slice(-MAX_CAPTURED_OUTPUT);
+}
+
+// quent-open reports startup failures as text on stderr, with no machine error code.
+function classifyStartupFailure(stderr: string): CliErrorCode {
+  const status =
+    /^Error: Api \{ status: "(\d{3})(?= |")/mu.exec(stderr)?.[1] ??
+    /^Error: benchmark API request failed \((\d{3})(?= |\))/mu.exec(stderr)?.[1];
+  if (status) {
+    return classifyHttpStatus(Number(status));
+  }
+  if (
+    /^Error: (?:NothingTrusted\s*$|no trusted sources to build;)/mu.test(stderr) ||
+    /^error: the following required arguments were not provided:\r?\n(?:[ \t]+--[^\r\n]+\r?\n)*[ \t]+--token <TOKEN>\s*$/mu.test(
+      stderr
+    )
+  ) {
+    return 'trust_auth';
+  }
+  if (
+    /^Error: Http\(reqwest::Error \{[^\r\n]*\bsource: (?:TimedOut\b|ConnectError\()/mu.test(stderr)
+  ) {
+    return 'connectivity';
+  }
+  return 'internal';
 }
 
 function abortError(signal: AbortSignal): Error {
@@ -276,6 +301,7 @@ export async function launchQuentOpenDb(
     activeChildren.delete(child);
   });
   let output = '';
+  let startupStderr = '';
   let lineBuffer = '';
   let stderrLineBuffer = '';
   let isReady = false;
@@ -296,6 +322,7 @@ export async function launchQuentOpenDb(
     const text = String(chunk);
     if (!isReady) {
       output = captureOutput(output, text);
+      startupStderr = captureOutput(startupStderr, text);
       recordFailureLines(text);
     }
     if (options.interactive) {
@@ -321,9 +348,11 @@ export async function launchQuentOpenDb(
         return;
       }
       void waitForClose(child, STDIO_DRAIN_TIMEOUT_MS).finally(() => {
+        const tail = outputTail(output);
         reject(
-          new Error(
-            `quent-open for database run "${run}" exited before becoming ready (${signal ?? code ?? 'unknown'}).${outputTail(output) ? `\n${outputTail(output)}` : ''}`
+          new CliError(
+            `quent-open for database run "${run}" exited before becoming ready (${signal ?? code ?? 'unknown'}).${tail ? `\n${tail}` : ''}`,
+            classifyStartupFailure(startupStderr)
           )
         );
       });

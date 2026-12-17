@@ -32,6 +32,16 @@ interface ApiFetchOptions {
   fetchOptions?: RequestInit;
 }
 
+export class HttpApiError extends Error {
+  constructor(
+    readonly status: number,
+    statusText: string
+  ) {
+    super(`API Error: ${status} ${statusText}`.trimEnd());
+    this.name = 'HttpApiError';
+  }
+}
+
 /**
  * Issues the request and returns the raw {@link Response} — internal helper
  * for fetchers that need to inspect the status code themselves.
@@ -76,7 +86,7 @@ async function apiFetch<T>(
   const response = await apiFetchResponse(endpoint, options, baseUrl);
 
   if (!response.ok) {
-    throw new Error(`API Error: ${response.status} ${response.statusText}`);
+    throw new HttpApiError(response.status, response.statusText);
   }
 
   const text = await response.text();
@@ -128,7 +138,7 @@ async function httpFetchNvtxCatalog(
     return null;
   }
   if (!response.ok) {
-    throw new Error(`API Error: ${response.status} ${response.statusText}`);
+    throw new HttpApiError(response.status, response.statusText);
   }
   return parseJsonWithBigInt<NvtxCatalog>(await response.text());
 }
@@ -155,7 +165,7 @@ async function httpFetchNvtxViewport(
     return null;
   }
   if (!response.ok) {
-    throw new Error(`API Error: ${response.status} ${response.statusText}`);
+    throw new HttpApiError(response.status, response.statusText);
   }
   return normalizeNvtxViewport(parseJsonWithBigInt<NvtxViewportResponse>(await response.text()));
 }
@@ -272,7 +282,7 @@ async function httpFetchDataFlow(
     return null;
   }
   if (!response.ok) {
-    throw new Error(`API Error: ${response.status} ${response.statusText}`);
+    throw new HttpApiError(response.status, response.statusText);
   }
   return parseJsonWithBigInt<DataFlowTimelineBinned>(await response.text());
 }

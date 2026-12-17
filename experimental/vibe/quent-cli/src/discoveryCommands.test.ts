@@ -4,6 +4,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as askSelection from './askSelection';
 import { setNonInteractive } from './cliContext';
+import { classifyCliError } from './cliErrors';
 import { enginesCommand, queriesCommand } from './discoveryCommands';
 import type { QuentOpenDbHandle } from './quentOpenDb';
 import {
@@ -261,6 +262,35 @@ describe('agent discovery commands', () => {
     await expect(
       enginesCommand.run(['--api-base', 'http://local.test/api', '--json'])
     ).rejects.toThrow('source "local" (local): connect ECONNREFUSED');
+  });
+
+  it.each([
+    [401, 'trust_auth'],
+    [403, 'trust_auth'],
+    [503, 'connectivity'],
+    [404, 'internal'],
+  ])(
+    'preserves HTTP %i classification through the engines failure summary',
+    async (status, code) => {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(null, { status })));
+
+      const error = await enginesCommand
+        .run(['--api-base', 'http://local.test/api', '--json'])
+        .catch((error: unknown) => error);
+      expect(classifyCliError(error)).toMatchObject({
+        code,
+        message: expect.stringContaining(`source "local" (local): API Error: ${status}`),
+      });
+    }
+  );
+
+  it.each(['network', 'distrust'])('reports unknown source "%s" as a usage error', async source => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    await expect(
+      enginesCommand.run(['--api-base', 'http://local.test/api', '--source', source, '--json'])
+    ).rejects.toMatchObject({ code: 'usage' });
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('prints readable source IDs in human engines output for multi-viewer runs', async () => {

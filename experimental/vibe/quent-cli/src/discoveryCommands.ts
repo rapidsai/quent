@@ -105,7 +105,10 @@ export const enginesCommand: AskCommand = {
               `source "${source.label}" (${source.id}): ${errorMessage(reason)}`
           )
           .join('; ');
-        throw new Error(`Unable to list engines from ${summary}`);
+        throw new AggregateError(
+          failures.map(({ reason }) => reason),
+          `Unable to list engines from ${summary}`
+        );
       }
       for (const { source, reason } of failures) {
         process.stderr.write(

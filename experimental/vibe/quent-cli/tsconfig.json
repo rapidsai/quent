@@ -2,6 +2,7 @@
   "extends": "../../../ui/tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["node", "vitest/globals"]
   },
   "include": ["scripts", "src", "vitest.config.ts"]

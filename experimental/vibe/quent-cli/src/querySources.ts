@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { createHttpApiClient, type ApiClient } from '@quent/client';
+import { createHttpApiClient, HttpApiError, type ApiClient } from '@quent/client';
 import {
   parseJsonWithBigInt,
   type Engine,
@@ -12,7 +12,7 @@ import {
 import type { DiscoveryApi, SelectFromList } from './askSelection';
 import type { CliOptionDescriptor } from './askCommand.types';
 import { isNonInteractive } from './cliContext';
-import { missingSelection } from './cliErrors';
+import { CliError, missingSelection } from './cliErrors';
 import { inputWithInk } from './inkSelectorRunner';
 import { launchQuentOpenDbRuns, stopQuentOpenDbRuns, type QuentOpenDbHandle } from './quentOpenDb';
 
@@ -168,7 +168,7 @@ function parseApiText<T>(text: string, response: Response): T {
 
 async function parseApiResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
-    throw new Error(`API Error: ${response.status} ${response.statusText}`);
+    throw new HttpApiError(response.status, response.statusText);
   }
   return parseApiText<T>(await response.text(), response);
 }
@@ -192,7 +192,7 @@ export function createHttpQuerySourceApi(baseUrl: string, signal?: AbortSignal):
           return normalizeCatalogResponse<Query>(parseApiText<unknown>(text, response), 'query');
         }
       } else if (response.status !== 404) {
-        throw new Error(`API Error: ${response.status} ${response.statusText}`);
+        throw new HttpApiError(response.status, response.statusText);
       }
       const groups = normalizeCatalogResponse<{ id: string }>(
         await parseApiResponse<unknown>(await get(`/engines/${encodedEngineId}/query-groups`)),
@@ -270,8 +270,9 @@ export function databaseQuerySources(
 export function findQuerySource<T extends { id: string }>(sources: readonly T[], id: string): T {
   const source = sources.find(candidate => candidate.id === id);
   if (!source) {
-    throw new Error(
-      `Unknown query source "${id}". Available sources: ${sources.map(candidate => candidate.id).join(', ')}.`
+    throw new CliError(
+      `Unknown query source "${id}". Available sources: ${sources.map(candidate => candidate.id).join(', ')}.`,
+      'usage'
     );
   }
   return source;

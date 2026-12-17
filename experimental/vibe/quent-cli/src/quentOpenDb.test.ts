@@ -234,6 +234,30 @@ describe('quent-open database launcher', () => {
     await expect(launched).rejects.toThrow('final trust diagnostic');
   });
 
+  it.each([
+    ['Error: Api { status: "401", body: "" }', 'trust_auth'],
+    ['Error: benchmark API request failed (403 Forbidden): denied', 'trust_auth'],
+    ['Error: Api { status: "503 Service Unavailable", body: "unauthorized" }', 'connectivity'],
+    ['Error: Api { status: "404 Not Found", body: "network timeout" }', 'internal'],
+    ['Error: NothingTrusted', 'trust_auth'],
+    [
+      'error: the following required arguments were not provided:\n  --token <TOKEN>\n',
+      'trust_auth',
+    ],
+    ['Error: Http(reqwest::Error { kind: Request, source: TimedOut })', 'connectivity'],
+    ['Error: RunNotFound { run: "distrust-network-connection" }', 'internal'],
+  ])('classifies known quent-open diagnostics: %s', async (diagnostic, code) => {
+    const child = fakeChild(43215);
+    const spawnProcess = vi.fn(() => child) as unknown as typeof spawn;
+    const launched = launchQuentOpenDb('6647', options, spawnProcess);
+
+    child.stderr.write(`${diagnostic}\n`);
+    child.emit('exit', 1, null);
+    child.emit('close', 1, null);
+
+    await expect(launched).rejects.toMatchObject({ code });
+  });
+
   it('warns on stderr when non-interactive startup loses some viewers', async () => {
     const child = fakeChild(43213);
     const spawnProcess = vi.fn(() => child) as unknown as typeof spawn;

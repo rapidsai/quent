@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { HttpApiError } from '@quent/client';
+
 export const cliExitCodes = {
   success: 0,
   internal: 1,
@@ -32,42 +34,81 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function isParseArgsError(error: unknown): boolean {
+export function classifyHttpStatus(status: number): CliErrorCode {
+  if (status === 401 || status === 403) {
+    return 'trust_auth';
+  }
+  if (status === 408 || status === 429 || (status >= 500 && status < 600)) {
+    return 'connectivity';
+  }
+  return 'internal';
+}
+
+const transportCodes = new Set([
+  'ECONNABORTED',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'EPIPE',
+  'ETIMEDOUT',
+  'UND_ERR_CONNECT_TIMEOUT',
+  'UND_ERR_HEADERS_TIMEOUT',
+  'UND_ERR_BODY_TIMEOUT',
+  'UND_ERR_SOCKET',
+]);
+
+function errorCode(error: unknown): string | undefined {
+  if (error && typeof error === 'object' && 'code' in error && typeof error.code === 'string') {
+    return error.code;
+  }
+  return undefined;
+}
+
+function hasTransportCode(error: unknown, seen = new Set<unknown>()): boolean {
+  if (!error || typeof error !== 'object' || seen.has(error)) {
+    return false;
+  }
+  seen.add(error);
+  const code = errorCode(error);
   return (
-    error instanceof Error &&
-    'code' in error &&
-    typeof error.code === 'string' &&
-    error.code.startsWith('ERR_PARSE_ARGS_')
+    (code !== undefined && transportCodes.has(code)) ||
+    (error instanceof DOMException && error.name === 'TimeoutError') ||
+    (error instanceof AggregateError &&
+      error.errors.some(cause => hasTransportCode(cause, seen))) ||
+    ('cause' in error && hasTransportCode(error.cause, seen))
   );
 }
 
-export function classifyCliError(error: unknown): CliFailure {
+function classifyCode(error: unknown): CliErrorCode {
   if (error instanceof CliError) {
-    return {
-      code: error.code,
-      message: error.message,
-      exitCode: cliExitCodes[error.code],
-    };
+    return error.code;
   }
-  const message = errorMessage(error);
-  if (isParseArgsError(error)) {
-    return { code: 'usage', message, exitCode: cliExitCodes.usage };
+  if (errorCode(error)?.startsWith('ERR_PARSE_ARGS_')) {
+    return 'usage';
   }
-  if (
-    /trust|unauthori[sz]ed|forbidden|bearer token|auth(?:entication)? token|QUENT_OPEN_TOKEN|credentials?/iu.test(
-      message
-    )
-  ) {
-    return { code: 'trust_auth', message, exitCode: cliExitCodes.trust_auth };
+  if (error instanceof HttpApiError) {
+    return classifyHttpStatus(error.status);
   }
-  if (
-    /API Error:\s*(?:408|429|5\d\d)|ECONN|fetch failed|network|timed? out|connection/iu.test(
-      message
-    )
-  ) {
-    return { code: 'connectivity', message, exitCode: cliExitCodes.connectivity };
+  if (error instanceof AggregateError) {
+    const codes = error.errors.map(classifyCode);
+    return codes.includes('trust_auth')
+      ? 'trust_auth'
+      : (codes.find(code => code !== 'internal') ?? 'internal');
   }
-  return { code: 'internal', message, exitCode: cliExitCodes.internal };
+  if (hasTransportCode(error)) {
+    return 'connectivity';
+  }
+  // Legacy HTTP errors without a structured status. Never inspect the reason phrase.
+  const status = /^API Error: (\d{3})(?=\s|$)/u.exec(errorMessage(error))?.[1];
+  return status ? classifyHttpStatus(Number(status)) : 'internal';
+}
+
+export function classifyCliError(error: unknown): CliFailure {
+  const code = classifyCode(error);
+  return { code, message: errorMessage(error), exitCode: cliExitCodes[code] };
 }
 
 export function missingSelection(message: string): CliError {

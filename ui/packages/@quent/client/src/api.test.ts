@@ -44,6 +44,15 @@ describe('catalog fetchers', () => {
     );
   });
 
+  it('preserves an HTTP status without a reason phrase', async () => {
+    stubFetch(new Response(null, { status: 401 }));
+    await expect(fetchListEngines()).rejects.toMatchObject({
+      name: 'HttpApiError',
+      message: 'API Error: 401',
+      status: 401,
+    });
+  });
+
   it('fetches every query for an engine without a query-group parameter', async () => {
     const response = { items: [], initial_group_by_attribute: 'workload' };
     const fetchMock = stubFetch(new Response(JSON.stringify(response), { status: 200 }));
