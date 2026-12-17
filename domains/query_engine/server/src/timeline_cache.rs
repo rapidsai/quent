@@ -98,15 +98,53 @@ struct CacheParamsKey<'a, AppParams> {
     app_params: &'a AppParams,
 }
 
-/// Chunk boundaries are relative to the query start. The model duration
-/// sets the maximum length of the timeline.
+/// Chunks share a bin width and start on bin boundaries relative to the query.
 struct ChunkGeometry {
-    model_duration: TimeNanoSec,
+    view: SpanNanoSec,
     zoom_level: u64,
-    chunk_duration: u64,
+    bin_duration: TimeNanoSec,
+    total_bins: u64,
     first_chunk: u64,
     last_chunk: u64,
     num_bins: u16,
+}
+
+impl ChunkGeometry {
+    fn new(model_duration: TimeNanoSec, config: &TimelineConfig) -> Option<Self> {
+        let view = SpanNanoSec::try_new(to_nanosecs(config.start), to_nanosecs(config.end)).ok()?;
+        if view.duration() == 0 || view.start() >= model_duration {
+            return None;
+        }
+
+        // Rounding each chunk's bins up independently would overlap the next chunk.
+        // Each bin needs at least one nanosecond, even at the highest zoom level.
+        let zoom_level = determine_zoom_level(view.duration(), model_duration);
+        let target_duration = model_duration / zoom_level;
+        let num_bins = u64::from(config.num_bins).min(target_duration);
+        let bin_duration = target_duration.checked_div(num_bins)?;
+        let chunk_duration = bin_duration * num_bins;
+
+        Some(Self {
+            view,
+            zoom_level,
+            bin_duration,
+            total_bins: model_duration.div_ceil(bin_duration),
+            first_chunk: view.start() / chunk_duration,
+            last_chunk: (view.end().min(model_duration) - 1) / chunk_duration,
+            num_bins: num_bins as u16,
+        })
+    }
+
+    fn config(&self, chunk_idx: u64) -> TimelineConfig {
+        let first_bin = chunk_idx * u64::from(self.num_bins);
+        // The last chunk may need fewer bins to cover the remaining time.
+        let num_bins = u64::from(self.num_bins).min(self.total_bins - first_bin);
+        TimelineConfig {
+            num_bins: num_bins as u16,
+            start: to_secs(first_bin * self.bin_duration),
+            end: to_secs((first_bin + num_bins).saturating_mul(self.bin_duration)),
+        }
+    }
 }
 
 /// Result of a bulk cache check: which chunks were hits and which were misses.
@@ -210,12 +248,12 @@ impl TimelineCache {
             )
             .await?;
 
-            let mut response = assemble_bulk_response(entry_chunks, &request.entries)?;
+            let mut response = assemble_bulk_response(entry_chunks, geometry.view)?;
             response.entries.extend(error_entries);
             return Ok(response);
         }
 
-        assemble_bulk_response(entry_chunks, &request.entries)
+        assemble_bulk_response(entry_chunks, geometry.view)
     }
 
     /// Check the cache for each (entry, chunk) pair in the current viewport.
@@ -305,19 +343,7 @@ impl TimelineCache {
 
         let configs: Vec<TimelineConfig> = miss_chunk_indices
             .iter()
-            .map(|&chunk_idx| {
-                let chunk_start = chunk_idx * ctx.geometry.chunk_duration;
-                let chunk_end = if chunk_idx == ctx.geometry.zoom_level - 1 {
-                    ctx.geometry.model_duration
-                } else {
-                    (chunk_idx + 1) * ctx.geometry.chunk_duration
-                };
-                TimelineConfig {
-                    num_bins: ctx.geometry.num_bins,
-                    start: to_secs(chunk_start),
-                    end: to_secs(chunk_end),
-                }
-            })
+            .map(|&chunk_idx| ctx.geometry.config(chunk_idx))
             .collect();
 
         let chunked_entries: HashMap<String, TimelineRequest<OperatorFilter>> = miss_entry_keys
@@ -393,29 +419,9 @@ impl TimelineCache {
     where
         A: TimelineAnalyzer + Send + Sync + 'static,
     {
-        if model_duration == 0 {
+        let Some(geometry) = ChunkGeometry::new(model_duration, request.entry.config()) else {
             return Ok(analyzer.single_resource_timeline(request)?);
-        }
-
-        let req_start = to_nanosecs(request.entry.config().start);
-        let req_end = to_nanosecs(request.entry.config().end);
-        let req_span = match SpanNanoSec::try_new(req_start, req_end) {
-            Ok(span) => span,
-            Err(_) => return Ok(analyzer.single_resource_timeline(request)?),
         };
-
-        // Each chunk uses the same num_bins, so the combined result may contain
-        // up to zoom_level * num_bins bins. The response config reflects the
-        // actual count, and the frontend adapts accordingly.
-        let num_bins = request.entry.config().num_bins;
-        let view_duration = req_span.duration();
-
-        if view_duration == 0 {
-            return Ok(analyzer.single_resource_timeline(request)?);
-        }
-
-        let zoom_level = determine_zoom_level(view_duration, model_duration);
-        let chunk_duration = model_duration / zoom_level;
 
         // Hash the entry + app_params for cache key construction.
         // Strip the viewport config before hashing — same reasoning as in cached_bulk_timeline.
@@ -429,25 +435,14 @@ impl TimelineCache {
             hasher.finish()
         };
 
-        // Compute the range of chunk indices that overlap the request.
-        let first_chunk = (req_span.start() / chunk_duration).min(zoom_level - 1);
-        let last_chunk = ((req_span.end() - 1) / chunk_duration).min(zoom_level - 1);
-
         let mut chunk_responses: Vec<SingleTimelineResponse> = Vec::new();
-        for chunk_idx in first_chunk..=last_chunk {
-            let chunk_start = chunk_idx * chunk_duration;
-            let chunk_end = if chunk_idx == zoom_level - 1 {
-                model_duration
-            } else {
-                (chunk_idx + 1) * chunk_duration
-            };
-
+        for chunk_idx in geometry.first_chunk..=geometry.last_chunk {
             let cache_key = ChunkCacheKey {
                 engine_id,
                 params_hash,
-                zoom_level,
+                zoom_level: geometry.zoom_level,
                 chunk_idx,
-                num_bins,
+                num_bins: geometry.num_bins,
             };
 
             if let Some(cached) = self.chunks.get(&cache_key).await {
@@ -458,13 +453,11 @@ impl TimelineCache {
 
             trace!("timeline chunk cache miss: {cache_key:?}");
 
-            // Convert chunk span back to relative seconds for the request.
             let chunk_request = SingleTimelineRequest {
-                entry: request.entry.clone().with_config(TimelineConfig {
-                    num_bins,
-                    start: to_secs(chunk_start),
-                    end: to_secs(chunk_end),
-                }),
+                entry: request
+                    .entry
+                    .clone()
+                    .with_config(geometry.config(chunk_idx)),
                 app_params: request.app_params.clone(),
             };
 
@@ -476,10 +469,7 @@ impl TimelineCache {
             chunk_responses.push(response);
         }
 
-        if chunk_responses.is_empty() {
-            return Ok(analyzer.single_resource_timeline(request)?);
-        }
-
+        let req_span = geometry.view;
         if chunk_responses.len() == 1 {
             let chunk = chunk_responses.into_iter().next().unwrap();
             let chunk_start_ns = to_nanosecs(chunk.config.span.start());
@@ -512,44 +502,15 @@ fn compute_chunk_geometry(
 ) -> Option<ChunkGeometry> {
     let mut configs = request.entries.values().map(|entry| entry.config());
     let timeline_config = configs.next()?;
-    if model_duration == 0
-        || configs.any(|config| {
-            config.start != timeline_config.start
-                || config.end != timeline_config.end
-                || config.num_bins != timeline_config.num_bins
-        })
-    {
+    if configs.any(|config| {
+        config.start != timeline_config.start
+            || config.end != timeline_config.end
+            || config.num_bins != timeline_config.num_bins
+    }) {
         return None;
     }
 
-    let req_start = to_nanosecs(timeline_config.start);
-    let req_end = to_nanosecs(timeline_config.end);
-    let req_span = SpanNanoSec::try_new(req_start, req_end).ok()?;
-
-    let view_duration = req_span.duration();
-    if view_duration == 0 {
-        return None;
-    }
-
-    let zoom_level = determine_zoom_level(view_duration, model_duration);
-    let chunk_duration = model_duration / zoom_level;
-
-    debug!(
-        model_duration,
-        view_duration, zoom_level, "bulk timeline zoom level determined"
-    );
-
-    let first_chunk = (req_span.start() / chunk_duration).min(zoom_level - 1);
-    let last_chunk = ((req_span.end() - 1) / chunk_duration).min(zoom_level - 1);
-
-    Some(ChunkGeometry {
-        model_duration,
-        zoom_level,
-        chunk_duration,
-        first_chunk,
-        last_chunk,
-        num_bins: timeline_config.num_bins,
-    })
+    ChunkGeometry::new(model_duration, timeline_config)
 }
 
 /// Hash each entry's identity fields (excluding viewport config) into a stable `u64`.
@@ -575,9 +536,9 @@ where
 }
 
 /// Assemble the final bulk response from the accumulated per-entry chunk slices.
-fn assemble_bulk_response<EP>(
+fn assemble_bulk_response(
     entry_chunks: HashMap<String, Vec<SingleTimelineResponse>>,
-    entries: &HashMap<String, TimelineRequest<EP>>,
+    view: SpanNanoSec,
 ) -> ServerResult<BulkTimelinesResponse> {
     let mut result_entries: HashMap<String, BulkTimelinesResponseEntry> = HashMap::new();
 
@@ -586,14 +547,7 @@ fn assemble_bulk_response<EP>(
             continue;
         }
 
-        let config = entries[key].config();
-        let chunk_span =
-            match SpanNanoSec::try_new(to_nanosecs(config.start), to_nanosecs(config.end)) {
-                Ok(span) => span,
-                Err(_) => continue,
-            };
-
-        let combined = combine_chunks(chunks, chunk_span)?;
+        let combined = combine_chunks(chunks, view)?;
         result_entries.insert(
             key.clone(),
             BulkTimelinesResponseEntry::Ok {
@@ -1189,6 +1143,49 @@ mod tests {
         assert_eq!(100 / zoom_level, 1);
         assert_eq!(determine_zoom_level(1, u64::MAX), u64::MAX);
         assert_eq!(u64::MAX / determine_zoom_level(1, u64::MAX), 1);
+    }
+
+    /// Four bins cannot divide a 10 ns chunk evenly. Each bin must appear only once.
+    #[test]
+    fn single_timeline_keeps_bins_aligned_across_chunks() {
+        block_on(async {
+            let analyzer = Arc::new(TestAnalyzer::new());
+            let response = TimelineCache::new()
+                .cached_single_timeline(
+                    Arc::clone(&analyzer),
+                    analyzer.engine_id,
+                    20,
+                    single_request(0.0, to_secs(20)),
+                )
+                .await
+                .unwrap();
+            let ResourceTimeline::Binned(data) = response.data else {
+                panic!("expected binned timeline");
+            };
+            let starts = (0..20).step_by(2).map(to_secs).collect::<Vec<_>>();
+            assert_eq!(data.capacities_values["capacity"], starts);
+            assert_eq!(response.config.span.end(), to_secs(20));
+        });
+    }
+
+    /// A short final chunk must keep the same bin width as the preceding chunks.
+    #[test]
+    fn bulk_timeline_keeps_bins_aligned_across_chunks() {
+        block_on(async {
+            let analyzer = Arc::new(TestAnalyzer::new());
+            let response = TimelineCache::new()
+                .cached_bulk_timeline(
+                    Arc::clone(&analyzer),
+                    analyzer.engine_id,
+                    20,
+                    request(vec![("a", 0.0, to_secs(20), None)]),
+                )
+                .await
+                .unwrap();
+            let starts = (0..20).step_by(2).map(to_secs).collect::<Vec<_>>();
+            assert_eq!(values(&response, "a"), starts);
+            assert_eq!(response_span(&response, "a").1, to_secs(20));
+        });
     }
 
     #[test]
