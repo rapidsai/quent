@@ -473,12 +473,10 @@ impl SimulatorModel {
 
         let mut resource_tree_entities = HashMap::default();
         let mut path = Vec::new();
-        let mut has_nil_id = false;
         schema::walk_tree(
             &ref_tree,
             SimulatorEntityId::Engine(engine_id),
             |entity, depth| {
-                has_nil_id |= entity.uuid().is_nil();
                 path.truncate(depth);
                 path.push(entity);
                 if is_resource_group(entity) || resource_types.contains_key(entity.type_name()) {
@@ -492,11 +490,6 @@ impl SimulatorModel {
                 true
             },
         )?;
-        if has_nil_id {
-            return Err(AnalyzerError::Validation(
-                "entity id cannot be nil".to_owned(),
-            ));
-        }
 
         for query in store.entities::<schema::Query>()? {
             validate_fsm(query)?;

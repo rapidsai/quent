@@ -97,11 +97,8 @@ forward_entity_handle!([<'a>] Task<'a> => NativeEntity<schema::Task>);
 pub(crate) fn validate_fsm(fsm: &impl quent_analyzer::fsm::FsmHandle) -> AnalyzerResult<()> {
     use quent_query_engine_analyzer::AnalyzerError;
 
-    let id = fsm.id().uuid();
-    if id.is_nil() {
-        return Err(AnalyzerError::Validation("fsm id cannot be nil".to_owned()));
-    }
     if !fsm.is_valid() {
+        let id = fsm.id().uuid();
         return Err(AnalyzerError::Validation(format!(
             "FSM {id} has an invalid or incomplete transition sequence",
         )));
