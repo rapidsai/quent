@@ -512,122 +512,22 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         )
     }
 
-    // TODO(johanpel): consider re-using the bulk request API with a single entry for requests like this.
     fn single_resource_timeline(
         &self,
         request: SingleTimelineRequest<QueryFilter, OperatorFilter>,
     ) -> AnalyzerResult<SingleTimelineResponse> {
-        // Calculate this ASAP to help fail quickly.
-        let query_id = request.app_params.query_id;
-        let epoch = self.query_engine_model().query_epoch(query_id)?;
-        let config = request.entry.config().try_into_binned_span(epoch)?;
-        let config_secs = config.try_to_secs_relative(epoch)?;
-
-        match request.entry {
-            TimelineRequest::Resource(req) => {
-                // TODO(johanpel): Check whether the resource is visible to this query.
-                let capacities = self.model.resource_capacities_of(req.resource_id)?;
-                let long_entities_threshold = req.long_entities_threshold_s.map(to_nanosecs);
-                let operator_ids: HashSet<Uuid> =
-                    req.application.operator_ids.into_iter().collect();
-
-                if req.entity_filter.entity_type_name.is_some() {
-                    let mut builder = ResourceTimelineByKeyBuilder::try_new(
-                        capacities,
-                        config,
-                        long_entities_threshold,
-                    )?;
-                    // This application only has Task FSM
-                    self.populate_keyed_builder(
-                        &mut builder,
-                        self.entities_filtered(req.entity_filter, operator_ids, config.span)?,
-                        |id| id == req.resource_id,
-                    )?;
-                    Ok(SingleTimelineResponse {
-                        config: config_secs,
-                        data: self.timeline_to_ui_keyed(builder.build(), epoch)?,
-                    })
-                } else {
-                    let mut builder = ResourceTimelineBuilder::try_new(
-                        capacities,
-                        config,
-                        long_entities_threshold,
-                    )?;
-
-                    for task in
-                        self.entities_filtered(req.entity_filter, operator_ids, config.span)?
-                    {
-                        for (_, span, claim) in task
-                            .usages()
-                            .filter(|(_, _, claim)| claim.resource_id == req.resource_id)
-                        {
-                            builder
-                                .try_push(task.id().uuid(), span, claim.capacities)
-                                .map_err(AnalyzerError::from_source)?;
-                        }
-                    }
-                    Ok(SingleTimelineResponse {
-                        config: config_secs,
-                        data: self.timeline_to_ui(builder.build(), epoch)?,
-                    })
-                }
+        let response = self.bulk_resource_timeline(BulkTimelineRequest {
+            app_params: request.app_params,
+            entries: [(String::new(), request.entry)].into(),
+        })?;
+        match response.entries.into_values().next() {
+            Some(BulkTimelinesResponseEntry::Ok { config, data, .. }) => {
+                Ok(SingleTimelineResponse { config, data })
             }
-            TimelineRequest::ResourceGroup(req) => {
-                let capacities = self.model.resource_capacities(&req.resource_type_name)?;
-                let long_entities_threshold = req.long_entities_threshold_s.map(to_nanosecs);
-
-                let view = self.model.query_view(query_id.into())?;
-                let resource_ids = self.model.resource_ids_of_type(
-                    req.resource_group_id,
-                    &req.resource_type_name,
-                    Some(&view.visible_resource_tree_ids()),
-                )?;
-
-                if req.entity_filter.entity_type_name.is_some() {
-                    let mut builder = ResourceTimelineByKeyBuilder::try_new(
-                        capacities,
-                        config,
-                        long_entities_threshold,
-                    )?;
-                    self.populate_keyed_builder(
-                        &mut builder,
-                        self.entities_filtered(
-                            req.entity_filter,
-                            req.app_params.operator_ids.into_iter().collect(),
-                            config.span,
-                        )?,
-                        |id| resource_ids.contains(&id),
-                    )?;
-                    Ok(SingleTimelineResponse {
-                        config: config_secs,
-                        data: self.timeline_to_ui_keyed(builder.build(), epoch)?,
-                    })
-                } else {
-                    let mut builder = ResourceTimelineBuilder::try_new(
-                        capacities,
-                        config,
-                        long_entities_threshold,
-                    )?;
-                    for task in self.entities_filtered(
-                        req.entity_filter,
-                        req.app_params.operator_ids.into_iter().collect(),
-                        config.span,
-                    )? {
-                        for (_, span, claim) in task
-                            .usages()
-                            .filter(|(_, _, claim)| resource_ids.contains(&claim.resource_id))
-                        {
-                            builder
-                                .try_push(task.id().uuid(), span, claim.capacities)
-                                .map_err(AnalyzerError::from_source)?;
-                        }
-                    }
-                    Ok(SingleTimelineResponse {
-                        config: config_secs,
-                        data: self.timeline_to_ui(builder.build(), epoch)?,
-                    })
-                }
+            Some(BulkTimelinesResponseEntry::Error { message }) => {
+                Err(AnalyzerError::Validation(message))
             }
+            None => Err(SimulatorError::BrokenImpl("missing timeline response").into()),
         }
     }
 
@@ -635,15 +535,27 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         &self,
         request: BulkTimelineRequest<QueryFilter, OperatorFilter>,
     ) -> AnalyzerResult<BulkTimelinesResponse> {
-        let view = self.model.query_view(request.app_params.query_id.into())?;
-        let epoch = view.query.earliest_timestamp();
-        let visible = view.visible_resource_tree_ids();
+        let query_id = request.app_params.query_id;
+        let epoch = self.model.query_epoch(query_id)?;
+        let visible = if request
+            .entries
+            .values()
+            .any(|entry| matches!(entry, TimelineRequest::ResourceGroup(_)))
+        {
+            self.model
+                .query_view(query_id.into())?
+                .visible_resource_tree_ids()
+        } else {
+            HashSet::default()
+        };
 
         let mut plain_entries = Vec::new();
         let mut per_state_entries = Vec::new();
+        let mut window: Option<SpanNanoSec> = None;
 
         for (entry_id, entry) in request.entries {
             let entry_config = entry.config().try_into_binned_span(epoch)?;
+            window = Some(window.map_or(entry_config.span, |span| span.extend(&entry_config.span)));
             let BulkEntryPrep {
                 capacities,
                 resource_id_filter,
@@ -676,7 +588,13 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
             }
         }
 
-        self.populate_bulk_entries(&mut plain_entries, &mut per_state_entries)?;
+        if let Some(window) = window {
+            let tasks = self
+                .model
+                .tasks()?
+                .filter(|task| entity_span(task).is_ok_and(|span| span.intersects(&window)));
+            Self::populate_bulk_entries(&mut plain_entries, &mut per_state_entries, tasks)?;
+        }
 
         // Collect results for all requests.
         let mut entries = std::collections::HashMap::default();
@@ -766,7 +684,11 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
             }
         }
 
-        self.populate_bulk_entries(&mut plain_entries, &mut per_state_entries)?;
+        Self::populate_bulk_entries(
+            &mut plain_entries,
+            &mut per_state_entries,
+            self.model.tasks()?,
+        )?;
 
         let mut entries = StdHashMap::with_capacity(plain_entries.len() + per_state_entries.len());
         for entry in plain_entries {
@@ -996,39 +918,13 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
 }
 
 impl SimulatorUiAnalyzer {
-    /// Return an iterator over all tasks, filtered by time window and operator ids.
-    fn entities_filtered(
-        &self,
-        entity_filter: EntityFilter,
-        operator_ids: HashSet<Uuid>,
-        time_window: SpanNanoSec,
-    ) -> AnalyzerResult<impl Iterator<Item = Task<'_>> + '_> {
-        if let Some(name) = entity_filter.entity_type_name
-            && name != Task::TYPE_NAME
-        {
-            return Err(SimulatorError::InvalidArgument(format!(
-                "{name} is not a known entity type in this model"
-            ))
-            .into());
-        }
-        Ok(self.model.tasks()?.filter(move |task| {
-            operator_matches(&operator_ids, task.operator_id())
-                && entity_span(task).is_ok_and(|span| span.intersects(&time_window))
-        }))
-    }
-
-    /// Given a TimelineRequest figure out what are:
-    /// - The resource capacities
-    /// - For groups, the set of resources to aggregate for.
-    /// - Whether this is a request to split out usage per state.
-    /// - What operator ID filter to apply.
-    /// - What the threshold is for long entities.
+    /// Resolves the selected resources and validates the entity type filter.
     fn try_prepare_bulk_entry(
         &self,
         request: TimelineRequest<OperatorFilter>,
         visible: &HashSet<Uuid>,
     ) -> AnalyzerResult<BulkEntryPrep> {
-        Ok(match request {
+        let entry = match request {
             TimelineRequest::Resource(r) => BulkEntryPrep {
                 capacities: self.model.resource_capacities_of(r.resource_id)?,
                 resource_id_filter: [r.resource_id].into_iter().collect(),
@@ -1051,13 +947,22 @@ impl SimulatorUiAnalyzer {
                     long_entities_threshold: rg.long_entities_threshold_s.map(to_nanosecs),
                 }
             }
-        })
+        };
+        if let Some(name) = &entry.entity_filter.entity_type_name
+            && name != Task::TYPE_NAME
+        {
+            return Err(SimulatorError::InvalidArgument(format!(
+                "{name} is not a known entity type in this model"
+            ))
+            .into());
+        }
+        Ok(entry)
     }
 
-    fn populate_bulk_entries<'a, Plain, PerState>(
-        &self,
+    fn populate_bulk_entries<'a, 'task, Plain, PerState>(
         plain_entries: &mut [BulkEntry<Plain>],
         per_state_entries: &mut [BulkEntry<PerState>],
+        tasks: impl Iterator<Item = Task<'task>>,
     ) -> AnalyzerResult<()>
     where
         Plain: AsMut<[ResourceTimelineBuilder<'a>]>,
@@ -1066,7 +971,7 @@ impl SimulatorUiAnalyzer {
         let plain_index = index_entries_by_resource(plain_entries);
         let per_state_index = index_entries_by_resource(per_state_entries);
 
-        for task in self.model.tasks()? {
+        for task in tasks {
             let task_id = task.id().uuid();
             let operator_id = task.operator_id();
             for (state_name, span, claim) in task.usages() {
@@ -1085,30 +990,6 @@ impl SimulatorUiAnalyzer {
                     operator_id,
                     |builder| builder.try_push(state_name, task_id, span, capacities()),
                 )?;
-            }
-        }
-        Ok(())
-    }
-
-    /// Populate a keyed resource timeline builder with tasks.
-    fn populate_keyed_builder<'a, 'task>(
-        &self,
-        builder: &mut ResourceTimelineByKeyBuilder<'a, &'a str>,
-        tasks: impl Iterator<Item = Task<'task>>,
-        resource_filter: impl Fn(Uuid) -> bool,
-    ) -> AnalyzerResult<()> {
-        for task in tasks {
-            for (state_name, span, claim) in task.usages() {
-                if resource_filter(claim.resource_id) {
-                    builder
-                        .try_push(
-                            state_name,
-                            task.id().uuid(),
-                            span,
-                            claim.capacities.iter().copied(),
-                        )
-                        .map_err(AnalyzerError::from_source)?;
-                }
             }
         }
         Ok(())

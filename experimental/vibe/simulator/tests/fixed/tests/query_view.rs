@@ -22,9 +22,10 @@ use quent_simulator_analyzer::{SimulatorUiAnalyzer, Viewer};
 use quent_simulator_fixed as fixed;
 use quent_simulator_instrumentation as instrumentation;
 use quent_ui::timeline::request::{
-    BulkTimelineRequest, EntityFilter, ResourceGroupTimelineRequest, SingleTimelineRequest,
-    TimelineConfig, TimelineRequest,
+    BulkTimelineRequest, EntityFilter, ResourceGroupTimelineRequest, ResourceTimelineRequest,
+    SingleTimelineRequest, TimelineConfig, TimelineRequest,
 };
+use quent_ui::timeline::response::ResourceTimeline;
 use uuid::Uuid;
 
 type SimulatorContext = instrumentation::Context<instrumentation::Simulator>;
@@ -37,12 +38,82 @@ fn simulator_context(output: &tempfile::TempDir) -> SimulatorContext {
     .unwrap()
 }
 
+fn fixed_analyzer(output: &tempfile::TempDir, context: SimulatorContext) -> SimulatorUiAnalyzer {
+    let dir = output.path().join(context.id().to_string());
+    fixed::emit(&context);
+    drop(context);
+    let events = Viewer::import_events(&dir).unwrap();
+    SimulatorUiAnalyzer::try_new(fixed::ENGINE, events).unwrap()
+}
+
+/// A single timeline respects the time window, operator filter and state grouping.
+#[test]
+fn single_timeline_filters_memory_usage() {
+    let output = tempfile::tempdir().unwrap();
+    let analyzer = fixed_analyzer(&output, simulator_context(&output));
+    let request = |start, entity_type_name| SingleTimelineRequest {
+        app_params: QueryFilter {
+            query_id: fixed::QUERY,
+        },
+        entry: TimelineRequest::Resource(ResourceTimelineRequest {
+            resource_id: fixed::MEMORY_W0,
+            entity_filter: EntityFilter { entity_type_name },
+            application: OperatorFilter {
+                operator_ids: vec![fixed::PHYS_SCAN_FILTER_W0],
+            },
+            long_entities_threshold_s: Some(0.5),
+            config: TimelineConfig {
+                start,
+                end: start + 2.0,
+                num_bins: 2,
+            },
+        }),
+    };
+
+    let single = |start, name| {
+        analyzer
+            .single_resource_timeline(request(start, name))
+            .unwrap()
+            .data
+    };
+
+    // Two scan tasks hold 256 bytes each for three quarters of the first bin.
+    let ResourceTimeline::Binned(plain) = single(1.0, None) else {
+        panic!("expected total usage")
+    };
+    assert_eq!(plain.capacities_values["bytes"], [384.0, 0.0]);
+    assert_eq!(plain.long_fsms.len(), 2);
+
+    let ResourceTimeline::BinnedByState(keyed) = single(1.0, Some("Task".into())) else {
+        panic!("expected usage by task state")
+    };
+    assert_eq!(
+        keyed.capacities_states_values["bytes"]["computing"],
+        [384.0, 0.0]
+    );
+
+    let ResourceTimeline::Binned(later) = single(2.0, None) else {
+        panic!("expected total usage")
+    };
+    assert!(later.capacities_values.is_empty());
+
+    let invalid = request(1.0, Some("Unknown".into()));
+    assert!(analyzer.single_resource_timeline(invalid.clone()).is_err());
+    assert!(
+        analyzer
+            .bulk_resource_timeline(BulkTimelineRequest {
+                app_params: invalid.app_params,
+                entries: [("memory".into(), invalid.entry)].into(),
+            })
+            .is_err()
+    );
+}
+
 /// Single and bulk group timelines exclude workers that did not run the query.
 #[test]
 fn group_timelines_exclude_idle_workers() {
     let output = tempfile::tempdir().unwrap();
     let context = simulator_context(&output);
-    let dir = output.path().join(context.id().to_string());
     let idle = Uuid::from_u128(100);
     quent_time::set_timestamp(0);
     context
@@ -56,10 +127,7 @@ fn group_timelines_exclude_idle_workers() {
         .handle_with_id(Uuid::from_u128(101))
         .declaration("memory", instrumentation::EntityRef::new(idle, ()))
         .unwrap();
-    fixed::emit(&context);
-    drop(context);
-    let events = Viewer::import_events(&dir).unwrap();
-    let analyzer = SimulatorUiAnalyzer::try_new(fixed::ENGINE, events).unwrap();
+    let analyzer = fixed_analyzer(&output, context);
     let app_params = QueryFilter {
         query_id: fixed::QUERY,
     };
