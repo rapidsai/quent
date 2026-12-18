@@ -14,6 +14,8 @@ import {
   removeSelectedOperatorData,
   upsertSelectedOperatorData,
 } from '../dag/selectedOperatorData';
+import { EMPTY_OPERATOR_RULE } from '../dag/operatorRule';
+import { operatorRuleAtom, ruleSelectedNodeIdsAtom } from './operatorRule';
 import { selectedOperatorsDataAtom } from './dagControls';
 import { requestDagDetailAttentionAtom } from './dagDetailAttention';
 
@@ -121,6 +123,8 @@ export const operatorSelectionActionAtom = atom(
       case 'clear':
         nextSelection = createEmptyOperatorSelectionState();
         nextData = new Map();
+        set(operatorRuleAtom, EMPTY_OPERATOR_RULE);
+        set(ruleSelectedNodeIdsAtom, new Set());
         break;
     }
 

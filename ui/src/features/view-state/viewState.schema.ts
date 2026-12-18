@@ -9,6 +9,7 @@ import {
   NODE_LABEL_FIELD,
   AGG_MODES,
 } from '@quent/utils';
+import { STAT_CONDITION_MODE } from '@quent/hooks';
 import { MAX_PAGE_SIZE } from '@/components/entities-table/utils';
 import { OPERATOR_TABLE_INDEX_ORDER } from '@/components/operator-table/types';
 import { MAX_RESOURCE_FILTER_QUERY_LENGTH } from '@/features/resource-filter/resourceFilter';
@@ -23,6 +24,8 @@ export const MAX_RESOURCE_OVERRIDES = 50;
 export const MAX_VISIBLE_STATS = 100;
 export const MAX_TABLE_SORTS = 5;
 export const MAX_NVTX_CATEGORIES = 50;
+export const MAX_RULE_FACET_VALUES = 50;
+export const MAX_RULE_STAT_CONDITIONS = 20;
 
 const MAX_V1_EXPANDED_RESOURCE_IDS = 100;
 const MAX_ID_LENGTH = 128;
@@ -119,6 +122,35 @@ const TimelineSchema = z
   })
   .strip();
 
+const RuleStatConditionSchema = z
+  .object({
+    field: NameSchema,
+    mode: z.enum(STAT_CONDITION_MODE),
+    value: z.number().finite(),
+  })
+  .strip();
+
+const ruleFacetValues = (subject: string) =>
+  z
+    .array(NameSchema)
+    .max(MAX_RULE_FACET_VALUES, limitMessage(subject, MAX_RULE_FACET_VALUES))
+    .transform(uniqueSorted);
+
+/** The active Selection rule: names and numbers only, never operator ids. */
+const OperatorRuleSchema = z
+  .object({
+    search: z
+      .string()
+      .max(MAX_NAME_LENGTH, `Shared-link names cannot exceed ${MAX_NAME_LENGTH} characters.`),
+    typeNames: ruleFacetValues('rule operator types'),
+    plans: ruleFacetValues('rule plans'),
+    workers: ruleFacetValues('rule workers'),
+    statConditions: z
+      .array(RuleStatConditionSchema)
+      .max(MAX_RULE_STAT_CONDITIONS, limitMessage('rule conditions', MAX_RULE_STAT_CONDITIONS)),
+  })
+  .strip();
+
 const SelectionSchema = z
   .object({
     planId: IdSchema.optional(),
@@ -129,6 +161,12 @@ const SelectionSchema = z
     operatorNodeIds: z
       .array(IdSchema)
       .max(MAX_SELECTED_NODE_IDS, limitMessage('selected operators', MAX_SELECTED_NODE_IDS))
+      .transform(uniqueSorted)
+      .optional(),
+    rule: OperatorRuleSchema.optional(),
+    ruleNodeIds: z
+      .array(IdSchema)
+      .max(MAX_SELECTED_NODE_IDS, limitMessage('rule-selected nodes', MAX_SELECTED_NODE_IDS))
       .transform(uniqueSorted)
       .optional(),
     operatorDetailsNodeIds: z
