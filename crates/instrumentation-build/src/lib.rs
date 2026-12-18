@@ -133,8 +133,8 @@ pub struct Options {
 
     /// Maximum live channels per entity type with `channel-per-thread-indexed`, from 1 to 64.
     ///
-    /// Defaults to one. Creating an active context panics when an entity type
-    /// has no free slot. No-op contexts do not reserve slots.
+    /// Defaults to one. Creating an active context returns an error if any
+    /// entity type has no free slot. No-op contexts do not reserve slots.
     pub channel_slots: usize,
 
     /// Generate an `<event>_at` variant of each handle event and transition

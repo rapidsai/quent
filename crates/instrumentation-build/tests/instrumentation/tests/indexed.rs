@@ -24,23 +24,26 @@ fn live_handles_reserve_slots_and_reuse_keeps_streams_isolated() {
         let tx = tx.clone();
         let mut options = RuntimeOptions::default();
         options.worker_threads = NonZeroUsize::new(1);
-        let context = Context::<Demo>::try_new_with_options(
+        Context::<Demo>::try_new_with_options(
             EventCallback::<DemoEvent>::new(move |event| tx.send((id, event.timestamp)).unwrap()),
             options,
         )
-        .unwrap();
-        context.observer::<Server>().handle().booted_at(id).unwrap();
-        context.observer::<Connection>().handle()
+        .map(|context| {
+            context.observer::<Server>().handle().booted_at(id).unwrap();
+            context.observer::<Connection>().handle()
+        })
     };
-    let mut connections: Vec<_> = (0..16).map(open).collect();
+    let mut connections: Vec<_> = (0..16).map(|id| open(id).unwrap()).collect();
     let _noop = Context::<Demo>::try_new(Noop).unwrap();
-    assert!(std::panic::catch_unwind(|| open(16)).is_err());
+    let error = open(16).err().expect("all 16 connection slots are held");
+    assert!(error.to_string().contains("Connection"));
+    assert!(error.to_string().contains("channel_slots = 16"));
 
     for (id, connection) in connections.iter().enumerate() {
         connection.transfer_at(100 + id as u64, 10, None).unwrap();
     }
     drop(connections.pop());
-    open(16).transfer_at(116, 10, None).unwrap();
+    open(16).unwrap().transfer_at(116, 10, None).unwrap();
     drop(connections);
     drop(tx);
     let mut actual: Vec<_> = rx.into_iter().collect();
@@ -63,13 +66,13 @@ fn default_slot_follows_the_last_owner() {
             EventCallback::<single::DemoEvent>::new(|_| {}),
             options,
         )
-        .unwrap()
     };
-    let handle = open().observer::<single::Connection>().handle();
+    // Hold a later entity so the failed context must release earlier slots.
+    let handle = open().unwrap().observer::<single::Server>().handle();
     #[cfg(feature = "channel-per-thread-indexed")]
-    assert!(std::panic::catch_unwind(open).is_err());
+    assert!(open().is_err());
     #[cfg(not(feature = "channel-per-thread-indexed"))]
-    drop(open());
+    drop(open().unwrap());
     drop(handle);
-    drop(open());
+    drop(open().unwrap());
 }

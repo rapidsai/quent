@@ -4,8 +4,8 @@
 >
 > **What is the Quent configuration with the lowest possible latency?**
 >
-> Enable the `channel-per-thread` and `clock-quanta` features on
-> `quent-instrumentation` at your own risk (explained below).
+> Try `channel-per-thread-indexed` and `clock-quanta` on `quent-instrumentation`
+> if the slot limit and clock trade-offs explained below suit your application.
 >
 > **What else can I do to reduce overhead?**
 >
@@ -73,40 +73,75 @@ satisfied with the overhead that Quent adds. In this case, read on.
 
 ## Can I reduce the latency of instrumentation calls?
 
-If many threads create events at the same time, they can slow each other down
-when they write to the default channel. You can enable the `channel-per-thread`
-feature to give each thread its own queue which consists of multiple segments of
-ring buffers. This can significantly reduce the time spent in an instrumentation
-call, especially when many threads are active, since they don't have to contend
-to write to the same channel.
+Choose a channel by setting Cargo features on your `quent-instrumentation`
+dependency. If another dependency enables a channel feature, it also applies
+to your code. You cannot choose a different channel for each `Context`.
 
-It also means that each thread needs memory for its queue, including segments
-kept for reuse after a burst, so if that is not an objection, you can consider
-using this channel.
+### Shared Tokio channel (default)
 
-To use `channel-per-thread`, add it to the feature list of your existing
-`quent-instrumentation` dependency. Cargo features apply to the whole build. If
-any dependency enables this feature, all uses of `quent-instrumentation` use the
-new channel. You cannot choose a different channel for each `Context`.
+Leave both per-thread features disabled to use Tokio.
 
-By default, `channel-per-thread` looks up producers in a thread-local hash map
-and places no fixed limit on the number of contexts. For lower lookup latency,
-enable `channel-per-thread-indexed`. It enables `channel-per-thread` and replaces
-the map with a fixed number of thread-local producer slots per entity type.
-Each active observer reserves a slot and selects its thread-local key once.
-Every thread reserves space for the configured slots, even for entity types
-it never emits. Queue buffers are allocated on first use.
+**Pros**
 
-By default, each entity type has one slot. To support multiple active contexts
-of the same model, set `channel_slots` in `quent_instrumentation_build::Options`
-to a value from 1 to 64. Creating a context panics if any entity type has no
-free slots. A handle or observer that outlives its context keeps that entity's
-slot until the last owner drops. No-op contexts use no slots.
+- Threads share one queue per entity type and context, keeping memory use low.
+- Sending an event wakes an idle receiver without waiting for a polling interval.
+
+**Cons**
+
+- Concurrent writes to the same queue can increase instrumentation latency.
+
+### Per-thread queues (`channel-per-thread`)
+
+Each thread gets a separate queue for each entity type it uses in a context.
+
+**Pros**
+
+- Writers avoid contention with other threads on the same queue.
+- There is no fixed limit on the number of active contexts.
+- Producers do not need to wake the exporter for each event.
+
+**Cons**
+
+- Each call looks up the queue in a thread-local hash map.
+- Queue buffers allocate on first use and can retain memory after a burst.
+- An idle exporter polls every 1 ms, so events may wait for the next poll.
+
+### Indexed per-thread queues (`channel-per-thread-indexed`)
+
+This feature enables `channel-per-thread` and uses a thread-local slot for
+each active observer. Queue allocation and exporter polling work the same way
+as above.
+
+**Pros**
+
+- Writers still have separate queues.
+- Each call accesses its queue directly, avoiding the hash map lookup.
+
+**Cons**
+
+- Every thread reserves space for all configured slots, even for entity types
+  it never uses.
+- Context creation fails if any entity type runs out of slots.
+
+The default of one slot per entity type assumes that each process needs only
+one active context per model. To support multiple active contexts for the
+same model, set `channel_slots` in `quent_instrumentation_build::Options`
+to a value from 1 to 64. A handle or observer that outlives its context keeps
+that entity's slot until the last owner drops. No-op contexts use no slots.
+
+### Clock source
 
 Generated instrumentation calls read the clock unless you supply a timestamp
 or use the no-op exporter. By default, Quent uses Rust's `std::time::Instant`.
-You can enable `clock-quanta` to use Quanta's clock instead, which may make
-timestamp reads faster on your system.
+Enable `clock-quanta` to use Quanta's clock instead.
+
+**Pros**
+
+- Quanta can reduce the cost of reading a timestamp on supported hardware.
+
+**Cons**
+
+- The first timestamp read may block while Quanta calibrates its clock.
 
 ## What happens when I stop instrumentation?
 
@@ -145,7 +180,3 @@ use today has caveats (also see the `quent-time` crate, this is a whole
 rabbithole on its own). You can only make this potentially worse through
 different / faster clock configurations. If you want to be sure, do not use
 `clock-quanta`.
-
-The background exporter checks these queues every 1 ms when it has no events to
-process. This saves the work of waking it for every event, but an event may wait
-for the next check before it is exported.
