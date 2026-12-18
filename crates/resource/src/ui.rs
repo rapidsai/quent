@@ -88,7 +88,9 @@ pub struct ResourceGroup {
 /// A resource group node in a resource tree.
 #[derive(TS, Serialize)]
 pub struct ResourceGroupNode<T> {
+    /// Identifies the entity representing this resource group.
     pub id: T,
+    /// Resources and subgroups directly under this group.
     pub children: Vec<ResourceTree<T>>,
 }
 

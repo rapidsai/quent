@@ -6,6 +6,7 @@ pub mod paginate;
 pub mod quantity;
 pub mod timeline;
 
+/// UI representations of finite-state machines and their resource usage.
 pub mod fsm {
     pub use quent_fsm::ui::{FiniteStateMachine, FsmResourceUsage, FsmTransition};
     pub use quent_resource::ui::FsmTypeSelection;
