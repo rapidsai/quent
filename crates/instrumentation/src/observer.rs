@@ -40,7 +40,7 @@ pub struct ObserverInner<T> {
     tx: Option<TransportSender<T>>,
     /// Suppresses repeated send errors across all handles.
     disable_error_log: AtomicBool,
-    /// Counts events after each export batch finishes, even on failure.
+    /// Counts events forwarded to the exporter, including failed attempts.
     ///
     /// Absent for a no-op observer.
     forwarded: Option<Arc<AtomicU64>>,
@@ -147,6 +147,8 @@ where
     #[cfg(feature = "channel-per-thread")]
     let (events_sender, mut events_receiver) = quent_channel::mpsc::unbounded_channel();
 
+    // Each active observer has one forwarder task, so it can publish its
+    // local count with a store instead of an atomic read-modify-write.
     let forwarded = Arc::new(AtomicU64::new(0));
     let progress = Arc::clone(&forwarded);
     let forwarder_handle = runtime.handle().spawn(async move {
