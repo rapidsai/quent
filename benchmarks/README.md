@@ -108,8 +108,14 @@ The measurement proceeds as follows across all implementations / languages:
    `--batch-pause-us` before the next batch when the pause is nonzero.
 
 Rust benchmarks use a spin barrier so producers can start short batches
-together. If the producer count exceeds the available parallelism or the
-system cannot report it, they use a blocking barrier instead.
+together. They require one available logical CPU per producer and return an
+error if the system cannot report available parallelism.
+
+For each measured batch, the harness checks whether all producers overlap
+for at least half the shortest producer's elapsed time. A zero-length interval
+fails the check. If fewer than 90% of batches pass, the harness warns that
+the results may reflect too little concurrency. Try increasing `--batch-size`
+or reducing `--threads`. The report still includes all measured batches.
 
 The benchmark reports `sum(thread_batch_elapsed_ns) / (threads * num_batches *
 batch_size)` in nanoseconds per call, plus sample standard deviation and
@@ -127,7 +133,7 @@ result is not subtracted from event measurements.
 ### Clock sources
 
 - **Rust:** `std::time::Instant::now()` starts each measured batch and
-  `Instant::elapsed()` ends it. On Linux, `Instant` currently uses
+  a second call ends it. On Linux, `Instant` currently uses
   `clock_gettime(CLOCK_MONOTONIC)`. On macOS, it uses
   `clock_gettime(CLOCK_UPTIME_RAW)`. See the
   [Rust documentation](https://doc.rust-lang.org/std/time/struct.Instant.html).
