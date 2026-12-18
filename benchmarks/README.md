@@ -7,7 +7,7 @@
 From the repository root:
 
 ```sh
-pixi run cargo run --release -p quent-bench -- --frameworks quent --empty-loop --num-batches 1000 --batch-size 20 --num-warmup-batches 10 --batch-pause-us 10
+pixi run cargo run --release -p quent-bench -- --frameworks quent --empty-loop --num-batches 1000 --batch-size 80 --num-warmup-batches 10 --batch-pause-us 10
 ```
 
 `quent-bench` builds implementations when needed and runs each case in a
@@ -21,7 +21,7 @@ overlap. It prints a summary table and writes a JSON report.
 | `--event-shape`        | All shapes below | Event payloads to measure, as a comma-separated list.                                   |
 | `--threads`            | `1,2,4`          | Concurrent caller threads, as comma-separated positive counts.                          |
 | `--num-batches`        | `1000`           | Measured batches per thread.                                                            |
-| `--batch-size`         | `20`             | Calls or empty-loop iterations per thread in each batch.                                |
+| `--batch-size`         | `80`             | Calls or empty-loop iterations per thread in each batch.                                |
 | `--num-warmup-batches` | `10`             | Untimed batches before measurement.                                                     |
 | `--batch-pause-us`     | `10`             | Minimum per-thread busy wait between batches, in microseconds. Set to `0` for no pause. |
 | `--no-preflight-call`  | Off              | Skip one untimed call or empty-loop iteration per thread.                               |
@@ -112,8 +112,8 @@ together. They require one available logical CPU per producer and return an
 error if the system cannot report available parallelism.
 
 For each measured batch, the harness checks whether all producers overlap
-for at least half the shortest producer's elapsed time. A zero-length interval
-fails the check. If fewer than 90% of batches pass, the harness warns that
+for at least 80% of the shortest producer's elapsed time. A zero-length interval
+fails the check. If fewer than 80% of batches pass, the harness warns that
 the results may reflect too little concurrency. Try increasing `--batch-size`
 or reducing `--threads`. The report still includes all measured batches.
 

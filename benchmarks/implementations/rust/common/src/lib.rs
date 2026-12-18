@@ -157,10 +157,10 @@ where
     if threads > 1 {
         let missed = batches_with_low_overlap(&timings);
         let total = config.num_batches.get();
-        if missed > total / 10 {
+        if missed > total / 5 {
             eprintln!(
                 "warning: Reported latency may not reflect contention from {threads} concurrent threads. \
-                 In {missed} of {total} batches, the time shared by all threads was less than half \
+                 In {missed} of {total} batches, the time shared by all threads was less than 80% of \
                  the fastest thread's batch time or too short to measure. \
                  Try increasing --batch-size or reducing --threads."
             );
@@ -190,7 +190,7 @@ fn batches_with_low_overlap(timings: &[Vec<(Instant, Instant)>]) -> usize {
                 earliest_end = earliest_end.min(end);
             }
             let shared = earliest_end.saturating_duration_since(latest_start);
-            shared.is_zero() || shared.as_nanos() * 2 < shortest.as_nanos()
+            shared.is_zero() || shared.as_nanos() * 5 < shortest.as_nanos() * 4
         })
         .count()
 }
@@ -207,15 +207,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn overlap_requires_half_the_shortest_interval_across_all_producers() {
+    fn overlap_requires_80_percent_of_the_shortest_interval_across_all_producers() {
         let t = Instant::now();
         let interval = |a, b| (t + Duration::from_nanos(a), t + Duration::from_nanos(b));
         let missed = |third| {
-            batches_with_low_overlap(&[vec![interval(0, 10)], vec![interval(1, 5)], vec![third]])
+            batches_with_low_overlap(&[vec![interval(0, 10)], vec![interval(1, 6)], vec![third]])
         };
-        assert_eq!(missed(interval(3, 10)), 0);
+        assert_eq!(missed(interval(2, 10)), 0);
+        assert_eq!(missed(interval(3, 10)), 1);
         assert_eq!(missed(interval(4, 10)), 1);
-        assert_eq!(missed(interval(5, 10)), 1);
+        assert_eq!(missed(interval(7, 10)), 1);
         assert_eq!(missed(interval(6, 10)), 1);
         assert_eq!(missed(interval(2, 2)), 1);
         assert_eq!(missed(interval(4, 7)), 1);

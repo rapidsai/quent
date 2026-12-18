@@ -21,7 +21,7 @@ pub struct BatchArgs {
     #[arg(long, default_value = "1000")]
     pub num_batches: NonZeroUsize,
     /// Number of calls or empty-loop iterations per thread in each batch.
-    #[arg(long, default_value = "20")]
+    #[arg(long, default_value = "80")]
     pub batch_size: NonZeroU64,
     /// Number of untimed batches per thread before measurement.
     #[arg(long, default_value_t = 10)]
