@@ -320,6 +320,7 @@ mod tests {
     struct Recording {
         values: Vec<usize>,
         counts_at_shutdown: Vec<usize>,
+        fail_push: Option<std::sync::mpsc::Sender<tokio::sync::oneshot::Sender<()>>>,
         pause_until_shutdown: Option<(std::sync::mpsc::Sender<()>, CancellationToken)>,
     }
 
@@ -340,6 +341,13 @@ mod tests {
     #[async_trait::async_trait]
     impl Exporter<SequenceEvent> for RecordingExporter {
         async fn push(&mut self, event: Event<SequenceEvent>) -> ExporterResult<()> {
+            let fail_push = self.0.lock().unwrap().fail_push.clone();
+            if let Some(started) = fail_push {
+                let (resume, wait) = tokio::sync::oneshot::channel();
+                let _ = started.send(resume);
+                let _ = wait.await;
+                return Err(std::io::Error::other("push failed").into());
+            }
             let pause = self.0.lock().unwrap().pause_until_shutdown.take();
             if let Some((started, shutdown)) = pause {
                 let _ = started.send(());
@@ -456,6 +464,41 @@ mod tests {
                 );
             });
         }
+    }
+
+    #[test]
+    fn forwarded_count_includes_failed_pushes_only_after_the_batch_returns() {
+        let recorded = Arc::new(Mutex::new(Recording::default()));
+        let provider = RecordingProvider(Arc::clone(&recorded));
+        let context = crate::ContextInner::try_new(Uuid::now_v7()).unwrap();
+        let observer = context
+            .block_on(async { context.observer::<SequenceEvent>(&provider).await })
+            .unwrap();
+        let (started, pushes) = std::sync::mpsc::channel();
+        recorded.lock().unwrap().fail_push = Some(started);
+        let next_push = || {
+            pushes
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .unwrap()
+        };
+        let send = |n| observer.send(Event::new_now(Uuid::nil(), SequenceEvent(n)));
+
+        // Hold the first push so the next two events enter the same batch.
+        send(0);
+        let first = next_push();
+        send(1);
+        send(2);
+        first.send(()).unwrap();
+        next_push().send(()).unwrap();
+        let third = next_push();
+        assert_eq!(observer.num_events_forwarded_to_exporter(), 1);
+
+        // Entering another batch proves the previous one has returned.
+        send(3);
+        third.send(()).unwrap();
+        let fourth = next_push();
+        assert_eq!(observer.num_events_forwarded_to_exporter(), 3);
+        fourth.send(()).unwrap();
     }
 
     #[test]

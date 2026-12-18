@@ -42,6 +42,9 @@ impl<E: InstrumentedEntity> Observer<E> {
     /// Returns the number of events forwarded to the exporter for this entity
     /// type in this context.
     ///
+    /// The count updates only after the exporter returns from processing a
+    /// whole batch. It includes all events in that batch, even failed attempts.
+    ///
     /// The count **does not guarantee** that the exporter has finished
     /// exporting the events. No-op observers always return zero.
     pub fn num_events_forwarded_to_exporter(&self) -> u64 {
