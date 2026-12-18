@@ -21,6 +21,7 @@ const absentFields = {
   dataFlow: undefined,
   operatorTable: undefined,
   entities: undefined,
+  summary: undefined,
 } satisfies ViewStateFields;
 
 const v1State = ViewStateV1Schema.parse({
@@ -88,6 +89,18 @@ describe('view-state field readers', () => {
       selection: v3State.selection,
       entities: v3State.entities,
     });
+  });
+
+  it('preserves more than six ordered Summary statistics in saved view state', () => {
+    const summary = {
+      statistics: Array.from({ length: 10 }, (_, index) => ({
+        key: `stat-${index}`,
+        aggregation: index === 0 ? 'max' : 'sum',
+      })),
+    };
+    const data = ViewStateV3Schema.parse({ ...v3State, summary });
+
+    expect(readViewStateField({ version: 'v3', data }, 'summary')).toEqual(summary);
   });
 
   it('lets a new version omit fields by not declaring readers', () => {

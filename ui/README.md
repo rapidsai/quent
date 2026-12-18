@@ -66,6 +66,14 @@ The app will be available at `http://localhost:5173`
 The `pnpm start` script is also available as an alias for the Vite development
 server, which is what the end-to-end test runner uses.
 
+If saves stop appearing in the browser, restart the dev server and reload its
+printed URL. If file watching still misses saves, restart with polling from the
+repository root:
+
+```bash
+CHOKIDAR_USEPOLLING=1 pixi run pnpm --dir ui dev
+```
+
 `pnpm dev` and `pnpm start` launch only the frontend. To run the analyzer API,
 simulator, and MCP endpoint alongside Vite, follow the
 [query-engine development stack](../DEVELOPMENT.md#run-the-query-engine-development-stack)

@@ -7,6 +7,8 @@ import type { QueryBundle } from '@quent/utils';
 import { http, HttpResponse } from 'msw/http';
 import { beforeAll, describe, expect, it, vi } from 'vite-plus/test';
 import { decodeViewState } from '@/features/view-state/viewState.codec';
+import { applicationViewStateRepository } from '@/features/view-state/viewState.repository';
+import { readViewStateField } from '@/features/view-state/viewState.fields';
 import { server } from '@/test/mocks/server';
 import { act, renderWithRouter, screen, userEvent, waitFor, within } from '@/test/test-utils';
 
@@ -151,6 +153,71 @@ beforeAll(async () => {
 });
 
 describe('query statistics navigation', () => {
+  it('restores ordered statistic cards from a copied link and from autosave across tabs', async () => {
+    const scope = { engineId: 'engine-stats', queryId: 'query-stats' };
+    const path = '/profile/engine/engine-stats/query/query-stats';
+    applicationViewStateRepository.remove(scope);
+    server.use(
+      http.get('http://localhost:8000/api/engines', () =>
+        HttpResponse.json({ items: [queryBundle.entities.engine] })
+      ),
+      http.get(`${api}/query/query-stats`, () => HttpResponse.json(queryBundle)),
+      http.get(`${api}/queries`, () => HttpResponse.json({ items: [queryBundle.entities.query] })),
+      http.post(`${api}/entities`, () => HttpResponse.json(result))
+    );
+    const user = userEvent.setup();
+    const current = renderWithRouter({ initialPath: `${path}/summary` });
+    await screen.findByRole('button', { name: 'Copy Link' });
+    await user.click(screen.getByRole('combobox', { name: 'Operator statistic cards' }));
+    await user.click(screen.getByRole('option', { name: 'score' }));
+    await user.click(screen.getByRole('option', { name: 'rows' }));
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('combobox', { name: 'Aggregation for rows' }));
+    await user.keyboard('{Home}{ArrowDown}{ArrowDown}{Enter}');
+
+    const expectCards = () => {
+      const cards = within(screen.getByLabelText('Selected operator statistics'));
+      expect(cards.getAllByRole('term').map(term => term.textContent)).toEqual(['score', 'rows']);
+      expect(cards.getByRole('combobox', { name: 'Aggregation for score' })).toHaveTextContent(
+        'Sum'
+      );
+      expect(cards.getByRole('combobox', { name: 'Aggregation for rows' })).toHaveTextContent(
+        'Max'
+      );
+    };
+    await waitFor(expectCards);
+    await user.click(screen.getByRole('button', { name: 'Copy Link' }));
+    const search = new URL(await navigator.clipboard.readText()).searchParams.get('s')!;
+    const copied = decodeViewState(search);
+    expect(copied.ok && readViewStateField(copied.value, 'summary')).toEqual({
+      statistics: [
+        { key: expect.stringContaining('score'), aggregation: 'sum' },
+        { key: expect.stringContaining('rows'), aggregation: 'max' },
+      ],
+    });
+
+    await user.click(await screen.findByRole('link', { name: 'Task Alpha' }));
+    await screen.findByRole('button', { name: 'Copy ID' });
+    window.dispatchEvent(new Event('pagehide'));
+    current.unmount();
+
+    const refreshed = renderWithRouter({ initialPath: `${path}/entities` });
+    await screen.findByRole('row', { name: /Task Alpha/ });
+    await user.click(screen.getByRole('link', { name: 'Summary' }));
+    await screen.findByLabelText('Selected operator statistics');
+    expectCards();
+    refreshed.unmount();
+
+    applicationViewStateRepository.remove(scope);
+    const linked = renderWithRouter({
+      initialPath: `${path}/summary?s=${encodeURIComponent(search)}`,
+    });
+    await screen.findByLabelText('Selected operator statistics');
+    expectCards();
+    linked.unmount();
+    applicationViewStateRepository.remove(scope);
+  });
+
   it('shows rankings only on Summary and opens the linked entity detail panel', async () => {
     const rankedRequest = vi.fn();
     server.use(

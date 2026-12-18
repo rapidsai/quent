@@ -13,6 +13,7 @@ import {
 import type { Operator } from '@quent/utils';
 import { entitiesTableStateAtom } from '@/atoms/entitiesTable';
 import { expandedIdsAtom, selectedTimelineEntityIdAtom } from '@/atoms/resourceTree';
+import { summaryStatisticCardsAtom } from '@/atoms/summaryStatistics';
 import {
   OPERATOR_TABLE_INDEX_ORDER,
   OPERATOR_TABLE_PERSIST_KEY,
@@ -220,6 +221,9 @@ export function ViewStateBoundary({
     if (intake.fields) {
       hydrateResources(store, intake.fields.resources);
       hydrateSerializableViewState(toHydratableViewState(intake.fields));
+      if (intake.fields.summary) {
+        store.set(summaryStatisticCardsAtom, intake.fields.summary.statistics);
+      }
       if (intake.fields.entities) {
         store.set(
           entitiesTableStateAtom,
@@ -270,6 +274,7 @@ export function ViewStateBoundary({
     const dataFlow = captureDataFlow(sharedView.dataFlow, capturedRange);
     const operatorTable = captureOperatorTable(sharedView.operatorTable);
     const entities = entitiesState && nonEmpty(entitiesState);
+    const statistics = store.get(summaryStatisticCardsAtom);
 
     return {
       ok: true,
@@ -282,6 +287,7 @@ export function ViewStateBoundary({
         ...(dataFlow && { dataFlow }),
         ...(operatorTable && { operatorTable }),
         ...(entities && { entities }),
+        ...(statistics.length && { summary: { statistics } }),
       },
     };
   }, [

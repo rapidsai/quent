@@ -7,6 +7,7 @@ import { Link } from '@tanstack/react-router';
 import { entityListQueryOptions } from '@quent/client';
 import { Button, Popover, PopoverContent, PopoverTrigger, ThinScroll } from '@quent/components';
 import { COLOR_REGISTRY_KEYS, useColorResolver, useSelectedOperatorIds } from '@quent/hooks';
+import { useAtomValue } from 'jotai';
 import { ArrowUpRight, Info } from 'lucide-react';
 import {
   cn,
@@ -15,6 +16,7 @@ import {
   operatorLocationDescription,
   type QueryBundle,
 } from '@quent/utils';
+import { summaryStatisticCardsAtom } from '@/atoms/summaryStatistics';
 import { encodeViewState } from '@/features/view-state/viewState.codec';
 import { rankOperatorStatistics, selectSummaryOperators } from '@/lib/queryStatistics';
 import { EntityStatePreview } from './entities-table/EntityStatePreview';
@@ -189,6 +191,7 @@ function EntityRanking({
   operatorIds: string[];
 }) {
   const hasWindow = Number.isFinite(duration) && duration > 0;
+  const statistics = useAtomValue(summaryStatisticCardsAtom);
   const entities = useQuery(
     entityListQueryOptions(
       {
@@ -208,11 +211,12 @@ function EntityRanking({
         const encoded = encodeViewState({
           route: { ...params, tab: 'entities' },
           ...(operatorIds.length && { selection: { operatorNodeIds: operatorIds } }),
+          ...(statistics.length && { summary: { statistics } }),
           entities: { sortDir: 'Desc', selectedEntityId: item.entity.id },
         });
         return { ...item, search: encoded.ok ? { s: encoded.value } : {} };
       }),
-    [entities.data, entities.isPlaceholderData, operatorIds, params]
+    [entities.data, entities.isPlaceholderData, operatorIds, params, statistics]
   );
 
   return (
@@ -272,9 +276,11 @@ function EntityRanking({
 export function QueryStatisticsRankings({
   bundle,
   params,
+  queryWideRanks,
 }: {
   bundle: QueryBundle;
   params: QueryParams;
+  queryWideRanks: ReturnType<typeof rankOperatorStatistics>;
 }) {
   const { operators, plans, workers } = bundle.entities;
   const [operatorView, setOperatorView] = useState<'shares' | 'leaders'>('shares');
@@ -282,12 +288,15 @@ export function QueryStatisticsRankings({
   const operatorIds = useMemo(() => [...selectedOperatorIds].sort(), [selectedOperatorIds]);
   const resolveOperatorColor = useColorResolver(COLOR_REGISTRY_KEYS.OPERATOR_TYPES);
   const { typeTimes, operatorTimes, leaders } = useMemo(
-    () => rankOperatorStatistics(selectSummaryOperators({ operators, plans }, selectedOperatorIds)),
-    [operators, plans, selectedOperatorIds]
+    () =>
+      selectedOperatorIds.size
+        ? rankOperatorStatistics(selectSummaryOperators({ operators, plans }, selectedOperatorIds))
+        : queryWideRanks,
+    [operators, plans, queryWideRanks, selectedOperatorIds]
   );
 
   return (
-    <div className="grid min-h-0 auto-rows-[auto_minmax(6rem,1fr)] gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3">
+    <div className="grid min-h-0 auto-rows-[auto_minmax(16rem,1fr)] gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3">
       <RankingCard
         title="Active time by operator type"
         description="Sum of recorded spans, which can overlap. Bars compare with the top type. Logical operators are excluded when their physical operators are included."
