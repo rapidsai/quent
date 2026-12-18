@@ -81,12 +81,13 @@ to your code. You cannot choose a different channel for each `Context`.
 
 Leave both per-thread features disabled to use Tokio.
 
-**Pros**
+#### Pros
 
 - Threads share one queue per entity type and context, keeping memory use low.
-- Sending an event wakes an idle receiver without waiting for a polling interval.
+- Sending an event wakes an idle receiver without waiting for a polling
+  interval.
 
-**Cons**
+#### Cons
 
 - Concurrent writes to the same queue can increase instrumentation latency.
 
@@ -94,13 +95,13 @@ Leave both per-thread features disabled to use Tokio.
 
 Each thread gets a separate queue for each entity type it uses in a context.
 
-**Pros**
+#### Pros
 
 - Writers avoid contention with other threads on the same queue.
 - There is no fixed limit on the number of active contexts.
 - Producers do not need to wake the exporter for each event.
 
-**Cons**
+#### Cons
 
 - Each call looks up the queue in a thread-local hash map.
 - Queue buffers allocate on first use and can retain memory after a burst.
@@ -112,12 +113,12 @@ This feature enables `channel-per-thread` and uses a thread-local slot for
 each active observer. Queue allocation and exporter polling work the same way
 as above.
 
-**Pros**
+#### Pros
 
 - Writers still have separate queues.
 - Each call accesses its queue directly, avoiding the hash map lookup.
 
-**Cons**
+#### Cons
 
 - Every thread reserves space for all configured slots, even for entity types
   it never uses.
@@ -135,11 +136,11 @@ Generated instrumentation calls read the clock unless you supply a timestamp
 or use the no-op exporter. By default, Quent uses Rust's `std::time::Instant`.
 Enable `clock-quanta` to use Quanta's clock instead.
 
-**Pros**
+#### Pros
 
 - Quanta can reduce the cost of reading a timestamp on supported hardware.
 
-**Cons**
+#### Cons
 
 - The first timestamp read may block while Quanta calibrates its clock.
 
