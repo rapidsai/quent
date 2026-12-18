@@ -15,8 +15,10 @@ impl BatchBarrier {
     pub(super) fn new(threads: usize, available: usize) -> BenchResult<Self> {
         if threads > available {
             return Err(format!(
-                "requested {threads} producers, exceeding available parallelism ({available}). Reduce --threads to at most {available}."
-            ).into());
+                "requested {threads} producers, exceeding available parallelism ({available}). \
+                 Reduce --threads to at most {available}."
+            )
+            .into());
         }
         Ok(Self {
             threads,
