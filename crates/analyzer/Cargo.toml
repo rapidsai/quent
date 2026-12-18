@@ -12,13 +12,13 @@ io-postcard = ["quent-io/postcard", "serde"]
 serde = ["dep:serde", "quent-events/serde"]
 
 [dependencies]
-quent-build-info = { path = "../build-info" }
-quent-events = { path = "../events", features = ["schema-binary"] }
-quent-fsm = { path = "../fsm", features = ["analysis"] }
-quent-ref-tree = { path = "../ref-tree", features = ["analysis"] }
-quent-resource = { path = "../resource", features = ["analysis"] }
-quent-io = { path = "../io", default-features = false }
-quent-time = { path = "../time" }
+quent-build-info.workspace = true
+quent-events = { workspace = true, features = ["schema-binary"] }
+quent-fsm = { workspace = true, features = ["analysis"] }
+quent-io.workspace = true
+quent-ref-tree = { workspace = true, features = ["analysis"] }
+quent-resource = { workspace = true, features = ["analysis"] }
+quent-time.workspace = true
 rustc-hash.workspace = true
 serde = { workspace = true, optional = true }
 smallvec.workspace = true
@@ -27,6 +27,6 @@ tracing.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-quent-schema = { path = "../schema", default-features = false, features = ["test-utils"] }
-quent-instrumentation = { path = "../instrumentation", features = ["io-ndjson"] }
-tempfile = "3"
+quent-instrumentation = { workspace = true, features = ["io-ndjson"] }
+quent-schema = { workspace = true, default-features = false, features = ["test-utils"] }
+tempfile.workspace = true
