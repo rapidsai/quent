@@ -3,6 +3,7 @@
 
 //! Resource integration for stored entities.
 
+#[doc(hidden)]
 pub mod native;
 
 pub use quent_resource::analysis::{
