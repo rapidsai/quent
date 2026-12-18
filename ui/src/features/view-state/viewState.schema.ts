@@ -103,7 +103,7 @@ const RouteV3Schema = z
   .object({
     engineId: IdSchema,
     queryId: IdSchema,
-    tab: z.enum(['timeline', 'operators', 'entities']),
+    tab: z.enum(['summary', 'timeline', 'operators', 'entities']),
   })
   .strip();
 
@@ -348,6 +348,17 @@ const EntitiesSchema = z
   })
   .strip();
 
+const SummarySchema = z.object({
+  statistics: z
+    .array(
+      z.object({
+        key: z.string().min(1),
+        aggregation: z.enum(AGG_MODES.filter(mode => mode !== 'value')),
+      })
+    )
+    .transform(cards => [...new Map(cards.map(card => [card.key, card])).values()]),
+});
+
 export const ViewStateV2Schema = z
   .object({
     route: RouteSchema,
@@ -372,10 +383,12 @@ export const ViewStateV3Schema = z
     dataFlow: DataFlowSchema.optional(),
     operatorTable: OperatorTableSchema.optional(),
     entities: EntitiesSchema.optional(),
+    summary: SummarySchema.optional(),
   })
   .strip()
   .superRefine((state, context) => {
-    if (state.route.tab !== 'entities' && !state.timeline?.zoomRange) {
+    const requiresTimeline = state.route.tab === 'timeline' || state.route.tab === 'operators';
+    if (requiresTimeline && !state.timeline?.zoomRange) {
       context.addIssue({
         code: 'custom',
         path: ['timeline'],
@@ -395,6 +408,7 @@ export type ViewStateV3 = z.infer<typeof ViewStateV3Schema>;
 export type ViewState = ViewStateV3;
 export type ViewStateTab = ViewStateV3['route']['tab'];
 export type ViewStateEntitiesState = NonNullable<ViewStateV3['entities']>;
+export type SummaryStatisticCard = z.infer<typeof SummarySchema>['statistics'][number];
 
 export const ViewStateSearchSchema = z
   .object({

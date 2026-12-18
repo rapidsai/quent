@@ -84,6 +84,13 @@ Resource filters store the name/label search and the selected resource and FSM
 types. Active fields are combined with AND. `showOthers` restores the complete
 tree and highlights matching rows; otherwise only matching rows are shown.
 
+Summary snapshots restore the selected operators used to filter the rankings.
+The trace timing, inventory, and optional statistic cards remain query-wide.
+Optional cards keep their order and per-card aggregation in copied links and
+automatically saved query views, including snapshots taken from another query
+tab. Entity ranking links include the selected entity and Summary cards in the
+same snapshot.
+
 Entity snapshots preserve the controls that define and order the result set:
 the selected operators, entity and resource filters, minimum usage, time window,
 sort direction, non-default page size, current results page, and selected entity

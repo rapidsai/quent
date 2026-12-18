@@ -81,8 +81,8 @@ async function readState(
 }
 
 function parseTab(tab: string): ViewStateTab {
-  if (tab !== 'timeline' && tab !== 'operators' && tab !== 'entities') {
-    fail('The --tab option must be "timeline", "operators", or "entities".');
+  if (tab !== 'summary' && tab !== 'timeline' && tab !== 'operators' && tab !== 'entities') {
+    fail('The --tab option must be "summary", "timeline", "operators", or "entities".');
   }
   return tab;
 }
