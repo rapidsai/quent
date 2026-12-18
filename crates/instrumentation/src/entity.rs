@@ -39,6 +39,15 @@ impl<E: InstrumentedEntity> Observer<E> {
         Self { inner }
     }
 
+    /// Returns the number of events forwarded to the exporter for this entity
+    /// type in this context.
+    ///
+    /// The count **does not guarantee** that the exporter has finished
+    /// exporting the events. No-op observers always return zero.
+    pub fn num_events_forwarded_to_exporter(&self) -> u64 {
+        self.inner.num_events_forwarded_to_exporter()
+    }
+
     /// Creates a handle for a fresh entity instance.
     pub fn handle(&self) -> E::Handle {
         HandleInner::new(Arc::clone(&self.inner)).into()
