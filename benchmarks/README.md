@@ -120,6 +120,15 @@ fails the check. If fewer than 80% of batches pass, the harness warns that
 the results may reflect too little concurrency. Try increasing `--batch-size`
 or reducing `--threads`. The report still includes all measured batches.
 
+For active exporters, the benchmark prints `Backlog before shutdown` to stderr
+after each case. This estimates how many events were still queued or being
+processed when measurement ended, as a count and percentage of all emitted
+events. Outstanding events can still be exported during shutdown.
+
+A large backlog may indicate that the exporter cannot keep up with the
+producers. If you want to measure instrumentation latency under less exporter
+contention, try increasing `--batch-pause-us`.
+
 The benchmark reports `sum(thread_batch_elapsed_ns) / (threads * num_batches *
 batch_size)` in nanoseconds per call, plus sample standard deviation and
 nearest-rank p50/p95/p99 of batch averages.
