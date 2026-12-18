@@ -5,6 +5,7 @@ import { useLayoutEffect } from 'react';
 import { gzipSync, strToU8 } from 'fflate';
 import { Provider as JotaiProvider, createStore, useAtomValue, useSetAtom } from 'jotai';
 import {
+  LONG_ENTITY_DENSITY_DEFAULT,
   useDebouncedZoomRange,
   useHydrateTimelineAtoms,
   useOperatorSelection,
@@ -16,7 +17,7 @@ import {
 import { longEntityDensityAtom } from '@quent/hooks/testing';
 import { NVTX_SECTION_ID, toast, Toaster } from '@quent/components';
 import type { Operator } from '@quent/utils';
-import { render, screen, waitFor, userEvent } from '@/test/test-utils';
+import { render, renderHook, screen, waitFor, userEvent } from '@/test/test-utils';
 import { entitiesTableStateAtom, type EntitiesTableState } from '@/atoms/entitiesTable';
 import {
   expandedIdsAtom,
@@ -33,6 +34,7 @@ import {
   type ResourceFilter,
 } from '@/features/resource-filter/resourceFilter';
 import {
+  DEFAULT_OPERATOR_TABLE_ENABLED,
   OPERATOR_TABLE_INDEX_ORDER,
   OPERATOR_TABLE_PERSIST_KEY,
 } from '@/components/operator-table/types';
@@ -118,6 +120,7 @@ function SerializableStateProbe() {
   const { read } = useSerializableViewState({
     operatorTablePersistKey: OPERATOR_TABLE_PERSIST_KEY,
     operatorTableGroupKeys: OPERATOR_TABLE_INDEX_ORDER,
+    operatorTableDefaultGroups: DEFAULT_OPERATOR_TABLE_ENABLED,
     operators: [],
   });
   const expandedIds = useAtomValue(expandedIdsAtom);
@@ -128,7 +131,7 @@ function SerializableStateProbe() {
   return (
     <output data-testid="serializable-state">
       {JSON.stringify({
-        view: read(),
+        view: read(null),
         resources: {
           expandedIds: [...expandedIds].sort(),
           selectedTypes: [...selectedTypes],
@@ -180,6 +183,7 @@ function SeedSelectedOperators({ ids }: { ids: string[] }) {
   const { hydrate } = useSerializableViewState({
     operatorTablePersistKey: OPERATOR_TABLE_PERSIST_KEY,
     operatorTableGroupKeys: OPERATOR_TABLE_INDEX_ORDER,
+    operatorTableDefaultGroups: DEFAULT_OPERATOR_TABLE_ENABLED,
     operators: [],
   });
 
@@ -216,6 +220,7 @@ function SeedEmptyDataFlowDimensions() {
   const { hydrate } = useSerializableViewState({
     operatorTablePersistKey: OPERATOR_TABLE_PERSIST_KEY,
     operatorTableGroupKeys: OPERATOR_TABLE_INDEX_ORDER,
+    operatorTableDefaultGroups: DEFAULT_OPERATOR_TABLE_ENABLED,
     operators: [],
   });
 
@@ -1146,6 +1151,52 @@ describe('ViewStateBoundary pinned rows', () => {
 });
 
 describe('ViewStateBoundary restored state', () => {
+  it.each([
+    { playheadS: 10, enabledGroups: ['partition', 'item_type', 'item'] as const },
+    { playheadS: 0, enabledGroups: [] as const },
+  ])('recaptures the restored state with playhead $playheadS', ({ playheadS, enabledGroups }) => {
+    const encoded = encodeViewState({
+      route: { engineId: 'e', queryId: 'q', tab: 'timeline' },
+      timeline: { zoomRange: { start: 10, end: 20 } },
+      dag: { nodeColorPalette: 'blue' },
+      dataFlow: { enabled: true, playheadS },
+      operatorTable: { enabledGroups: [...enabledGroups], visibleStats: [], sort: [] },
+    });
+    if (!encoded.ok) {
+      throw new Error('fixture failed to encode');
+    }
+    const store = createStore();
+    store.set(longEntityDensityAtom, 5);
+    const { result } = renderHook(useViewState, {
+      wrapper: ({ children }) => (
+        <JotaiProvider store={store}>
+          <ViewStateBoundary {...BOUNDARY_PROPS} encodedState={encoded.value}>
+            {children}
+          </ViewStateBoundary>
+        </JotaiProvider>
+      ),
+    });
+
+    expect(store.get(longEntityDensityAtom)).toBe(LONG_ENTITY_DENSITY_DEFAULT);
+    const captured = result.current?.captureEncodedState();
+    expect(captured?.ok && decodeViewState(captured.value)).toEqual({
+      ok: true,
+      value: {
+        version: 'v3',
+        data: {
+          route: { engineId: 'e', queryId: 'q', tab: 'timeline' },
+          timeline: { zoomRange: { start: 10, end: 20 } },
+          ...(playheadS === 0 && { dataFlow: { playheadS: 0 } }),
+          operatorTable: {
+            ...(enabledGroups.length === 0 && { enabledGroups: [] }),
+            visibleStats: [],
+            sort: [],
+          },
+        },
+      },
+    });
+  });
+
   function encodeState(): string {
     const encoded = encodeViewState({
       route: { engineId: 'e', queryId: 'q', tab: 'timeline' },

@@ -156,14 +156,6 @@ export type {
 export { useDeferredReady } from './dag/useDeferredReady';
 
 export { useSerializableViewState } from './viewState/useSerializableViewState';
-export type {
-  HydratableViewState,
-  SerializableDagControls,
-  SerializableDataFlowState,
-  SerializableOperatorTableState,
-  SerializableTimelineState,
-  SerializableViewState,
-} from './viewState/useSerializableViewState';
 
 // Pivot-table hooks
 export { useColumnDragDrop } from './pivot-table/useColumnDragDrop';
