@@ -101,6 +101,7 @@ struct CacheParamsKey<'a, AppParams> {
 /// Chunks share a bin width and start on bin boundaries relative to the query.
 struct ChunkGeometry {
     view: SpanNanoSec,
+    model_duration: TimeNanoSec,
     zoom_level: u64,
     bin_duration: TimeNanoSec,
     total_bins: u64,
@@ -126,6 +127,7 @@ impl ChunkGeometry {
 
         Some(Self {
             view,
+            model_duration,
             zoom_level,
             bin_duration,
             total_bins: model_duration.div_ceil(bin_duration),
@@ -133,6 +135,17 @@ impl ChunkGeometry {
             last_chunk: (view.end().min(model_duration) - 1) / chunk_duration,
             num_bins: num_bins as u16,
         })
+    }
+
+    fn cache_key(&self, engine_id: Uuid, params_hash: u64, chunk_idx: u64) -> ChunkCacheKey {
+        ChunkCacheKey {
+            engine_id,
+            params_hash,
+            model_duration: self.model_duration,
+            zoom_level: self.zoom_level,
+            chunk_idx,
+            num_bins: self.num_bins,
+        }
     }
 
     fn config(&self, chunk_idx: u64) -> TimelineConfig {
@@ -170,6 +183,8 @@ struct CacheRequestContext<'a> {
 struct ChunkCacheKey {
     engine_id: Uuid,
     params_hash: u64,
+    // A longer recording can change the bin width at the same zoom level.
+    model_duration: TimeNanoSec,
     zoom_level: u64,
     chunk_idx: u64,
     num_bins: u16,
@@ -265,13 +280,9 @@ impl TimelineCache {
 
         for chunk_idx in ctx.geometry.first_chunk..=ctx.geometry.last_chunk {
             for (key, &params_hash) in ctx.entry_hashes {
-                let cache_key = ChunkCacheKey {
-                    engine_id: ctx.engine_id,
-                    params_hash,
-                    zoom_level: ctx.geometry.zoom_level,
-                    chunk_idx,
-                    num_bins: ctx.geometry.num_bins,
-                };
+                let cache_key = ctx
+                    .geometry
+                    .cache_key(ctx.engine_id, params_hash, chunk_idx);
 
                 if let Some(cached) = self.chunks.get(&cache_key).await {
                     hit_count += 1;
@@ -388,13 +399,11 @@ impl TimelineCache {
                 match entry_resp {
                     BulkTimelinesResponseEntry::Ok { config, data, .. } => {
                         let single = SingleTimelineResponse { config, data };
-                        let cache_key = ChunkCacheKey {
-                            engine_id: ctx.engine_id,
-                            params_hash: ctx.entry_hashes[&key],
-                            zoom_level: ctx.geometry.zoom_level,
+                        let cache_key = ctx.geometry.cache_key(
+                            ctx.engine_id,
+                            ctx.entry_hashes[&key],
                             chunk_idx,
-                            num_bins: ctx.geometry.num_bins,
-                        };
+                        );
                         self.chunks.insert(cache_key, single.clone()).await;
                         entry_chunks.entry(key.clone()).or_default().push(single);
                     }
@@ -437,13 +446,7 @@ impl TimelineCache {
 
         let mut chunk_responses: Vec<SingleTimelineResponse> = Vec::new();
         for chunk_idx in geometry.first_chunk..=geometry.last_chunk {
-            let cache_key = ChunkCacheKey {
-                engine_id,
-                params_hash,
-                zoom_level: geometry.zoom_level,
-                chunk_idx,
-                num_bins: geometry.num_bins,
-            };
+            let cache_key = geometry.cache_key(engine_id, params_hash, chunk_idx);
 
             if let Some(cached) = self.chunks.get(&cache_key).await {
                 trace!("timeline chunk cache hit: {cache_key:?}");
@@ -1143,6 +1146,51 @@ mod tests {
         assert_eq!(100 / zoom_level, 1);
         assert_eq!(determine_zoom_level(1, u64::MAX), u64::MAX);
         assert_eq!(u64::MAX / determine_zoom_level(1, u64::MAX), 1);
+    }
+
+    /// Reloading a longer recording must give the same bins as a fresh cache.
+    #[test]
+    fn longer_recording_changes_chunk_boundaries() {
+        async fn fetch(cache: &TimelineCache, seconds: f64) -> (Vec<f64>, Vec<f64>) {
+            let analyzer = Arc::new(TestAnalyzer::new());
+            let engine_id = analyzer.engine_id;
+            let duration = to_nanosecs(seconds);
+            let single = cache
+                .cached_single_timeline(
+                    Arc::clone(&analyzer),
+                    engine_id,
+                    duration,
+                    single_request(0.0, 1.0),
+                )
+                .await
+                .unwrap();
+            let ResourceTimeline::Binned(data) = single.data else {
+                panic!("expected binned timeline");
+            };
+            let bulk = cache
+                .cached_bulk_timeline(
+                    analyzer,
+                    engine_id,
+                    duration,
+                    request(vec![("a", 0.0, 1.0, None)]),
+                )
+                .await
+                .unwrap();
+            (
+                data.capacities_values["capacity"].clone(),
+                values(&bulk, "a"),
+            )
+        }
+
+        block_on(async {
+            // Both durations select the same zoom level but produce different bin widths.
+            let cache = TimelineCache::new();
+            let original = fetch(&cache, 7.0).await;
+            let reloaded = fetch(&cache, 7.07).await;
+            let fresh = fetch(&TimelineCache::new(), 7.07).await;
+            assert_ne!(original, fresh);
+            assert_eq!(reloaded, fresh);
+        });
     }
 
     /// Four bins cannot divide a 10 ns chunk evenly. Each bin must appear only once.
