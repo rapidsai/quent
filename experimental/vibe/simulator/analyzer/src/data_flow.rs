@@ -102,49 +102,47 @@ pub(super) fn build(
             let usages = claims(state.opening_transition());
             let span = state.span();
             let state = state.name();
-            let memory_usage = usages
-                .iter()
-                .find(|u| memory_names.contains_key(&u.resource_id));
-            let dimension =
-                memory_usage.map_or(none_key.as_str(), |u| &memory_names[&u.resource_id]);
-            if want_tasks {
+            let mut push = |measure, dimension, weight| {
                 present_dimensions.insert(dimension);
                 for &series in series_ids {
                     builder.push(
                         CategoricalKey {
                             series,
-                            measure: MEASURE_TASKS,
+                            measure,
                             state,
                             dimension,
                         },
                         span,
-                        1.0,
+                        weight,
                     );
                 }
+            };
+
+            let mut memory_claims = usages
+                .iter()
+                .filter_map(|usage| {
+                    let name = memory_names.get(&usage.resource_id)?;
+                    Some((name.as_str(), usage))
+                })
+                .peekable();
+
+            // A task using both host and GPU memory still counts as one task.
+            if want_tasks {
+                let location = memory_claims
+                    .peek()
+                    .map_or(none_key.as_str(), |&(name, _)| name);
+                push(MEASURE_TASKS, location, 1.0);
             }
             if want_bytes {
-                let bytes: u64 = memory_usage
-                    .map(|u| {
-                        u.capacities
-                            .iter()
-                            .filter(|capacity| capacity.capacity == "bytes")
-                            .map(|c| c.value)
-                            .sum()
-                    })
-                    .unwrap_or(0);
-                if bytes > 0 {
-                    present_dimensions.insert(dimension);
-                    for &series in series_ids {
-                        builder.push(
-                            CategoricalKey {
-                                series,
-                                measure: MEASURE_BYTES,
-                                state,
-                                dimension,
-                            },
-                            span,
-                            bytes as f64,
-                        );
+                for (location, usage) in memory_claims {
+                    let bytes: u64 = usage
+                        .capacities
+                        .iter()
+                        .filter(|capacity| capacity.capacity == "bytes")
+                        .map(|capacity| capacity.value)
+                        .sum();
+                    if bytes > 0 {
+                        push(MEASURE_BYTES, location, bytes as f64);
                     }
                 }
             }

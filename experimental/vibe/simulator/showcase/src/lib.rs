@@ -961,6 +961,7 @@ mod tests {
             SortDir, TimeWindow,
         },
         paginate::PageParams,
+        timeline::{categorical::CategoricalTimelineRequest, request::TimelineConfig},
     };
 
     use super::*;
@@ -1019,6 +1020,31 @@ mod tests {
         );
         assert_ne!(first_scan.bytes, first_burst.bytes);
         assert!(final_output.end < 18_300_000_000);
+    }
+
+    /// A task using host and GPU memory contributes bytes to both locations but counts once.
+    #[test]
+    fn data_flow_counts_each_memory_claim() {
+        // Only the first JoinLocal task on worker 0 is computing in this window.
+        let timeline = analyzer()
+            .data_flow_timeline(CategoricalTimelineRequest {
+                app_params: QueryFilter { query_id: QUERY_ID },
+                measures: Vec::new(),
+                config: TimelineConfig {
+                    start: 6.25,
+                    end: 6.32,
+                    num_bins: 1,
+                },
+            })
+            .unwrap();
+        let values = &timeline.operators[&physical_operator_id(0, 5)].values;
+        let bytes = task_profile(0, 5, 0).bytes;
+        let resident = &values["bytes"]["computing"];
+        assert_eq!(resident["Host memory"], [(bytes / 8) as f64]);
+        assert_eq!(resident["GPU 0 memory"], [bytes as f64]);
+        let tasks = &values["tasks"]["computing"];
+        assert_eq!(tasks.len(), 1);
+        assert_eq!(tasks["Host memory"], [1.0]);
     }
 
     #[test]
