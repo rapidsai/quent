@@ -1,9 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { queryBundleQueryOptions } from '@quent/client';
 import { init } from '@quent/schema';
 import type { QueryBundle } from '@quent/utils';
 import { http, HttpResponse } from 'msw/http';
@@ -11,7 +9,6 @@ import { beforeAll, describe, expect, it, vi } from 'vite-plus/test';
 import { decodeViewState, encodeViewState } from '@/features/view-state/viewState.codec';
 import { applicationViewStateRepository } from '@/features/view-state/viewState.repository';
 import { readViewStateField } from '@/features/view-state/viewState.fields';
-import { queryClient } from '@/lib/queryClient';
 import { server } from '@/test/mocks/server';
 import { act, renderWithRouter, screen, userEvent, waitFor, within } from '@/test/test-utils';
 
@@ -200,7 +197,16 @@ describe('query statistics navigation', () => {
       ],
     });
 
-    await user.click(await screen.findByRole('link', { name: 'Task Alpha' }));
+    const entityLink = await screen.findByRole('link', { name: 'Task Alpha' });
+    const entitySearch = new URL(entityLink.getAttribute('href')!, location.href).searchParams;
+    const entityState = decodeViewState(entitySearch.get('s')!);
+    expect(entityState.ok && readViewStateField(entityState.value, 'summary')).toEqual(
+      savedSummary
+    );
+    expect(
+      entityState.ok && readViewStateField(entityState.value, 'entities')?.selectedEntityId
+    ).toBe(result.items[0].entity.id);
+    await user.click(entityLink);
     await screen.findByRole('button', { name: 'Copy ID' });
     window.dispatchEvent(new Event('pagehide'));
     current.unmount();
@@ -236,62 +242,6 @@ describe('query statistics navigation', () => {
     );
     expect(recopied.ok && readViewStateField(recopied.value, 'summary')).toEqual(savedSummary);
     linked.unmount();
-    await applicationViewStateRepository.remove(scope);
-  });
-
-  it('opens the entity panel without losing in-app cards when they exceed the link limit', async () => {
-    const scope = { engineId: 'engine-stats', queryId: 'query-stats' };
-    await applicationViewStateRepository.remove(scope);
-    const bundleQuery = queryBundleQueryOptions(scope);
-    queryClient.removeQueries(bundleQuery);
-    const key = createHash('shake256', { outputLength: 36_000 }).update('stat').digest('hex');
-    const scan = queryBundle.entities.operators.scan;
-    const bundle = {
-      ...queryBundle,
-      entities: {
-        ...queryBundle.entities,
-        operators: {
-          ...queryBundle.entities.operators,
-          scan: {
-            ...scan,
-            statistics: {
-              custom_statistics: [{ value: { key, value: 1 }, quantity: null }],
-            },
-          },
-        },
-      },
-    };
-    server.use(
-      http.get('http://localhost:8000/api/engines', () =>
-        HttpResponse.json({ items: [bundle.entities.engine] })
-      ),
-      http.get(`${api}/query/query-stats`, () => HttpResponse.json(bundle)),
-      http.get(`${api}/queries`, () => HttpResponse.json({ items: [bundle.entities.query] })),
-      http.post(`${api}/entities`, () => HttpResponse.json(result))
-    );
-    const user = userEvent.setup();
-    const current = renderWithRouter({
-      initialPath: '/profile/engine/engine-stats/query/query-stats/summary',
-    });
-    await screen.findByRole('button', { name: 'Copy Link' });
-    await user.click(await screen.findByRole('combobox', { name: 'Operator statistic cards' }));
-    await user.click(screen.getByRole('button', { name: 'All' }));
-    await user.keyboard('{Escape}');
-    const entityLink = await screen.findByRole('link', { name: 'Task Alpha' });
-    const search = new URL(entityLink.getAttribute('href')!, location.href).searchParams.get('s')!;
-    const decoded = decodeViewState(search);
-    expect(decoded.ok && readViewStateField(decoded.value, 'summary')).toBeUndefined();
-    expect(decoded.ok && readViewStateField(decoded.value, 'entities')?.selectedEntityId).toBe(
-      result.items[0].entity.id
-    );
-    await user.click(entityLink);
-    await screen.findByRole('button', { name: 'Copy ID' });
-    await user.click(screen.getByRole('link', { name: 'Summary' }));
-    expect(
-      within(await screen.findByLabelText('Selected operator statistics')).getAllByRole('term')
-    ).toHaveLength(5);
-    current.unmount();
-    queryClient.removeQueries(bundleQuery);
     await applicationViewStateRepository.remove(scope);
   });
 

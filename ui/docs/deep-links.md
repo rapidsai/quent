@@ -88,8 +88,8 @@ Summary snapshots restore the selected operators used to filter the rankings.
 The trace timing, inventory, and optional statistic cards remain query-wide.
 Optional cards keep their order and per-card aggregation in copied links and
 automatically saved query views, including snapshots taken from another query
-tab. Entity ranking links prioritize opening the entity detail when the full
-dashboard state is too large to include.
+tab. Entity ranking links include the selected entity and Summary cards in the
+same snapshot.
 
 Entity snapshots preserve the controls that define and order the result set:
 the selected operators, entity and resource filters, minimum usage, time window,

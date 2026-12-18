@@ -18,7 +18,6 @@ import {
 } from '@quent/utils';
 import { summaryStatisticCardsAtom } from '@/atoms/summaryStatistics';
 import { encodeViewState } from '@/features/view-state/viewState.codec';
-import { MAX_STORED_STATE_LENGTH } from '@/features/view-state/viewState.schema';
 import {
   type getQueryWideRanks,
   rankOperatorStatistics,
@@ -26,13 +25,6 @@ import {
 } from '@/lib/queryStatistics';
 import { EntityStatePreview } from './entities-table/EntityStatePreview';
 import { OperatorShareDonut } from './OperatorShareDonut';
-
-declare module '@tanstack/react-router' {
-  interface HistoryState {
-    // Keep extra cards in-app when they cannot fit in the shareable entity URL.
-    entitySummaryState?: string;
-  }
-}
 
 const ENTITIES_ROUTE = '/profile/engine/$engineId/query/$queryId/entities';
 const TOP_ENTITIES = 5;
@@ -221,30 +213,14 @@ function EntityRanking({
   );
   const rows = useMemo(() => {
     const available = statistics.filter(({ key }) => statisticKeys.has(key));
-    const selection = operatorIds.length ? { operatorNodeIds: operatorIds } : undefined;
     return (entities.isPlaceholderData ? [] : (entities.data?.items ?? [])).map(item => {
-      const target = {
-        route: { ...params, tab: 'entities' as const },
-        entities: { sortDir: 'Desc', selectedEntityId: item.entity.id },
-      } satisfies Parameters<typeof encodeViewState>[0];
-      const withSelection = { ...target, selection };
-      let encoded = encodeViewState({
-        ...withSelection,
+      const encoded = encodeViewState({
+        route: { ...params, tab: 'entities' },
+        ...(operatorIds.length && { selection: { operatorNodeIds: operatorIds } }),
         ...(available.length && { summary: { statistics: available } }),
+        entities: { sortDir: 'Desc', selectedEntityId: item.entity.id },
       });
-      let entitySummaryState: string | undefined;
-      if (!encoded.ok && available.length > 0) {
-        const storedSummary = encodeViewState(
-          { route: target.route, summary: { statistics: available } },
-          { maxEncodedLength: MAX_STORED_STATE_LENGTH }
-        );
-        entitySummaryState = storedSummary.ok ? storedSummary.value : undefined;
-        encoded = encodeViewState(withSelection);
-      }
-      if (!encoded.ok && selection) {
-        encoded = encodeViewState(target);
-      }
-      return { ...item, search: encoded.ok ? { s: encoded.value } : {}, entitySummaryState };
+      return { ...item, search: encoded.ok ? { s: encoded.value } : {} };
     });
   }, [entities.data, entities.isPlaceholderData, operatorIds, params, statistics, statisticKeys]);
 
@@ -255,7 +231,7 @@ function EntityRanking({
     >
       {rows.length > 0 ? (
         <ol className="divide-y text-xs">
-          {rows.map(({ entity, usage_duration_s, search, entitySummaryState }, index) => (
+          {rows.map(({ entity, usage_duration_s, search }, index) => (
             <RankingItem
               key={entity.id}
               rank={index + 1}
@@ -265,7 +241,6 @@ function EntityRanking({
                     to={ENTITIES_ROUTE}
                     params={params}
                     search={search}
-                    state={{ entitySummaryState }}
                     className="focus-ring inline-flex min-w-0 items-baseline gap-1 rounded-sm underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-current"
                   >
                     <span>{entity.instance_name || entity.id}</span>

@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { createFileRoute, Outlet, useLocation, useMatch } from '@tanstack/react-router';
+import { createFileRoute, Outlet, useMatch } from '@tanstack/react-router';
 import { Provider } from 'jotai';
 import { useMemo, useState } from 'react';
 import { QueryPlan } from '@/components/QueryPlan';
@@ -49,9 +49,6 @@ const PROFILE_PANEL_IDS = ['query-plan', 'query-tabs'];
 
 function ProfileLayout() {
   const { engineId } = Route.useParams();
-  const entitySummaryState = useLocation({
-    select: location => location.state.entitySummaryState,
-  });
   const { theme } = useTheme();
   const paletteTheme: PaletteTheme = theme === THEME_DARK ? 'dark' : 'light';
 
@@ -146,7 +143,6 @@ function ProfileLayout() {
       defaultRootResourceType={defaultRootResourceType(queryBundle)}
       operators={operators}
       summaryEntities={queryBundle?.entities}
-      entitySummaryState={activeTab === 'entities' ? entitySummaryState : undefined}
       encodedState={resolvedState}
       maxEncodedLength={
         stateResolution.status === 'ready' ? stateResolution.maxEncodedLength : undefined

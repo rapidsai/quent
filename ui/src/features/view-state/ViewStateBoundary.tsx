@@ -37,15 +37,10 @@ import {
   nonEmpty,
 } from './viewState.capture';
 import { captureResources } from './viewState.capture.resources';
-import { readViewStateField, readViewStateFields, type ViewStateFields } from './viewState.fields';
+import { readViewStateFields, type ViewStateFields } from './viewState.fields';
 import { hydrateEntitiesState, hydrateResources, toHydratableViewState } from './viewState.hydrate';
 import { normalizeZoomRange, resolveCapturedZoomRange } from './viewState.normalize';
-import {
-  MAX_STORED_STATE_LENGTH,
-  type SummaryStatisticCard,
-  type ViewStateV3,
-  type ViewStateTab,
-} from './viewState.schema';
+import type { SummaryStatisticCard, ViewStateV3, ViewStateTab } from './viewState.schema';
 
 interface ViewStateBoundaryProps {
   children: ReactNode;
@@ -57,7 +52,6 @@ interface ViewStateBoundaryProps {
   defaultRootResourceType?: string | null;
   operators: readonly Operator[];
   summaryEntities?: SummaryEntities;
-  entitySummaryState?: string;
   encodedState?: string;
   /** Size limit of the source `encodedState` came from. Defaults to the shared-link limit. */
   maxEncodedLength?: number;
@@ -109,7 +103,6 @@ export function ViewStateBoundary({
   defaultRootResourceType = null,
   operators,
   summaryEntities,
-  entitySummaryState,
   encodedState,
   maxEncodedLength,
   isQueryReady,
@@ -239,16 +232,9 @@ export function ViewStateBoundary({
     if (intake.fields) {
       hydrateResources(store, intake.fields.resources);
       hydrateSerializableViewState(toHydratableViewState(intake.fields));
-      const localState =
-        !intake.fields.summary && entitySummaryState
-          ? decodeViewState(entitySummaryState, { maxEncodedLength: MAX_STORED_STATE_LENGTH })
-          : undefined;
-      const summary =
-        intake.fields.summary ??
-        (localState?.ok ? readViewStateField(localState.value, 'summary') : undefined);
       store.set(
         summaryStatisticCardsAtom,
-        availableSummaryCards(summary?.statistics ?? [], summaryEntities)
+        availableSummaryCards(intake.fields.summary?.statistics ?? [], summaryEntities)
       );
       if (intake.fields.entities) {
         store.set(
@@ -265,7 +251,6 @@ export function ViewStateBoundary({
     intake.initialZoomRange,
     intake.isResolved,
     intake.fields,
-    entitySummaryState,
     hydrateSerializableViewState,
     setDebouncedZoomRange,
     setZoomRange,
