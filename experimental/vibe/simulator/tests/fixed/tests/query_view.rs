@@ -26,7 +26,7 @@ use quent_ui::timeline::{
         ResourceGroupTimelineRequest, ResourceTimelineRequest, SingleTimelineRequest,
         TimelineConfig, TimelineRequest,
     },
-    response::ResourceTimeline,
+    response::{BulkTimelinesResponseEntry, ResourceTimeline},
 };
 use uuid::Uuid;
 
@@ -245,15 +245,7 @@ fn single_timeline_filters_memory_usage() {
     assert!(later.capacities_values.is_empty());
 
     let invalid = scan_memory_request(1.0, Some("Unknown".into()));
-    assert!(analyzer.single_resource_timeline(invalid.clone()).is_err());
-    assert!(
-        analyzer
-            .bulk_resource_timeline(BulkTimelineRequest {
-                app_params: invalid.app_params,
-                entries: [("memory".into(), invalid.entry)].into(),
-            })
-            .is_err()
-    );
+    assert!(analyzer.single_resource_timeline(invalid).is_err());
 }
 
 /// Adding an earlier window to a batch cannot introduce series in a later window.
@@ -282,7 +274,7 @@ fn bulk_timelines_respect_each_entry_window() {
     }
 }
 
-/// Each chunk includes only tasks that overlap its own window, as in regular bulk requests.
+/// Each chunk matches the corresponding bulk window, including errors for invalid filters.
 #[test]
 fn chunked_timelines_match_bulk_windows() {
     let output = tempfile::tempdir().unwrap();
@@ -293,6 +285,10 @@ fn chunked_timelines_match_bulk_windows() {
         (
             "by_state".into(),
             scan_memory_request(0.0, Some("Task".into())).entry,
+        ),
+        (
+            "invalid".into(),
+            scan_memory_request(0.0, Some("Unknown".into())).entry,
         ),
     ];
     // The scan tasks run from 1 to 2 seconds. Only the second chunk overlaps them.
@@ -308,6 +304,16 @@ fn chunked_timelines_match_bulk_windows() {
             configs: configs.to_vec(),
         })
         .unwrap();
+    assert_eq!(chunks.entries["invalid"].len(), configs.len());
+    let BulkTimelinesResponseEntry::Ok {
+        data: ResourceTimeline::Binned(total),
+        ..
+    } = &chunks.entries["total"][1]
+    else {
+        panic!("expected total usage in the second chunk");
+    };
+    assert_eq!(total.capacities_values["bytes"], [512.0, 512.0]);
+
     for (i, config) in configs.into_iter().enumerate() {
         let bulk = analyzer
             .bulk_resource_timeline(BulkTimelineRequest {
@@ -318,10 +324,14 @@ fn chunked_timelines_match_bulk_windows() {
                     .into(),
             })
             .unwrap();
-        for (key, expected) in bulk.entries {
+        assert!(matches!(
+            &bulk.entries["invalid"],
+            BulkTimelinesResponseEntry::Error { message } if message.contains("Unknown")
+        ));
+        for (key, _) in &entries {
             assert_eq!(
-                serde_json::to_value(&chunks.entries[&key][i]).unwrap(),
-                serde_json::to_value(expected).unwrap(),
+                serde_json::to_value(&chunks.entries[key][i]).unwrap(),
+                serde_json::to_value(&bulk.entries[key]).unwrap(),
             );
         }
     }

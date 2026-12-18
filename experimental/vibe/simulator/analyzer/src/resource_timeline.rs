@@ -58,7 +58,7 @@ pub(super) fn single(
             Ok(SingleTimelineResponse { config, data })
         }
         Some(BulkTimelinesResponseEntry::Error { message }) => {
-            Err(AnalyzerError::Validation(message))
+            Err(SimulatorError::InvalidArgument(message).into())
         }
         None => Err(SimulatorError::BrokenImpl("missing timeline response").into()),
     }
@@ -86,14 +86,19 @@ pub(super) fn bulk(
     let epoch = model.query_epoch(query_id)?;
     let visible = visible_resources(model, query_id, &request.entries)?;
 
+    let mut entries = StdHashMap::with_capacity(request.entries.len());
     let mut plain_entries = Vec::new();
     let mut per_state_entries = Vec::new();
     let mut window: Option<SpanNanoSec> = None;
 
     for (entry_id, entry) in request.entries {
         let entry_config = entry.config().try_into_binned_span(epoch)?;
-        window = Some(window.map_or(entry_config.span, |span| span.extend(&entry_config.span)));
         let prep = try_prepare_bulk_entry(model, entry, &visible)?;
+        if let Some(message) = prep.entity_filter_error() {
+            entries.insert(entry_id, BulkTimelinesResponseEntry::Error { message });
+            continue;
+        }
+        window = Some(window.map_or(entry_config.span, |span| span.extend(&entry_config.span)));
         if prep.entity_filter.entity_type_name.is_some() {
             let builder = prep.per_state_builder(entry_config)?;
             per_state_entries.push(prep.with_builders(
@@ -114,7 +119,6 @@ pub(super) fn bulk(
         window.as_slice(),
     )?;
 
-    let mut entries = std::collections::HashMap::default();
     for entry in plain_entries {
         let [builder] = entry.builders;
         entries.insert(
@@ -151,11 +155,22 @@ pub(super) fn bulk_chunked(
         .map(|config| config.try_into_binned_span(epoch))
         .collect::<Result<Vec<_>, _>>()?;
 
+    let mut entries = StdHashMap::with_capacity(request.entries.len());
     let mut plain_entries = Vec::new();
     let mut per_state_entries = Vec::new();
 
     for (entry_id, entry) in request.entries {
         let prep = try_prepare_bulk_entry(model, entry, &visible)?;
+        if let Some(message) = prep.entity_filter_error() {
+            let errors = configs
+                .iter()
+                .map(|_| BulkTimelinesResponseEntry::Error {
+                    message: message.clone(),
+                })
+                .collect();
+            entries.insert(entry_id, errors);
+            continue;
+        }
         if prep.entity_filter.entity_type_name.is_some() {
             let mut builders = Vec::with_capacity(configs.len());
             for &config in &configs {
@@ -174,7 +189,6 @@ pub(super) fn bulk_chunked(
     let windows: Vec<_> = configs.into_iter().map(|config| config.span).collect();
     populate_bulk_entries(model, &mut plain_entries, &mut per_state_entries, &windows)?;
 
-    let mut entries = StdHashMap::with_capacity(plain_entries.len() + per_state_entries.len());
     for entry in plain_entries {
         let mut timelines = Vec::with_capacity(entry.builders.len());
         for builder in entry.builders {
@@ -202,6 +216,12 @@ struct BulkEntryPrep {
 }
 
 impl BulkEntryPrep {
+    fn entity_filter_error(&self) -> Option<String> {
+        let name = self.entity_filter.entity_type_name.as_deref()?;
+        (name != Task::TYPE_NAME)
+            .then(|| format!("unsupported entity type '{name}' for resource timelines"))
+    }
+
     fn plain_builder(
         &self,
         config: BinnedSpan,
@@ -232,13 +252,13 @@ impl BulkEntryPrep {
     }
 }
 
-/// Resolves the selected resources and validates the entity type filter.
+/// Resolves the selected resources and their capacities.
 fn try_prepare_bulk_entry(
     model: &SimulatorModel,
     request: TimelineRequest<OperatorFilter>,
     visible: &HashSet<Uuid>,
 ) -> QueryEngineResult<BulkEntryPrep> {
-    let entry = match request {
+    Ok(match request {
         TimelineRequest::Resource(r) => BulkEntryPrep {
             capacities: model.resource_capacities_of(r.resource_id)?,
             resource_id_filter: [r.resource_id].into_iter().collect(),
@@ -261,16 +281,7 @@ fn try_prepare_bulk_entry(
                 long_entities_threshold: rg.long_entities_threshold_s.map(to_nanosecs),
             }
         }
-    };
-    if let Some(name) = &entry.entity_filter.entity_type_name
-        && name != Task::TYPE_NAME
-    {
-        return Err(SimulatorError::InvalidArgument(format!(
-            "{name} is not a known entity type in this model"
-        ))
-        .into());
-    }
-    Ok(entry)
+    })
 }
 
 fn populate_bulk_entries<'a, Plain, PerState>(
@@ -283,6 +294,9 @@ where
     Plain: AsMut<[ResourceTimelineBuilder<'a>]>,
     PerState: AsMut<[ResourceTimelineByKeyBuilder<'a, &'a str>]>,
 {
+    if plain_entries.is_empty() && per_state_entries.is_empty() {
+        return Ok(());
+    }
     let Some(window) = windows.iter().copied().reduce(|a, b| a.extend(&b)) else {
         return Ok(());
     };
