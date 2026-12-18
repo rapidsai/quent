@@ -289,6 +289,7 @@ impl BrowserError {
 impl From<AnalyzerError> for BrowserError {
     fn from(error: AnalyzerError) -> Self {
         match error {
+            error @ AnalyzerError::UnknownEntityType(_) => Self::InvalidRequest(error.to_string()),
             error @ AnalyzerError::Unsupported => Self::Unsupported(error.to_string()),
             error => Self::Failure(error.to_string()),
         }

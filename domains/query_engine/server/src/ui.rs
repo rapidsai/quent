@@ -266,7 +266,8 @@ where
     ),
     request_body = Object,
     responses(
-        (status = 200, description = "Ranked, paged list of entities", body = Object)
+        (status = 200, description = "Ranked, paged list of entities", body = Object),
+        (status = 400, description = "Unknown entity type", body = String)
     )
 ))]
 #[tracing::instrument(skip_all, err)]

@@ -5,9 +5,9 @@
 
 use quent_analyzer::{EntityHandle, fsm::TransitionHandle};
 use quent_dynamic_attributes::DynamicAttribute;
-use quent_events::Event;
+use quent_events::{Event, EventModel};
 use quent_query_engine_analyzer::{
-    PlanParent, QueryEngineModel, Result, entities,
+    AnalyzerError, PlanParent, QueryEngineModel, Result, entities,
     ui::{UiAnalyzer, UiTimelineAnalyzer},
 };
 use quent_query_engine_ui::{
@@ -140,9 +140,17 @@ impl UiAnalyzer for SimulatorUiAnalyzer {
         &self,
         request: quent_ui::entities::request::EntityListRequest<QueryFilter, OperatorFilter>,
     ) -> Result<query_engine_ui::EntityListResponse> {
+        let entry = request.entry;
+        if let Some(name) = entry.filter.entity_type_name.as_deref()
+            && !schema::Simulator::schema()
+                .entities()
+                .any(|entity| entity.path() == name)
+        {
+            return Err(AnalyzerError::UnknownEntityType(name.to_owned()));
+        }
+
         let query_id = request.app_params.query_id.into();
         let epoch = self.model.query_epoch(query_id)?;
-        let entry = request.entry;
         let window = entry.window.try_into_span(epoch)?;
         let scope = entry
             .filter

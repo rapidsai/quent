@@ -14,7 +14,10 @@
 use quent_analyzer::event::{CombinedEventLoader, filesystem::Loader};
 use quent_events::Event;
 use quent_instrumentation::{ExporterOptions, FileSystemExporterOptions, FileSystemFormat};
-use quent_query_engine_analyzer::ui::{QuentViewer, UiAnalyzer};
+use quent_query_engine_analyzer::{
+    AnalyzerError,
+    ui::{QuentViewer, UiAnalyzer},
+};
 use quent_query_engine_ui::{EntityListResponse, OperatorFilter, QueryFilter};
 use quent_simulator_analyzer::{
     SimulatorUiAnalyzer, Viewer,
@@ -222,6 +225,13 @@ fn filters_by_entity_type_name() {
         let response = analyzer.list_entities(request).unwrap();
         assert_eq!(response.total, expected, "{name}");
     }
+
+    let mut request = request_scoped(None, None, None);
+    request.entry.filter.entity_type_name = Some("Taks".to_owned());
+    assert!(matches!(
+        analyzer.list_entities(request),
+        Err(AnalyzerError::UnknownEntityType(name)) if name == "Taks"
+    ));
 }
 
 #[test]

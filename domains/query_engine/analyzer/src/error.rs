@@ -10,6 +10,8 @@ pub enum AnalyzerError {
     Validation(String),
     #[error("invalid id: {0}")]
     InvalidId(Uuid),
+    #[error("unknown entity type: {0}")]
+    UnknownEntityType(String),
     #[error("this analyzer does not support the requested capability")]
     Unsupported,
     #[error("{0}")]
