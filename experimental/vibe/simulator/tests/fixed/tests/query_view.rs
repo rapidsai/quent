@@ -153,6 +153,20 @@ fn traversal_rejects_invalid_parent_ids() {
     }
 }
 
+/// The mismatch error identifies the requested engine and the one in the recording.
+#[test]
+fn engine_mismatch_reports_expected_and_recorded_ids() {
+    let expected = Uuid::max();
+    let events = [Event::new(fixed::ENGINE, 20, EngineEvent::Exit.into())];
+    let Err(AnalyzerError::Validation(message)) =
+        SimulatorUiAnalyzer::try_new(expected, events.into_iter())
+    else {
+        panic!("expected an engine ID mismatch");
+    };
+    assert!(message.contains(&expected.to_string()), "{message}");
+    assert!(message.contains(&fixed::ENGINE.to_string()), "{message}");
+}
+
 /// Worker events can extend both ends of the model span beyond the engine's own events.
 #[test]
 fn time_span_includes_worker_events() {

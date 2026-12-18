@@ -502,10 +502,17 @@ impl SimulatorModel {
             ))
             .into());
         };
-        if first_engine_id != engine_id || engine_ids.next().is_some() {
+        if engine_ids.next().is_some() {
             return Err(AnalyzerError::Validation(
                 "multiple engine instances in one model".to_owned(),
             ));
+        }
+        if first_engine_id != engine_id {
+            return Err(AnalyzerError::Validation(format!(
+                "expected engine {}, found {}",
+                engine_id.uuid(),
+                first_engine_id.uuid()
+            )));
         }
         drop(engine_ids);
         let ref_tree = store.build_ref_tree_index()?;
