@@ -26,6 +26,9 @@ pub(crate) fn binary_with_features(
 ) -> BenchResult<PathBuf> {
     progress.started(label);
     let mut command = Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+    // Abort the benchmark subprocess if a producer panics so its peers
+    // cannot spin forever waiting for it at the barrier.
+    command.env("CARGO_PROFILE_RELEASE_PANIC", "abort");
     command.args([
         "build",
         "--release",

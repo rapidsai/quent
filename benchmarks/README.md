@@ -7,7 +7,7 @@
 From the repository root:
 
 ```sh
-pixi run cargo run --release -p quent-bench -- --frameworks quent --empty-loop --num-batches 1000 --batch-size 20 --num-warmup-batches 10 --batch-pause-us 10
+pixi run cargo run --release -p quent-bench -- --frameworks quent --empty-loop --num-batches 1000 --batch-size 60 --num-warmup-batches 10 --batch-pause-us 40
 ```
 
 `quent-bench` builds implementations when needed and runs each case in a
@@ -21,9 +21,9 @@ overlap. It prints a summary table and writes a JSON report.
 | `--event-shape`        | All shapes below | Event payloads to measure, as a comma-separated list.                                   |
 | `--threads`            | `1,2,4`          | Concurrent caller threads, as comma-separated positive counts.                          |
 | `--num-batches`        | `1000`           | Measured batches per thread.                                                            |
-| `--batch-size`         | `20`             | Calls or empty-loop iterations per thread in each batch.                                |
+| `--batch-size`         | `60`             | Calls or empty-loop iterations per thread in each batch.                                |
 | `--num-warmup-batches` | `10`             | Untimed batches before measurement.                                                     |
-| `--batch-pause-us`     | `10`             | Minimum per-thread busy wait between batches, in microseconds. Set to `0` for no pause. |
+| `--batch-pause-us`     | `40`             | Minimum per-thread busy wait between batches, in microseconds. Set to `0` for no pause. |
 | `--no-preflight-call`  | Off              | Skip one untimed call or empty-loop iteration per thread.                               |
 | `--output PATH`        | Generated file   | JSON report path.                                                                       |
 
@@ -107,6 +107,28 @@ The measurement proceeds as follows across all implementations / languages:
 5. Threads meet at another barrier, then busy-wait for at least
    `--batch-pause-us` before the next batch when the pause is nonzero.
 
+Rust benchmarks use a spin barrier so producers can start short batches
+together. They require one available logical CPU per producer and return an
+error if the system cannot report available parallelism. By default, the runner
+skips thread counts that exceed the available CPUs. If you explicitly request
+an unsupported count with `--threads`, the runner exits before building any
+benchmark binaries.
+
+For each measured batch, the harness checks whether all producers overlap
+for at least 80% of the shortest producer's elapsed time. A zero-length interval
+fails the check. If fewer than 80% of batches pass, the harness warns that
+the results may reflect too little concurrency. Try increasing `--batch-size`
+or reducing `--threads`. The report still includes all measured batches.
+
+For active exporters, the benchmark prints `Backlog before shutdown` to stderr
+after each case. This estimates how many events were still queued or being
+processed when measurement ended, as a count and percentage of all emitted
+events. Outstanding events can still be exported during shutdown.
+
+A large backlog may indicate that the exporter cannot keep up with the
+producers. If you want to measure instrumentation latency under less exporter
+contention, try increasing `--batch-pause-us`.
+
 The benchmark reports `sum(thread_batch_elapsed_ns) / (threads * num_batches *
 batch_size)` in nanoseconds per call, plus sample standard deviation and
 nearest-rank p50/p95/p99 of batch averages.
@@ -123,7 +145,7 @@ result is not subtracted from event measurements.
 ### Clock sources
 
 - **Rust:** `std::time::Instant::now()` starts each measured batch and
-  `Instant::elapsed()` ends it. On Linux, `Instant` currently uses
+  a second call ends it. On Linux, `Instant` currently uses
   `clock_gettime(CLOCK_MONOTONIC)`. On macOS, it uses
   `clock_gettime(CLOCK_UPTIME_RAW)`. See the
   [Rust documentation](https://doc.rust-lang.org/std/time/struct.Instant.html).

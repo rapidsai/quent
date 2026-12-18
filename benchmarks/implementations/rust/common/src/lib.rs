@@ -1,15 +1,18 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+mod barrier;
+
 use std::{
     error::Error,
     sync::{
-        Arc, Barrier,
+        Arc,
         atomic::{AtomicBool, Ordering},
     },
     time::{Duration, Instant},
 };
 
+use barrier::BatchBarrier;
 use quent_bench_types::MeasurementArgs;
 
 pub type BenchResult<T> = Result<T, Box<dyn Error>>;
@@ -26,7 +29,8 @@ pub type BenchResult<T> = Result<T, Box<dyn Error>>;
 ///
 /// # Errors
 ///
-/// Returns an emission error or an error if a duration does not fit in `u64`.
+/// Returns an error if available parallelism is unknown or insufficient for
+/// the requested producers, emission fails, or a duration does not fit in `u64`.
 pub fn measure_threads<H, P, PrepareFn, EmitFn, E>(
     workload: MeasurementArgs,
     mut make_handle: impl FnMut() -> H,
@@ -45,7 +49,8 @@ where
     let threads = workload.threads.get();
     let preflight_call = !workload.batch.no_preflight_call;
     let total_batches = config.num_warmup_batches + config.num_batches.get();
-    let barrier = Arc::new(Barrier::new(threads));
+    let available = std::thread::available_parallelism()?.get();
+    let barrier = Arc::new(BatchBarrier::new(threads, available)?);
     let failed = Arc::new(AtomicBool::new(false));
     let mut joins = Vec::with_capacity(threads);
     for _ in 0..threads {
@@ -81,7 +86,7 @@ where
             if failed.load(Ordering::SeqCst) {
                 return Ok(Vec::new());
             }
-            let mut durations = Vec::with_capacity(config.num_batches.get());
+            let mut timings = Vec::with_capacity(config.num_batches.get());
             let mut batches = batches.into_iter();
 
             // Stage 3: Warmup, exercise the call path without recording timings.
@@ -98,7 +103,7 @@ where
 
                 batch_result?;
                 if failed.load(Ordering::SeqCst) {
-                    return Ok(durations);
+                    return Ok(timings);
                 }
                 if config.batch_pause_interval_us > 0 {
                     busy_wait_pause(config.batch_pause_interval_us);
@@ -121,7 +126,7 @@ where
                     .by_ref()
                     .try_for_each(|payload| emit(&handle, payload));
                 // ----------------------------------------------------------------------
-                let elapsed = start.elapsed().as_nanos();
+                let end = Instant::now();
 
                 drop(calls);
                 if batch_result.is_err() {
@@ -131,7 +136,7 @@ where
                 // Stage 5: Synchronize completion and errors before the optional pause.
                 barrier.wait();
                 batch_result?;
-                durations.push(elapsed);
+                timings.push((start, end));
                 if failed.load(Ordering::SeqCst) {
                     break;
                 }
@@ -139,19 +144,55 @@ where
                     busy_wait_pause(config.batch_pause_interval_us);
                 }
             }
-            Ok::<Vec<u128>, E>(durations)
+            Ok::<Vec<(Instant, Instant)>, E>(timings)
         }));
     }
-    joins
+    let timings = joins
         .into_iter()
-        .map(|join| -> BenchResult<Vec<u64>> {
-            join.join()
-                .map_err(|_| "benchmark thread panicked")??
+        .map(|join| -> BenchResult<_> {
+            Ok(join.join().map_err(|_| "benchmark thread panicked")??)
+        })
+        .collect::<BenchResult<Vec<_>>>()?;
+
+    if threads > 1 {
+        let missed = batches_with_low_overlap(&timings);
+        let total = config.num_batches.get();
+        if missed > total / 5 {
+            eprintln!(
+                "warning: Reported latency may not reflect contention from {threads} concurrent threads. \
+                 In {missed} of {total} batches, the time shared by all threads was less than 80% of \
+                 the fastest thread's batch time or too short to measure. \
+                 Try increasing --batch-size or reducing --threads."
+            );
+        }
+    }
+
+    timings
+        .into_iter()
+        .map(|thread| {
+            thread
                 .into_iter()
-                .map(|elapsed| Ok(u64::try_from(elapsed)?))
+                .map(|(start, end)| Ok(u64::try_from((end - start).as_nanos())?))
                 .collect()
         })
         .collect()
+}
+
+fn batches_with_low_overlap(timings: &[Vec<(Instant, Instant)>]) -> usize {
+    (0..timings[0].len())
+        .filter(|&batch| {
+            let (mut latest_start, mut earliest_end) = timings[0][batch];
+            let mut shortest = earliest_end - latest_start;
+            for thread in &timings[1..] {
+                let (start, end) = thread[batch];
+                shortest = shortest.min(end - start);
+                latest_start = latest_start.max(start);
+                earliest_end = earliest_end.min(end);
+            }
+            let shared = earliest_end.saturating_duration_since(latest_start);
+            shared.is_zero() || shared.as_nanos() * 5 < shortest.as_nanos() * 4
+        })
+        .count()
 }
 
 // Busy-wait instead of sleeping so threads stay active between instrumentation bursts.
@@ -159,4 +200,25 @@ fn busy_wait_pause(interval_us: u64) {
     let pause_started = Instant::now();
     let pause = Duration::from_micros(interval_us);
     while pause_started.elapsed() < pause {}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn overlap_requires_80_percent_of_the_shortest_interval_across_all_producers() {
+        let t = Instant::now();
+        let interval = |a, b| (t + Duration::from_nanos(a), t + Duration::from_nanos(b));
+        let missed = |third| {
+            batches_with_low_overlap(&[vec![interval(0, 10)], vec![interval(1, 6)], vec![third]])
+        };
+        assert_eq!(missed(interval(2, 10)), 0);
+        assert_eq!(missed(interval(3, 10)), 1);
+        assert_eq!(missed(interval(4, 10)), 1);
+        assert_eq!(missed(interval(7, 10)), 1);
+        assert_eq!(missed(interval(6, 10)), 1);
+        assert_eq!(missed(interval(2, 2)), 1);
+        assert_eq!(missed(interval(4, 7)), 1);
+    }
 }

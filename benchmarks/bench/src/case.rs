@@ -24,5 +24,8 @@ pub(crate) fn run_child(mut command: Command) -> BenchResult<CaseResult> {
         )
         .into());
     }
+    if !output.stderr.is_empty() {
+        eprintln!("\n{}", String::from_utf8_lossy(&output.stderr).trim_end());
+    }
     Ok(serde_json::from_slice(&output.stdout)?)
 }

@@ -8,7 +8,7 @@ use quent_events::{Event, EventPayload};
 use quent_io::Exporter;
 use std::sync::{
     Arc,
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
 };
 #[cfg(feature = "channel-per-thread")]
 use std::time::Duration;
@@ -40,6 +40,10 @@ pub struct ObserverInner<T> {
     tx: Option<TransportSender<T>>,
     /// Suppresses repeated send errors across all handles.
     disable_error_log: AtomicBool,
+    /// Counts events forwarded to the exporter, including failed attempts.
+    ///
+    /// Absent for a no-op observer.
+    forwarded: Option<Arc<AtomicU64>>,
     /// Signals the forwarder to drain queued events and shut down the exporter.
     cancellation_token: CancellationToken,
     /// Joined on drop to wait for export and shutdown.
@@ -53,11 +57,18 @@ pub struct ObserverInner<T> {
 }
 
 impl<T> ObserverInner<T> {
+    pub(crate) fn num_events_forwarded_to_exporter(&self) -> u64 {
+        self.forwarded
+            .as_ref()
+            .map_or(0, |count| count.load(Ordering::Relaxed))
+    }
+
     /// Construct a no-op pipeline that discards events and holds no runtime
     /// resources whatsoever.
     pub fn noop() -> Self {
         Self {
             tx: None,
+            forwarded: None,
             disable_error_log: AtomicBool::new(true),
             cancellation_token: CancellationToken::new(),
             forwarder_handle: None,
@@ -136,11 +147,28 @@ where
     #[cfg(feature = "channel-per-thread")]
     let (events_sender, mut events_receiver) = quent_channel::mpsc::unbounded_channel();
 
+    // Each active observer has one forwarder task, so it can publish its
+    // local count with a store instead of an atomic read-modify-write.
+    let forwarded = Arc::new(AtomicU64::new(0));
+    let progress = Arc::clone(&forwarded);
     let forwarder_handle = runtime.handle().spawn(async move {
         #[cfg(not(feature = "channel-per-thread"))]
-        forward_tokio(&mut events_receiver, &mut exporter, &cloned_token).await;
+        forward_tokio(
+            &mut events_receiver,
+            &mut exporter,
+            &progress,
+            &cloned_token,
+        )
+        .await;
         #[cfg(feature = "channel-per-thread")]
-        forward_spsc(&mut events_receiver, &mut exporter, &cloned_token, ticker).await;
+        forward_spsc(
+            &mut events_receiver,
+            &mut exporter,
+            &progress,
+            &cloned_token,
+            ticker,
+        )
+        .await;
         // Tear down once, however the loop exited.
         if let Err(e) = exporter.shutdown().await {
             warn!("failed to shut down exporter: {e}");
@@ -149,6 +177,7 @@ where
 
     ObserverInner {
         tx: Some(events_sender),
+        forwarded: Some(forwarded),
         disable_error_log: AtomicBool::new(false),
         cancellation_token,
         forwarder_handle: Some(forwarder_handle),
@@ -173,9 +202,11 @@ async fn export_buffer<T: Send + 'static>(
 async fn forward_tokio<T: Send + 'static>(
     receiver: &mut UnboundedReceiver<Event<T>>,
     exporter: &mut Box<dyn Exporter<T>>,
+    forwarded: &AtomicU64,
     cancellation: &CancellationToken,
 ) {
     let mut buffer = Vec::new();
+    let mut total = 0u64;
     loop {
         let limit = exporter.batch_size_hint().get();
         buffer.reserve(limit);
@@ -186,7 +217,9 @@ async fn forward_tokio<T: Send + 'static>(
                 if n == 0 {
                     break;
                 }
+                total += buffer.len() as u64;
                 export_buffer(exporter, &mut buffer).await;
+                forwarded.store(total, Ordering::Relaxed);
             },
             () = cancellation.cancelled() => {
                 receiver.close();
@@ -196,7 +229,9 @@ async fn forward_tokio<T: Send + 'static>(
                     if receiver.recv_many(&mut buffer, limit).await == 0 {
                         break;
                     }
+                    total += buffer.len() as u64;
                     export_buffer(exporter, &mut buffer).await;
+                    forwarded.store(total, Ordering::Relaxed);
                 }
                 break;
             },
@@ -208,10 +243,12 @@ async fn forward_tokio<T: Send + 'static>(
 async fn forward_spsc<T: Send + 'static>(
     receiver: &mut quent_channel::mpsc::Receiver<Event<T>>,
     exporter: &mut Box<dyn Exporter<T>>,
+    forwarded: &AtomicU64,
     cancellation: &CancellationToken,
     mut ticker: tokio::time::Interval,
 ) {
     let mut buffer = Vec::new();
+    let mut total = 0u64;
     // Idle polling leaves the producer's ordinary push path free of wake-ups.
     // TODO(johanpel): Consider adaptive polling to reduce idle wakeups, trading
     // off event delivery delay.
@@ -223,7 +260,9 @@ async fn forward_spsc<T: Send + 'static>(
         let limit = exporter.batch_size_hint();
         buffer.reserve(limit.get());
         if receiver.drain_into(&mut buffer, limit) != 0 {
+            total += buffer.len() as u64;
             export_buffer(exporter, &mut buffer).await;
+            forwarded.store(total, Ordering::Relaxed);
             tokio::task::yield_now().await;
             continue;
         }
@@ -242,7 +281,9 @@ async fn forward_spsc<T: Send + 'static>(
         if receiver.drain_into(&mut buffer, limit) == 0 {
             break;
         }
+        total += buffer.len() as u64;
         export_buffer(exporter, &mut buffer).await;
+        forwarded.store(total, Ordering::Relaxed);
         tokio::task::yield_now().await;
     }
 }
@@ -266,6 +307,7 @@ mod tests {
         let observer = ObserverInner::<TestEvent>::noop();
         assert!(observer.tx.is_none());
         observer.send_with(TestEvent, |_| panic!("no-op observer constructed an event"));
+        assert_eq!(observer.num_events_forwarded_to_exporter(), 0);
     }
 
     struct SequenceEvent(usize);
@@ -278,6 +320,7 @@ mod tests {
     struct Recording {
         values: Vec<usize>,
         counts_at_shutdown: Vec<usize>,
+        fail_push: Option<std::sync::mpsc::Sender<tokio::sync::oneshot::Sender<()>>>,
         pause_until_shutdown: Option<(std::sync::mpsc::Sender<()>, CancellationToken)>,
     }
 
@@ -298,6 +341,13 @@ mod tests {
     #[async_trait::async_trait]
     impl Exporter<SequenceEvent> for RecordingExporter {
         async fn push(&mut self, event: Event<SequenceEvent>) -> ExporterResult<()> {
+            let fail_push = self.0.lock().unwrap().fail_push.clone();
+            if let Some(started) = fail_push {
+                let (resume, wait) = tokio::sync::oneshot::channel();
+                let _ = started.send(resume);
+                let _ = wait.await;
+                return Err(std::io::Error::other("push failed").into());
+            }
             let pause = self.0.lock().unwrap().pause_until_shutdown.take();
             if let Some((started, shutdown)) = pause {
                 let _ = started.send(());
@@ -398,6 +448,7 @@ mod tests {
                 forward_spsc(
                     &mut receiver,
                     &mut exporter,
+                    &AtomicU64::new(0),
                     &cancellation,
                     interval(Duration::from_millis(1)),
                 )
@@ -413,6 +464,41 @@ mod tests {
                 );
             });
         }
+    }
+
+    #[test]
+    fn forwarded_count_includes_failed_pushes_only_after_the_batch_returns() {
+        let recorded = Arc::new(Mutex::new(Recording::default()));
+        let provider = RecordingProvider(Arc::clone(&recorded));
+        let context = crate::ContextInner::try_new(Uuid::now_v7()).unwrap();
+        let observer = context
+            .block_on(async { context.observer::<SequenceEvent>(&provider).await })
+            .unwrap();
+        let (started, pushes) = std::sync::mpsc::channel();
+        recorded.lock().unwrap().fail_push = Some(started);
+        let next_push = || {
+            pushes
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .unwrap()
+        };
+        let send = |n| observer.send(Event::new_now(Uuid::nil(), SequenceEvent(n)));
+
+        // Hold the first push so the next two events enter the same batch.
+        send(0);
+        let first = next_push();
+        send(1);
+        send(2);
+        first.send(()).unwrap();
+        next_push().send(()).unwrap();
+        let third = next_push();
+        assert_eq!(observer.num_events_forwarded_to_exporter(), 1);
+
+        // Entering another batch proves the previous one has returned.
+        send(3);
+        third.send(()).unwrap();
+        let fourth = next_push();
+        assert_eq!(observer.num_events_forwarded_to_exporter(), 3);
+        fourth.send(()).unwrap();
     }
 
     #[test]
@@ -434,11 +520,14 @@ mod tests {
         ready
             .recv_timeout(std::time::Duration::from_secs(5))
             .unwrap();
+        assert_eq!(observer.num_events_forwarded_to_exporter(), 0);
+        let forwarded = Arc::clone(observer.forwarded.as_ref().unwrap());
         for index in 1..EVENTS {
             observer.send(Event::new_now(Uuid::nil(), SequenceEvent(index)));
         }
         drop(observer);
 
+        assert_eq!(forwarded.load(Ordering::Relaxed), EVENTS as u64);
         let recording = recorded.lock().unwrap();
         assert_eq!(recording.counts_at_shutdown, [EVENTS]);
         assert_eq!(recording.values, (0..EVENTS).collect::<Vec<_>>());

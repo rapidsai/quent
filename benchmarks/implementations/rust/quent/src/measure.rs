@@ -151,8 +151,20 @@ where
     let context_id = context.id();
     let observer = context.observer::<E>();
     let durations = measure_threads(workload, || observer.handle(), prepare, emit)?;
+    let forwarded = observer.num_events_forwarded_to_exporter();
     drop(observer);
     drop(context);
+
+    if exporter != Exporter::Noop {
+        let total = workload
+            .total_call_count()
+            .ok_or("total call count overflows u64")?;
+        let outstanding = total.saturating_sub(forwarded);
+        eprintln!(
+            "Backlog before shutdown: {outstanding} of {total} events ({:.1}%).",
+            100.0 * outstanding as f64 / total as f64
+        );
+    }
 
     let discarded_call_count =
         verify::discarded_events(exporter, export_root, context_id, workload)?;

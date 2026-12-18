@@ -21,13 +21,13 @@ pub struct BatchArgs {
     #[arg(long, default_value = "1000")]
     pub num_batches: NonZeroUsize,
     /// Number of calls or empty-loop iterations per thread in each batch.
-    #[arg(long, default_value = "20")]
+    #[arg(long, default_value = "60")]
     pub batch_size: NonZeroU64,
     /// Number of untimed batches per thread before measurement.
     #[arg(long, default_value_t = 10)]
     pub num_warmup_batches: usize,
     /// Minimum busy-wait between batches in microseconds (zero disables it).
-    #[arg(long = "batch-pause-us", default_value_t = 10)]
+    #[arg(long = "batch-pause-us", default_value_t = 40)]
     pub batch_pause_interval_us: u64,
     /// Skip the untimed preflight call made by each thread before its batches.
     #[arg(long)]
