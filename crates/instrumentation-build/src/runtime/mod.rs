@@ -307,8 +307,8 @@ mod tests {
             src.contains("P: ::quent_instrumentation::ExporterProvider<foo::nested::TaskEvent>")
         );
         let src = src.split_whitespace().collect::<String>();
-        assert!(src.contains("context.observer::<foo::QueryEvent>(provider)"));
-        assert!(src.contains("context.observer::<foo::nested::TaskEvent>(provider)"));
+        assert!(src.contains("entity_observer!(foo::QueryEvent,context,provider,"));
+        assert!(src.contains("entity_observer!(foo::nested::TaskEvent,context,provider,"));
         assert!(src.contains("foo::FooObservers"));
         assert!(src.contains("foo::nested::NestedObservers"));
     }

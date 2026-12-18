@@ -89,8 +89,10 @@ To use `channel-per-thread`, add it to the feature list of your existing
 any dependency enables this feature, all uses of `quent-instrumentation` use the
 new channel. You cannot choose a different channel for each `Context`.
 
-With `channel-per-thread`, each generated entity type has a fixed number of
-thread-local producer slots.
+By default, `channel-per-thread` looks up producers in a thread-local hash map
+and places no fixed limit on the number of contexts. For lower lookup latency,
+enable `channel-per-thread-indexed`. It enables `channel-per-thread` and replaces
+the map with a fixed number of thread-local producer slots per entity type.
 Each active observer reserves a slot and selects its thread-local key once.
 Every thread reserves space for the configured slots, even for entity types
 it never emits. Queue buffers are allocated on first use.

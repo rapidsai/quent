@@ -10,48 +10,21 @@
 //! `sending` state from +500ms. Computing holds 256 bytes of the worker's
 //! "memory" resource; allocating and sending hold no memory.
 
-use quent_analyzer::event::{CombinedEventLoader, filesystem::Loader};
+mod common;
+use common::{fixed_analyzer, fixed_events};
 use quent_events::Event;
-use quent_instrumentation::{ExporterOptions, FileSystemExporterOptions, FileSystemFormat};
 use quent_query_engine_analyzer::ui::UiAnalyzer;
 use quent_query_engine_ui::{DataFlowTimelineBinned, QueryFilter};
 use quent_simulator_analyzer::{
     SimulatorUiAnalyzer,
-    schema::{PlanEvent, Simulator, SimulatorEvent},
+    schema::{PlanEvent, SimulatorEvent},
 };
 use quent_simulator_fixed as fixed;
-use quent_simulator_instrumentation as instrumentation;
 use quent_ui::{
     fsm::FsmTypeSelection,
     timeline::{categorical::CategoricalTimelineRequest, request::TimelineConfig},
 };
 use uuid::Uuid;
-
-type SimulatorContext = instrumentation::Context<instrumentation::Simulator>;
-
-fn fixed_events() -> Vec<Event<SimulatorEvent>> {
-    let output = tempfile::tempdir().unwrap();
-    let ctx = SimulatorContext::try_new(ExporterOptions::FileSystem(
-        FileSystemExporterOptions::new(FileSystemFormat::Ndjson, output.path().to_path_buf()),
-    ))
-    .unwrap();
-    let context_id = ctx.id();
-    fixed::emit(&ctx);
-    drop(ctx);
-    Loader::<Simulator>::try_new(
-        output.path(),
-        quent_analyzer::context::ContextSet::one(context_id),
-    )
-    .unwrap()
-    .combined_events()
-    .unwrap()
-    .collect::<Result<_, _>>()
-    .unwrap()
-}
-
-fn fixed_analyzer() -> SimulatorUiAnalyzer {
-    SimulatorUiAnalyzer::try_new(fixed::ENGINE, fixed_events().into_iter()).unwrap()
-}
 
 /// A whole-query request: 7 one-second bins over the 0–7s window.
 fn request(measures: &[&str]) -> CategoricalTimelineRequest<QueryFilter> {

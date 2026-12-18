@@ -11,9 +11,8 @@
 //! (0.75s). `MEMORY_W0` is used by 8 tasks, `MEMORY_W1` by 4. Because the spans
 //! are equal, results are ordered by the UUID tiebreaker.
 
-use quent_analyzer::event::{CombinedEventLoader, filesystem::Loader};
-use quent_events::Event;
-use quent_instrumentation::{ExporterOptions, FileSystemExporterOptions, FileSystemFormat};
+mod common;
+use common::{fixed_analyzer, fixed_events};
 use quent_query_engine_analyzer::{
     AnalyzerError,
     ui::{QuentViewer, UiAnalyzer},
@@ -21,10 +20,9 @@ use quent_query_engine_analyzer::{
 use quent_query_engine_ui::{EntityListResponse, OperatorFilter, QueryFilter};
 use quent_simulator_analyzer::{
     SimulatorUiAnalyzer, Viewer,
-    schema::{PlanEvent, Simulator, SimulatorEvent},
+    schema::{PlanEvent, SimulatorEvent},
 };
 use quent_simulator_fixed as fixed;
-use quent_simulator_instrumentation as instrumentation;
 use quent_ui::{
     entities::request::{
         EntityListEntry, EntityListFilter, EntityListRequest, EntityScope, EntitySortKey, Sort,
@@ -33,8 +31,6 @@ use quent_ui::{
     paginate::PageParams,
 };
 use uuid::Uuid;
-
-type SimulatorContext = instrumentation::Context<instrumentation::Simulator>;
 
 // Tasks using MEMORY_W0, in ascending UUID order (the tiebreaker).
 const MEMORY_W0_TASKS: [Uuid; 8] = [
@@ -70,41 +66,9 @@ const ALL_TASKS_RANKED: [Uuid; 12] = [
     fixed::TASK_7,
 ];
 
-fn fixed_events() -> Vec<Event<SimulatorEvent>> {
-    let output = tempfile::tempdir().unwrap();
-    let ctx = SimulatorContext::try_new(ExporterOptions::FileSystem(
-        FileSystemExporterOptions::new(FileSystemFormat::Ndjson, output.path().to_path_buf()),
-    ))
-    .unwrap();
-    let context_id = ctx.id();
-    fixed::emit(&ctx);
-    drop(ctx);
-    Loader::<Simulator>::try_new(
-        output.path(),
-        quent_analyzer::context::ContextSet::one(context_id),
-    )
-    .unwrap()
-    .combined_events()
-    .unwrap()
-    .collect::<Result<_, _>>()
-    .unwrap()
-}
-
-fn fixed_analyzer() -> SimulatorUiAnalyzer {
-    SimulatorUiAnalyzer::try_new(fixed::ENGINE, fixed_events().into_iter()).unwrap()
-}
-
 #[test]
 fn indexes_engine_and_workers_from_schema_streams() {
-    let output = tempfile::tempdir().unwrap();
-    let ctx = SimulatorContext::try_new(ExporterOptions::FileSystem(
-        FileSystemExporterOptions::new(FileSystemFormat::Ndjson, output.path().to_path_buf()),
-    ))
-    .unwrap();
-    let context_id = ctx.id();
-    fixed::emit(&ctx);
-    drop(ctx);
-
+    let (output, context_id) = common::export();
     let inventory = Viewer::context_inventory(&output.path().join(context_id.to_string())).unwrap();
     assert_eq!(inventory.analysis_target_ids, [fixed::ENGINE].into());
 }

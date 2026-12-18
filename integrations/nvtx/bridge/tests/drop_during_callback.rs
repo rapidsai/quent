@@ -23,7 +23,9 @@ fn capture_drop_on_current_thread_runtime_flushes_on_worker() {
         }
     });
     let observer = context
-        .block_on(async { context.observer::<NvtxEvent>(&exporter).await })
+        .block_on(quent_instrumentation::entity_observer!(
+            NvtxEvent, context, &exporter
+        ))
         .unwrap();
     let capture = Capture::install(session, observer).unwrap();
 

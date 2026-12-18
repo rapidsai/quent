@@ -225,9 +225,7 @@ fn generates_nvtx_capture_for_every_exporter() {
             exporters.any(),
         );
         assert_eq!(
-            context
-                .content
-                .contains("observer::<quent_nvtx_events::NvtxEvent>"),
+            context.content.contains("entity_observer!"),
             exporters.any(),
         );
         assert!(!context.content.contains("nvtx_injection"));
