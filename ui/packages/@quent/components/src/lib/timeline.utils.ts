@@ -554,7 +554,7 @@ export function buildBulkParamsForItem(
   config: TimelineConfig,
   groupFsmFilters?: Map<string, string | null>,
   operatorIds: readonly string[] = []
-): TimelineRequest<OperatorFilter> {
+): TimelineRequest<OperatorFilter> | undefined {
   const entityTypeName = getTreeItemEntityTypeName(item);
 
   if (item.type === EntityTypeKey.Resource) {
@@ -573,7 +573,10 @@ export function buildBulkParamsForItem(
     };
   }
 
-  const resourceTypeName = selectedTypes.get(item.id) || item.availableResourceTypes?.[0] || '';
+  const resourceTypeName = selectedTypes.get(item.id) || item.availableResourceTypes?.[0];
+  if (!resourceTypeName) {
+    return undefined;
+  }
   const fsmTypeName = resolveResourceFsmType({
     resourceType: entities.resource_types[resourceTypeName],
     selectedFsmType: groupFsmFilters?.get(item.id),
@@ -610,11 +613,22 @@ export function collectVisibleEntries(
 ): Record<string, TimelineRequest<OperatorFilter>> {
   const result: Record<string, TimelineRequest<OperatorFilter>> = {};
 
-  const request = (item: TreeTableItem) =>
-    buildBulkParamsForItem(item, selectedTypes, entities, config, groupFsmFilters, operatorIds);
+  function addEntry(item: TreeTableItem) {
+    const params = buildBulkParamsForItem(
+      item,
+      selectedTypes,
+      entities,
+      config,
+      groupFsmFilters,
+      operatorIds
+    );
+    if (params) {
+      result[item.id] = params;
+    }
+  }
 
   function walk(item: TreeTableItem) {
-    result[item.id] = request(item);
+    addEntry(item);
 
     if (item.children && expandedIds.has(item.id)) {
       for (const child of item.children) {
@@ -627,7 +641,9 @@ export function collectVisibleEntries(
     walk(item);
   }
   for (const item of extraItems) {
-    result[item.id] ??= request(item);
+    if (!result[item.id]) {
+      addEntry(item);
+    }
   }
   return result;
 }

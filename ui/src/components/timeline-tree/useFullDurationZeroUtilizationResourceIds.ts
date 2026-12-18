@@ -40,7 +40,10 @@ export function useFullDurationZeroUtilizationResourceIds(
         type: EntityTypeKey.Resource,
         entity: entities.resources[resourceId]!,
       };
-      result[resourceId] = buildBulkParamsForItem(item, EMPTY_SELECTED_TYPES, entities, config);
+      const params = buildBulkParamsForItem(item, EMPTY_SELECTED_TYPES, entities, config);
+      if (params) {
+        result[resourceId] = params;
+      }
     }
     return result;
   }, [resourceIds, entities, durationSeconds]);
@@ -50,7 +53,7 @@ export function useFullDurationZeroUtilizationResourceIds(
       { engineId, request: { entries, app_params: { query_id: queryId } } },
       { staleTime: Infinity }
     ),
-    enabled: enabled && resourceIds.length > 0,
+    enabled: enabled && Object.keys(entries).length > 0,
   });
 
   return useMemo(() => {
