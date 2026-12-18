@@ -71,13 +71,31 @@ struct SharedArgs {
         default_value = "empty,u8,u64,short-string,long-string,all"
     )]
     event_shape: Vec<EventShape>,
-    #[arg(long, value_delimiter = ',', default_value = "1,2,4")]
+    /// Producer counts. Defaults to the values in 1,2,4 that fit the available CPUs.
+    #[arg(long, value_delimiter = ',')]
     threads: Vec<NonZeroUsize>,
     #[command(flatten)]
     batch: BatchArgs,
 }
 
 impl SharedArgs {
+    fn resolve_threads(&mut self, available: usize) -> BenchResult<()> {
+        if self.threads.is_empty() {
+            self.threads = [1, 2, 4]
+                .into_iter()
+                .filter(|&n| n <= available)
+                .filter_map(NonZeroUsize::new)
+                .collect();
+        } else if let Some(n) = self.threads.iter().find(|n| n.get() > available) {
+            return Err(format!(
+                "requested {n} producers, exceeding available parallelism ({available}). \
+                 Reduce --threads to at most {available}."
+            )
+            .into());
+        }
+        Ok(())
+    }
+
     fn apply_workload(&self, command: &mut Command, threads: NonZeroUsize) {
         MeasurementArgs {
             threads,
@@ -132,9 +150,13 @@ impl Args {
 }
 
 fn main() -> BenchResult<()> {
-    let args = Args::parse();
-    let shared = &args.shared;
+    let mut args = Args::parse();
     let system = system::properties()?;
+    let available = system
+        .available_cpu_count
+        .ok_or("cannot determine available parallelism")?;
+    args.shared.resolve_threads(available)?;
+    let shared = &args.shared;
     let binaries = tempfile::tempdir()?;
     let runners = args.case_runners(binaries.path())?;
     let total = runners.len();
@@ -155,4 +177,26 @@ fn main() -> BenchResult<()> {
 
     report::print_system(&system);
     report::write(cases, system, args.output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_use_only_available_cpus() {
+        let mut args = Args::parse_from(["quent-bench"]);
+        args.shared.resolve_threads(2).unwrap();
+        assert_eq!(
+            args.shared.threads,
+            [1, 2].map(|n| NonZeroUsize::new(n).unwrap())
+        );
+    }
+
+    #[test]
+    fn explicit_oversubscription_is_rejected() {
+        let mut args = Args::parse_from(["quent-bench", "--threads", "1,2,4"]);
+        let error = args.shared.resolve_threads(2).unwrap_err();
+        assert!(error.to_string().contains("requested 4 producers"));
+    }
 }

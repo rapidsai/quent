@@ -109,7 +109,10 @@ The measurement proceeds as follows across all implementations / languages:
 
 Rust benchmarks use a spin barrier so producers can start short batches
 together. They require one available logical CPU per producer and return an
-error if the system cannot report available parallelism.
+error if the system cannot report available parallelism. By default, the runner
+skips thread counts that exceed the available CPUs. If you explicitly request
+an unsupported count with `--threads`, the runner exits before building any
+benchmark binaries.
 
 For each measured batch, the harness checks whether all producers overlap
 for at least 80% of the shortest producer's elapsed time. A zero-length interval
