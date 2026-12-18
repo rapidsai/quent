@@ -11,6 +11,7 @@ use std::{
 use moka::future::Cache;
 use quent_query_engine_analyzer::ui::UiTimelineAnalyzer;
 use quent_query_engine_ui::{OperatorFilter, QueryFilter};
+use quent_resource::analysis::MAX_TIMELINE_BINS;
 use quent_time::{SpanNanoSec, TimeNanoSec, bin::BinnedSpan, to_nanosecs, to_secs};
 use quent_ui::timeline::{
     request::{
@@ -222,6 +223,9 @@ impl TimelineCache {
     where
         A: UiTimelineAnalyzer + Send + Sync + 'static,
     {
+        for entry in request.entries.values() {
+            validate_bin_count(entry.config().num_bins)?;
+        }
         let Some(geometry) = compute_chunk_geometry(model_duration, &request) else {
             return Ok(tokio::task::spawn_blocking(move || {
                 analyzer.bulk_resource_timeline(request)
@@ -428,6 +432,7 @@ impl TimelineCache {
     where
         A: UiTimelineAnalyzer + Send + Sync + 'static,
     {
+        validate_bin_count(request.entry.config().num_bins)?;
         let Some(geometry) = ChunkGeometry::new(model_duration, request.entry.config()) else {
             return Ok(analyzer.single_resource_timeline(request)?);
         };
@@ -485,6 +490,13 @@ impl TimelineCache {
 
         combine_chunks(&chunk_responses, req_span)
     }
+}
+
+fn validate_bin_count(num_bins: u16) -> ServerResult<()> {
+    if u64::from(num_bins) > MAX_TIMELINE_BINS {
+        return Err(ServerError::TooManyTimelineBins(num_bins));
+    }
+    Ok(())
 }
 
 fn determine_zoom_level(view_duration: TimeNanoSec, total_duration: TimeNanoSec) -> u64 {
@@ -748,6 +760,7 @@ mod tests {
         sync::{Arc, Mutex},
     };
 
+    use axum::http::StatusCode;
     use quent_query_engine_analyzer::Result as QueryEngineResult;
     use quent_ui::{
         fsm::{FiniteStateMachine, FsmTransition},
@@ -1285,6 +1298,62 @@ mod tests {
                 &[response.config.span.start(), response.config.span.end()],
                 &[0.0, 1e-9],
             );
+        });
+    }
+
+    /// Short windows must respect the requested bin limit even when chunks use fewer bins.
+    #[test]
+    fn validates_bin_count_before_chunking() {
+        fn status<T>(result: ServerResult<T>) -> StatusCode {
+            result.map_or_else(StatusCode::from, |_| StatusCode::OK)
+        }
+
+        block_on(async {
+            let cache = TimelineCache::new();
+            let analyzer = Arc::new(TestAnalyzer::new());
+            let engine_id = analyzer.engine_id;
+            let limit = u16::try_from(MAX_TIMELINE_BINS).unwrap();
+            for (num_bins, expected) in [
+                (limit, StatusCode::OK),
+                (limit + 1, StatusCode::BAD_REQUEST),
+            ] {
+                let config = TimelineConfig {
+                    start: 0.0,
+                    end: 10e-6,
+                    num_bins,
+                };
+                let mut single = single_request(config.start, config.end);
+                single.entry = single.entry.with_config(config);
+                let result = cache
+                    .cached_single_timeline(
+                        Arc::clone(&analyzer),
+                        engine_id,
+                        MODEL_DURATION,
+                        single.clone(),
+                    )
+                    .await;
+                assert_eq!(status(result), expected);
+
+                let other = request(vec![("b", 0.0, 1.0, None)])
+                    .entries
+                    .remove("b")
+                    .unwrap();
+                for second in [other.clone().with_config(config), other] {
+                    let bulk = BulkTimelineRequest {
+                        app_params: single.app_params.clone(),
+                        entries: [("a".into(), single.entry.clone()), ("b".into(), second)].into(),
+                    };
+                    let result = cache
+                        .cached_bulk_timeline(
+                            Arc::clone(&analyzer),
+                            engine_id,
+                            MODEL_DURATION,
+                            bulk,
+                        )
+                        .await;
+                    assert_eq!(status(result), expected);
+                }
+            }
         });
     }
 

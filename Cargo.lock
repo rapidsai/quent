@@ -2993,6 +2993,7 @@ dependencies = [
  "quent-query-engine-analyzer",
  "quent-query-engine-ui",
  "quent-query-engine-ui-bindings",
+ "quent-resource",
  "quent-time",
  "quent-ui",
  "rust-embed",

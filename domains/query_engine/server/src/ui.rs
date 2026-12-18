@@ -187,7 +187,8 @@ where
     ),
     request_body = Object,
     responses(
-        (status = 200, description = "Single resource timeline with binned data", body = Object)
+        (status = 200, description = "Single resource timeline with binned data", body = Object),
+        (status = 400, description = "Requested bin count exceeds the limit", body = String)
     )
 ))]
 #[tracing::instrument(skip_all, err)]
@@ -212,7 +213,8 @@ where
     ),
     request_body = Object,
     responses(
-        (status = 200, description = "Bulk resource timelines", body = Object)
+        (status = 200, description = "Bulk resource timelines", body = Object),
+        (status = 400, description = "Requested bin count exceeds the limit", body = String)
     )
 ))]
 #[tracing::instrument(skip_all, err)]

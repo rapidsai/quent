@@ -17,6 +17,7 @@ quent-events = { path = "../../../crates/events" }
 quent-io = { path = "../../../crates/io" }
 quent-query-engine-analyzer = { path = "../../../domains/query_engine/analyzer" }
 quent-query-engine-ui = { path = "../../../domains/query_engine/ui" }
+quent-resource = { workspace = true, features = ["analysis"] }
 quent-analyzer = { path = "../../../crates/analyzer", default-features = false }
 quent-time = { path = "../../../crates/time" }
 quent-ui = { path = "../../../crates/ui" }
