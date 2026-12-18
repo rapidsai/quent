@@ -51,18 +51,22 @@ pub(super) fn build(
     let want_bytes = want(MEASURE_BYTES);
 
     let query_view = model.query_view(query_id)?;
-    let operator_series: HashMap<_, _> = query_view
+    let mut operator_series: HashMap<_, _> = query_view
         .operator_events()
         .map(|events| {
             let operator = domain::operator(&events);
-            let id = operator.id;
-            let mut series = operator.parent_operator_ids;
-            series.push(id);
-            series.sort_unstable_by_key(Id::uuid);
-            series.dedup();
-            (id, series)
+            (operator.id, operator.parent_operator_ids)
         })
         .collect();
+
+    // A parent reference can point to an operator in another query.
+    let visible: HashSet<_> = operator_series.keys().copied().collect();
+    for (&id, series) in &mut operator_series {
+        series.retain(|parent| visible.contains(parent));
+        series.push(id);
+        series.sort_unstable_by_key(Id::uuid);
+        series.dedup();
+    }
 
     // Group task states by the name of the host or GPU memory they use.
     let memory_names: HashMap<Uuid, String> = model
