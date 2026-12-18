@@ -157,8 +157,10 @@ impl ContextInner {
     pub async fn observer<T>(
         &self,
         provider: &impl ExporterProvider<T>,
-        #[cfg(feature = "channel-per-thread-indexed")] reserve: impl FnOnce()
-            -> crate::indexed::Index<T>,
+        #[cfg(feature = "channel-per-thread-indexed")] reserve: impl FnOnce() -> Result<
+            crate::indexed::Index<T>,
+            String,
+        >,
     ) -> Result<ObserverInner<T>, Box<dyn std::error::Error>>
     where
         T: Send + EventPayload + 'static,
@@ -167,7 +169,7 @@ impl ContextInner {
             return Ok(ObserverInner::noop());
         };
         #[cfg(feature = "channel-per-thread-indexed")]
-        let index = reserve();
+        let index = reserve()?;
         let exporter = provider.create_exporter(self.id).await?;
         Ok(spawn_forwarder(
             runtime,

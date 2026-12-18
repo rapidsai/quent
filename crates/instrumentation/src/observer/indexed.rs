@@ -15,15 +15,23 @@ pub struct Index<T: 'static> {
     _slot: Slot,
 }
 
-impl<T> Index<T> {
-    pub fn reserve<const N: usize>(pool: &'static SlotPool<N>, keys: &[Key<T>; N]) -> Self {
-        let slot = pool
-            .reserve()
-            .unwrap_or_else(|| panic!("at most {N} live channels per entity type"));
-        Self {
+impl<T: quent_events::EventPayload> Index<T> {
+    pub fn reserve<const N: usize>(
+        pool: &'static SlotPool<N>,
+        keys: &[Key<T>; N],
+    ) -> Result<Self, String> {
+        let slot = pool.reserve().ok_or_else(|| {
+            format!(
+                "No free channel slots for entity '{}' (channel_slots = {N}). \
+                 Drop an existing context and its remaining observers and handles, \
+                 or configure more slots (up to 64).",
+                T::NAME
+            )
+        })?;
+        Ok(Self {
             key: keys[slot.index()],
             _slot: slot,
-        }
+        })
     }
 }
 
