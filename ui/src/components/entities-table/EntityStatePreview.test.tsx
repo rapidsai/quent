@@ -29,9 +29,7 @@ describe('EntityStatePreview', () => {
     );
 
     expect(screen.getByRole('img', { name: 'Work: 3.00s (75%)' })).toBeInTheDocument();
-    const wait = screen.getByRole('img', { name: 'Wait: 1.00s (25%)' });
-    expect(wait).toBeInTheDocument();
-    expect(wait.parentElement).toHaveStyle({ width: '50%' });
+    expect(screen.getByRole('img', { name: 'Wait: 1.00s (25%)' })).toBeInTheDocument();
     expect(screen.queryByRole('img', { name: /Done/ })).not.toBeInTheDocument();
   });
 

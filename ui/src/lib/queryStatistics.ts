@@ -8,6 +8,7 @@ import {
   statisticFieldLabel,
   statisticFieldName,
   type Operator,
+  type QueryBundle,
 } from '@quent/utils';
 
 export interface OperatorTypeTime {
@@ -37,6 +38,7 @@ export function operatorTypeShareBreakdown(samples: readonly OperatorSample[]) {
     { value: number | bigint; weight: number }
   >();
   let totalWeight = 0;
+  let exactTotal: bigint | undefined = 0n;
   let signed = false;
   for (const { type, value, magnitude, negative } of magnitudes) {
     if (!Number.isFinite(magnitude) || magnitude === 0) {
@@ -44,6 +46,8 @@ export function operatorTypeShareBreakdown(samples: readonly OperatorSample[]) {
     }
     const weight = magnitude / largest;
     totalWeight += weight;
+    exactTotal =
+      exactTotal !== undefined && typeof value === 'bigint' ? exactTotal + value : undefined;
     signed ||= negative;
     const group = byType.get(type);
     if (group) {
@@ -57,7 +61,7 @@ export function operatorTypeShareBreakdown(samples: readonly OperatorSample[]) {
     }
   }
   return {
-    total: largest * totalWeight,
+    total: totalWeight === 0 ? 0 : (exactTotal ?? largest * totalWeight),
     signed,
     slices: [...byType]
       .sort(
@@ -65,6 +69,29 @@ export function operatorTypeShareBreakdown(samples: readonly OperatorSample[]) {
       )
       .map(([type, { value, weight }]) => ({ type, value, share: weight / totalWeight })),
   };
+}
+
+export function selectSummaryOperators(
+  { operators, plans }: Pick<QueryBundle['entities'], 'operators' | 'plans'>,
+  selectedIds: ReadonlySet<string>
+): Operator[] {
+  const selected = Object.values(operators).filter(
+    operator => selectedIds.size === 0 || selectedIds.has(operator.id)
+  );
+  const rolledUp = new Set<string>();
+  for (const operator of selected) {
+    const plan = operator.plan_id ? plans[operator.plan_id] : undefined;
+    if (!plan || plan.worker_id === null) {
+      continue;
+    }
+    for (const parentId of operator.parent_operator_ids) {
+      const parentPlanId = operators[parentId]?.plan_id;
+      if (parentPlanId && plans[parentPlanId]?.worker_id === null) {
+        rolledUp.add(parentId);
+      }
+    }
+  }
+  return selected.filter(operator => !rolledUp.has(operator.id));
 }
 
 export interface OperatorStatisticLeader {

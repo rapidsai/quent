@@ -3,7 +3,11 @@
 
 import type { Operator } from '@quent/utils';
 import { describe, expect, it } from 'vite-plus/test';
-import { operatorTypeShareBreakdown, rankOperatorStatistics } from './queryStatistics';
+import {
+  operatorTypeShareBreakdown,
+  rankOperatorStatistics,
+  selectSummaryOperators,
+} from './queryStatistics';
 
 function operator(id: string, fields: Partial<Operator> = {}): Operator {
   return {
@@ -56,15 +60,50 @@ describe('operatorTypeShareBreakdown', () => {
   });
 
   it('preserves exact integer totals for bigint reports', () => {
-    const { slices } = operatorTypeShareBreakdown([
+    const { slices, total } = operatorTypeShareBreakdown([
       { operator: operator('a'), value: 9_007_199_254_740_993n },
       { operator: operator('b'), value: 2n },
     ]);
     expect(slices).toEqual([{ type: 'Scan', value: 9_007_199_254_740_995n, share: 1 }]);
+    expect(total).toBe(9_007_199_254_740_995n);
   });
 });
 
 describe('rankOperatorStatistics', () => {
+  it('does not count a logical operator alongside its physical implementation', () => {
+    const span = { start: 0, end: 4 };
+    const logical = operator('logical', { plan_id: 'logical', active_span: span });
+    const physical = operator('physical', {
+      plan_id: 'physical',
+      parent_operator_ids: ['logical'],
+      active_span: span,
+    });
+    const entities = {
+      operators: { logical, physical },
+      plans: {
+        logical: {
+          id: 'logical',
+          instance_name: 'Logical',
+          parent: null,
+          worker_id: null,
+          edges: [],
+        },
+        physical: {
+          id: 'physical',
+          instance_name: 'Physical',
+          parent: 'logical',
+          worker_id: 'worker',
+          edges: [],
+        },
+      },
+    };
+    expect(rankOperatorStatistics(selectSummaryOperators(entities, new Set())).typeTimes).toEqual([
+      { type: 'Scan', seconds: 4, operators: 1 },
+    ]);
+    expect(selectSummaryOperators(entities, new Set(['logical', 'physical']))).toEqual([physical]);
+    expect(selectSummaryOperators(entities, new Set(['logical']))).toEqual([logical]);
+  });
+
   it('sums recorded active spans by operator type, including overlapping spans', () => {
     const ranking = rankOperatorStatistics([
       operator('a', { active_span: { start: 0, end: 4 } }),

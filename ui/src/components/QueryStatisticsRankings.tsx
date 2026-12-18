@@ -16,7 +16,7 @@ import {
   type QueryBundle,
 } from '@quent/utils';
 import { encodeViewState } from '@/features/view-state/viewState.codec';
-import { rankOperatorStatistics } from '@/lib/queryStatistics';
+import { rankOperatorStatistics, selectSummaryOperators } from '@/lib/queryStatistics';
 import { EntityStatePreview } from './entities-table/EntityStatePreview';
 import { OperatorShareDonut } from './OperatorShareDonut';
 
@@ -78,17 +78,19 @@ function RankingCard({
             </PopoverContent>
           </Popover>
         </div>
-        {controls}
       </div>
-      <ThinScroll
-        key={title}
-        role="group"
-        aria-label={`${title} results`}
-        tabIndex={0}
-        className="min-h-0 min-w-0 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
-      >
-        {children}
-      </ThinScroll>
+      <div className="flex min-h-0 min-w-0 flex-col">
+        {controls}
+        <ThinScroll
+          key={title}
+          role="group"
+          aria-label={`${title} results`}
+          tabIndex={0}
+          className="min-h-0 min-w-0 flex-1 focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
+        >
+          {children}
+        </ThinScroll>
+      </div>
     </section>
   );
 }
@@ -279,20 +281,16 @@ export function QueryStatisticsRankings({
   const selectedOperatorIds = useSelectedOperatorIds();
   const operatorIds = useMemo(() => [...selectedOperatorIds].sort(), [selectedOperatorIds]);
   const resolveOperatorColor = useColorResolver(COLOR_REGISTRY_KEYS.OPERATOR_TYPES);
-  const { typeTimes, operatorTimes, leaders } = useMemo(() => {
-    const queryOperators = Object.values(operators);
-    return rankOperatorStatistics(
-      selectedOperatorIds.size
-        ? queryOperators.filter(operator => selectedOperatorIds.has(operator.id))
-        : queryOperators
-    );
-  }, [operators, selectedOperatorIds]);
+  const { typeTimes, operatorTimes, leaders } = useMemo(
+    () => rankOperatorStatistics(selectSummaryOperators({ operators, plans }, selectedOperatorIds)),
+    [operators, plans, selectedOperatorIds]
+  );
 
   return (
     <div className="grid min-h-0 auto-rows-[auto_minmax(6rem,1fr)] gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3">
       <RankingCard
         title="Active time by operator type"
-        description="Sum of recorded spans, which can overlap. Bars compare with the top type."
+        description="Sum of recorded spans, which can overlap. Bars compare with the top type. Logical operators are excluded when their physical operators are included."
       >
         {typeTimes.length > 0 ? (
           <ol className="divide-y text-xs">
@@ -322,12 +320,16 @@ export function QueryStatisticsRankings({
         }
         description={
           operatorView === 'shares'
-            ? 'One chart per numeric statistic. Each slice combines the reported values from operators of the same type.'
-            : 'Highest value, plus a breakdown across operators reporting each field and unit.'
+            ? 'Each slice combines the reported values from operators of the same type. Logical operators are excluded when their physical operators are included.'
+            : 'Highest value, plus a breakdown across operators reporting each field and unit. Logical operators are excluded when their physical operators are included.'
         }
         className="@2xl:col-span-2 @5xl:col-span-1"
         controls={
-          <div role="group" aria-label="Operator breakdown view" className="flex flex-wrap gap-1">
+          <div
+            role="group"
+            aria-label="Operator breakdown view"
+            className="flex shrink-0 flex-wrap justify-center gap-1 border-b px-3 py-2"
+          >
             <Button
               type="button"
               variant={operatorView === 'shares' ? 'secondary' : 'ghost'}
@@ -352,22 +354,40 @@ export function QueryStatisticsRankings({
         {operatorView === 'shares' ? (
           <div className="@container p-3">
             <div className="grid items-start gap-2 @xl:grid-cols-2">
-              <OperatorShareDonut
-                title="Active time"
-                samples={operatorTimes}
-                formatValue={value => formatDuration(Number(value) * 1000)}
-              />
-              {leaders.map(({ key, label, fieldName, quantity, samples }) => {
-                const spec = quantity ? bundle.quantity_specs[quantity] : undefined;
-                return (
+              {[
+                {
+                  key: 'active-time',
+                  title: 'Active time',
+                  samples: operatorTimes,
+                  formatValue: (value: number | bigint) => formatDuration(Number(value) * 1000),
+                },
+                ...leaders.map(({ key, label, fieldName, quantity, samples }) => {
+                  const spec = quantity ? bundle.quantity_specs[quantity] : undefined;
+                  return {
+                    key: `stat:${key}`,
+                    title: quantity ? `${label} (${spec?.symbol || quantity})` : label,
+                    samples,
+                    formatValue: (value: number | bigint) =>
+                      formatStatWithQuantity(value, fieldName, spec),
+                  };
+                }),
+              ]
+                .map(chart => ({
+                  chart,
+                  singleType:
+                    new Set(
+                      chart.samples.map(({ operator }) => operator.operator_type_name ?? null)
+                    ).size === 1,
+                }))
+                .sort((a, b) => Number(a.singleType) - Number(b.singleType))
+                .map(({ chart: { key, title, samples, formatValue } }) => (
                   <OperatorShareDonut
                     key={key}
-                    title={quantity ? `${label} (${spec?.symbol || quantity})` : label}
+                    title={title}
                     samples={samples}
-                    formatValue={value => formatStatWithQuantity(value, fieldName, spec)}
+                    formatValue={formatValue}
                   />
-                );
-              })}
+                ))}
             </div>
           </div>
         ) : leaders.length > 0 ? (

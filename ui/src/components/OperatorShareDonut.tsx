@@ -135,7 +135,7 @@ export function OperatorShareDonut({
       {slices.length > 0 && (
         <p className="border-t pt-2 text-xs text-muted-foreground tabular-nums">
           {count.format(samples.length)} {samples.length === 1 ? 'operator' : 'operators'} reporting
-          {Number.isFinite(total) &&
+          {(typeof total === 'bigint' || Number.isFinite(total)) &&
             ` · ${signed ? 'Magnitude total' : 'Total'} ${formatValue(total)}`}
         </p>
       )}

@@ -14,7 +14,7 @@ export const Route = createFileRoute('/profile/engine/$engineId/query/$queryId/s
 
 function SummaryTab() {
   const params = Route.useParams();
-  const { bundle } = QueryRoute.useLoaderData();
+  const bundle = QueryRoute.useLoaderData();
 
   return (
     <section

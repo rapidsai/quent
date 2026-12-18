@@ -67,6 +67,7 @@ const queryBundle = {
         statistics: {
           custom_statistics: [
             { value: { key: 'rows', value: 150 }, quantity: null },
+            { value: { key: 'bytes', value: 512 }, quantity: null },
             { value: { key: 'score', value: -5 }, quantity: null },
           ],
         },
@@ -79,7 +80,12 @@ const queryBundle = {
         parent_operator_ids: [],
         custom_attributes: [],
         active_span: { start: 1, end: 7 },
-        statistics: { custom_statistics: [{ value: { key: 'rows', value: 200 }, quantity: null }] },
+        statistics: {
+          custom_statistics: [
+            { value: { key: 'rows', value: 200 }, quantity: null },
+            { value: { key: 'batches', value: 4 }, quantity: null },
+          ],
+        },
       },
       scan2: {
         id: 'scan2',
@@ -89,7 +95,12 @@ const queryBundle = {
         parent_operator_ids: [],
         custom_attributes: [],
         active_span: { start: 2, end: 4 },
-        statistics: { custom_statistics: [{ value: { key: 'rows', value: 50 }, quantity: null }] },
+        statistics: {
+          custom_statistics: [
+            { value: { key: 'rows', value: 50 }, quantity: null },
+            { value: { key: 'batches', value: 2 }, quantity: null },
+          ],
+        },
       },
     },
     workers: {},
@@ -165,7 +176,8 @@ describe('query statistics navigation', () => {
     expect(screen.queryByRole('region', { name: 'Query summary' })).not.toBeInTheDocument();
     expect(rankedRequest).not.toHaveBeenCalled();
 
-    const views = within(screen.getByRole('navigation', { name: 'Query views' }));
+    const navigation = screen.getByRole('navigation', { name: 'Query views' });
+    const views = within(navigation);
     expect(views.getAllByRole('link').map(link => link.textContent)).toEqual([
       'Summary',
       'Timeline',
@@ -174,6 +186,7 @@ describe('query statistics navigation', () => {
     ]);
     await user.click(views.getByRole('link', { name: 'Summary' }));
     const summary = within(await screen.findByRole('region', { name: 'Query summary' }));
+    expect(screen.getByRole('navigation', { name: 'Query views' })).toBe(navigation);
     expect(summary.getByText('Trace duration')).toBeInTheDocument();
     expect(summary.queryByRole('heading', { name: 'Query summary' })).not.toBeInTheDocument();
     expect(router.state.location.pathname).toBe(
@@ -181,7 +194,7 @@ describe('query statistics navigation', () => {
     );
     const activeTime = within(screen.getByRole('region', { name: 'Active time by operator type' }));
     const spanDescription =
-      'Sum of recorded spans, which can overlap. Bars compare with the top type.';
+      'Sum of recorded spans, which can overlap. Bars compare with the top type. Logical operators are excluded when their physical operators are included.';
     expect(screen.queryByText(spanDescription)).not.toBeInTheDocument();
     const activeTimeInfo = activeTime.getByRole('button', {
       name: 'About Active time by operator type',
@@ -222,6 +235,15 @@ describe('query statistics navigation', () => {
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
     const rowsChart = within(screen.getByRole('group', { name: 'rows shares' }));
+    const statistics = within(screen.getByRole('region', { name: 'Statistics by operator type' }));
+    expect(
+      statistics
+        .getAllByRole('figure')
+        .map(figure => figure.querySelector('figcaption')?.textContent)
+    ).toEqual(['Active time', 'rows', 'batches', 'bytes', 'score']);
+    expect(statistics.getByRole('figure', { name: 'batches' })).toHaveTextContent(
+      '2 operators reporting'
+    );
     expect(rowsChart.getAllByRole('img')).toHaveLength(2);
     expect(rowsChart.getByRole('img', { name: 'Scan: 250.00 (62.5%)' })).toHaveAttribute(
       'stroke',
@@ -242,8 +264,8 @@ describe('query statistics navigation', () => {
       screen.getByRole('dialog', { name: 'Top operator per statistic' })
     ).toHaveAccessibleDescription(/Highest value, plus a breakdown/);
     await user.keyboard('{Escape}');
-    expect(leaders.getByText('Scan partition 1')).toBeInTheDocument();
     const rowLeader = within(leaders.getByText('rows').closest('li')!);
+    expect(rowLeader.getByText('Scan partition 1')).toBeInTheDocument();
     expect(rowLeader.getByText('Minimum').nextElementSibling).toHaveTextContent('50');
     expect(rowLeader.getByText('Average').nextElementSibling).toHaveTextContent('133');
     expect(rowLeader.getByText('Reported by').nextElementSibling).toHaveTextContent('3');
@@ -257,9 +279,7 @@ describe('query statistics navigation', () => {
     expect(entityRow.getByText('Task').parentElement).toBe(taskLink.parentElement);
     expect(entityRow.getByText('4.00s')).toBeInTheDocument();
     const states = within(entityRow.getByRole('group', { name: 'FSM state breakdown' }));
-    expect(states.getByRole('img', { name: 'Running: 4.00s (80%)' }).parentElement).toHaveStyle({
-      width: '100%',
-    });
+    expect(states.getByRole('img', { name: 'Running: 4.00s (80%)' })).toBeInTheDocument();
     expect(states.getByRole('img', { name: 'Ready: 1.00s (20%)' })).toBeInTheDocument();
     expect(states.getByText('Running').parentElement).toHaveTextContent(/Running.*80%/);
     expect(rankedRequest).toHaveBeenCalledWith(

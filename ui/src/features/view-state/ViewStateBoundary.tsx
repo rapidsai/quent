@@ -246,10 +246,10 @@ export function ViewStateBoundary({
       return captureFailure('Select a query tab before capturing view state.');
     }
     const isEntitiesTab = activeTab === 'entities';
-    const capturedRange = isEntitiesTab
-      ? null
-      : resolveCapturedZoomRange(readZoomRange(), durationSeconds);
     const requiresTimeline = activeTab === 'timeline' || activeTab === 'operators';
+    const capturedRange = requiresTimeline
+      ? resolveCapturedZoomRange(readZoomRange(), durationSeconds)
+      : null;
     if (!capturedRange && requiresTimeline) {
       return captureFailure('The timeline viewport is not available yet.');
     }

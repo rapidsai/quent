@@ -197,13 +197,9 @@ function ProfileLayout() {
             }
             style={summaryMatch ? { height: '100%', overflow: 'hidden' } : undefined}
           >
-            {summaryMatch ? (
-              <div className="absolute inset-0 overflow-hidden">
-                <Outlet />
-              </div>
-            ) : (
+            <div className={summaryMatch ? 'absolute inset-0 overflow-hidden' : 'contents'}>
               <Outlet />
-            )}
+            </div>
           </ResizablePanel>
         </ResizablePanelGroup>
       </div>
