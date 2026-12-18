@@ -291,8 +291,8 @@ fn chunked_timelines_match_bulk_windows() {
             scan_memory_request(0.0, Some("Unknown".into())).entry,
         ),
     ];
-    // The scan tasks run from 1 to 2 seconds. Only the second chunk overlaps them.
-    let configs = [2.0, 1.5].map(|start| TimelineConfig {
+    // The scan tasks start at 1 s but first use memory at 1.25 s, when the last chunk ends.
+    let configs = [2.0, 1.5, 0.75].map(|start| TimelineConfig {
         start,
         end: start + 0.5,
         num_bins: 2,
@@ -313,6 +313,16 @@ fn chunked_timelines_match_bulk_windows() {
         panic!("expected total usage in the second chunk");
     };
     assert_eq!(total.capacities_values["bytes"], [512.0, 512.0]);
+    assert!(matches!(
+        &chunks.entries["total"][2],
+        BulkTimelinesResponseEntry::Ok { data: ResourceTimeline::Binned(timeline), .. }
+            if timeline.capacities_values.is_empty()
+    ));
+    assert!(matches!(
+        &chunks.entries["by_state"][2],
+        BulkTimelinesResponseEntry::Ok { data: ResourceTimeline::BinnedByState(timeline), .. }
+            if timeline.capacities_states_values.is_empty()
+    ));
 
     for (i, config) in configs.into_iter().enumerate() {
         let bulk = analyzer
