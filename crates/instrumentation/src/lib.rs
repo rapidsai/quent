@@ -33,6 +33,9 @@ pub use model::{
 };
 pub use noop::Noop;
 pub use observer::ObserverInner;
+#[cfg(feature = "channel-per-thread-indexed")]
+#[doc(hidden)]
+pub use observer::indexed;
 pub use sidecar::{ContextExporter, write_sidecar};
 
 // Re-export everything the generated instrumentation code references, so a
@@ -59,6 +62,15 @@ pub use uuid::Uuid;
 /// A caller-supplied typed event sink, selected via the `io-callback` feature.
 #[cfg(feature = "io-callback")]
 pub use quent_io_callback::EventCallback;
+
+#[cfg(not(feature = "channel-per-thread-indexed"))]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! entity_observer {
+    ($event:ty, $context:expr, $provider:expr $(, $key:ident)*) => {
+        ($context).observer::<$event>($provider)
+    };
+}
 
 #[cfg(test)]
 mod tests {
@@ -156,7 +168,7 @@ mod tests {
 
         {
             let observer = ctx
-                .block_on(async { ctx.observer::<TestEvent>(&options).await })
+                .block_on(crate::entity_observer!(TestEvent, ctx, &options))
                 .unwrap();
             observer.send(Event::new_now(Uuid::now_v7(), TestEvent));
             // Drop the observer to drain and flush before asserting.

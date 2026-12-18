@@ -68,6 +68,9 @@ use std::{
 
 use rustc_hash::FxHashMap;
 
+#[doc(hidden)]
+pub mod indexed;
+
 use crate::spsc::{Config, Consumer, Producer, spsc};
 
 /// Supplies unique channel IDs used to distinguish producers in each thread's
@@ -247,21 +250,9 @@ impl<T: Send + 'static> Sender<T> {
                     .take(8)
                     .map(|(_, entry)| entry),
             );
-            let (mut producer, consumer) = spsc(self.shared.config);
-            let mut registry = self
-                .shared
-                .registry
-                .lock()
-                .unwrap_or_else(|e| e.into_inner());
-            if registry.closed {
-                drop(registry);
-                drop(producer);
-                drop(consumer);
-                // safety: Registration failed before the value was taken.
+            let Some(mut producer) = self.register() else {
                 return Err(value.take().unwrap());
-            }
-            registry.pending.push(consumer);
-            drop(registry);
+            };
             // safety: Successful registration has not taken the value yet.
             let result = producer.push(value.take().unwrap());
             entries.insert(
@@ -276,23 +267,35 @@ impl<T: Send + 'static> Sender<T> {
         drop(removed);
         match result {
             Ok(result) => result,
-            Err(_) => {
-                let mut registry = self
-                    .shared
-                    .registry
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner());
-                if registry.closed {
-                    // safety: Failed TLS access never ran the closure that
-                    // takes the value.
-                    Err(value.take().unwrap())
-                } else {
-                    // safety: Failed TLS access never ran the closure that
-                    // takes the value.
-                    registry.fallback.push_back(value.take().unwrap());
-                    Ok(())
-                }
-            }
+            Err(_) => self.send_fallback(value.unwrap()),
+        }
+    }
+
+    fn register(&self) -> Option<Producer<T>> {
+        let (producer, consumer) = spsc(self.shared.config);
+        let mut registry = self
+            .shared
+            .registry
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if registry.closed {
+            return None;
+        }
+        registry.pending.push(consumer);
+        Some(producer)
+    }
+
+    fn send_fallback(&self, value: T) -> Result<(), T> {
+        let mut registry = self
+            .shared
+            .registry
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if registry.closed {
+            Err(value)
+        } else {
+            registry.fallback.push_back(value);
+            Ok(())
         }
     }
 }

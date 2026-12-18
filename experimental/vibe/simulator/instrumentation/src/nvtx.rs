@@ -143,7 +143,9 @@ impl NvtxCapture {
         layout: NvtxLayout,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let inner = ContextInner::try_new(context_id)?;
-        let observer = inner.block_on(async { inner.observer::<NvtxEvent>(provider).await })?;
+        let observer = inner.block_on(quent_instrumentation::entity_observer!(
+            NvtxEvent, inner, provider
+        ))?;
         Ok(Self {
             context_id,
             observer,
@@ -495,6 +497,9 @@ mod tests {
     use super::*;
 
     fn collect(layout: NvtxLayout, body: impl FnOnce(&NvtxCapture)) -> Vec<Event<NvtxEvent>> {
+        // Parallel tests share the single indexed NVTX slot.
+        static CAPTURE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = CAPTURE.lock().unwrap();
         let events = Arc::new(Mutex::new(Vec::<Event<NvtxEvent>>::new()));
         let exporter = EventCallback::new({
             let events = Arc::clone(&events);

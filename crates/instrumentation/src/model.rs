@@ -92,6 +92,10 @@ pub struct RuntimeOptions {
 /// Dropping the last owner of an observer, including its handles, waits for
 /// queued events to be exported and its exporter to flush.
 ///
+/// With `channel-per-thread-indexed`, construction returns an error if any
+/// entity type has no free channel slot. Set `channel_slots` during code
+/// generation to allow more than one active context per model.
+///
 /// # Panics
 ///
 /// Dropping the last owner of an active observer inside a task on a

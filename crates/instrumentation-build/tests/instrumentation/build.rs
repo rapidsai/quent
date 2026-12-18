@@ -21,6 +21,7 @@ fn main() {
                 ..Default::default()
             },
             generate_timestamped_methods: true,
+            channel_slots: 16,
             ..Options::default()
         },
     )

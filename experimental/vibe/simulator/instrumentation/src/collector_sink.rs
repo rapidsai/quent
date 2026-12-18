@@ -27,7 +27,9 @@ impl SimulatorCollectorSink {
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let context = SimulatorContext::try_with_id(id, provider.clone())?;
         let inner = ContextInner::try_new(id)?;
-        let nvtx = inner.block_on(async { inner.observer::<NvtxEvent>(&provider).await })?;
+        let nvtx = inner.block_on(quent_instrumentation::entity_observer!(
+            NvtxEvent, inner, &provider
+        ))?;
         Ok(Self { context, nvtx })
     }
 }
