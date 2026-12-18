@@ -9,6 +9,7 @@ publish = false
 
 [features]
 channel-per-thread = ["quent-instrumentation/channel-per-thread"]
+channel-per-thread-indexed = ["channel-per-thread", "quent-instrumentation/channel-per-thread-indexed"]
 
 [dev-dependencies]
 quent-instrumentation = { path = "../../../instrumentation", features = ["io-callback", "serde"] }

@@ -20,7 +20,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // TODO(johanpel): Move NVTX events into the schema so this example can use a generated
     // Context + Observer instead of ContextInner.
     let context = ContextInner::try_new(session)?;
-    let observer = context.block_on(async { context.observer::<NvtxEvent>(&printer).await })?;
+    let observer = context.block_on(quent_instrumentation::entity_observer!(
+        NvtxEvent, context, &printer
+    ))?;
 
     let capture = Capture::install(session, observer)?;
 

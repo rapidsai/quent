@@ -474,10 +474,14 @@ mod tests {
     ) {
         let (context, options) = context::<TestModel>(root, id);
         let alpha = context
-            .block_on(context.observer::<AlphaEvent>(&options))
+            .block_on(quent_instrumentation::entity_observer!(
+                AlphaEvent, context, &options, A, B, C, D, E, F, G, H
+            ))
             .unwrap();
         let beta = context
-            .block_on(context.observer::<BetaEvent>(&options))
+            .block_on(quent_instrumentation::entity_observer!(
+                BetaEvent, context, &options, A, B, C, D, E, F, G, H
+            ))
             .unwrap();
 
         for event in alpha_events {

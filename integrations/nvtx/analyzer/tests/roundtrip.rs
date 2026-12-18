@@ -38,7 +38,9 @@ fn real_capture_roundtrip() {
     let session = Uuid::now_v7();
     let context = ContextInner::try_new(session).expect("context");
     let observer = context
-        .block_on(async { context.observer::<NvtxEvent>(&sink).await })
+        .block_on(quent_instrumentation::entity_observer!(
+            NvtxEvent, context, &sink
+        ))
         .expect("observer");
     let capture = Capture::install(session, observer).expect("install capture");
 

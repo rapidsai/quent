@@ -131,7 +131,7 @@ pub struct Options {
     /// dependency.
     pub collector_sink: bool,
 
-    /// Maximum live channels per entity type with `channel-per-thread`, from 1 to 64.
+    /// Maximum live channels per entity type with `channel-per-thread-indexed`, from 1 to 64.
     ///
     /// Defaults to one. Creating an active context panics when an entity type
     /// has no free slot. No-op contexts do not reserve slots.

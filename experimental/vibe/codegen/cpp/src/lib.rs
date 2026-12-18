@@ -508,7 +508,7 @@ pub mod ffi {{
                         let runtime = #runtime::ContextInner::try_new(context_id)
                             .map_err(|error| error.to_string())?;
                         let observer = runtime.block_on(
-                            runtime.observer::<quent_nvtx_events::NvtxEvent>(&options)
+                            #runtime::entity_observer!(quent_nvtx_events::NvtxEvent, runtime, &options)
                         ).map_err(|error| error.to_string())?;
                         let capture = quent_nvtx_bridge::Capture::install(
                             context_id, observer

@@ -194,10 +194,9 @@ fn observer_storage_initializer(
         let entity_ty = relative_type_path(entity.path(), &[], "");
         let event_ty = relative_type_path(entity.path(), &[], "Event");
         let keys = (0..channel_slots).map(|i| quote::format_ident!("PRODUCER_{i}"));
-        let observer = quote! {{
-            let observer = context.observer::<#event_ty>(provider).await?;
-            ::quent_instrumentation::entity_observer!(#event_ty, observer, #channel_slots, #(#keys),*)
-        }};
+        let observer = quote! {
+            ::quent_instrumentation::entity_observer!(#event_ty, context, provider, #(#keys),*).await?
+        };
         quote! {
             #field: ::quent_instrumentation::Observer::<#entity_ty>::new(
                 ::std::sync::Arc::new(#observer),

@@ -8,11 +8,15 @@ mod demo {
     include!(concat!(env!("OUT_DIR"), "/demo.rs"));
 }
 
-use demo::{Connection, Context, Demo, DemoEvent, Noop, RuntimeOptions, Server};
-use quent_instrumentation::EventCallback;
+#[cfg(feature = "channel-per-thread-indexed")]
+use demo::{Connection, Demo, DemoEvent, Noop, Server};
+
+use quent_instrumentation::{Context, EventCallback, RuntimeOptions};
 use std::num::NonZeroUsize;
+#[cfg(feature = "channel-per-thread-indexed")]
 use std::sync::mpsc;
 
+#[cfg(feature = "channel-per-thread-indexed")]
 #[test]
 fn live_handles_reserve_slots_and_reuse_keeps_streams_isolated() {
     let (tx, rx) = mpsc::channel();
@@ -62,7 +66,10 @@ fn default_slot_follows_the_last_owner() {
         .unwrap()
     };
     let handle = open().observer::<single::Connection>().handle();
+    #[cfg(feature = "channel-per-thread-indexed")]
     assert!(std::panic::catch_unwind(open).is_err());
+    #[cfg(not(feature = "channel-per-thread-indexed"))]
+    drop(open());
     drop(handle);
     drop(open());
 }
