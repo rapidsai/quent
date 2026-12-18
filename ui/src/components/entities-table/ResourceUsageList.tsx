@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { formatQuantity, inferFieldFormatter } from '@quent/utils';
-import type { EntityRef, FsmUsage, QueryBundle } from '@quent/utils';
+import type { EntityRef, FsmResourceUsage, QueryBundle } from '@quent/utils';
 import { DataText } from '@quent/components';
 import { useQuerySchema } from '@/contexts/QuerySchemaContext';
 
 interface ResourceUsageListProps {
-  usages: FsmUsage[];
+  usages: FsmResourceUsage[];
   resourceLabel: (id: string) => string;
   queryBundle: QueryBundle<EntityRef>;
 }

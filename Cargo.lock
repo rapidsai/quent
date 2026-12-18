@@ -2381,15 +2381,41 @@ dependencies = [
 name = "quent-analyzer"
 version = "0.2.0"
 dependencies = [
- "quent-dynamic-attributes",
+ "quent-build-info",
  "quent-events",
+ "quent-fsm",
+ "quent-instrumentation",
+ "quent-io",
+ "quent-ref-tree",
+ "quent-resource",
  "quent-schema",
  "quent-time",
  "rustc-hash",
+ "serde",
  "smallvec",
  "tempfile",
  "thiserror",
+ "tracing",
  "uuid",
+]
+
+[[package]]
+name = "quent-analyzer-build"
+version = "0.2.0"
+dependencies = [
+ "prettyplease 0.3.0",
+ "proc-macro2",
+ "quent-constraints",
+ "quent-events-build",
+ "quent-fsm",
+ "quent-ref-target",
+ "quent-ref-tree",
+ "quent-resource",
+ "quent-schema",
+ "quote",
+ "syn 3.0.10",
+ "tempfile",
+ "thiserror",
 ]
 
 [[package]]
@@ -2464,10 +2490,10 @@ name = "quent-browser-bundle-build"
 version = "0.2.0"
 dependencies = [
  "postcard",
+ "quent-analyzer",
  "quent-browser-bundle",
  "quent-build-info",
  "quent-events",
- "quent-store",
  "serde",
  "serde_json",
  "tempfile",
@@ -2612,12 +2638,15 @@ version = "0.2.0"
 dependencies = [
  "petgraph",
  "quent-constraints",
+ "quent-dynamic-attributes",
  "quent-events",
  "quent-schema",
  "quent-time",
  "serde",
  "serde_json",
  "thiserror",
+ "ts-rs",
+ "uuid",
 ]
 
 [[package]]
@@ -2925,6 +2954,7 @@ dependencies = [
  "quent-time",
  "quent-ui",
  "rustc-hash",
+ "thiserror",
  "uuid",
 ]
 
@@ -2935,7 +2965,6 @@ dependencies = [
  "async-trait",
  "js-sys",
  "postcard",
- "quent-analyzer",
  "quent-browser-bundle",
  "quent-events",
  "quent-query-engine-analyzer",
@@ -2964,6 +2993,7 @@ dependencies = [
  "quent-query-engine-analyzer",
  "quent-query-engine-ui",
  "quent-query-engine-ui-bindings",
+ "quent-resource",
  "quent-time",
  "quent-ui",
  "rust-embed",
@@ -2984,7 +3014,6 @@ name = "quent-query-engine-ui"
 version = "0.2.0"
 dependencies = [
  "async-trait",
- "quent-analyzer",
  "quent-dynamic-attributes",
  "quent-schema",
  "quent-time",
@@ -3041,6 +3070,8 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+ "ts-rs",
+ "uuid",
 ]
 
 [[package]]
@@ -3102,18 +3133,23 @@ dependencies = [
 name = "quent-simulator-analyzer"
 version = "0.2.0"
 dependencies = [
+ "indexmap",
  "quent-analyzer",
+ "quent-analyzer-build",
  "quent-dynamic-attributes",
  "quent-events",
  "quent-io",
  "quent-query-engine-analyzer",
  "quent-query-engine-ui",
- "quent-simulator-store",
- "quent-store",
+ "quent-resource",
+ "quent-schema",
  "quent-time",
  "quent-ui",
+ "quent-yaml",
  "rustc-hash",
+ "serde",
  "smallvec",
+ "thiserror",
  "tracing",
  "uuid",
 ]
@@ -3123,6 +3159,7 @@ name = "quent-simulator-fixed"
 version = "0.2.0"
 dependencies = [
  "clap",
+ "quent-analyzer",
  "quent-dynamic-attributes",
  "quent-events",
  "quent-instrumentation",
@@ -3133,8 +3170,6 @@ dependencies = [
  "quent-simulator",
  "quent-simulator-analyzer",
  "quent-simulator-instrumentation",
- "quent-simulator-store",
- "quent-store",
  "quent-time",
  "quent-ui",
  "serde_json",
@@ -3174,8 +3209,6 @@ dependencies = [
  "quent-query-engine-server",
  "quent-simulator-analyzer",
  "quent-simulator-instrumentation",
- "quent-simulator-store",
- "quent-store",
  "tokio",
  "tracing",
  "uuid",
@@ -3186,6 +3219,7 @@ name = "quent-simulator-showcase"
 version = "0.2.0"
 dependencies = [
  "postcard",
+ "quent-analyzer",
  "quent-dynamic-attributes",
  "quent-events",
  "quent-instrumentation",
@@ -3194,25 +3228,10 @@ dependencies = [
  "quent-query-engine-ui",
  "quent-simulator-analyzer",
  "quent-simulator-instrumentation",
- "quent-simulator-store",
- "quent-store",
  "quent-time",
  "quent-ui",
  "tempfile",
  "uuid",
-]
-
-[[package]]
-name = "quent-simulator-store"
-version = "0.2.0"
-dependencies = [
- "quent-analyzer",
- "quent-events",
- "quent-store",
- "quent-store-build",
- "quent-yaml",
- "serde",
- "smallvec",
 ]
 
 [[package]]
@@ -3227,52 +3246,10 @@ dependencies = [
  "quent-simulator-analyzer",
  "quent-simulator-instrumentation",
  "quent-simulator-showcase",
- "quent-simulator-store",
  "sha2",
  "tempfile",
  "uuid",
  "wasm-bindgen-futures",
-]
-
-[[package]]
-name = "quent-store"
-version = "0.2.0"
-dependencies = [
- "quent-build-info",
- "quent-events",
- "quent-fsm",
- "quent-instrumentation",
- "quent-io",
- "quent-ref-tree",
- "quent-resource",
- "quent-schema",
- "quent-time",
- "rustc-hash",
- "serde",
- "smallvec",
- "tempfile",
- "thiserror",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "quent-store-build"
-version = "0.2.0"
-dependencies = [
- "prettyplease 0.3.0",
- "proc-macro2",
- "quent-constraints",
- "quent-events-build",
- "quent-fsm",
- "quent-ref-target",
- "quent-ref-tree",
- "quent-resource",
- "quent-schema",
- "quote",
- "syn 3.0.10",
- "tempfile",
- "thiserror",
 ]
 
 [[package]]
@@ -3289,8 +3266,8 @@ dependencies = [
 name = "quent-ui"
 version = "0.2.0"
 dependencies = [
- "quent-analyzer",
- "quent-dynamic-attributes",
+ "quent-fsm",
+ "quent-resource",
  "quent-time",
  "serde",
  "ts-rs",

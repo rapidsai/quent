@@ -46,7 +46,7 @@ pub enum Error {
 /// Defines an entity marker's parent type and extracts its parent ID from an
 /// event payload.
 ///
-/// Declared parent relationships must be acyclic. `quent-store-build`
+/// Declared parent relationships must be acyclic. `quent-analyzer-build`
 /// generates this implementation for entities in Reference Tree schemas.
 ///
 /// # Examples
@@ -95,7 +95,7 @@ pub trait RefTreeEntityMarker: EntityMarker + 'static {
 /// Identifies a schema-declared child type of `P`.
 ///
 /// Call [`RefTreeNode::children`] with the child type you want, such as
-/// `server.children::<Connection>()`. `quent-store-build` generates the
+/// `server.children::<Connection>()`. `quent-analyzer-build` generates the
 /// required implementation for each child type allowed by the schema, so
 /// callers typically do not need to name or implement this trait.
 ///
@@ -341,7 +341,7 @@ impl<'a, E: RefTreeEntityMarker> RefTreeNode<'a, E> {
     /// Borrows direct children of type `C` without allocating.
     ///
     /// Examines all direct children; instance order is unspecified.
-    pub fn children<C: RefTreeChildOf<E>>(&self) -> impl Iterator<Item = RefTreeNode<'a, C>> + 'a {
+    pub fn children<C: RefTreeChildOf<E>>(self) -> impl Iterator<Item = RefTreeNode<'a, C>> + 'a {
         let index = self.index;
         index
             .child_positions(self.position)

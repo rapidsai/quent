@@ -10,11 +10,13 @@ use quent_query_engine_ui::{
     DataFlowTimelineBinned, EngineContexts, EngineListResponse, EntityListResponse, EntityRef,
     OperatorFilter, QueryBundle, QueryFilter, QueryListResponse,
 };
-use quent_ui::entities::request::EntityListRequest;
-use quent_ui::timeline::{
-    categorical::CategoricalTimelineRequest,
-    request::{BulkTimelineRequest, SingleTimelineRequest},
-    response::{BulkTimelinesResponse, SingleTimelineResponse},
+use quent_ui::{
+    entities::request::EntityListRequest,
+    timeline::{
+        categorical::CategoricalTimelineRequest,
+        request::{BulkTimelineRequest, SingleTimelineRequest},
+        response::{BulkTimelinesResponse, SingleTimelineResponse},
+    },
 };
 use ts_rs::{Config, TS};
 

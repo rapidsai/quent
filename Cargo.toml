@@ -53,7 +53,6 @@ members = [
     "experimental/vibe/simulator/instrumentation",
     "experimental/vibe/simulator/server",
     "experimental/vibe/simulator/showcase",
-    "experimental/vibe/simulator/store",
     "experimental/vibe/simulator/wasm",
     # Deterministic query-engine event emitters (opt-in via `-p`).
     # Activates `quent-time/__test-clock-override`; excluded from default-members
@@ -74,8 +73,7 @@ members = [
     "crates/os",
     "crates/instrumentation-build",
     "crates/yaml",
-    "crates/store",
-    "crates/store-build",
+    "crates/analyzer-build",
 ]
 
 # default-members excludes crates that activate `quent-time/__test-clock-override`
@@ -113,7 +111,6 @@ default-members = [
     "experimental/vibe/simulator/application",
     "experimental/vibe/simulator/instrumentation",
     "experimental/vibe/simulator/server",
-    "experimental/vibe/simulator/store",
 ]
 
 [workspace.package]
@@ -145,15 +142,20 @@ rmcp = { version = "3.5.0", default-features = false }
 quent-collector = { path = "crates/collector/server" }
 quent-browser-bundle = { path = "crates/browser-bundle" }
 quent-browser-bundle-build = { path = "crates/browser-bundle-build" }
+quent-build-info = { path = "crates/build-info" }
 quent-collector-client = { path = "crates/collector/client" }
 quent-collector-proto = { path = "crates/collector/proto" }
 quent-constraints = { path = "crates/constraints" }
 quent-dynamic-attributes = { path = "crates/dynamic-attributes" }
 quent-events = { path = "crates/events" }
+quent-fsm = { path = "crates/fsm" }
+quent-instrumentation = { path = "crates/instrumentation" }
+quent-io = { path = "crates/io", default-features = false }
 quent-query-engine-browser = { path = "domains/query_engine/browser" }
+quent-ref-tree = { path = "crates/ref-tree" }
 quent-resource = { path = "crates/resource" }
 quent-schema = { path = "crates/schema" }
-quent-store = { path = "crates/store", default-features = false }
+quent-analyzer = { path = "crates/analyzer", default-features = false }
 quent-time = { path = "crates/time" }
 quote = "1"
 rmp-serde = "1"

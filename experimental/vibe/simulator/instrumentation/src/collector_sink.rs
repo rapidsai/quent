@@ -44,9 +44,10 @@ impl CollectorSink for SimulatorCollectorSink {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use quent_events::Event;
     use quent_io::{ExporterOptions, FileSystemExporterOptions, FileSystemFormat};
+
+    use super::*;
 
     #[test]
     fn ingest_persists_nvtx_beside_the_context() {

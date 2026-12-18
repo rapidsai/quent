@@ -11,21 +11,27 @@
 //! (0.75s). `MEMORY_W0` is used by 8 tasks, `MEMORY_W1` by 4. Because the spans
 //! are equal, results are ordered by the UUID tiebreaker.
 
+use quent_analyzer::event::{CombinedEventLoader, filesystem::Loader};
 use quent_events::Event;
 use quent_instrumentation::{ExporterOptions, FileSystemExporterOptions, FileSystemFormat};
-use quent_query_engine_analyzer::ui::{QuentViewer, UiAnalyzer};
-use quent_query_engine_ui::EntityListResponse;
-use quent_query_engine_ui::{OperatorFilter, QueryFilter};
-use quent_simulator_analyzer::{SimulatorUiAnalyzer, Viewer};
+use quent_query_engine_analyzer::{
+    AnalyzerError,
+    ui::{QuentViewer, UiAnalyzer},
+};
+use quent_query_engine_ui::{EntityListResponse, OperatorFilter, QueryFilter};
+use quent_simulator_analyzer::{
+    SimulatorUiAnalyzer, Viewer,
+    schema::{PlanEvent, Simulator, SimulatorEvent},
+};
 use quent_simulator_fixed as fixed;
 use quent_simulator_instrumentation as instrumentation;
-use quent_simulator_store::{Simulator, SimulatorEvent};
-use quent_store::event::{CombinedEventLoader, filesystem::Loader};
-use quent_ui::entities::request::{
-    EntityListEntry, EntityListFilter, EntityListRequest, EntityScope, EntitySortKey, Sort,
-    SortDir, TimeWindow,
+use quent_ui::{
+    entities::request::{
+        EntityListEntry, EntityListFilter, EntityListRequest, EntityScope, EntitySortKey, Sort,
+        SortDir, TimeWindow,
+    },
+    paginate::PageParams,
 };
-use quent_ui::paginate::PageParams;
 use uuid::Uuid;
 
 type SimulatorContext = instrumentation::Context<instrumentation::Simulator>;
@@ -64,8 +70,7 @@ const ALL_TASKS_RANKED: [Uuid; 12] = [
     fixed::TASK_7,
 ];
 
-/// Emits the fixed scenario and builds an analyzer from its stored events.
-fn fixed_analyzer() -> SimulatorUiAnalyzer {
+fn fixed_events() -> Vec<Event<SimulatorEvent>> {
     let output = tempfile::tempdir().unwrap();
     let ctx = SimulatorContext::try_new(ExporterOptions::FileSystem(
         FileSystemExporterOptions::new(FileSystemFormat::Ndjson, output.path().to_path_buf()),
@@ -74,16 +79,19 @@ fn fixed_analyzer() -> SimulatorUiAnalyzer {
     let context_id = ctx.id();
     fixed::emit(&ctx);
     drop(ctx);
-    let events = Loader::<Simulator>::try_new(
+    Loader::<Simulator>::try_new(
         output.path(),
-        quent_store::context::ContextSet::one(context_id),
+        quent_analyzer::context::ContextSet::one(context_id),
     )
     .unwrap()
     .combined_events()
     .unwrap()
-    .collect::<Result<Vec<Event<SimulatorEvent>>, _>>()
-    .unwrap();
-    SimulatorUiAnalyzer::try_new(fixed::ENGINE, events.into_iter()).unwrap()
+    .collect::<Result<_, _>>()
+    .unwrap()
+}
+
+fn fixed_analyzer() -> SimulatorUiAnalyzer {
+    SimulatorUiAnalyzer::try_new(fixed::ENGINE, fixed_events().into_iter()).unwrap()
 }
 
 #[test]
@@ -181,6 +189,51 @@ fn no_scope_lists_every_entity() {
     assert_eq!(ids(&resp), ALL_TASKS_RANKED);
 }
 
+/// Tasks on a plan with a missing parent are excluded from the query's task list.
+#[test]
+fn excludes_tasks_on_disconnected_plans() {
+    let mut events = fixed_events();
+    for event in &mut events {
+        if event.id == fixed::PHYSICAL_PLAN_W1
+            && let SimulatorEvent::Plan(PlanEvent::Declaration { parent, .. }) = &mut event.data
+        {
+            parent.plan_id.as_mut().unwrap().target = Uuid::now_v7();
+        }
+    }
+
+    let analyzer = SimulatorUiAnalyzer::try_new(fixed::ENGINE, events.into_iter()).unwrap();
+    let bundle = analyzer.query_bundle(fixed::QUERY).unwrap();
+    let response = analyzer
+        .list_entities(request_scoped(None, None, None))
+        .unwrap();
+
+    assert_eq!(ids(&response), MEMORY_W0_TASKS);
+    assert!(response.items.iter().all(|item| {
+        bundle
+            .entities
+            .operators
+            .contains_key(&item.entity.operator_id.unwrap())
+    }));
+}
+
+#[test]
+fn filters_by_entity_type_name() {
+    let analyzer = fixed_analyzer();
+    for (name, expected) in [("Task", 12), ("Query", 0)] {
+        let mut request = request_scoped(None, None, None);
+        request.entry.filter.entity_type_name = Some(name.to_owned());
+        let response = analyzer.list_entities(request).unwrap();
+        assert_eq!(response.total, expected, "{name}");
+    }
+
+    let mut request = request_scoped(None, None, None);
+    request.entry.filter.entity_type_name = Some("Taks".to_owned());
+    assert!(matches!(
+        analyzer.list_entities(request),
+        Err(AnalyzerError::UnknownEntityType(name)) if name == "Taks"
+    ));
+}
+
 #[test]
 fn scope_restricts_to_the_resources_tasks() {
     let analyzer = fixed_analyzer();
@@ -190,6 +243,21 @@ fn scope_restricts_to_the_resources_tasks() {
 
     assert_eq!(resp.total, 4);
     assert_eq!(ids(&resp), MEMORY_W1_TASKS);
+
+    for (resource_group_id, expected) in [
+        (fixed::WORKER_1, MEMORY_W1_TASKS.as_slice()),
+        (fixed::ENGINE, ALL_TASKS_RANKED.as_slice()),
+    ] {
+        let group = EntityScope::ResourceGroup {
+            resource_group_id,
+            resource_type_name: "HostMemory".to_owned(),
+        };
+        let resp = analyzer
+            .list_entities(request_scoped(Some(group), None, None))
+            .unwrap();
+        assert_eq!(resp.total as usize, expected.len());
+        assert_eq!(ids(&resp), expected);
+    }
 }
 
 #[test]

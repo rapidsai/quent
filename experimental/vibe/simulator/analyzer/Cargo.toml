@@ -5,22 +5,31 @@ edition.workspace =  true
 publish.workspace = true
 
 [dependencies]
-quent-analyzer = { path = "../../../../crates/analyzer" }
+indexmap.workspace = true
 quent-dynamic-attributes = { path = "../../../../crates/dynamic-attributes" }
-quent-events = { path = "../../../../crates/events" }
+quent-events = { workspace = true, features = ["serde"] }
 quent-query-engine-analyzer = { path = "../../../../domains/query_engine/analyzer" }
 quent-query-engine-ui = { path = "../../../../domains/query_engine/ui" }
+quent-analyzer = { path = "../../../../crates/analyzer", default-features = false, features = ["serde"] }
+quent-resource = { path = "../../../../crates/resource", features = ["analysis"] }
+quent-schema.workspace = true
 quent-time = { path = "../../../../crates/time" }
 quent-ui = { path = "../../../../crates/ui" }
 rustc-hash.workspace = true
+serde = { workspace = true, features = ["derive"] }
 smallvec.workspace = true
 tracing.workspace = true
+thiserror.workspace = true
 uuid.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 quent-io = { path = "../../../../crates/io", default-features = false }
-quent-simulator-store = { path = "../store" }
-quent-store = { path = "../../../../crates/store", default-features = false }
+quent-analyzer = { path = "../../../../crates/analyzer", default-features = false, features = [
+    "io-msgpack",
+    "io-ndjson",
+    "io-postcard",
+] }
 
-[target.'cfg(target_arch = "wasm32")'.dependencies]
-quent-simulator-store = { path = "../store", default-features = false }
+[build-dependencies]
+quent-analyzer-build = { path = "../../../../crates/analyzer-build" }
+quent-yaml = { path = "../../../../crates/yaml" }
