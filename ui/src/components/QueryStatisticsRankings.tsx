@@ -18,9 +18,21 @@ import {
 } from '@quent/utils';
 import { summaryStatisticCardsAtom } from '@/atoms/summaryStatistics';
 import { encodeViewState } from '@/features/view-state/viewState.codec';
-import { rankOperatorStatistics, selectSummaryOperators } from '@/lib/queryStatistics';
+import { MAX_STORED_STATE_LENGTH } from '@/features/view-state/viewState.schema';
+import {
+  type getQueryWideRanks,
+  rankOperatorStatistics,
+  selectSummaryOperators,
+} from '@/lib/queryStatistics';
 import { EntityStatePreview } from './entities-table/EntityStatePreview';
 import { OperatorShareDonut } from './OperatorShareDonut';
+
+declare module '@tanstack/react-router' {
+  interface HistoryState {
+    // Keep extra cards in-app when they cannot fit in the shareable entity URL.
+    entitySummaryState?: string;
+  }
+}
 
 const ENTITIES_ROUTE = '/profile/engine/$engineId/query/$queryId/entities';
 const TOP_ENTITIES = 5;
@@ -185,10 +197,12 @@ function EntityRanking({
   params,
   duration,
   operatorIds,
+  statisticKeys,
 }: {
   params: QueryParams;
   duration: number;
   operatorIds: string[];
+  statisticKeys: ReadonlySet<string>;
 }) {
   const hasWindow = Number.isFinite(duration) && duration > 0;
   const statistics = useAtomValue(summaryStatisticCardsAtom);
@@ -205,19 +219,34 @@ function EntityRanking({
       { enabled: hasWindow }
     )
   );
-  const rows = useMemo(
-    () =>
-      (entities.isPlaceholderData ? [] : (entities.data?.items ?? [])).map(item => {
-        const encoded = encodeViewState({
-          route: { ...params, tab: 'entities' },
-          ...(operatorIds.length && { selection: { operatorNodeIds: operatorIds } }),
-          ...(statistics.length && { summary: { statistics } }),
-          entities: { sortDir: 'Desc', selectedEntityId: item.entity.id },
-        });
-        return { ...item, search: encoded.ok ? { s: encoded.value } : {} };
-      }),
-    [entities.data, entities.isPlaceholderData, operatorIds, params, statistics]
-  );
+  const rows = useMemo(() => {
+    const available = statistics.filter(({ key }) => statisticKeys.has(key));
+    const selection = operatorIds.length ? { operatorNodeIds: operatorIds } : undefined;
+    return (entities.isPlaceholderData ? [] : (entities.data?.items ?? [])).map(item => {
+      const target = {
+        route: { ...params, tab: 'entities' as const },
+        entities: { sortDir: 'Desc', selectedEntityId: item.entity.id },
+      } satisfies Parameters<typeof encodeViewState>[0];
+      const withSelection = { ...target, selection };
+      let encoded = encodeViewState({
+        ...withSelection,
+        ...(available.length && { summary: { statistics: available } }),
+      });
+      let entitySummaryState: string | undefined;
+      if (!encoded.ok && available.length > 0) {
+        const storedSummary = encodeViewState(
+          { route: target.route, summary: { statistics: available } },
+          { maxEncodedLength: MAX_STORED_STATE_LENGTH }
+        );
+        entitySummaryState = storedSummary.ok ? storedSummary.value : undefined;
+        encoded = encodeViewState(withSelection);
+      }
+      if (!encoded.ok && selection) {
+        encoded = encodeViewState(target);
+      }
+      return { ...item, search: encoded.ok ? { s: encoded.value } : {}, entitySummaryState };
+    });
+  }, [entities.data, entities.isPlaceholderData, operatorIds, params, statistics, statisticKeys]);
 
   return (
     <RankingCard
@@ -226,7 +255,7 @@ function EntityRanking({
     >
       {rows.length > 0 ? (
         <ol className="divide-y text-xs">
-          {rows.map(({ entity, usage_duration_s, search }, index) => (
+          {rows.map(({ entity, usage_duration_s, search, entitySummaryState }, index) => (
             <RankingItem
               key={entity.id}
               rank={index + 1}
@@ -236,6 +265,7 @@ function EntityRanking({
                     to={ENTITIES_ROUTE}
                     params={params}
                     search={search}
+                    state={{ entitySummaryState }}
                     className="focus-ring inline-flex min-w-0 items-baseline gap-1 rounded-sm underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-current"
                   >
                     <span>{entity.instance_name || entity.id}</span>
@@ -280,7 +310,7 @@ export function QueryStatisticsRankings({
 }: {
   bundle: QueryBundle;
   params: QueryParams;
-  queryWideRanks: ReturnType<typeof rankOperatorStatistics>;
+  queryWideRanks: ReturnType<typeof getQueryWideRanks>;
 }) {
   const { operators, plans, workers } = bundle.entities;
   const [operatorView, setOperatorView] = useState<'shares' | 'leaders'>('shares');
@@ -322,7 +352,12 @@ export function QueryStatisticsRankings({
           <RankingMessage>No operator active spans recorded.</RankingMessage>
         )}
       </RankingCard>
-      <EntityRanking params={params} duration={bundle.duration_s} operatorIds={operatorIds} />
+      <EntityRanking
+        params={params}
+        duration={bundle.duration_s}
+        operatorIds={operatorIds}
+        statisticKeys={queryWideRanks.statisticKeys}
+      />
       <RankingCard
         title={
           operatorView === 'shares' ? 'Statistics by operator type' : 'Top operator per statistic'

@@ -1,14 +1,17 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { queryBundleQueryOptions } from '@quent/client';
 import { init } from '@quent/schema';
 import type { QueryBundle } from '@quent/utils';
 import { http, HttpResponse } from 'msw/http';
 import { beforeAll, describe, expect, it, vi } from 'vite-plus/test';
-import { decodeViewState } from '@/features/view-state/viewState.codec';
+import { decodeViewState, encodeViewState } from '@/features/view-state/viewState.codec';
 import { applicationViewStateRepository } from '@/features/view-state/viewState.repository';
 import { readViewStateField } from '@/features/view-state/viewState.fields';
+import { queryClient } from '@/lib/queryClient';
 import { server } from '@/test/mocks/server';
 import { act, renderWithRouter, screen, userEvent, waitFor, within } from '@/test/test-utils';
 
@@ -156,7 +159,7 @@ describe('query statistics navigation', () => {
   it('restores ordered statistic cards from a copied link and from autosave across tabs', async () => {
     const scope = { engineId: 'engine-stats', queryId: 'query-stats' };
     const path = '/profile/engine/engine-stats/query/query-stats';
-    applicationViewStateRepository.remove(scope);
+    await applicationViewStateRepository.remove(scope);
     server.use(
       http.get('http://localhost:8000/api/engines', () =>
         HttpResponse.json({ items: [queryBundle.entities.engine] })
@@ -189,7 +192,8 @@ describe('query statistics navigation', () => {
     await user.click(screen.getByRole('button', { name: 'Copy Link' }));
     const search = new URL(await navigator.clipboard.readText()).searchParams.get('s')!;
     const copied = decodeViewState(search);
-    expect(copied.ok && readViewStateField(copied.value, 'summary')).toEqual({
+    const savedSummary = copied.ok ? readViewStateField(copied.value, 'summary') : undefined;
+    expect(savedSummary).toEqual({
       statistics: [
         { key: expect.stringContaining('score'), aggregation: 'sum' },
         { key: expect.stringContaining('rows'), aggregation: 'max' },
@@ -208,14 +212,87 @@ describe('query statistics navigation', () => {
     expectCards();
     refreshed.unmount();
 
-    applicationViewStateRepository.remove(scope);
+    await applicationViewStateRepository.remove(scope);
+    if (!savedSummary) {
+      throw new Error('Expected a v3 link with Summary statistics');
+    }
+    const staleLink = encodeViewState({
+      route: { ...scope, tab: 'summary' },
+      summary: {
+        statistics: [...savedSummary.statistics, { key: 'removed-statistic', aggregation: 'sum' }],
+      },
+    });
+    if (!staleLink.ok) {
+      throw new Error(staleLink.message);
+    }
     const linked = renderWithRouter({
-      initialPath: `${path}/summary?s=${encodeURIComponent(search)}`,
+      initialPath: `${path}/summary?s=${encodeURIComponent(staleLink.value)}`,
     });
     await screen.findByLabelText('Selected operator statistics');
     expectCards();
+    await user.click(screen.getByRole('button', { name: 'Copy Link' }));
+    const recopied = decodeViewState(
+      new URL(await navigator.clipboard.readText()).searchParams.get('s')!
+    );
+    expect(recopied.ok && readViewStateField(recopied.value, 'summary')).toEqual(savedSummary);
     linked.unmount();
-    applicationViewStateRepository.remove(scope);
+    await applicationViewStateRepository.remove(scope);
+  });
+
+  it('opens the entity panel without losing in-app cards when they exceed the link limit', async () => {
+    const scope = { engineId: 'engine-stats', queryId: 'query-stats' };
+    await applicationViewStateRepository.remove(scope);
+    const bundleQuery = queryBundleQueryOptions(scope);
+    queryClient.removeQueries(bundleQuery);
+    const key = createHash('shake256', { outputLength: 36_000 }).update('stat').digest('hex');
+    const scan = queryBundle.entities.operators.scan;
+    const bundle = {
+      ...queryBundle,
+      entities: {
+        ...queryBundle.entities,
+        operators: {
+          ...queryBundle.entities.operators,
+          scan: {
+            ...scan,
+            statistics: {
+              custom_statistics: [{ value: { key, value: 1 }, quantity: null }],
+            },
+          },
+        },
+      },
+    };
+    server.use(
+      http.get('http://localhost:8000/api/engines', () =>
+        HttpResponse.json({ items: [bundle.entities.engine] })
+      ),
+      http.get(`${api}/query/query-stats`, () => HttpResponse.json(bundle)),
+      http.get(`${api}/queries`, () => HttpResponse.json({ items: [bundle.entities.query] })),
+      http.post(`${api}/entities`, () => HttpResponse.json(result))
+    );
+    const user = userEvent.setup();
+    const current = renderWithRouter({
+      initialPath: '/profile/engine/engine-stats/query/query-stats/summary',
+    });
+    await screen.findByRole('button', { name: 'Copy Link' });
+    await user.click(await screen.findByRole('combobox', { name: 'Operator statistic cards' }));
+    await user.click(screen.getByRole('button', { name: 'All' }));
+    await user.keyboard('{Escape}');
+    const entityLink = await screen.findByRole('link', { name: 'Task Alpha' });
+    const search = new URL(entityLink.getAttribute('href')!, location.href).searchParams.get('s')!;
+    const decoded = decodeViewState(search);
+    expect(decoded.ok && readViewStateField(decoded.value, 'summary')).toBeUndefined();
+    expect(decoded.ok && readViewStateField(decoded.value, 'entities')?.selectedEntityId).toBe(
+      result.items[0].entity.id
+    );
+    await user.click(entityLink);
+    await screen.findByRole('button', { name: 'Copy ID' });
+    await user.click(screen.getByRole('link', { name: 'Summary' }));
+    expect(
+      within(await screen.findByLabelText('Selected operator statistics')).getAllByRole('term')
+    ).toHaveLength(5);
+    current.unmount();
+    queryClient.removeQueries(bundleQuery);
+    await applicationViewStateRepository.remove(scope);
   });
 
   it('shows rankings only on Summary and opens the linked entity detail panel', async () => {

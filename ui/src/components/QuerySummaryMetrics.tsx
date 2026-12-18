@@ -102,6 +102,10 @@ export function QuerySummaryMetrics({
         icon: ChartNoAxesColumn,
         featured: false,
         mode,
+        missingValue:
+          mode === 'stdev' && stat.numericCount < 2
+            ? 'Needs at least two samples'
+            : 'Not available',
         onModeChange: (next: Aggregation) => update(key, next),
         onRemove: () => update(key),
       },
@@ -117,22 +121,25 @@ export function QuerySummaryMetrics({
         mode: undefined,
         onModeChange: undefined,
         onRemove: undefined,
+        missingValue: 'Not recorded',
       })),
     },
     {
       label: 'Selected operator statistics',
       cards: custom,
       layout: cn(
-        'grid grid-cols-1 @sm:grid-cols-2',
-        custom.length === 3 && '@lg:grid-cols-3',
-        (custom.length === 1 || custom.length >= 4) && '@lg:grid-cols-4'
+        'grid grid-cols-1 @md:grid-cols-2',
+        custom.length === 3 && '@3xl:grid-cols-3',
+        custom.length === 1 && '@5xl:grid-cols-4',
+        custom.length >= 4 && '@3xl:grid-cols-3 @5xl:grid-cols-4'
       ),
     },
   ];
 
   return (
     <div className="space-y-2">
-      <div className="flex justify-end">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <span className="text-xs text-muted-foreground">Query-wide statistics</span>
         <OptionMultiSelect
           ariaLabel="Operator statistic cards"
           triggerText="Add operator statistics"
@@ -165,16 +172,26 @@ export function QuerySummaryMetrics({
         .map(({ label: rowLabel, cards, layout }) => (
           <dl aria-label={rowLabel} key={rowLabel} className={cn('gap-3', layout)}>
             {cards.map(
-              ({ key, label, value, icon: Icon, featured, mode, onModeChange, onRemove }) => (
+              ({
+                key,
+                label,
+                value,
+                icon: Icon,
+                featured,
+                mode,
+                onModeChange,
+                onRemove,
+                missingValue,
+              }) => (
                 <div
                   key={key}
                   className={cn(
                     'min-w-0 rounded-lg border bg-card p-3 @lg:p-4',
-                    mode && 'grid content-start grid-cols-[minmax(0,1fr)_auto] gap-x-2',
+                    mode && 'flex flex-wrap content-start gap-x-2 gap-y-1',
                     featured && 'border-primary/40 bg-primary/8'
                   )}
                 >
-                  <dt className="flex min-w-0 items-start gap-2 text-xs font-medium text-muted-foreground">
+                  <dt className="flex min-w-0 flex-[1_1_5rem] items-start gap-2 text-xs font-medium text-muted-foreground">
                     <span
                       className={cn(
                         'flex size-6 shrink-0 items-center justify-center rounded-sm bg-muted',
@@ -186,7 +203,7 @@ export function QuerySummaryMetrics({
                     <span className="min-w-0 self-center wrap-anywhere">{label}</span>
                   </dt>
                   {mode && onModeChange && (
-                    <dd className="col-start-2 row-start-1 flex items-center gap-1 justify-self-end self-start">
+                    <dd className="ml-auto flex max-w-full items-center gap-1 self-start">
                       <SelectField
                         ariaLabel={`Aggregation for ${label}`}
                         options={aggregations}
@@ -213,13 +230,17 @@ export function QuerySummaryMetrics({
                       </Button>
                     </dd>
                   )}
-                  <dd className="col-span-full mt-2 wrap-anywhere text-xl leading-tight font-semibold tracking-tight tabular-nums @lg:text-2xl">
+                  <dd className="mt-2 min-w-0 basis-full wrap-anywhere text-xl leading-tight font-semibold tracking-tight tabular-nums @lg:text-2xl">
                     {value ?? (
                       <>
-                        <span aria-hidden="true" className="text-muted-foreground">
+                        <span
+                          aria-hidden="true"
+                          className="text-muted-foreground"
+                          title={missingValue}
+                        >
                           —
                         </span>
-                        <span className="sr-only">Not recorded</span>
+                        <span className="sr-only">{missingValue}</span>
                       </>
                     )}
                   </dd>

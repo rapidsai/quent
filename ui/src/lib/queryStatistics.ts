@@ -187,3 +187,20 @@ export function rankOperatorStatistics(operators: Iterable<Operator>) {
     ),
   };
 }
+
+export type SummaryEntities = Pick<QueryBundle['entities'], 'operators' | 'plans'>;
+const queryWideRanks = new WeakMap<
+  SummaryEntities,
+  ReturnType<typeof rankOperatorStatistics> & { statisticKeys: ReadonlySet<string> }
+>();
+
+export function getQueryWideRanks(entities: SummaryEntities) {
+  const cached = queryWideRanks.get(entities);
+  if (cached) {
+    return cached;
+  }
+  const result = rankOperatorStatistics(selectSummaryOperators(entities, new Set()));
+  const ranks = { ...result, statisticKeys: new Set(result.leaders.map(({ key }) => key)) };
+  queryWideRanks.set(entities, ranks);
+  return ranks;
+}

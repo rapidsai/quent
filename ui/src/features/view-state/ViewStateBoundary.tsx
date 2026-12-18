@@ -18,6 +18,7 @@ import {
   OPERATOR_TABLE_INDEX_ORDER,
   OPERATOR_TABLE_PERSIST_KEY,
 } from '@/components/operator-table/types';
+import { getQueryWideRanks, type SummaryEntities } from '@/lib/queryStatistics';
 import { decodeViewState, encodeViewState, type ViewStateCodecOptions } from './viewState.codec';
 import {
   ENCODED_VIEW_STATE_FAILURE,
@@ -36,10 +37,15 @@ import {
   nonEmpty,
 } from './viewState.capture';
 import { captureResources } from './viewState.capture.resources';
-import { readViewStateFields, type ViewStateFields } from './viewState.fields';
+import { readViewStateField, readViewStateFields, type ViewStateFields } from './viewState.fields';
 import { hydrateEntitiesState, hydrateResources, toHydratableViewState } from './viewState.hydrate';
 import { normalizeZoomRange, resolveCapturedZoomRange } from './viewState.normalize';
-import type { ViewStateV3, ViewStateTab } from './viewState.schema';
+import {
+  MAX_STORED_STATE_LENGTH,
+  type SummaryStatisticCard,
+  type ViewStateV3,
+  type ViewStateTab,
+} from './viewState.schema';
 
 interface ViewStateBoundaryProps {
   children: ReactNode;
@@ -50,6 +56,8 @@ interface ViewStateBoundaryProps {
   durationSeconds: number;
   defaultRootResourceType?: string | null;
   operators: readonly Operator[];
+  summaryEntities?: SummaryEntities;
+  entitySummaryState?: string;
   encodedState?: string;
   /** Size limit of the source `encodedState` came from. Defaults to the shared-link limit. */
   maxEncodedLength?: number;
@@ -83,6 +91,14 @@ function captureFailure(message: string): ViewFailure {
   };
 }
 
+function availableSummaryCards(cards: SummaryStatisticCard[], entities?: SummaryEntities) {
+  if (!entities || !cards.length) {
+    return cards;
+  }
+  const { statisticKeys } = getQueryWideRanks(entities);
+  return cards.filter(({ key }) => statisticKeys.has(key));
+}
+
 export function ViewStateBoundary({
   children,
   engineId,
@@ -92,6 +108,8 @@ export function ViewStateBoundary({
   durationSeconds,
   defaultRootResourceType = null,
   operators,
+  summaryEntities,
+  entitySummaryState,
   encodedState,
   maxEncodedLength,
   isQueryReady,
@@ -221,9 +239,17 @@ export function ViewStateBoundary({
     if (intake.fields) {
       hydrateResources(store, intake.fields.resources);
       hydrateSerializableViewState(toHydratableViewState(intake.fields));
-      if (intake.fields.summary) {
-        store.set(summaryStatisticCardsAtom, intake.fields.summary.statistics);
-      }
+      const localState =
+        !intake.fields.summary && entitySummaryState
+          ? decodeViewState(entitySummaryState, { maxEncodedLength: MAX_STORED_STATE_LENGTH })
+          : undefined;
+      const summary =
+        intake.fields.summary ??
+        (localState?.ok ? readViewStateField(localState.value, 'summary') : undefined);
+      store.set(
+        summaryStatisticCardsAtom,
+        availableSummaryCards(summary?.statistics ?? [], summaryEntities)
+      );
       if (intake.fields.entities) {
         store.set(
           entitiesTableStateAtom,
@@ -239,10 +265,12 @@ export function ViewStateBoundary({
     intake.initialZoomRange,
     intake.isResolved,
     intake.fields,
+    entitySummaryState,
     hydrateSerializableViewState,
     setDebouncedZoomRange,
     setZoomRange,
     store,
+    summaryEntities,
   ]);
 
   const captureState = useCallback((): CaptureStateResult => {
@@ -274,7 +302,7 @@ export function ViewStateBoundary({
     const dataFlow = captureDataFlow(sharedView.dataFlow, capturedRange);
     const operatorTable = captureOperatorTable(sharedView.operatorTable);
     const entities = entitiesState && nonEmpty(entitiesState);
-    const statistics = store.get(summaryStatisticCardsAtom);
+    const statistics = availableSummaryCards(store.get(summaryStatisticCardsAtom), summaryEntities);
 
     return {
       ok: true,
@@ -299,6 +327,7 @@ export function ViewStateBoundary({
     readSerializableViewState,
     readZoomRange,
     store,
+    summaryEntities,
   ]);
 
   const captureEncodedState = useCallback(

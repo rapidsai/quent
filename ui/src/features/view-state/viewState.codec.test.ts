@@ -9,6 +9,7 @@ import {
   CURRENT_VIEW_STATE_VERSION,
   decodeViewState,
   encodeViewState,
+  MAX_DECOMPRESSED_STATE_LENGTH,
   MAX_VIEW_STATE_URL_LENGTH,
   SUPPORTED_VIEW_STATE_VERSIONS,
 } from './viewState.codec';
@@ -123,6 +124,17 @@ const state: ViewStateV3 = {
 };
 
 describe('view-state codec', () => {
+  it('does not encode Summary state that would exceed the decoded size limit', () => {
+    expect(
+      encodeViewState({
+        route: { engineId: 'engine-a', queryId: 'query-a', tab: 'summary' },
+        summary: {
+          statistics: [{ key: 'x'.repeat(MAX_DECOMPRESSED_STATE_LENGTH), aggregation: 'sum' }],
+        },
+      })
+    ).toMatchObject({ ok: false, code: 'payload-too-large' });
+  });
+
   it('round-trips deterministically', () => {
     const first = encodeViewState(state);
     const second = encodeViewState(state);
