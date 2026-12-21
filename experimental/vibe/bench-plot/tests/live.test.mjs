@@ -24,21 +24,21 @@ test('local server follows a new complete report and serves its download', { tim
     const address = server.httpServer.address();
     const base = `http://127.0.0.1:${address.port}`;
     const selection = () => fetch(`${base}/api/selection`).then((response) => response.json());
-    assert.match((await selection()).current.url, /old\.json/);
+    assert.match((await selection()).latency.url, /old\.json/);
     await writeFile(path.join(directory, 'new.json'), '{');
     await new Promise((resolve) => setTimeout(resolve, 150));
-    assert.match((await selection()).current.url, /old\.json/);
+    assert.match((await selection()).latency.url, /old\.json/);
     fixture.system.captured_at_unix_seconds += 1;
     await writeFile(path.join(directory, 'new.json'), JSON.stringify(fixture));
     let latest;
     for (let attempt = 0; attempt < 30; attempt++) {
       latest = await selection();
-      if (latest.current.url.includes('new.json')) break;
+      if (latest.latency.url.includes('new.json')) break;
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
-    assert.match(latest.current.url, /new\.json/);
-    assert.deepEqual(Object.keys(latest), ['current']);
-    assert.equal((await fetch(`${base}${latest.current.url}`)).status, 200);
+    assert.match(latest.latency.url, /new\.json/);
+    assert.deepEqual(Object.keys(latest), ['latency']);
+    assert.equal((await fetch(`${base}${latest.latency.url}`)).status, 200);
     assert.equal((await fetch(`${base}/api/report/old.json`)).status, 404);
   } finally {
     await server.close();

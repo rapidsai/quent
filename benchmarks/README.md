@@ -1,35 +1,67 @@
 # `quent-bench`
 
-`quent-bench` measures instrumentation latency.
+`quent-bench` measures instrumentation latency and end-to-end file export throughput.
+Use the `latency` and `throughput` subcommands to run the benchmarks separately.
+Throughput requires at least one file exporter.
 
 ## Run
 
 From the repository root:
 
 ```sh
-pixi run cargo run --release -p quent-bench -- --frameworks quent --empty-loop --num-batches 1000 --batch-size 60 --num-warmup-batches 10 --batch-pause-us 40
+pixi run cargo run --release -p quent-bench -- latency --frameworks quent --empty-loop --num-batches 1000 --batch-size 60 --num-warmup-batches 10 --batch-pause-us 40
+pixi run cargo run --release -p quent-bench -- throughput --events 100000
 ```
 
 `quent-bench` builds implementations when needed and runs each case in a
 separate process. Cases run sequentially so their global resources do not
-overlap. It prints a summary table and writes a JSON report.
+overlap. It prints a summary table and writes a JSON report. Each case contains
+the selected measurement under `latency` or `throughput`.
+
+### Shared arguments
 
 | Argument               | Default          | Meaning                                                                                 |
 | ---------------------- | ---------------- | --------------------------------------------------------------------------------------- |
 | `--frameworks`         | `quent`          | Frameworks to measure, as a comma-separated list. Other frameworks are WIP.             |
-| `--empty-loop`         | Off              | Add an empty-loop measurement for each selected language.                               |
 | `--event-shape`        | All shapes below | Event payloads to measure, as a comma-separated list.                                   |
 | `--threads`            | `1,2,4`          | Concurrent caller threads, as comma-separated positive counts.                          |
-| `--num-batches`        | `1000`           | Measured batches per thread.                                                            |
-| `--batch-size`         | `60`             | Calls or empty-loop iterations per thread in each batch.                                |
-| `--num-warmup-batches` | `10`             | Untimed batches before measurement.                                                     |
-| `--batch-pause-us`     | `40`             | Minimum per-thread busy wait between batches, in microseconds. Set to `0` for no pause. |
-| `--no-preflight-call`  | Off              | Skip one untimed call or empty-loop iteration per thread.                               |
+| `--export-dir PATH`    | Linux `/dev/shm`  | Existing writable parent directory for temporary event files.                           |
 | `--output PATH`        | Generated file   | JSON report path.                                                                       |
 
 The default report path is
 `benchmarks/results/results-YYYY-MM-DD-HH-MM-SS-pidN.json`, using
 local time.
+
+Both subcommands default to RAM-backed storage for file exporters. On Linux,
+the runner uses `findmnt` to verify that `/dev/shm` is tmpfs. If that check
+fails, the directory is unwritable, or the host runs another operating system,
+specify `--export-dir`. No-op exporters need no export directory.
+
+To measure exports on a particular disk, select a directory on that disk:
+
+```sh
+pixi run cargo run --release -p quent-bench -- throughput --export-dir /mnt/nvme
+```
+
+Each case writes to its own temporary subdirectory and removes it after
+verification. Allow enough space for the largest case. Filesystem caching
+still applies. The report records the filesystem type when available.
+
+### Latency arguments
+
+| Argument               | Default          | Meaning                                                                                 |
+| ---------------------- | ---------------- | --------------------------------------------------------------------------------------- |
+| `--empty-loop`         | Off              | Add an empty-loop measurement for each selected language.                               |
+| `--num-batches`        | `1000`           | Measured batches per thread.                                                            |
+| `--batch-size`         | `60`             | Calls or empty-loop iterations per thread in each batch.                                |
+| `--num-warmup-batches` | `10`             | Untimed batches before measurement.                                                     |
+| `--batch-pause-us`     | `40`             | Minimum per-thread busy wait between batches, in microseconds. Set to `0` for no pause. |
+| `--no-preflight-call`  | Off              | Skip one untimed call or empty-loop iteration per thread.                               |
+
+### Throughput arguments
+
+`--events N` sets the number of events per producer thread (default `100000`).
+The throughput command skips the no-op exporter.
 
 ### Framework-specific options
 
@@ -62,7 +94,7 @@ Available `--quent-exporter` values:
 | `msgpack`  | Writes length-prefixed MessagePack records to temporary files. |
 | `postcard` | Writes length-prefixed Postcard records to temporary files.    |
 
-Quent creates one context and observer pipeline per case, with one entity
+Quent creates one context and observer pipeline per measurement, with one entity
 handle per thread. File exporters serialize and write during measurement.
 After draining, the benchmark counts exported records. The no-op path may drop
 prepared strings during timing.
@@ -142,6 +174,29 @@ batch schedule. This gives a rough indication of loop and timing overhead.
 Compilers may optimize an instrumentation loop differently, so the empty-loop
 result is not subtracted from event measurements.
 
+### File export throughput
+
+To reproduce the CI workload on Linux with a RAM-backed temporary directory:
+
+```sh
+pixi run --frozen cargo run --release --locked -p quent-bench -- throughput --events 100000
+```
+
+Each file exporter case uses a fresh pipeline for throughput. Each thread
+emits one continuous burst of prepared events without preflight, warmup or
+pauses. Wall time starts at the earliest producer's first timed call and ends
+after all producers have joined and the exporter has drained and shut down.
+This includes first-call setup. It does not measure durable disk writes.
+
+After timing, the benchmark verifies that all events were retained and fails
+the run on a count mismatch. The JSON case's `throughput` object records
+`events` across all threads, `bytes` in event files (including framing, excluding
+model metadata), and `elapsed_ns`. The CLI shows events/s and byte rates with
+decimal SI prefixes (e.g. MB/s). It displays RAM with binary IEC prefixes
+(e.g. GiB). Under Instrumentation, the Throughput tab scales the byte rate
+axis of each plot to the largest rate using SI prefixes. Empty loops and
+no-op exporters have no throughput result.
+
 ### Clock sources
 
 - **Rust:** `std::time::Instant::now()` starts each measured batch and
@@ -158,6 +213,10 @@ pyperf would be harder.
 
 ## Plot reports
 
+Select a tab and copy the page URL to link directly to `#instrumentation/latency`
+or `#instrumentation/throughput`. If only one report is available,
+the viewer opens that tab.
+
 From the repository root, install the plot page dependencies once and start the
 development server:
 
@@ -166,8 +225,10 @@ pixi run pnpm --dir experimental/vibe/bench-plot install --frozen-lockfile
 pixi run pnpm --dir experimental/vibe/bench-plot dev
 ```
 
-Open the URL printed by Vite. The page uses the newest report in
-`benchmarks/results` and updates when a new report appears.
+Open the URL printed by Vite. The page selects the newest report for
+each subcommand in `benchmarks/results` independently. Each tab shows its own
+run metadata and provides its own JSON download. The page updates when a new
+report appears.
 
 To build a static snapshot in `benchmarks/results/site`:
 

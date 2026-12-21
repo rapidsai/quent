@@ -10,16 +10,18 @@ export interface BenchCase {
   exporter: string | null;
   event_shape: string | null;
   threads: number;
-  num_batches: number;
-  batch_size: number;
-  num_warmup_batches: number;
-  batch_pause_interval_us: number;
-  preflight_call: boolean;
-  total_call_count?: number;
-  discarded_call_count?: number | null;
-  record_counts?: { attempted: number; observed: number } | null;
-  thread_batch_elapsed_ns: number[][];
-  average_ns_per_iteration: number;
+  latency?: {
+    num_batches: number;
+    batch_size: number;
+    num_warmup_batches: number;
+    batch_pause_interval_us: number;
+    preflight_call: boolean;
+    total_call_count: number;
+    discarded_call_count: number | null;
+    thread_batch_elapsed_ns: number[][];
+    average_ns_per_iteration: number;
+  };
+  throughput?: { events: number; bytes: number; elapsed_ns: number };
 }
 
 export interface BenchReport {
@@ -27,6 +29,7 @@ export interface BenchReport {
     captured_at_unix_seconds: number;
     os: string;
     architecture: string;
+    export_filesystem?: string | null;
     cpu_model: string | null;
     available_cpu_count: number | null;
     build_profile: string | null;
@@ -76,9 +79,7 @@ export function caseLabel(value: BenchCase): string {
 }
 
 export function discardedCallCount(value: BenchCase): number | null {
-  if (value.discarded_call_count != null) return value.discarded_call_count;
-  const counts = value.record_counts;
-  return counts ? Math.max(0, counts.attempted - counts.observed) : null;
+  return value.latency?.discarded_call_count ?? null;
 }
 
 export function hasDiscardedCalls(value: BenchCase): boolean {
@@ -90,12 +91,27 @@ export function caseAxisLabel(value: BenchCase): string {
 }
 
 export function isNoopCase(value: BenchCase): boolean {
-  return value.total_call_count != null && value.total_call_count > 0 &&
-    discardedCallCount(value) === value.total_call_count;
+  const latency = value.latency;
+  return latency !== undefined && latency.total_call_count > 0 && latency.discarded_call_count === latency.total_call_count;
+}
+
+export type ThroughputUnit = 'events/s' | 'B/s';
+
+export function throughputRate(item: BenchCase, unit: ThroughputUnit): number {
+  const burst = item.throughput;
+  if (!burst) throw new Error('Missing throughput measurement');
+  return (unit === 'events/s' ? burst.events : burst.bytes) * 1e9 / burst.elapsed_ns;
+}
+
+export function byteRateScale(maxRate: number) {
+  const prefixes = ['', 'k', 'M', 'G', 'T', 'P', 'E', 'Z', 'Y'];
+  let index = 0;
+  while (index + 1 < prefixes.length && maxRate >= 1000 ** (index + 1)) index++;
+  return { divisor: 1000 ** index, unit: `${prefixes[index]}B/s` };
 }
 
 export function sortCasesByAverage(cases: BenchCase[]): BenchCase[] {
-  return [...cases].sort((a, b) => a.average_ns_per_iteration - b.average_ns_per_iteration ||
+  return [...cases].sort((a, b) => a.latency!.average_ns_per_iteration - b.latency!.average_ns_per_iteration ||
     caseLabel(a).localeCompare(caseLabel(b)));
 }
 
@@ -173,9 +189,10 @@ export function frameworkColor(implementation: string, colors: ReadonlyMap<strin
 }
 
 export function batchAverages(value: BenchCase): number[] {
-  return Array.from({ length: value.num_batches }, (_, batch) =>
-    value.thread_batch_elapsed_ns.reduce((sum, thread) => sum + thread[batch], 0) /
-    value.threads / value.batch_size);
+  const latency = value.latency!;
+  return Array.from({ length: latency.num_batches }, (_, batch) =>
+    latency.thread_batch_elapsed_ns.reduce((sum, thread) => sum + thread[batch], 0) /
+    value.threads / latency.batch_size);
 }
 
 export function nearestRank(sorted: number[], percentage: number): number {

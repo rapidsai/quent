@@ -29,25 +29,38 @@ export function validateReport(report) {
       !(report.system.build_profile === null || typeof report.system.build_profile === 'string')) {
     throw new Error('report needs valid system metadata');
   }
+  const hasLatency = report.cases[0]?.latency != null;
   const keys = new Set();
   for (const item of report.cases) {
     if (!item || typeof item !== 'object' || !validImplementation(item.implementation) ||
         !(item.language === undefined || ['rust', 'cpp', 'python'].includes(item.language)) ||
         !Number.isSafeInteger(item.threads) || item.threads < 1 ||
-        !Number.isSafeInteger(item.num_batches) || item.num_batches < 1 ||
-        !Number.isSafeInteger(item.batch_size) || item.batch_size < 1 ||
-        !Number.isFinite(item.average_ns_per_iteration) || item.average_ns_per_iteration < 0 ||
-        !Array.isArray(item.thread_batch_elapsed_ns) ||
-        item.thread_batch_elapsed_ns.length !== item.threads ||
-        item.thread_batch_elapsed_ns.some((thread) => !Array.isArray(thread) ||
-          thread.length !== item.num_batches ||
-          thread.some((duration) => !Number.isSafeInteger(duration) || duration < 0))) {
+        (hasLatency ? !item.latency || 'throughput' in item : !item.throughput || 'latency' in item)) {
+      throw new Error('invalid case or missing measurement');
+    }
+    const { latency } = item;
+    if (hasLatency && (!Number.isSafeInteger(latency.num_batches) || latency.num_batches < 1 ||
+        !Number.isSafeInteger(latency.batch_size) || latency.batch_size < 1 ||
+        !Number.isFinite(latency.average_ns_per_iteration) || latency.average_ns_per_iteration < 0 ||
+        !Array.isArray(latency.thread_batch_elapsed_ns) ||
+        latency.thread_batch_elapsed_ns.length !== item.threads ||
+        latency.thread_batch_elapsed_ns.some((thread) => !Array.isArray(thread) ||
+          thread.length !== latency.num_batches ||
+          thread.some((duration) => !Number.isSafeInteger(duration) || duration < 0)))) {
       throw new Error('invalid case or batch timing');
     }
     if (!(item.exporter === null || typeof item.exporter === 'string') ||
         !(item.event_shape === null || typeof item.event_shape === 'string') ||
         (item.event_shape === null && item.exporter !== null)) {
       throw new Error('cases need a valid event shape and optional exporter');
+    }
+    if (!hasLatency) {
+      const { events, bytes, elapsed_ns } = item.throughput;
+      if (!item.exporter || item.exporter === 'noop' ||
+          ![events, bytes, elapsed_ns].every((value) => Number.isSafeInteger(value) && value > 0) ||
+          events % item.threads !== 0) {
+        throw new Error('invalid file export throughput');
+      }
     }
     const key = caseKey(item);
     if (keys.has(key)) throw new Error('duplicate case');
@@ -89,6 +102,11 @@ export async function readReports(directory, warn = () => {}, cache = new Map())
     b.name.localeCompare(a.name));
 }
 
-export function selectLatestReport(reports) {
-  return reports[0] ?? null;
+export function selectLatestReports(reports) {
+  const selected = {};
+  for (const entry of reports) {
+    const kind = entry.report.cases[0].latency ? 'latency' : 'throughput';
+    selected[kind] ??= entry;
+  }
+  return selected;
 }

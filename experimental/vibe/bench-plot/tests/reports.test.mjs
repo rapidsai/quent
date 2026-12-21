@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { readReports, selectLatestReport, validateReport } from '../scripts/reports.mjs';
-import { availableLanguages, batchAverages, boxSummary, caseAxisLabel, caseLabel, discardedCallCount, frameworkColor, frameworkColors, implementationName, isNoopCase, payloadGroups, sortCasesByAverage } from '../src/report.ts';
+import { readReports, selectLatestReports, validateReport } from '../scripts/reports.mjs';
+import { availableLanguages, batchAverages, byteRateScale, throughputRate, boxSummary, caseAxisLabel, caseLabel, discardedCallCount, frameworkColor, frameworkColors, implementationName, isNoopCase, payloadGroups, sortCasesByAverage } from '../src/report.ts';
 import { jitterOffset } from '../src/jitter.ts';
 
 function report(time, settings = {}) {
@@ -15,10 +16,13 @@ function report(time, settings = {}) {
     system: { captured_at_unix_seconds: time, os: 'linux', architecture: 'x86_64',
       cpu_model: 'test CPU', available_cpu_count: 4, build_profile: 'release', ...settings.system },
     cases: [{ implementation: { quent: ['tokio', 'std'] }, exporter: 'noop', event_shape: 'empty', threads: 2,
-      num_batches: 5, batch_size: 2, num_warmup_batches: 1, batch_pause_interval_us: 10,
-      preflight_call: true, total_call_count: 10, discarded_call_count: 10,
-      thread_batch_elapsed_ns: [[2, 4, 6, 8, 60], [2, 4, 6, 8, 60]],
-      average_ns_per_iteration: 8,
+      latency: {
+        num_batches: 5, batch_size: 2, num_warmup_batches: 1, batch_pause_interval_us: 10,
+        preflight_call: true, total_call_count: 10, discarded_call_count: 10,
+        thread_batch_elapsed_ns: [[2, 4, 6, 8, 60], [2, 4, 6, 8, 60]],
+        average_ns_per_iteration: 8,
+        ...settings.latency,
+      },
       ...settings.case }],
   };
 }
@@ -81,19 +85,15 @@ test('language selection separates cases and accepts legacy Rust reports', () =>
 
 test('discarded cases can be filtered and marked', () => {
   const value = report(1);
-  const current = { ...value.cases[0], implementation: 'current', exporter: 'file',
-    discarded_call_count: 3 };
-  const counted = { ...value.cases[0], implementation: 'counted', exporter: 'file',
-    discarded_call_count: null, record_counts: { attempted: 10, observed: 7 } };
-  const retained = { ...value.cases[0], implementation: 'retained', exporter: 'file',
-    event_shape: 'u8', discarded_call_count: 0 };
-  value.cases.push(current, counted, retained);
+  const current = report(1, { case: { implementation: 'current', exporter: 'file' },
+    latency: { discarded_call_count: 3 } }).cases[0];
+  const retained = report(1, { case: { implementation: 'retained', exporter: 'file', event_shape: 'u8' },
+    latency: { discarded_call_count: 0 } }).cases[0];
+  value.cases.push(current, retained);
   assert.equal(discardedCallCount(value.cases[0]), 10);
   assert.equal(discardedCallCount(current), 3);
-  assert.equal(discardedCallCount(counted), 3);
-  assert.equal(discardedCallCount({ ...counted, discarded_call_count: 0 }), 0);
+  assert.equal(discardedCallCount(retained), 0);
   assert.equal(caseAxisLabel(current), '⚠ current / file');
-  assert.equal(caseAxisLabel(counted), '⚠ counted / file');
   assert.equal(caseAxisLabel(value.cases[0]), '⚠ Quent / noop');
   assert.deepEqual(payloadGroups(value, 'rust', true, false), [{ name: 'u8', threads: [2] }]);
   assert.deepEqual(payloadGroups(value, 'rust', false, false), [{ name: 'u8', threads: [2] }]);
@@ -101,12 +101,11 @@ test('discarded cases can be filtered and marked', () => {
 
 test('fully discarded cases receive noop treatment', () => {
   const value = report(1);
-  const adapterNoop = { ...value.cases[0], implementation: 'fastrace', exporter: 'adapter-noop',
-    discarded_call_count: 10 };
+  const adapterNoop = { ...value.cases[0], implementation: 'fastrace', exporter: 'adapter-noop' };
   const discardedFile = { ...value.cases[0], implementation: 'slog-async', exporter: 'file',
-    discarded_call_count: 2 };
-  const partialNoop = { ...adapterNoop, discarded_call_count: 5 };
-  const fullyDiscardedFile = { ...discardedFile, discarded_call_count: 10 };
+    latency: { ...adapterNoop.latency, discarded_call_count: 2 } };
+  const partialNoop = { ...adapterNoop, latency: { ...adapterNoop.latency, discarded_call_count: 5 } };
+  const fullyDiscardedFile = { ...discardedFile, latency: adapterNoop.latency };
   value.cases.push(adapterNoop, discardedFile);
   assert.equal(isNoopCase(adapterNoop), true);
   assert.equal(isNoopCase(partialNoop), false);
@@ -118,8 +117,8 @@ test('fully discarded cases receive noop treatment', () => {
 
 test('cases sort by average and framework colors stay stable', () => {
   const slow = report(1).cases[0];
-  const fast = { ...slow, implementation: 'other-framework', average_ns_per_iteration: 4 };
-  const tie = { ...slow, exporter: 'other', average_ns_per_iteration: 8 };
+  const fast = { ...slow, implementation: 'other-framework', latency: { ...slow.latency, average_ns_per_iteration: 4 } };
+  const tie = { ...slow, exporter: 'other' };
   assert.deepEqual(sortCasesByAverage([slow, tie, fast]), [fast, slow, tie]);
   const names = ['quent', 'fastrace', 'minitrace', 'slog-async', 'spdlog-rs-async',
     'ticklog', 'tracing', 'opentelemetry', 'empty-loop-rs',
@@ -136,11 +135,11 @@ test('cases sort by average and framework colors stay stable', () => {
 test('newest report is selected regardless of hardware and settings', () => {
   const latest = report(4);
   const wrongMachine = report(3, { system: { cpu_model: 'other CPU' } });
-  const wrongSettings = report(2, { case: { batch_size: 3 } });
-  assert.equal(selectLatestReport([
+  const wrongSettings = report(2, { latency: { batch_size: 3 } });
+  assert.equal(selectLatestReports([
     { report: latest }, { report: wrongMachine }, { report: wrongSettings },
-  ]).report, latest);
-  assert.equal(selectLatestReport([]), null);
+  ]).latency.report, latest);
+  assert.deepEqual(selectLatestReports([]), {});
 });
 
 test('incomplete report is skipped until it is valid', async () => {
@@ -149,10 +148,28 @@ test('incomplete report is skipped until it is valid', async () => {
     await writeFile(path.join(directory, 'old.json'), JSON.stringify(report(1)));
     await writeFile(path.join(directory, 'new.json'), '{');
     const warnings = [];
-    assert.equal(selectLatestReport(await readReports(directory, (warning) => warnings.push(warning))).name, 'old.json');
+    assert.equal(selectLatestReports(await readReports(directory, (warning) => warnings.push(warning))).latency.name, 'old.json');
     assert.equal(warnings.length, 1);
     await writeFile(path.join(directory, 'new.json'), JSON.stringify(report(2)));
-    assert.equal(selectLatestReport(await readReports(directory)).name, 'new.json');
+    assert.equal(selectLatestReports(await readReports(directory)).latency.name, 'new.json');
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('standalone publication rejects missing or invalid throughput reports', async () => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'quent-bench-plot-'));
+  try {
+    await writeFile(path.join(directory, 'latency.json'), JSON.stringify(report(1)));
+    const build = () => spawnSync(process.execPath, [
+      path.resolve(import.meta.dirname, '../scripts/site.mjs'), 'build-single', '--require-both', '--results', directory,
+    ], { encoding: 'utf8' });
+    for (const invalid of [false, true]) {
+      if (invalid) await writeFile(path.join(directory, 'throughput.json'), '{');
+      const result = build();
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /Missing valid throughput report/);
+    }
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -160,7 +177,7 @@ test('incomplete report is skipped until it is valid', async () => {
 
 test('invalid timing dimensions and duplicate cases are rejected', () => {
   const invalid = report(1);
-  invalid.cases[0].thread_batch_elapsed_ns[0].pop();
+  invalid.cases[0].latency.thread_batch_elapsed_ns[0].pop();
   assert.throws(() => validateReport(invalid), /invalid case/);
   const duplicate = report(1);
   duplicate.cases.push(structuredClone(duplicate.cases[0]));
@@ -171,4 +188,52 @@ test('invalid timing dimensions and duplicate cases are rejected', () => {
   const invalidQuentOption = report(1);
   invalidQuentOption.cases[0].implementation.quent[1] = 'unknown';
   assert.throws(() => validateReport(invalidQuentOption), /invalid case/);
+});
+
+function throughputReport(time) {
+  const input = report(time);
+  input.cases = [{ implementation: 'quent', exporter: 'postcard', event_shape: 'empty', threads: 2,
+    throughput: { events: 200, bytes: 6400, elapsed_ns: 50000 } }];
+  return input;
+}
+
+test('selects the newest report independently for each measurement', () => {
+  const latency = { report: report(4) };
+  const throughput = { report: throughputReport(3) };
+  const older = [{ report: report(2) }, { report: throughputReport(1) }];
+  assert.deepEqual(selectLatestReports([latency, throughput, ...older]), { latency, throughput });
+});
+
+test('file export throughput requires a complete burst and positive measurements', () => {
+  const input = throughputReport(1);
+  validateReport(input);
+  const { throughput } = input.cases[0];
+  for (const change of [{ events: 199 }, { bytes: undefined }, { elapsed_ns: 0 }]) {
+    input.cases[0].throughput = { ...throughput, ...change };
+    assert.throws(() => validateReport(input), /invalid file export throughput/);
+  }
+  input.cases[0] = { ...input.cases[0], exporter: 'noop', throughput };
+  assert.throws(() => validateReport(input), /invalid file export throughput/);
+});
+
+test('reports require exactly one measurement kind', () => {
+  const input = throughputReport(1);
+  input.cases.push(report(1).cases[0]);
+  assert.throws(() => validateReport(input), /missing measurement/);
+  input.cases.pop();
+  input.cases[0].latency = report(1).cases[0].latency;
+  assert.throws(() => validateReport(input), /missing measurement/);
+  delete input.cases[0].latency;
+  delete input.cases[0].throughput;
+  assert.throws(() => validateReport(input), /missing measurement/);
+});
+
+test('byte rates use decimal SI prefixes based on the fastest configuration', () => {
+  const item = throughputReport(1).cases[0];
+  item.throughput = { events: 100, bytes: 750000, elapsed_ns: 500000 };
+  assert.equal(throughputRate(item, 'B/s'), 1.5e9);
+  assert.deepEqual(byteRateScale(999), { divisor: 1, unit: 'B/s' });
+  assert.deepEqual(byteRateScale(1000), { divisor: 1e3, unit: 'kB/s' });
+  assert.deepEqual(byteRateScale(999999999), { divisor: 1e6, unit: 'MB/s' });
+  assert.deepEqual(byteRateScale(1.5e9), { divisor: 1e9, unit: 'GB/s' });
 });

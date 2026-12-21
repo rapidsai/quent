@@ -40,14 +40,20 @@ jobs:
       - name: Run instrumentation benchmarks
         run: |
           pixi run --frozen cargo run --release --locked -p quent-bench -- \
-            --empty-loop \
+            latency --empty-loop \
             --quent-channel tokio,per-thread --quent-clock std,quanta \
-            --output benchmarks/results/current.json
+            --output benchmarks/results/latency.json
+          pixi run --frozen cargo run --release --locked -p quent-bench -- \
+            throughput --events 100000 \
+            --quent-channel tokio,per-thread --quent-clock std,quanta \
+            --output benchmarks/results/throughput.json
       - name: Upload benchmark report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: benchmark-report
-          path: benchmarks/results/current.json
+          path: |
+            benchmarks/results/latency.json
+            benchmarks/results/throughput.json
           if-no-files-found: error
 
   plot:
@@ -69,7 +75,7 @@ jobs:
       - name: Install benchmark plot dependencies
         run: pixi run --frozen pnpm --dir experimental/vibe/bench-plot install --frozen-lockfile
       - name: Build standalone benchmark report
-        run: pixi run --frozen pnpm --dir experimental/vibe/bench-plot build:single --results benchmarks/results --output pages/benchmarks/index.html
+        run: pixi run --frozen pnpm --dir experimental/vibe/bench-plot build:single --require-both --results benchmarks/results --output pages/benchmarks/index.html
         env:
           VITE_BENCH_WARNING: >-
             Benchmarks are executed on shared runners. Shared hardware and variable host load can affect results.
