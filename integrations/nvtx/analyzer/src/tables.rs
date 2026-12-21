@@ -26,7 +26,6 @@ use std::collections::BTreeSet;
 
 use rustc_hash::FxHashMap as HashMap;
 
-use quent_events::Event;
 use quent_nvtx_sink::quent::nvtx::{self, NvtxEventAttributes, NvtxMessage, SinkEvent};
 use quent_time::TimeUnixNanoSec;
 
@@ -108,14 +107,13 @@ pub(crate) struct ResolutionTables {
 }
 
 impl ResolutionTables {
-    /// Scan the whole stream and build every lookup table (pass 1).
-    ///
-    /// Order-independent by construction, which is what makes a `RegisterString`
-    /// that arrives *after* the range using its handle resolve correctly.
-    pub(crate) fn build(events: &[Event<SinkEvent>]) -> Self {
+    /// Resolves handles across the full stream, with the last registration winning.
+    pub(crate) fn build<'a>(
+        events: impl Iterator<Item = (TimeUnixNanoSec, &'a SinkEvent)>,
+    ) -> Self {
         let mut tables = Self::default();
-        for event in events {
-            tables.observe(event.timestamp, &event.data);
+        for (timestamp, event) in events {
+            tables.observe(timestamp, event);
         }
         tables
     }

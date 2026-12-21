@@ -1,18 +1,12 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-//! The two-pass reconstruction entry point.
-//!
-//! Pass 1 materializes the stream in timestamp order and builds the
-//! handle-resolution tables; pass 2 replays it against them. Splitting the two
-//! is what makes replay tolerant of arrival order in both dimensions — by then
-//! neither an end before its start nor a `RegisterString` after the range using
-//! it is still possible.
+//! Reconstructs NVTX ranges and resources after resolving names across the whole stream.
 
 use std::collections::BTreeMap;
 
 use quent_events::Event;
-use quent_nvtx_sink::quent::nvtx::{self, SinkEvent};
+use quent_nvtx_sink::quent::nvtx::SinkEvent;
 use quent_time::{OrderedCollector, TimeUnixNanoSec};
 
 use crate::anomalies::ReconstructionAnomalies;
@@ -176,22 +170,26 @@ impl NvtxModelBuilder {
     /// anywhere in the stream. Incomplete pairs are represented rather than
     /// dropped or guessed — see the crate docs for what each case yields.
     pub fn build(events: impl IntoIterator<Item = Event<SinkEvent>>) -> NvtxModel {
-        // Pass 1a — materialize in timestamp order. Equal timestamps keep
-        // arrival order, so replay is deterministic.
         let mut collector = OrderedCollector::default();
         collector.extend(events);
         let ordered = collector.into_inner();
+        Self::build_ordered(ordered.iter().map(|event| (event.timestamp, &event.data)))
+    }
 
-        // Pass 1b — learn every name in the stream before resolving any of them.
-        let tables = ResolutionTables::build(&ordered);
-
-        // Pass 2 — replay.
+    /// Reconstructs one sink from borrowed events in nondecreasing timestamp order.
+    ///
+    /// The iterator and its clone must yield the same events in the same order.
+    /// The first pass resolves names, including registrations after their first use.
+    pub fn build_ordered<'a>(
+        events: impl Iterator<Item = (TimeUnixNanoSec, &'a SinkEvent)> + Clone,
+    ) -> NvtxModel {
+        let tables = ResolutionTables::build(events.clone());
         let mut ranges = StartEndRanges::default();
         let mut pushes = PushPopRanges::default();
         let mut resources = Resources::default();
         let mut marks = Vec::new();
         let mut anomalies = ReconstructionAnomalies::default();
-        let mut trace_start: Option<TimeUnixNanoSec> = None;
+        let mut trace_start = None;
         let mut trace_end: TimeUnixNanoSec = 0;
 
         // Slots, not a plain span list: a `SpanId` is an index here, and a
@@ -200,96 +198,75 @@ impl NvtxModelBuilder {
         // before the span does.
         let mut slots: Vec<Option<NvtxSpan>> = Vec::new();
 
-        for event in ordered {
-            trace_start = Some(trace_start.map_or(event.timestamp, |at| at.min(event.timestamp)));
-            trace_end = trace_end.max(event.timestamp);
+        for (timestamp, event) in events {
+            trace_start.get_or_insert(timestamp);
+            trace_end = timestamp;
 
-            match event.data {
-                SinkEvent::RangeStart {
-                    data:
-                        nvtx::RangeStart {
-                            domain,
-                            range_id,
-                            attributes,
-                        },
-                } => {
-                    let name = tables.resolve_message(domain, &attributes.message);
-                    if let Some(span) =
-                        ranges.start(range_id, domain, name, attributes, event.timestamp)
-                    {
-                        // A span came back only because this start displaced one
-                        // still open under the same id.
+            match event {
+                SinkEvent::RangeStart { data } => {
+                    let name = tables.resolve_message(data.domain, &data.attributes.message);
+                    if let Some(span) = ranges.start(
+                        data.range_id,
+                        data.domain,
+                        name,
+                        &data.attributes,
+                        timestamp,
+                    ) {
                         anomalies.reused_range_ids += 1;
                         slots.push(Some(span));
                     }
                 }
-                // The domain on a `RangeEnd` is redundant: `range_id` is
-                // process-globally unique, so it alone identifies the range.
-                SinkEvent::RangeEnd {
-                    data: nvtx::RangeEnd { range_id, .. },
-                } => match ranges.end(range_id, event.timestamp) {
+                // Range IDs are process-global, even across domains.
+                SinkEvent::RangeEnd { data } => match ranges.end(data.range_id, timestamp) {
                     Some(span) => slots.push(Some(span)),
                     None => anomalies.orphan_range_ends += 1,
                 },
-                SinkEvent::RangePush {
-                    data:
-                        nvtx::RangePush {
-                            domain,
-                            thread_id,
-                            attributes,
-                        },
-                } => {
-                    let name = tables.resolve_message(domain, &attributes.message);
+                SinkEvent::RangePush { data } => {
+                    let name = tables.resolve_message(data.domain, &data.attributes.message);
                     let id = SpanId(slots.len());
                     slots.push(None);
-                    pushes.push(id, thread_id, domain, name, attributes, event.timestamp);
+                    pushes.push(
+                        id,
+                        data.thread_id,
+                        data.domain,
+                        name,
+                        &data.attributes,
+                        timestamp,
+                    );
                 }
-                SinkEvent::RangePop {
-                    data: nvtx::RangePop { domain, thread_id },
-                } => match pushes.pop(thread_id, domain, event.timestamp) {
-                    Some((id, span)) => fill(&mut slots, id, span),
-                    None => anomalies.orphan_range_pops += 1,
-                },
-                SinkEvent::Mark {
-                    data: nvtx::Mark { domain, attributes },
-                } => marks.push(NvtxMark {
-                    domain,
-                    name: tables.resolve_message(domain, &attributes.message),
-                    category: category_id(attributes.category),
-                    color: attributes.color,
-                    payload: attributes.payload,
-                    timestamp: event.timestamp,
+                SinkEvent::RangePop { data } => {
+                    match pushes.pop(data.thread_id, data.domain, timestamp) {
+                        Some((id, span)) => fill(&mut slots, id, span),
+                        None => anomalies.orphan_range_pops += 1,
+                    }
+                }
+                SinkEvent::Mark { data } => marks.push(NvtxMark {
+                    domain: data.domain,
+                    name: tables.resolve_message(data.domain, &data.attributes.message),
+                    category: category_id(data.attributes.category),
+                    color: data.attributes.color.clone(),
+                    payload: data.attributes.payload.clone(),
+                    timestamp,
                 }),
-                SinkEvent::ResourceCreate {
-                    data:
-                        nvtx::ResourceCreate {
-                            domain,
-                            handle,
-                            identifier_type,
-                            // Interpreting the raw identifier bits depends on
-                            // `identifier_type`; decoding extension classes is out of
-                            // scope for this crate.
-                            identifier: _,
-                            message,
-                        },
-                } => {
-                    let name = tables.resolve_message(domain, &message);
-                    if let Some(span) =
-                        resources.create(handle, domain, name, identifier_type, event.timestamp)
-                    {
-                        // As above: only a displaced lifespan returns a span.
+                SinkEvent::ResourceCreate { data } => {
+                    let name = tables.resolve_message(data.domain, &data.message);
+                    if let Some(span) = resources.create(
+                        data.handle,
+                        data.domain,
+                        name,
+                        data.identifier_type,
+                        timestamp,
+                    ) {
                         anomalies.reused_resource_handles += 1;
                         slots.push(Some(span));
                     }
                 }
-                // Matched on `handle` alone — the event carries no domain, so
-                // there is nothing else to key on.
-                SinkEvent::ResourceDestroy {
-                    data: nvtx::ResourceDestroy { handle },
-                } => match resources.destroy(handle, event.timestamp) {
-                    Some(span) => slots.push(Some(span)),
-                    None => anomalies.orphan_resource_destroys += 1,
-                },
+                SinkEvent::ResourceDestroy { data } => {
+                    match resources.destroy(data.handle, timestamp) {
+                        Some(span) => slots.push(Some(span)),
+                        None => anomalies.orphan_resource_destroys += 1,
+                    }
+                }
                 // Consumed by pass 1; they only advance the trace end here.
                 // Listed explicitly rather than caught by `_`, so a new
                 // `SinkEvent` variant fails to compile instead of being

@@ -7,7 +7,7 @@ use quent_analyzer::{
     fsm::FsmHandle,
     ref_tree::{RefTreeChildOf, RefTreeEntityMarker, RefTreeError, RefTreeIndex},
 };
-use quent_events::{EntityMarker, Event, EventModel, EventPayload};
+use quent_events::{EntityMarker, EventModel, EventPayload};
 use quent_query_engine_analyzer::{
     AnalyzerError, Edge, Operator, Plan, Port, QueryEngineModel, Result,
 };
@@ -575,13 +575,15 @@ impl SimulatorModel {
         let nvtx = store
             .entities::<schema::quent::nvtx::Sink>()?
             .map(|sink| {
-                let id = sink.id().uuid();
                 let events = sink
                     .event_sequence()
                     .events()
                     .iter()
-                    .map(|event| Event::new(id, event.timestamp, event.data.clone()));
-                (id, quent_nvtx_analyzer::NvtxModelBuilder::build(events))
+                    .map(|event| (event.timestamp, &event.data));
+                (
+                    sink.id().uuid(),
+                    quent_nvtx_analyzer::NvtxModelBuilder::build_ordered(events),
+                )
             })
             .collect();
         let mut model = SimulatorModel {
