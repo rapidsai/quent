@@ -93,7 +93,7 @@ export async function readReports(directory, warn = () => {}, cache = new Map())
         const version = `${metadata.size}-${metadata.mtimeMs}`;
         if (cache.get(entry.name)?.version === version) return cache.get(entry.name);
         const content = await readFile(file, 'utf8');
-        const result = { name: entry.name, file, version, report: validateReport(JSON.parse(content)) };
+        const result = { name: entry.name, version, report: validateReport(JSON.parse(content)) };
         cache.set(entry.name, result);
         return result;
       } catch (error) {

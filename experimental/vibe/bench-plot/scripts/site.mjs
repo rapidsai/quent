@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-import { copyFile, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -46,7 +46,7 @@ if (command === 'serve') {
   await writeFile(path.join(output, '.quent-bench-site'), 'quent-bench-plot\n');
   const selection = {};
   for (const [kind, entry] of Object.entries(current)) {
-    await copyFile(entry.file, path.join(output, `${kind}.json`));
+    await writeFile(path.join(output, `${kind}.json`), JSON.stringify(entry.report));
     selection[kind] = { url: `./${kind}.json`, version: entry.version };
   }
   await writeFile(path.join(output, 'selection.json'), JSON.stringify(selection));

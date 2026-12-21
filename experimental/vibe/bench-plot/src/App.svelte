@@ -169,6 +169,8 @@
         const entry = selection[kind];
         if (!entry) continue;
         const reportResponse = await fetch(entry.url, { cache: 'no-store' });
+        // A live report can be replaced between selection and download. Retry on the next poll.
+        if (import.meta.env.DEV && reportResponse.status === 404) return;
         if (!reportResponse.ok) throw new Error(`Report: ${reportResponse.status}`);
         next[kind] = await reportResponse.json();
         nextUrls[kind] = entry.url;

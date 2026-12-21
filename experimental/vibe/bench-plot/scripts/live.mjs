@@ -8,6 +8,10 @@ import { readReports, selectLatestReports } from './reports.mjs';
 
 const repositoryRoot = fileURLToPath(new URL('../../../..', import.meta.url));
 
+function reportPath(kind, entry) {
+  return `/${kind}/${entry.version}/${encodeURIComponent(entry.name)}`;
+}
+
 export function liveReports() {
   return {
     name: 'quent-bench-live-reports',
@@ -40,31 +44,23 @@ export function liveReports() {
         res.setHeader('Cache-Control', 'no-store');
         const selection = {};
         for (const [kind, entry] of Object.entries(current)) {
-          selection[kind] = { url: `/api/report/${encodeURIComponent(entry.name)}`, version: entry.version };
+          selection[kind] = { url: `/api/report${reportPath(kind, entry)}`, version: entry.version };
         }
         res.end(JSON.stringify(selection));
       });
       server.middlewares.use('/api/report', async (req, res) => {
         await pending;
-        let name;
-        try {
-          name = decodeURIComponent((req.url ?? '').slice(1).split('?')[0]);
-        } catch {
-          res.statusCode = 400;
-          res.end('Invalid report name');
-          return;
-        }
-        const entry = Object.values(current).find((item) => item.name === name);
-        if (!entry) {
+        const selected = Object.entries(current).find(([kind, entry]) => reportPath(kind, entry) === req.url);
+        if (!selected) {
           res.statusCode = 404;
           res.end('Report not found');
           return;
         }
-        const { createReadStream } = await import('node:fs');
+        const [, entry] = selected;
         res.setHeader('Content-Type', 'application/json');
         res.setHeader('Content-Disposition', 'attachment; filename="quent-bench-report.json"');
         res.setHeader('Cache-Control', 'no-store');
-        createReadStream(entry.file).pipe(res);
+        res.end(JSON.stringify(entry.report));
       });
     },
   };
