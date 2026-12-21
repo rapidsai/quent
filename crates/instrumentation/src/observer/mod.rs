@@ -488,7 +488,7 @@ mod tests {
         let provider = RecordingProvider(Arc::clone(&recorded));
         let context = crate::ContextInner::try_new(Uuid::now_v7()).unwrap();
         let observer = context
-            .block_on(async { context.observer::<SequenceEvent>(&provider).await })
+            .block_on(crate::entity_observer!(SequenceEvent, context, &provider))
             .unwrap();
         let (started, pushes) = std::sync::mpsc::channel();
         recorded.lock().unwrap().fail_push = Some(started);
