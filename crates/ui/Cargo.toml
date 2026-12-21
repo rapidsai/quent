@@ -5,9 +5,9 @@ edition.workspace =  true
 publish.workspace = true
 
 [dependencies]
-quent-analyzer = { path = "../analyzer" }
-quent-dynamic-attributes = { path = "../dynamic-attributes" }
-quent-time = { path = "../time", features = ["ts"] }
+quent-fsm = { workspace = true, features = ["ui"] }
+quent-resource = { workspace = true, features = ["ui"] }
+quent-time = { workspace = true, features = ["ts"] }
 serde.workspace = true
-ts-rs = { workspace = true, features = ["uuid"] }
+ts-rs = { workspace = true, features = ["uuid-impl"] }
 uuid = { workspace = true, features = ["serde"] }

@@ -4,23 +4,27 @@
 //! Types shared with the UI.
 
 mod data_flow;
-pub use data_flow::DataFlowTimelineBinned;
 mod server;
-pub use server::ServerContract;
+
+use std::collections::HashMap;
 
 use quent_dynamic_attributes::DynamicAttribute;
 use quent_time::{SpanSec, TimeSec, TimeUnixNanoSec};
 use quent_ui::{
-    FiniteStateMachine, Resource, ResourceGroup, ResourceGroupTypeDecl, ResourceTree,
-    ResourceTypePresentation, quantity::QuantitySpec,
+    fsm::FiniteStateMachine,
+    quantity::QuantitySpec,
+    resource::{
+        Resource, ResourceGroup, ResourceGroupTypeDecl, ResourceTree, ResourceTypePresentation,
+    },
 };
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use ts_rs::TS;
 use uuid::Uuid;
 
+pub use self::{data_flow::DataFlowTimelineBinned, server::ServerContract};
+
 /// A reference to an entity included in a query-engine view.
-#[derive(TS, Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(TS, Debug, Clone, PartialEq, Eq, Serialize)]
 pub enum EntityRef {
     Engine(Uuid),
     Worker(Uuid),
@@ -30,10 +34,7 @@ pub enum EntityRef {
     Port(Uuid),
     Resource(Uuid),
     ResourceGroup(Uuid),
-    // TODO(johanpel): Change `type_name` to `&'static str` after runtime-defined
-    // entity types are removed and every application entity type is statically declared. This
-    // also requires removing `Deserialize` from `EntityRef` or interning deserialized names.
-    Application { type_name: String, id: Uuid },
+    Application { type_name: &'static str, id: Uuid },
 }
 
 /// Quent contexts whose streams contribute to one engine view.

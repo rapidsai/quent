@@ -1,0 +1,26 @@
+[package]
+name = "quent-analyzer-build-entity-store-test"
+version = "0.2.0"
+edition = "2024"
+publish = false
+
+# A separate crate lets build.rs use quent-analyzer-build without a dependency cycle.
+[workspace]
+
+[dependencies]
+quent-analyzer = {
+    path = "../../../analyzer",
+    default-features = false,
+    features = ["serde", "io-ndjson", "io-msgpack", "io-postcard"],
+}
+
+[dev-dependencies]
+quent-simple-instrumentation = { path = "../../../../examples/simple/instrumentation" }
+tempfile = "3"
+
+[build-dependencies]
+quent-fsm = { path = "../../../fsm" }
+quent-resource = { path = "../../../resource" }
+quent-schema = { path = "../../../schema", features = ["test-utils"] }
+quent-analyzer-build = { path = "../.." }
+quent-yaml = { path = "../../../yaml" }

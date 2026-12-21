@@ -5,18 +5,21 @@ use std::{net::ToSocketAddrs, path::PathBuf};
 
 use clap::Parser;
 use nvtx_server::{import_context_events, routes as nvtx_routes};
-use quent_analyzer::context::index_contexts;
-use quent_io::ExporterOptions;
-use quent_io::filesystem::{self, Format};
+use quent_analyzer::{
+    context::index_contexts,
+    event::{CombinedEventLoader, filesystem::Loader},
+};
+use quent_io::{
+    ExporterOptions,
+    filesystem::{self, Format},
+};
 use quent_mcp::{http_routes as mcp_routes, local_api_base};
 use quent_query_engine_analyzer::ui::QuentViewer;
 use quent_query_engine_server::{
     analyzer_service_router_with_routes, collector_service, initialize_tracing,
 };
-use quent_simulator_analyzer::{SimulatorUiAnalyzer, Viewer};
+use quent_simulator_analyzer::{SimulatorUiAnalyzer, Viewer, schema::Simulator};
 use quent_simulator_instrumentation::SimulatorCollectorSink;
-use quent_simulator_store::Simulator;
-use quent_store::event::{CombinedEventLoader, filesystem::Loader};
 use tokio::net::TcpListener;
 
 mod defaults {
@@ -133,7 +136,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let importer = move |context_id| {
         let events = Loader::<Simulator>::try_new(
             &importer_output_dir,
-            quent_store::context::ContextSet::one(context_id),
+            quent_analyzer::context::ContextSet::one(context_id),
         )
         .map_err(quent_io::ImporterError::other)?
         .combined_events()

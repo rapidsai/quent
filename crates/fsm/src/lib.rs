@@ -20,6 +20,8 @@ use thiserror::Error;
 
 #[cfg(feature = "analysis")]
 pub mod analysis;
+#[cfg(feature = "ui")]
+pub mod ui;
 
 mod builder;
 

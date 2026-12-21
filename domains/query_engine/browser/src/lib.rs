@@ -5,10 +5,7 @@
 
 mod loader;
 
-pub use loader::{BundleIdentity, load_browser_service};
-
-use quent_analyzer::{AnalyzerError, AnalyzerResult};
-use quent_query_engine_analyzer::{EngineEntity, QueryEngineModel, QueryEntity, ui::UiAnalyzer};
+use quent_query_engine_analyzer::{AnalyzerError, ui::UiAnalyzer};
 use quent_query_engine_ui::{
     self as ui, EngineContexts, OperatorFilter, QueryFilter, ServerContract,
 };
@@ -19,9 +16,10 @@ use quent_ui::{
         request::{BulkTimelineRequest, SingleTimelineRequest},
     },
 };
-use serde::Serialize;
-use serde::de::DeserializeOwned;
+use serde::{Serialize, de::DeserializeOwned};
 use uuid::Uuid;
+
+pub use self::loader::{BundleIdentity, load_browser_service};
 
 /// A single-engine analyzer exposed through the query-engine browser contract.
 pub struct BrowserService<A> {
@@ -140,7 +138,7 @@ where
         with_metadata: bool,
     ) -> Result<ui::EngineListResponse, BrowserError> {
         let items = if with_metadata {
-            vec![self.analyzer.query_engine_model().engine()?.to_ui()?]
+            vec![self.analyzer.engine()?]
         } else {
             vec![ui::Engine::new(self.engine_id)]
         };
@@ -151,11 +149,7 @@ where
     }
 
     async fn engine(&self, engine_id: Uuid) -> Result<ui::Engine, BrowserError> {
-        Ok(self
-            .analyzer_for(engine_id)?
-            .query_engine_model()
-            .engine()?
-            .to_ui()?)
+        Ok(self.analyzer_for(engine_id)?.engine()?)
     }
 
     async fn engine_contexts(&self, engine_id: Uuid) -> Result<EngineContexts, BrowserError> {
@@ -168,13 +162,8 @@ where
 
     async fn queries(&self, engine_id: Uuid) -> Result<ui::QueryListResponse, BrowserError> {
         let analyzer = self.analyzer_for(engine_id)?;
-        let items = analyzer
-            .query_engine_model()
-            .queries()
-            .map(QueryEntity::to_ui)
-            .collect::<AnalyzerResult<Vec<_>>>()?;
         Ok(ui::QueryListResponse {
-            items,
+            items: analyzer.queries()?,
             initial_group_by_attribute: analyzer.query_initial_group_by_attribute(),
         })
     }
@@ -300,6 +289,7 @@ impl BrowserError {
 impl From<AnalyzerError> for BrowserError {
     fn from(error: AnalyzerError) -> Self {
         match error {
+            error @ AnalyzerError::UnknownEntityType(_) => Self::InvalidRequest(error.to_string()),
             error @ AnalyzerError::Unsupported => Self::Unsupported(error.to_string()),
             error => Self::Failure(error.to_string()),
         }
@@ -320,11 +310,7 @@ fn serialize<T: Serialize>(result: Result<T, BrowserError>) -> Result<String, Br
 
 #[cfg(feature = "wasm")]
 #[doc(hidden)]
-pub use wasm_bindgen as __wasm_bindgen;
-
-#[cfg(feature = "wasm")]
-#[doc(hidden)]
-pub use wasm_bindgen::prelude::wasm_bindgen;
+pub use wasm_bindgen::{self as __wasm_bindgen, prelude::wasm_bindgen};
 
 /// Export the standard `BrowserServer` JavaScript class for a model-specific loader.
 ///

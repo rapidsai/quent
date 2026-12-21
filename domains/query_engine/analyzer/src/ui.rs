@@ -1,10 +1,8 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use std::collections::HashMap;
-use std::path::Path;
+use std::{collections::HashMap, path::Path};
 
-use quent_analyzer::{AnalyzerError, AnalyzerResult};
 use quent_events::Event;
 use quent_io_types::ImporterResult;
 use quent_query_engine_ui as ui;
@@ -21,17 +19,26 @@ use quent_ui::{
 };
 use uuid::Uuid;
 
-use crate::QueryEngineModel;
+use crate::{AnalyzerError, QueryEngineModel, Result, plan_tree::PlanTree};
 
-/// Trait for types that can analyze query engine telemetry for the purpose of
-/// visualization in a UI.
-pub trait UiAnalyzer {
+/// Provides the analyses and data representations required by the Quent UI for
+/// query engines.
+///
+/// Implementers combine information from the [`QueryEngineModel`] with
+/// application-specific information to produce query summaries, query
+/// bundles, resource timelines and other data for visualization.
+///
+/// Quent has no semantic module for query engines yet. Each analyzer
+/// therefore maps its schema to the UI types by hand, for example by
+/// selecting which fields describe an operator and its statistics.
+// TODO(johanpel): Use the query engine semantic module to generate these
+// conversions. See https://github.com/rapidsai/quent/issues/288.
+pub trait UiAnalyzer: UiTimelineAnalyzer {
     type Event;
+    type Model: QueryEngineModel;
 
-    fn try_new(
-        engine_id: Uuid,
-        events: impl Iterator<Item = Event<Self::Event>>,
-    ) -> AnalyzerResult<Self>
+    /// Builds an analyzer from the recorded events for one engine.
+    fn try_new(engine_id: Uuid, events: impl Iterator<Item = Event<Self::Event>>) -> Result<Self>
     where
         Self: Sized;
 
@@ -47,7 +54,7 @@ pub trait UiAnalyzer {
     fn extract_engine(
         engine_id: Uuid,
         events: impl Iterator<Item = Event<Self::Event>>,
-    ) -> AnalyzerResult<ui::Engine>
+    ) -> Result<ui::Engine>
     where
         Self: Sized;
 
@@ -66,43 +73,64 @@ pub trait UiAnalyzer {
         None
     }
 
+    /// Returns the engine metadata for display, including the duration if known.
+    fn engine(&self) -> Result<ui::Engine>;
+
+    /// Returns a summary of each recorded query for the engine's query list.
+    fn queries(&self) -> Result<Vec<ui::Query>>;
+
     /// Deliver a UI-friendly `QueryBundle` with all high-level yet
     /// non-volumous information related to this query.
-    fn query_bundle(&self, query_id: Uuid) -> AnalyzerResult<ui::QueryBundle>;
+    fn query_bundle(&self, query_id: Uuid) -> Result<ui::QueryBundle>;
 
-    /// Access the underlying query engine model of this analyzer.
-    fn query_engine_model(&self) -> &impl QueryEngineModel;
-
-    /// Return a resource timeline for a single resource (or resource group).
-    fn single_resource_timeline(
-        &self,
-        request: SingleTimelineRequest<ui::QueryFilter, ui::OperatorFilter>,
-    ) -> AnalyzerResult<SingleTimelineResponse>;
+    /// Borrows the domain model with the engine's own plan, operator and port IDs.
+    fn query_engine_model(&self) -> &Self::Model;
 
     /// List the entities matching a scope, window, and filter, ranked by the
     /// requested sort key and sliced to the requested page.
     fn list_entities(
         &self,
         request: EntityListRequest<ui::QueryFilter, ui::OperatorFilter>,
-    ) -> AnalyzerResult<ui::EntityListResponse>;
+    ) -> Result<ui::EntityListResponse>;
 
-    /// Return a set of resource timelines in bulk.
+    /// Return, for every operator of a query, a binned categorical timeline
+    /// over (entity state, analyzer-defined dimension), for one or more
+    /// analyzer-declared measures. Powers the UI's data-flow-over-time view of
+    /// the query plan.
+    ///
+    /// The default implementation returns [`AnalyzerError::Unsupported`]
+    /// (served as HTTP 501), so existing analyzers keep compiling and the UI
+    /// hides the view.
+    fn data_flow_timeline(
+        &self,
+        _request: CategoricalTimelineRequest<ui::QueryFilter>,
+    ) -> Result<ui::DataFlowTimelineBinned> {
+        Err(AnalyzerError::Unsupported)
+    }
+}
+
+/// Provides resource usage timelines for time windows relative to the query start.
+pub trait UiTimelineAnalyzer {
+    /// Returns a timeline for one resource or resource group.
+    fn single_resource_timeline(
+        &self,
+        request: SingleTimelineRequest<ui::QueryFilter, ui::OperatorFilter>,
+    ) -> Result<SingleTimelineResponse>;
+
+    /// Returns a set of resource timelines in bulk.
     fn bulk_resource_timeline(
         &self,
         request: BulkTimelineRequest<ui::QueryFilter, ui::OperatorFilter>,
-    ) -> AnalyzerResult<BulkTimelinesResponse>;
+    ) -> Result<BulkTimelinesResponse>;
 
-    /// Return chunked bulk timelines: multiple time windows per entry.
+    /// Returns a timeline for each requested window per entry, in window order.
     ///
-    /// The default implementation falls back to one `bulk_resource_timeline`
-    /// call per config — correct, but pays the per-call setup cost N times.
-    /// Implementors should override this to amortize expensive per-call work
-    /// (e.g. iterating every task in the model) across all configs in a
-    /// single pass.
+    /// The default calls [`Self::bulk_resource_timeline`] once per window.
+    /// Override this method to process multiple windows in one pass.
     fn bulk_chunked_resource_timeline(
         &self,
         request: BulkChunkedTimelineRequest<ui::QueryFilter, ui::OperatorFilter>,
-    ) -> AnalyzerResult<BulkChunkedTimelinesResponse> {
+    ) -> Result<BulkChunkedTimelinesResponse> {
         let mut entries: HashMap<String, Vec<BulkTimelinesResponseEntry>> = request
             .entries
             .keys()
@@ -130,21 +158,6 @@ pub trait UiAnalyzer {
         }
 
         Ok(BulkChunkedTimelinesResponse { entries })
-    }
-
-    /// Return, for every operator of a query, a binned categorical timeline
-    /// over (entity state, analyzer-defined dimension), for one or more
-    /// analyzer-declared measures. Powers the UI's data-flow-over-time view of
-    /// the query plan.
-    ///
-    /// The default implementation returns [`AnalyzerError::Unsupported`]
-    /// (served as HTTP 501), so existing analyzers keep compiling and the UI
-    /// hides the view.
-    fn data_flow_timeline(
-        &self,
-        _request: CategoricalTimelineRequest<ui::QueryFilter>,
-    ) -> AnalyzerResult<ui::DataFlowTimelineBinned> {
-        Err(AnalyzerError::Unsupported)
     }
 }
 
@@ -180,4 +193,48 @@ pub trait QuentViewer {
     /// events of the [`Analyzer`](Self::Analyzer)'s event type. Wraps the model
     /// marker's generated `import_events`.
     fn import_events(dir: &Path) -> ImporterResult<ViewerEventStream<Self::Analyzer>>;
+}
+
+/// Converts a plan hierarchy for the UI using a distinct UUID for each plan and worker.
+pub fn plan_tree_to_ui<PlanId, WorkerId>(
+    tree: &PlanTree<PlanId, WorkerId>,
+    plan_uuid: impl Fn(&PlanId) -> Uuid + Copy,
+    worker_uuid: impl Fn(&WorkerId) -> Uuid + Copy,
+) -> ui::PlanTree {
+    ui::PlanTree {
+        id: plan_uuid(&tree.id),
+        worker: tree.worker.as_ref().map(worker_uuid),
+        children: tree
+            .children
+            .iter()
+            .map(|child| plan_tree_to_ui(child, plan_uuid, worker_uuid))
+            .collect(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Plan and worker IDs are mapped independently throughout the hierarchy.
+    #[test]
+    fn converts_plan_tree_ids() {
+        let tree = PlanTree {
+            id: 0,
+            worker: None,
+            children: vec![PlanTree {
+                id: 1,
+                worker: Some(0),
+                children: vec![],
+            }],
+        };
+        let plans = [Uuid::now_v7(), Uuid::now_v7()];
+        let worker = Uuid::now_v7();
+        let ui = plan_tree_to_ui(&tree, |id| plans[*id], |_| worker);
+
+        assert_eq!(ui.id, plans[0]);
+        assert_eq!(ui.worker, None);
+        assert_eq!(ui.children[0].id, plans[1]);
+        assert_eq!(ui.children[0].worker, Some(worker));
+    }
 }

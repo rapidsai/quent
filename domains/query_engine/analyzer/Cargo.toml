@@ -4,11 +4,12 @@ version.workspace = true
 edition.workspace =  true
 publish.workspace = true
 [dependencies]
-quent-analyzer = { path = "../../../crates/analyzer" }
 quent-events = { path = "../../../crates/events" }
+quent-analyzer = { path = "../../../crates/analyzer", default-features = false }
 quent-io-types = { path = "../../../crates/io/types" }
 quent-query-engine-ui = { path = "../ui" }
 quent-time = { path = "../../../crates/time" }
 quent-ui = { path = "../../../crates/ui"}
 rustc-hash.workspace = true
+thiserror.workspace = true
 uuid.workspace = true
