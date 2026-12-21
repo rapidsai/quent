@@ -26,8 +26,7 @@ use std::collections::BTreeSet;
 
 use rustc_hash::FxHashMap as HashMap;
 
-use quent_events::Event;
-use quent_nvtx_events::{NvtxEvent, NvtxEventAttributes, NvtxMessage};
+use quent_nvtx_events::quent::nvtx::{self, CaptureEvent, NvtxEventAttributes, NvtxMessage};
 use quent_time::TimeUnixNanoSec;
 
 use crate::span::{NvtxCategory, NvtxDomain, NvtxThread, category_id};
@@ -108,57 +107,75 @@ pub(crate) struct ResolutionTables {
 }
 
 impl ResolutionTables {
-    /// Scan the whole stream and build every lookup table (pass 1).
-    ///
-    /// Order-independent by construction, which is what makes a `RegisterString`
-    /// that arrives *after* the range using its handle resolve correctly.
-    pub(crate) fn build(events: &[Event<NvtxEvent>]) -> Self {
+    /// Resolves handles across the full stream, with the last registration winning.
+    pub(crate) fn build<'a>(
+        events: impl Iterator<Item = (TimeUnixNanoSec, &'a CaptureEvent)>,
+    ) -> Self {
         let mut tables = Self::default();
-        for event in events {
-            tables.observe(event.timestamp, &event.data);
+        for (timestamp, event) in events {
+            tables.observe(timestamp, event);
         }
         tables
     }
 
     /// Fold one event into the tables.
-    fn observe(&mut self, timestamp: TimeUnixNanoSec, event: &NvtxEvent) {
+    fn observe(&mut self, timestamp: TimeUnixNanoSec, event: &CaptureEvent) {
         match event {
-            NvtxEvent::RangePush {
-                domain,
-                thread_id,
-                attributes,
+            CaptureEvent::RangePush {
+                data:
+                    nvtx::RangePush {
+                        domain,
+                        thread_id,
+                        attributes,
+                    },
             } => {
                 self.see_domain(*domain, timestamp);
                 self.threads_seen.insert(*thread_id);
                 self.see_attributes(*domain, attributes);
             }
-            NvtxEvent::RangePop { domain, thread_id } => {
+            CaptureEvent::RangePop {
+                data: nvtx::RangePop { domain, thread_id },
+            } => {
                 self.see_domain(*domain, timestamp);
                 self.threads_seen.insert(*thread_id);
             }
-            NvtxEvent::RangeStart {
-                domain, attributes, ..
+            CaptureEvent::RangeStart {
+                data:
+                    nvtx::RangeStart {
+                        domain, attributes, ..
+                    },
             }
-            | NvtxEvent::Mark { domain, attributes } => {
+            | CaptureEvent::Mark {
+                data: nvtx::Mark { domain, attributes },
+            } => {
                 self.see_domain(*domain, timestamp);
                 self.see_attributes(*domain, attributes);
             }
-            NvtxEvent::RangeEnd { domain, .. } => self.see_domain(*domain, timestamp),
-            NvtxEvent::DomainCreate { domain, name } => {
+            CaptureEvent::RangeEnd {
+                data: nvtx::RangeEnd { domain, .. },
+            } => self.see_domain(*domain, timestamp),
+            CaptureEvent::DomainCreate {
+                data: nvtx::DomainCreate { domain, name },
+            } => {
                 let lifespan = self.lifespan(*domain, timestamp);
                 // `min` rather than assignment: a stream that somehow repeats a
                 // creation still folds to one deterministic answer.
                 lifespan.created = Some(lifespan.created.unwrap_or(timestamp).min(timestamp));
                 self.domain_names.insert(*domain, name.clone());
             }
-            NvtxEvent::DomainDestroy { domain } => {
+            CaptureEvent::DomainDestroy {
+                data: nvtx::DomainDestroy { domain },
+            } => {
                 let lifespan = self.lifespan(*domain, timestamp);
                 lifespan.destroyed = Some(lifespan.destroyed.unwrap_or(timestamp).max(timestamp));
             }
-            NvtxEvent::RegisterString {
-                domain,
-                handle,
-                string,
+            CaptureEvent::RegisterString {
+                data:
+                    nvtx::RegisterString {
+                        domain,
+                        handle,
+                        string,
+                    },
             } => {
                 self.see_domain(*domain, timestamp);
                 // Keyed by `(domain, handle)`: the same handle value in another
@@ -166,10 +183,13 @@ impl ResolutionTables {
                 self.registered_strings
                     .insert((*domain, *handle), string.clone());
             }
-            NvtxEvent::NameCategory {
-                domain,
-                category,
-                name,
+            CaptureEvent::NameCategory {
+                data:
+                    nvtx::NameCategory {
+                        domain,
+                        category,
+                        name,
+                    },
             } => {
                 self.see_domain(*domain, timestamp);
                 // Naming the "no category" sentinel is meaningless, so it never
@@ -180,14 +200,27 @@ impl ResolutionTables {
                         .insert((*domain, category), name.clone());
                 }
             }
-            NvtxEvent::NameThread { thread_id, name } => {
+            CaptureEvent::NameThread {
+                data: nvtx::NameThread { thread_id, name },
+            } => {
                 self.threads_seen.insert(*thread_id);
                 self.thread_names.insert(*thread_id, name.clone());
             }
-            NvtxEvent::ResourceCreate { domain, .. } => self.see_domain(*domain, timestamp),
+            CaptureEvent::ResourceCreate {
+                data: nvtx::ResourceCreate { domain, .. },
+            } => self.see_domain(*domain, timestamp),
             // `ResourceDestroy` carries neither a domain nor a message, so it
             // contributes nothing to resolution.
-            NvtxEvent::ResourceDestroy { .. } => {}
+            CaptureEvent::ResourceDestroy { .. } => {}
+            CaptureEvent::SchemaRegister {
+                data: nvtx::SchemaRegister { domain, .. },
+            }
+            | CaptureEvent::EnumRegister {
+                data: nvtx::EnumRegister { domain, .. },
+            } => {
+                self.see_domain(*domain, timestamp);
+            }
+            CaptureEvent::Initialized { .. } | CaptureEvent::BinaryPayload { .. } => {}
         }
     }
 
@@ -223,13 +256,18 @@ impl ResolutionTables {
     /// back to a placeholder that surfaces the raw handle rather than failing.
     pub(crate) fn resolve_message(&self, domain: u64, message: &Option<NvtxMessage>) -> String {
         match message {
-            Some(NvtxMessage::String(text)) => text.clone(),
-            Some(NvtxMessage::RegisteredHandle(handle)) => self
+            Some(NvtxMessage {
+                string: Some(text), ..
+            }) => text.clone(),
+            Some(NvtxMessage {
+                registered_handle: Some(handle),
+                ..
+            }) => self
                 .registered_strings
                 .get(&(domain, *handle))
                 .cloned()
                 .unwrap_or_else(|| unregistered_string_name(*handle)),
-            None => UNNAMED_MESSAGE.to_owned(),
+            _ => UNNAMED_MESSAGE.to_owned(),
         }
     }
 

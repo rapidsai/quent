@@ -17,6 +17,7 @@ use quent_dag::{DagConstraint, DagRole};
 use quent_fsm::FsmConstraint;
 use quent_log::LogConstraint;
 use quent_metric::MetricConstraint;
+use quent_nvtx::NvtxConstraint;
 use quent_os::OsConstraint;
 use quent_ref_target::RefTargetConstraint;
 use quent_ref_tree::RefTreeConstraint;
@@ -31,6 +32,7 @@ pub(crate) mod dag;
 pub(crate) mod fsm;
 pub(crate) mod log;
 pub(crate) mod metric;
+pub(crate) mod nvtx;
 pub(crate) mod os;
 pub(crate) mod reference;
 pub(crate) mod resource;
@@ -96,6 +98,10 @@ impl Elaborator {
             if let Some(entity) = metric::elaborate(name, spec, self, sink) {
                 entities.push(entity);
             }
+        }
+        if let Some((entity, generated)) = nvtx::elaborate(model, sink) {
+            records.extend(generated);
+            entities.push(entity);
         }
         ModelElaboration { entities, records }
     }
@@ -241,6 +247,10 @@ impl Elaborator {
                 Some(
                     "the metric constraint is set from a `metrics:` declaration, not written directly",
                 )
+            } else if name == NvtxConstraint::NAME {
+                Some(
+                    "the NVTX constraint is set from `integrations.nvtx: true`, not written directly",
+                )
             } else {
                 None
             };
@@ -273,6 +283,7 @@ pub fn validate_schema(
         LogConstraint,
         MetricConstraint,
         DagConstraint,
+        NvtxConstraint,
     )>(schema);
     if let Err(error) = report.base_constraints {
         for path in error.duplicate_type_paths {
@@ -303,7 +314,7 @@ pub fn validate_schema(
         }
     }
 
-    let (ref_target, ref_tree, fsm, resource, os, log, metric, dag) = report.results;
+    let (ref_target, ref_tree, fsm, resource, os, log, metric, dag, nvtx) = report.results;
     for result in [
         ref_target.map_err(|error| error.to_string()),
         ref_tree.map_err(|error| error.to_string()),
@@ -313,6 +324,7 @@ pub fn validate_schema(
         log.map_err(|error| error.to_string()),
         metric.map_err(|error| error.to_string()),
         dag.map_err(|error| error.to_string()),
+        nvtx.map_err(|error| error.to_string()),
     ] {
         if let Err(error) = result {
             sink.error("", error, None);

@@ -73,8 +73,7 @@ pub(super) fn extend(
     Ok(())
 }
 
-/// Returns the name of a struct, enum, type alias, trait, or module, or `None`
-/// for other items.
+/// Returns the name introduced by a generated type, trait, module, or aliased import.
 pub(crate) fn ident(item: &syn::Item) -> Option<&syn::Ident> {
     match item {
         syn::Item::Struct(item) => Some(&item.ident),
@@ -82,6 +81,16 @@ pub(crate) fn ident(item: &syn::Item) -> Option<&syn::Ident> {
         syn::Item::Type(item) => Some(&item.ident),
         syn::Item::Trait(item) => Some(&item.ident),
         syn::Item::Mod(item) => Some(&item.ident),
+        syn::Item::Use(item) => {
+            let mut tree = &item.tree;
+            while let syn::UseTree::Path(path) = tree {
+                tree = &path.tree;
+            }
+            match tree {
+                syn::UseTree::Rename(alias) => Some(&alias.rename),
+                _ => None,
+            }
+        }
         _ => None,
     }
 }

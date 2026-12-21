@@ -1,0 +1,19 @@
+quent: '0.2.0'
+model: nvtx_example
+
+integrations:
+  nvtx: true
+
+entities:
+  Process:
+    events:
+      started:
+        attributes:
+          - identity: { os: process }
+
+  Thread:
+    events:
+      started:
+        attributes:
+          - identity: { os: thread }
+          - process: { scope-ref: Process }

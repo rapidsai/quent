@@ -8,9 +8,10 @@ ui = ["quent-query-engine-server/ui"]
 swagger = ["quent-query-engine-server/swagger"]
 
 [dependencies]
+serde.workspace = true
+quent-nvtx-ui = { path = "../../../../integrations/nvtx/ui" }
 axum = { version = "0.8.7" }
 clap = { version = "4.5", features = ["derive", "env"] }
-nvtx-server = { path = "../../../../integrations/nvtx/server" }
 quent-io = { path = "../../../../crates/io" }
 quent-mcp = { path = "../../quent-mcp" }
 quent-query-engine-analyzer = { path = "../../../../domains/query_engine/analyzer" }
@@ -25,3 +26,11 @@ quent-analyzer = { path = "../../../../crates/analyzer", features = [
 tokio = { workspace = true, features = ["rt-multi-thread", "sync"]}
 tracing.workspace = true
 uuid.workspace = true
+
+[dev-dependencies]
+quent-instrumentation = { path = "../../../../crates/instrumentation" }
+quent-events.workspace = true
+quent-nvtx-events = { path = "../../../../integrations/nvtx/events" }
+serde_json.workspace = true
+tempfile = "3"
+tower = { version = "0.5", features = ["util"] }

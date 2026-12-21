@@ -27,9 +27,15 @@ export interface ApiClient {
   fetchQueryBundle(engineId: string, queryId: string): Promise<QueryBundle<EntityRef>>;
   fetchListEngines(): Promise<EngineListResponse>;
   fetchEngineContexts(engineId: string): Promise<EngineContexts>;
-  fetchNvtxCatalog(contextId: string, queryStartUnixNs: bigint): Promise<NvtxCatalog | null>;
+  fetchNvtxCaptures(engineId: string): Promise<string[]>;
+  fetchNvtxCatalog(
+    engineId: string,
+    captureId: string,
+    queryStartUnixNs: bigint
+  ): Promise<NvtxCatalog | null>;
   fetchNvtxViewport(
-    contextId: string,
+    engineId: string,
+    captureId: string,
     queryStartUnixNs: bigint,
     request: NvtxViewportRequest
   ): Promise<NvtxViewportResponse | null>;

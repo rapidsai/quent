@@ -207,6 +207,7 @@ export async function createBrowserAnalyzerClient(
     },
     fetchEntityList: (engineId, request) =>
       call<EntityListResponse>({ operation: 'entityList', engineId, request }),
+    fetchNvtxCaptures: async () => [],
     fetchNvtxCatalog: async () => null,
     fetchNvtxViewport: async () => null,
   };

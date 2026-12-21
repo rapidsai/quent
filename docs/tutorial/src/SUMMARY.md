@@ -25,6 +25,7 @@
     - [Log Sink](instrumentation/modules/log-sink/index.md)
     - [Metrics](instrumentation/modules/metric-stream/index.md)
     - [Operating System](instrumentation/modules/operating-system/index.md)
+    - [NVTX](instrumentation/modules/nvtx/index.md)
     - [Combining modules](instrumentation/modules/combining/index.md)
     - [Directed Acyclic Graph](instrumentation/modules/dag/index.md)
   - [Performance](instrumentation/performance.md)

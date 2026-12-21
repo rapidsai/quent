@@ -193,6 +193,9 @@ pub struct Options {
     ///
     /// Resource events named `capacities` or `bound_updates` use the
     /// `event_capacities()` or `event_bound_updates()` accessor, respectively.
+    ///
+    /// Extern payload owners must implement `quent_analyzer::OrderKey` and, for
+    /// FSM payloads, `quent_analyzer::fsm::Sequence` with the sequence as the order key.
     pub entity_store: EntityStoreImplementations,
 
     /// Directory the generated file is written into.

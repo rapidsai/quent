@@ -1,0 +1,12 @@
+[package]
+name = "quent-analyzer-build-external-test"
+version = "0.2.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+quent-analyzer = { path = "../../../analyzer", default-features = false }
+
+[build-dependencies]
+quent-analyzer-build = { path = "../.." }
+quent-yaml = { path = "../../../yaml" }

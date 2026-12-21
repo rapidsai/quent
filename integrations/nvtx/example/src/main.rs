@@ -1,34 +1,44 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-//! Runnable NVTX capture demo: debug-prints each captured event.
-//!
-//! ```text
-//! pixi run cargo run -p quent-nvtx-example
-//! ```
+#[allow(unused)]
+mod instrumentation {
+    include!(concat!(env!("OUT_DIR"), "/nvtx_example.rs"));
+}
 
-use quent_instrumentation::{ContextInner, EventCallback};
-use quent_nvtx_bridge::Capture;
-use quent_nvtx_events::NvtxEvent;
-use uuid::Uuid;
+use instrumentation::{
+    Context, NvtxExample, NvtxExampleEvent, Process, Thread, quent::nvtx::Capture,
+};
+use quent_instrumentation::EventCallback;
+use quent_nvtx_bridge::CaptureGuard;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let session = Uuid::now_v7();
-    let printer = EventCallback::<NvtxEvent>::new(|event| {
+    let printer = EventCallback::<NvtxExampleEvent>::new(|event| {
         println!("[{} @ {}] {:?}", event.id, event.timestamp, event.data);
     });
-    // TODO(johanpel): Move NVTX events into the schema so this example can use a generated
-    // Context + Observer instead of ContextInner.
-    let context = ContextInner::try_new(session)?;
-    let observer = context.block_on(async { context.observer::<NvtxEvent>(&printer).await })?;
+    let context = Context::<NvtxExample>::try_new(printer)?;
+    let mut process = context.observer::<Process>().handle();
+    process.started(instrumentation::quent::os::Process {
+        native_id: std::process::id(),
+    })?;
+    let capture =
+        CaptureGuard::install(context.observer::<Capture>(), process.as_any_entity_ref())?;
 
-    let capture = Capture::install(session, observer)?;
-
-    nvtx::mark(c"startup");
-    let local_range = nvtx::LocalRange::new(c"phase-1");
-    drop(local_range);
-    let range = nvtx::Range::new(c"phase-2");
-    drop(range);
+    let mut thread = context.observer::<Thread>().handle();
+    let process_ref = process.as_entity_ref();
+    std::thread::spawn(move || {
+        // SAFETY: SYS_gettid takes no arguments and returns the caller's thread ID.
+        let native_id = unsafe { libc::syscall(libc::SYS_gettid) } as u64;
+        thread.started(
+            instrumentation::quent::os::Thread { native_id },
+            process_ref,
+        )?;
+        nvtx::mark(c"started");
+        let _range = nvtx::LocalRange::new(c"work");
+        Ok::<(), quent_instrumentation::HandleError>(())
+    })
+    .join()
+    .expect("worker panicked")?;
 
     drop(capture);
     Ok(())

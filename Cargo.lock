@@ -1944,26 +1944,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "nvtx-server"
-version = "0.2.0"
-dependencies = [
- "axum",
- "moka",
- "quent-events",
- "quent-io",
- "quent-nvtx-analyzer",
- "quent-nvtx-events",
- "quent-nvtx-ui",
- "serde",
- "serde_json",
- "tempfile",
- "tokio",
- "tower",
- "tracing",
- "uuid",
-]
-
-[[package]]
 name = "nvtx-sys"
 version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2833,15 +2813,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "quent-nvtx"
+version = "0.2.0"
+dependencies = [
+ "quent-constraints",
+ "quent-ref-target",
+ "quent-ref-tree",
+ "quent-schema",
+ "thiserror",
+]
+
+[[package]]
 name = "quent-nvtx-analyzer"
 version = "0.2.0"
 dependencies = [
- "libc",
- "nvtx",
- "nvtx-injection",
  "quent-events",
- "quent-instrumentation",
- "quent-nvtx-bridge",
  "quent-nvtx-events",
  "quent-time",
  "rustc-hash",
@@ -2859,8 +2845,12 @@ dependencies = [
  "nvtx-sys",
  "quent-events",
  "quent-instrumentation",
+ "quent-instrumentation-build",
+ "quent-nvtx-analyzer",
  "quent-nvtx-events",
  "quent-time",
+ "quent-yaml",
+ "serde_json",
  "thiserror",
  "tokio",
  "uuid",
@@ -2870,20 +2860,28 @@ dependencies = [
 name = "quent-nvtx-events"
 version = "0.2.0"
 dependencies = [
+ "quent-build-info",
  "quent-events",
+ "quent-events-build",
+ "quent-nvtx",
+ "quent-schema",
+ "quent-time",
  "serde",
+ "syn 3.0.10",
 ]
 
 [[package]]
 name = "quent-nvtx-example"
 version = "0.2.0"
 dependencies = [
+ "libc",
  "nvtx",
  "nvtx-injection",
  "quent-instrumentation",
+ "quent-instrumentation-build",
  "quent-nvtx-bridge",
  "quent-nvtx-events",
- "uuid",
+ "quent-yaml",
 ]
 
 [[package]]
@@ -3139,6 +3137,8 @@ dependencies = [
  "quent-dynamic-attributes",
  "quent-events",
  "quent-io",
+ "quent-nvtx-analyzer",
+ "quent-nvtx-events",
  "quent-query-engine-analyzer",
  "quent-query-engine-ui",
  "quent-resource",
@@ -3181,7 +3181,6 @@ dependencies = [
 name = "quent-simulator-instrumentation"
 version = "0.2.0"
 dependencies = [
- "bitcode",
  "quent-collector-client",
  "quent-events",
  "quent-instrumentation",
@@ -3201,15 +3200,22 @@ version = "0.2.0"
 dependencies = [
  "axum",
  "clap",
- "nvtx-server",
  "quent-analyzer",
+ "quent-events",
+ "quent-instrumentation",
  "quent-io",
  "quent-mcp",
+ "quent-nvtx-events",
+ "quent-nvtx-ui",
  "quent-query-engine-analyzer",
  "quent-query-engine-server",
  "quent-simulator-analyzer",
  "quent-simulator-instrumentation",
+ "serde",
+ "serde_json",
+ "tempfile",
  "tokio",
+ "tower",
  "tracing",
  "uuid",
 ]
@@ -3285,6 +3291,7 @@ dependencies = [
  "quent-instrumentation-build",
  "quent-log",
  "quent-metric",
+ "quent-nvtx",
  "quent-os",
  "quent-ref-target",
  "quent-ref-tree",

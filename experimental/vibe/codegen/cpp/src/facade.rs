@@ -9,7 +9,7 @@ use quent_ref_target::RefTarget;
 use quent_schema::{Annotations, Cardinality, DataType, Entity, Event, Field, Path, Schema};
 
 use crate::common::{cxx_safe, path_pascal, path_snake, to_case};
-use crate::{GenerateError, GeneratedFile, NvtxSupport, Options};
+use crate::{GenerateError, GeneratedFile, Options};
 
 pub(crate) fn emit(schema: &Schema, options: &Options) -> Result<GeneratedFile, GenerateError> {
     let mut output = String::from("#pragma once\n");
@@ -39,6 +39,12 @@ pub(crate) fn emit(schema: &Schema, options: &Options) -> Result<GeneratedFile, 
     );
 
     emit_common(options, &mut output);
+    if crate::nvtx::enabled(schema) {
+        output.push_str(&format!(
+            "namespace {} {{ class ScopedNvtxCapture; }}\n",
+            options.namespace
+        ));
+    }
     emit_handle_forwards(schema, options, &mut output);
     emit_value_types(schema, options, &mut output)?;
     emit_event_payloads(schema, options, &mut output);
@@ -47,6 +53,7 @@ pub(crate) fn emit(schema: &Schema, options: &Options) -> Result<GeneratedFile, 
     emit_conversions(schema, options, &mut output);
     emit_handles(schema, options, &mut output);
     emit_context_methods(schema, options, &mut output);
+    emit_nvtx_capture(schema, options, &mut output);
 
     Ok(GeneratedFile {
         name: "quent.hpp".to_owned(),
@@ -626,11 +633,6 @@ fn emit_handle_forwards(schema: &Schema, options: &Options, output: &mut String)
 
 fn emit_context_declaration(schema: &Schema, options: &Options, output: &mut String) {
     let namespace = &options.namespace;
-    if options.nvtx == NvtxSupport::Enabled {
-        output.push_str(&format!(
-            "namespace {namespace} {{\nusing NvtxCapture = detail::NvtxCapture;\n}}  // namespace {namespace}\n\n"
-        ));
-    }
     output.push_str(&format!(
         r#"namespace {namespace} {{
 class Context final {{
@@ -641,11 +643,6 @@ class Context final {{
   static Context none();
 "#
     ));
-    let nvtx_parameter = if options.nvtx == NvtxSupport::Enabled {
-        ", NvtxCapture nvtx_capture = NvtxCapture::Disabled"
-    } else {
-        ""
-    };
     for (enabled, name, argument) in [
         (options.exporters.ndjson, "ndjson", "output_dir"),
         (options.exporters.msgpack, "msgpack", "output_dir"),
@@ -654,7 +651,7 @@ class Context final {{
     ] {
         if enabled {
             output.push_str(&format!(
-                "  static Context {name}(std::string {argument}{nvtx_parameter});\n"
+                "  static Context {name}(std::string {argument});\n"
             ));
         }
     }
@@ -761,10 +758,15 @@ fn emit_handles(schema: &Schema, options: &Options, output: &mut String) {
         let prefix = path_snake(entity.path());
         let entity_type = public_entity_type(entity, options);
         let public_handle = format!("::{base_namespace}::Handle<{entity_type}>");
+        let capture_friend = if crate::nvtx::is_capture(entity) {
+            format!("\n  friend class ::{base_namespace}::ScopedNvtxCapture;")
+        } else {
+            String::new()
+        };
         output.push_str(&format!("namespace {namespace} {{\n"));
         emit_docs(output, entity.annotations().docs(), "");
         output.push_str(&format!(
-            "class {name}Observer final {{\n public:\n  {public_handle} handle() const;\n  {public_handle} handle({name}Id id) const;\n\n private:\n  explicit {name}Observer(::rust::Box<::{raw_namespace}::{raw_observer}> inner) : inner_(std::move(inner)) {{}}\n  ::rust::Box<::{raw_namespace}::{raw_observer}> inner_;\n  friend class ::{base_namespace}::Context;\n}};\n}}  // namespace {namespace}\n\nnamespace {base_namespace} {{\n"
+            "class {name}Observer final {{\n public:\n  {public_handle} handle() const;\n  {public_handle} handle({name}Id id) const;\n\n private:\n  explicit {name}Observer(::rust::Box<::{raw_namespace}::{raw_observer}> inner) : inner_(std::move(inner)) {{}}\n  ::rust::Box<::{raw_namespace}::{raw_observer}> inner_;\n  friend class ::{base_namespace}::Context;{capture_friend}\n}};\n}}  // namespace {namespace}\n\nnamespace {base_namespace} {{\n"
         ));
         emit_docs(output, entity.annotations().docs(), "");
         output.push_str(&format!(
@@ -973,25 +975,13 @@ fn public_event_fields<'a>(entity: &Entity, event: &'a Event) -> impl Iterator<I
 
 fn emit_context_methods(schema: &Schema, options: &Options, output: &mut String) {
     let namespace = &options.namespace;
-    let nvtx_enabled = options.nvtx == NvtxSupport::Enabled;
-    let none_capture = if nvtx_enabled {
-        ", NvtxCapture::Disabled"
-    } else {
-        ""
-    };
     output.push_str(&format!(
         r#"namespace {namespace} {{
 inline Context Context::none() {{
-  return Context(detail::create_context(detail::ExporterOptions::none(){none_capture}));
+  return Context(detail::create_context(detail::ExporterOptions::none()));
 }}
 "#
     ));
-    let nvtx_parameter = if nvtx_enabled {
-        ", NvtxCapture nvtx_capture"
-    } else {
-        ""
-    };
-    let nvtx_argument = if nvtx_enabled { ", nvtx_capture" } else { "" };
     for (enabled, name, argument) in [
         (options.exporters.ndjson, "ndjson", "output_dir"),
         (options.exporters.msgpack, "msgpack", "output_dir"),
@@ -1000,7 +990,7 @@ inline Context Context::none() {{
     ] {
         if enabled {
             output.push_str(&format!(
-                "inline Context Context::{name}(std::string {argument}{nvtx_parameter}) {{\n  return Context(detail::create_context(\n      detail::ExporterOptions::{name}(::rust::String(std::move({argument}))){nvtx_argument}));\n}}\n"
+                "inline Context Context::{name}(std::string {argument}) {{\n  return Context(detail::create_context(\n      detail::ExporterOptions::{name}(::rust::String(std::move({argument})))));\n}}\n"
             ));
         }
     }
@@ -1361,4 +1351,38 @@ fn entity_namespace(base: &str, path: &Path) -> String {
         )
         .collect::<Vec<_>>()
         .join("::")
+}
+
+fn emit_nvtx_capture(schema: &Schema, options: &Options, output: &mut String) {
+    let Some(entity) = schema
+        .entities()
+        .find(|entity| crate::nvtx::is_capture(entity))
+    else {
+        return;
+    };
+    let namespace = &options.namespace;
+    let public_namespace = public_entity_namespace(entity, options);
+    let raw_namespace = raw_entity_namespace(entity, options);
+    let observer = format!("{}Observer", path_pascal(entity.path()));
+    output.push_str(&format!(
+        r#"namespace {namespace} {{
+class ScopedNvtxCapture final {{
+ public:
+  ScopedNvtxCapture(ScopedNvtxCapture&&) = default;
+  ScopedNvtxCapture& operator=(ScopedNvtxCapture&&) = default;
+
+  template <typename Process>
+  static ScopedNvtxCapture install(
+      const ::{public_namespace}::{observer}& observer, EntityId<Process> process) {{
+    return ScopedNvtxCapture(::{raw_namespace}::install_capture(*observer.inner_, process.raw()));
+  }}
+
+ private:
+  explicit ScopedNvtxCapture(::rust::Box<::{raw_namespace}::ScopedNvtxCapture> inner)
+      : inner_(std::move(inner)) {{}}
+  ::rust::Box<::{raw_namespace}::ScopedNvtxCapture> inner_;
+}};
+}}  // namespace {namespace}
+"#
+    ));
 }

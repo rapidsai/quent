@@ -7,6 +7,7 @@ on:
       - "**/*.rs"
       - "**/Cargo.toml"
       - "**/Cargo.lock"
+      - "crates/*-build/tests/**/*.yaml"
       - "crates/yaml/examples/**/*.yaml"
       - "examples/**"
       - "experimental/vibe/codegen/**/*.yaml"
@@ -44,6 +45,7 @@ jobs:
               - "**/*.rs"
               - "**/Cargo.toml"
               - "**/Cargo.lock"
+              - "crates/*-build/tests/**/*.yaml"
               - "crates/yaml/examples/**/*.yaml"
               - "examples/**"
               - "experimental/vibe/codegen/**/*.yaml"
@@ -108,12 +110,12 @@ jobs:
         run: |
           context_id="$(pixi run cargo run --manifest-path examples/Cargo.toml -p quent-full-instrumentation --locked)"
           pixi run cargo run --manifest-path examples/Cargo.toml -p quent-full-analysis --locked -- events "$context_id"
-      - run: pixi run cargo fmt --manifest-path crates/instrumentation-build/tests/instrumentation/Cargo.toml -- --check
-      - run: pixi run cargo clippy --manifest-path crates/instrumentation-build/tests/instrumentation/Cargo.toml --all-targets --locked -- -D warnings
-      - run: pixi run cargo test --manifest-path crates/instrumentation-build/tests/instrumentation/Cargo.toml --locked
-      - run: pixi run cargo fmt --manifest-path crates/analyzer-build/tests/store/Cargo.toml -- --check
-      - run: pixi run cargo clippy --manifest-path crates/analyzer-build/tests/store/Cargo.toml --all-targets --locked -- -D warnings
-      - run: pixi run cargo test --manifest-path crates/analyzer-build/tests/store/Cargo.toml --locked
+      - run: pixi run cargo fmt --manifest-path crates/instrumentation-build/tests/Cargo.toml --all -- --check
+      - run: pixi run cargo clippy --manifest-path crates/instrumentation-build/tests/Cargo.toml --workspace --all-targets --locked -- -D warnings
+      - run: pixi run cargo test --manifest-path crates/instrumentation-build/tests/Cargo.toml --workspace --locked
+      - run: pixi run cargo fmt --manifest-path crates/analyzer-build/tests/Cargo.toml --all -- --check
+      - run: pixi run cargo clippy --manifest-path crates/analyzer-build/tests/Cargo.toml --workspace --all-targets --locked -- -D warnings
+      - run: pixi run cargo test --manifest-path crates/analyzer-build/tests/Cargo.toml --workspace --locked
       - run: pixi run cargo fmt --manifest-path crates/yaml/examples/Cargo.toml -- --check
       - run: pixi run cargo clippy --manifest-path crates/yaml/examples/Cargo.toml --bins --locked -- -D warnings
       - run: pixi run cargo check --manifest-path crates/yaml/examples/Cargo.toml --bins --locked

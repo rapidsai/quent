@@ -32,6 +32,7 @@ export {
   fetchDataFlow,
   fetchEntityList,
   fetchEngineContexts,
+  fetchNvtxCaptures,
   fetchNvtxCatalog,
   fetchNvtxViewport,
 } from './api';

@@ -15,7 +15,7 @@
 
 use rustc_hash::FxHashMap as HashMap;
 
-use quent_nvtx_events::{NvtxColor, NvtxEventAttributes, NvtxPayload};
+use quent_nvtx_events::quent::nvtx::{NvtxColor, NvtxEventAttributes, NvtxPayload};
 use quent_time::TimeUnixNanoSec;
 use tracing::{debug, warn};
 
@@ -43,15 +43,15 @@ impl OpenRange {
     fn new(
         domain: u64,
         name: String,
-        attributes: NvtxEventAttributes,
+        attributes: &NvtxEventAttributes,
         start: TimeUnixNanoSec,
     ) -> Self {
         Self {
             domain,
             name,
             category: category_id(attributes.category),
-            color: attributes.color,
-            payload: attributes.payload,
+            color: attributes.color.clone(),
+            payload: attributes.payload.clone(),
             start,
         }
     }
@@ -97,7 +97,7 @@ impl StartEndRanges {
         range_id: u64,
         domain: u64,
         name: String,
-        attributes: NvtxEventAttributes,
+        attributes: &NvtxEventAttributes,
         start: TimeUnixNanoSec,
     ) -> Option<NvtxSpan> {
         let open = OpenRange::new(domain, name, attributes, start);
@@ -196,7 +196,7 @@ impl PushPopRanges {
         thread_id: u32,
         domain: u64,
         name: String,
-        attributes: NvtxEventAttributes,
+        attributes: &NvtxEventAttributes,
         start: TimeUnixNanoSec,
     ) {
         self.stacks

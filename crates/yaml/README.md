@@ -391,6 +391,29 @@ Entries under `events` use the ordinary event syntax. For example,
 `initialized` establishes the parent relationship once per queue. Event
 names are shared across `events` and `samples` within each metric.
 
+## NVTX capture
+
+Set `nvtx: true` under the top-level `integrations` key so Quent can record
+NVTX events through your application's schema. This adds the
+`quent::nvtx::Capture` entity and its events to the schema. At least one entity
+must declare an [OS process](#operating-system) attribute on a once-only event.
+
+```yaml
+integrations:
+  nvtx: true
+
+entities:
+  Process:
+    events:
+      started:
+        attributes:
+          - identity: { os: process }
+```
+
+See the `quent-nvtx-events` crate documentation for the generated types and
+the [NVTX integration guide](../../integrations/nvtx/README.md#using-it) for
+how to capture events in your application.
+
 ## Type reference
 
 Scalar attributes support `bool`, `string`, `uuid`, `dynamic`, `u8`, `u16`,
