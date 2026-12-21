@@ -120,6 +120,16 @@ pub struct NvtxCapture {
     registered_strings: Mutex<HashMap<(u64, String), u64>>,
 }
 
+pub(crate) fn observer(
+    context_id: Uuid,
+    provider: &impl quent_instrumentation::ExporterProvider<NvtxEvent>,
+) -> Result<ObserverInner<NvtxEvent>, Box<dyn std::error::Error>> {
+    let inner = ContextInner::try_new(context_id)?;
+    inner.block_on(quent_instrumentation::entity_observer!(
+        NvtxEvent, inner, provider, A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P
+    ))
+}
+
 impl NvtxCapture {
     /// Discard every event. Used when the simulator exporter is no-op.
     pub fn noop(context_id: Uuid, layout: NvtxLayout) -> Self {
@@ -142,10 +152,7 @@ impl NvtxCapture {
         provider: &impl quent_instrumentation::ExporterProvider<NvtxEvent>,
         layout: NvtxLayout,
     ) -> Result<Self, Box<dyn std::error::Error>> {
-        let inner = ContextInner::try_new(context_id)?;
-        let observer = inner.block_on(quent_instrumentation::entity_observer!(
-            NvtxEvent, inner, provider
-        ))?;
+        let observer = observer(context_id, provider)?;
         Ok(Self {
             context_id,
             observer,
@@ -497,9 +504,6 @@ mod tests {
     use super::*;
 
     fn collect(layout: NvtxLayout, body: impl FnOnce(&NvtxCapture)) -> Vec<Event<NvtxEvent>> {
-        // Parallel tests share the single indexed NVTX slot.
-        static CAPTURE: std::sync::Mutex<()> = std::sync::Mutex::new(());
-        let _guard = CAPTURE.lock().unwrap();
         let events = Arc::new(Mutex::new(Vec::<Event<NvtxEvent>>::new()));
         let exporter = EventCallback::new({
             let events = Arc::clone(&events);

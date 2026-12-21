@@ -5,7 +5,7 @@
 
 use quent_collector_client::{CollectorSink, deserialize_event};
 use quent_events::EventPayload;
-use quent_instrumentation::{ContextInner, ExporterOptions, ObserverInner};
+use quent_instrumentation::{ExporterOptions, ObserverInner};
 use quent_nvtx_events::NvtxEvent;
 use uuid::Uuid;
 
@@ -26,10 +26,7 @@ impl SimulatorCollectorSink {
         provider: ExporterOptions,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         let context = SimulatorContext::try_with_id(id, provider.clone())?;
-        let inner = ContextInner::try_new(id)?;
-        let nvtx = inner.block_on(quent_instrumentation::entity_observer!(
-            NvtxEvent, inner, &provider
-        ))?;
+        let nvtx = crate::nvtx::observer(id, &provider)?;
         Ok(Self { context, nvtx })
     }
 }
@@ -69,6 +66,8 @@ mod tests {
         );
         let bytes = bitcode::serialize(&event).unwrap();
         {
+            let _other_source =
+                SimulatorCollectorSink::try_new(Uuid::now_v7(), provider.clone()).unwrap();
             let sink = SimulatorCollectorSink::try_new(id, provider).unwrap();
             sink.ingest(NvtxEvent::NAME, &bytes).unwrap();
         }
