@@ -5,10 +5,10 @@
 
 use convert_case::{Boundary, Case, Casing};
 use proc_macro2::{Span, TokenStream};
-use quent_schema::{Identifier, Path};
+use quent_schema::{Annotations, Identifier, Path};
 use quote::{ToTokens, quote};
 use std::collections::{HashMap, HashSet};
-use syn::Ident;
+use syn::{Ident, parse::Parser};
 
 use crate::{Declaration, DeclarationKind, Error, NameScope};
 
@@ -221,6 +221,45 @@ pub fn raw_ident(name: String) -> Ident {
     } else {
         Ident::new_raw(&name, Span::call_site())
     }
+}
+
+pub(crate) fn parse_extern_type(
+    path: &Path,
+    annotations: &Annotations,
+) -> Result<Option<syn::Path>, Error> {
+    let Some(metadata) = annotations.metadata("quent.codegen.rust.type") else {
+        return Ok(None);
+    };
+    let parse = || {
+        let value = metadata.data().unwrap_or_default();
+        let path = syn::Path::parse_mod_style.parse_str(value)?;
+        let crate_root = path.leading_colon.is_none();
+        if path.segments.len() < 2 || (crate_root && path.segments[0].ident != "crate") {
+            return Err(syn::Error::new_spanned(
+                path,
+                "expected a type path like `::shared::Event` or `crate::Event`",
+            ));
+        }
+        for segment in path.segments.iter().skip(usize::from(crate_root)) {
+            if matches!(
+                segment.ident.to_string().as_str(),
+                "crate" | "self" | "super" | "Self" | "gen"
+            ) {
+                return Err(syn::Error::new_spanned(
+                    segment,
+                    "expected a type or module name",
+                ));
+            }
+        }
+        Ok(path)
+    };
+    parse()
+        .map(Some)
+        .map_err(|source| Error::InvalidExternType {
+            path: path.clone(),
+            value: metadata.data().map(str::to_owned),
+            source,
+        })
 }
 
 /// Pretty-print tokens the same way the generators do, for comparing generated
