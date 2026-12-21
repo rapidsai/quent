@@ -1,16 +1,17 @@
 # `quent-bench`
 
 `quent-bench` measures instrumentation latency and end-to-end file export
-throughput. Use the `latency` and `throughput` subcommands to run the benchmarks
-separately. Throughput requires at least one file exporter.
+throughput. Run them separately with `quent-bench instrumentation latency`
+and `quent-bench instrumentation throughput`. Throughput requires at least
+one file exporter.
 
 ## Run
 
 From the repository root:
 
 ```sh
-pixi run cargo run --release -p quent-bench -- latency --frameworks quent --empty-loop --num-batches 1000 --batch-size 60 --num-warmup-batches 10 --batch-pause-us 40
-pixi run cargo run --release -p quent-bench -- throughput --events 100000
+pixi run cargo run --release -p quent-bench -- instrumentation latency --frameworks quent --empty-loop --num-batches 1000 --batch-size 60 --num-warmup-batches 10 --batch-pause-us 40
+pixi run cargo run --release -p quent-bench -- instrumentation throughput --events 100000
 ```
 
 `quent-bench` builds implementations when needed and runs each case in a
@@ -40,7 +41,7 @@ specify `--export-dir`. No-op exporters need no export directory.
 To measure exports on a particular disk, select a directory on that disk:
 
 ```sh
-pixi run cargo run --release -p quent-bench -- throughput --export-dir /mnt/nvme
+pixi run cargo run --release -p quent-bench -- instrumentation throughput --export-dir /mnt/nvme
 ```
 
 Each case writes to its own temporary subdirectory and removes it after
@@ -183,7 +184,7 @@ result is not subtracted from event measurements.
 To reproduce the CI workload on Linux with a RAM-backed temporary directory:
 
 ```sh
-pixi run --frozen cargo run --release --locked -p quent-bench -- throughput --events 100000 --bursts 30
+pixi run --frozen cargo run --release --locked -p quent-bench -- instrumentation throughput --events 100000 --bursts 30
 ```
 
 Each configuration runs its bursts sequentially in one process. Every burst

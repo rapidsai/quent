@@ -107,6 +107,8 @@ impl MeasurementArgs {
 #[strum(serialize_all = "kebab-case")]
 pub enum Language {
     Rust,
+    // TODO(johanpel): Add language variants as benchmarks for other bindings
+    // become available.
 }
 
 /// Identifies the implementation that produced a benchmark result.

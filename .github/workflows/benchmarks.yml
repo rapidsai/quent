@@ -40,11 +40,11 @@ jobs:
       - name: Run instrumentation benchmarks
         run: |
           pixi run --frozen cargo run --release --locked -p quent-bench -- \
-            latency --empty-loop \
+            instrumentation latency --empty-loop \
             --quent-channel tokio,per-thread --quent-clock std,quanta \
             --output benchmarks/results/latency.json
           pixi run --frozen cargo run --release --locked -p quent-bench -- \
-            throughput --events 100000 --bursts 30 \
+            instrumentation throughput --events 100000 --bursts 30 \
             --quent-channel tokio,per-thread --quent-clock std,quanta \
             --output benchmarks/results/throughput.json
       - name: Upload benchmark report

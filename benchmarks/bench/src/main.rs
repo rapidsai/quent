@@ -29,6 +29,8 @@ type BenchResult<T> = Result<T, Box<dyn std::error::Error>>;
 #[serde(rename_all = "kebab-case")]
 enum Framework {
     Quent,
+    // TODO(johanpel): Add other instrumentation frameworks to compare them
+    // under the same workload.
 }
 
 impl Framework {
@@ -40,9 +42,18 @@ impl Framework {
     }
 }
 
-/// Measure generated instrumentation calls in isolated processes.
+/// Run Quent benchmarks.
 #[derive(Parser)]
 enum Args {
+    /// Measure generated instrumentation calls in isolated processes.
+    #[command(subcommand)]
+    Instrumentation(Instrumentation),
+    // TODO(johanpel): Add analysis as a sibling subcommand with its own
+    // measurements and options.
+}
+
+#[derive(clap::Subcommand)]
+enum Instrumentation {
     /// Measure instrumentation latency in batches.
     Latency {
         #[command(flatten)]
@@ -154,13 +165,14 @@ impl SharedArgs {
 }
 
 fn main() -> BenchResult<()> {
-    let (mut shared, benchmark, empty_loop) = match Args::parse() {
-        Args::Latency {
+    let Args::Instrumentation(measurement) = Args::parse();
+    let (mut shared, benchmark, empty_loop) = match measurement {
+        Instrumentation::Latency {
             shared,
             batch,
             empty_loop,
         } => (shared, BenchmarkArgs::Latency(batch), empty_loop),
-        Args::Throughput { shared, throughput } => {
+        Instrumentation::Throughput { shared, throughput } => {
             (shared, BenchmarkArgs::Throughput(throughput), false)
         }
     };
@@ -202,26 +214,37 @@ fn main() -> BenchResult<()> {
 mod tests {
     use super::*;
 
+    fn instrumentation(args: &[&str]) -> Result<Instrumentation, clap::Error> {
+        let Args::Instrumentation(measurement) = Args::try_parse_from(
+            ["quent-bench", "instrumentation"]
+                .into_iter()
+                .chain(args.iter().copied()),
+        )?;
+        Ok(measurement)
+    }
+
     #[test]
     fn options_are_scoped_to_the_selected_benchmark() {
         assert!(Args::try_parse_from(["quent-bench"]).is_err());
-        let Args::Throughput { throughput, .. } =
-            Args::parse_from(["quent-bench", "throughput", "--events", "10"])
+        assert!(instrumentation(&[]).is_err());
+        let Instrumentation::Throughput { throughput, .. } =
+            instrumentation(&["throughput", "--events", "10"]).unwrap()
         else {
             unreachable!()
         };
         assert_eq!(throughput.bursts.get(), 1);
-        assert!(Args::try_parse_from(["quent-bench", "throughput", "--bursts", "0"]).is_err());
-        assert!(Args::try_parse_from(["quent-bench", "latency", "--bursts", "2"]).is_err());
-        assert!(Args::try_parse_from(["quent-bench", "latency", "--events", "10"]).is_err());
-        assert!(Args::try_parse_from(["quent-bench", "throughput", "--empty-loop"]).is_err());
-        assert!(Args::try_parse_from(["quent-bench", "throughput", "--batch-size", "10"]).is_err());
-        assert!(Args::try_parse_from(["quent-bench", "throughput", "--events", "0"]).is_err());
+        assert!(instrumentation(&["throughput", "--bursts", "0"]).is_err());
+        assert!(instrumentation(&["latency", "--bursts", "2"]).is_err());
+        assert!(instrumentation(&["latency", "--events", "10"]).is_err());
+        assert!(instrumentation(&["throughput", "--empty-loop"]).is_err());
+        assert!(instrumentation(&["throughput", "--batch-size", "10"]).is_err());
+        assert!(instrumentation(&["throughput", "--events", "0"]).is_err());
     }
 
     #[test]
     fn defaults_use_only_available_cpus() {
-        let Args::Latency { mut shared, .. } = Args::parse_from(["quent-bench", "latency"]) else {
+        let Instrumentation::Latency { mut shared, .. } = instrumentation(&["latency"]).unwrap()
+        else {
             unreachable!()
         };
         shared.resolve_threads(2).unwrap();
@@ -233,8 +256,8 @@ mod tests {
 
     #[test]
     fn explicit_oversubscription_is_rejected() {
-        let Args::Throughput { mut shared, .. } =
-            Args::parse_from(["quent-bench", "throughput", "--threads", "1,2,4"])
+        let Instrumentation::Throughput { mut shared, .. } =
+            instrumentation(&["throughput", "--threads", "1,2,4"]).unwrap()
         else {
             unreachable!()
         };
