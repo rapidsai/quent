@@ -20,7 +20,7 @@ use std::thread::{self, JoinHandle};
 use nvtx_injection::Record;
 use quent_events::{AnyEntity, EntityRef, Event};
 use quent_instrumentation::{InstrumentedEntity, Observer};
-use quent_nvtx_sink::quent::nvtx::SinkEvent;
+use quent_nvtx_events::quent::nvtx::CaptureEvent;
 use quent_time::{TimeUnixNanoSec, timestamp};
 use thiserror::Error;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
@@ -55,12 +55,12 @@ pub enum CaptureError {
 /// records, and releases its observer. The exporter flushes when the final
 /// observer owner is dropped. Later calls and calls racing with shutdown may
 /// be discarded.
-pub struct Capture {
+pub struct CaptureGuard {
     sender: UnboundedSender<Message>,
     worker: Option<JoinHandle<()>>,
 }
 
-impl Capture {
+impl CaptureGuard {
     /// Creates an NVTX instance linked to `process_entity` and installs capture.
     ///
     /// Emits `Initialized` before captured events, which retain their callback
@@ -75,13 +75,13 @@ impl Capture {
         process_entity: EntityRef<AnyEntity>,
     ) -> Result<Self, CaptureError>
     where
-        E: InstrumentedEntity<Payload = SinkEvent> + 'static,
+        E: InstrumentedEntity<Payload = CaptureEvent> + 'static,
     {
         let instance = Uuid::now_v7();
         let initialized = Event::new(
             instance,
             timestamp(),
-            SinkEvent::Initialized {
+            CaptureEvent::Initialized {
                 process: process_entity,
             },
         );
@@ -121,7 +121,7 @@ impl Capture {
     }
 }
 
-impl Drop for Capture {
+impl Drop for CaptureGuard {
     fn drop(&mut self) {
         let _ = self.sender.send(Message::Stop);
         if let Some(worker) = self.worker.take() {
@@ -135,7 +135,7 @@ impl Drop for Capture {
 
 fn forward<E>(mut receiver: UnboundedReceiver<Message>, observer: Observer<E>, instance: Uuid)
 where
-    E: InstrumentedEntity<Payload = SinkEvent>,
+    E: InstrumentedEntity<Payload = CaptureEvent>,
 {
     let mut batch = Vec::new();
     loop {

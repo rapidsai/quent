@@ -11,7 +11,7 @@ publish.workspace = true
 # Framework-free: the NVTX vocabulary, the Quent event envelope, and the shared
 # time primitives. The shared analysis/modelling crates are excluded by design,
 # keeping the panic-prone FSM runtime off this crate's path.
-quent-nvtx-sink = { path = "../sink" }
+quent-nvtx-events = { path = "../events" }
 quent-events = { path = "../../../crates/events" }
 quent-time = { path = "../../../crates/time" }
 # Same hasher the shared analyzer uses. These keys are process-local NVTX

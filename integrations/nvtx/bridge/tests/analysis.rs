@@ -8,7 +8,7 @@ use quent_nvtx_analyzer::NvtxModelBuilder;
 mod fixtures;
 
 #[test]
-fn captured_sink_events_are_consumed_directly_by_analysis() {
+fn captured_events_are_consumed_directly_by_analysis() {
     let events = Arc::new(Mutex::new(Vec::new()));
     let (context, capture) = fixtures::start({
         let events = Arc::clone(&events);

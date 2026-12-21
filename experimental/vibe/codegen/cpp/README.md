@@ -82,21 +82,22 @@ handles.
 
 ## NVTX capture
 
-Schemas enabling `integrations.nvtx: true` generate `NvtxCapture` automatically.
-Pass the regular sink observer and the associated process entity ID:
+Schemas enabling `integrations.nvtx: true` generate `ScopedNvtxCapture`
+automatically. Pass the regular `Capture` observer and the associated process
+entity ID:
 
 ```cpp
-auto observer = context.quent_nvtx_sink_observer();
-auto capture = quent::NvtxCapture::install(*observer, process.id());
+auto observer = context.quent_nvtx_capture_observer();
+auto capture = quent::ScopedNvtxCapture::install(*observer, process.id());
 nvtxMarkA("work");
 ```
 
-The capture creates and initializes the sink instance. Its destructor stops
-capture and drains accepted records. It retains its Rust observer, so it can
-outlive the context that supplied the observer. Installation is one-shot per
-process.
+Installation creates and initializes a `Capture` entity. The returned
+`ScopedNvtxCapture` retains its Rust observer and can outlive the context that
+supplied it. Its destructor stops capture and drains accepted records.
+Installation is one-shot per process.
 
-The consuming Rust bridge crate must depend on `quent-nvtx-sink`,
+The consuming Rust bridge crate must depend on `quent-nvtx-events`,
 `quent-nvtx-bridge`, and `nvtx-injection` with `static-injection` enabled.
 Capture currently requires Linux 64-bit. See the
 [compiled fixture](test/nvtx/) for a complete C++ example and dependency setup.

@@ -41,7 +41,7 @@ pub(crate) fn emit(schema: &Schema, options: &Options) -> Result<GeneratedFile, 
     emit_common(options, &mut output);
     if crate::nvtx::enabled(schema) {
         output.push_str(&format!(
-            "namespace {} {{ class NvtxCapture; }}\n",
+            "namespace {} {{ class ScopedNvtxCapture; }}\n",
             options.namespace
         ));
     }
@@ -758,8 +758,8 @@ fn emit_handles(schema: &Schema, options: &Options, output: &mut String) {
         let prefix = path_snake(entity.path());
         let entity_type = public_entity_type(entity, options);
         let public_handle = format!("::{base_namespace}::Handle<{entity_type}>");
-        let capture_friend = if crate::nvtx::is_sink(entity) {
-            format!("\n  friend class ::{base_namespace}::NvtxCapture;")
+        let capture_friend = if crate::nvtx::is_capture(entity) {
+            format!("\n  friend class ::{base_namespace}::ScopedNvtxCapture;")
         } else {
             String::new()
         };
@@ -1356,7 +1356,7 @@ fn entity_namespace(base: &str, path: &Path) -> String {
 fn emit_nvtx_capture(schema: &Schema, options: &Options, output: &mut String) {
     let Some(entity) = schema
         .entities()
-        .find(|entity| crate::nvtx::is_sink(entity))
+        .find(|entity| crate::nvtx::is_capture(entity))
     else {
         return;
     };
@@ -1366,21 +1366,21 @@ fn emit_nvtx_capture(schema: &Schema, options: &Options, output: &mut String) {
     let observer = format!("{}Observer", path_pascal(entity.path()));
     output.push_str(&format!(
         r#"namespace {namespace} {{
-class NvtxCapture final {{
+class ScopedNvtxCapture final {{
  public:
-  NvtxCapture(NvtxCapture&&) = default;
-  NvtxCapture& operator=(NvtxCapture&&) = default;
+  ScopedNvtxCapture(ScopedNvtxCapture&&) = default;
+  ScopedNvtxCapture& operator=(ScopedNvtxCapture&&) = default;
 
   template <typename Process>
-  static NvtxCapture install(const ::{public_namespace}::{observer}& observer,
-                             EntityId<Process> process) {{
-    return NvtxCapture(::{raw_namespace}::install_capture(*observer.inner_, process.raw()));
+  static ScopedNvtxCapture install(
+      const ::{public_namespace}::{observer}& observer, EntityId<Process> process) {{
+    return ScopedNvtxCapture(::{raw_namespace}::install_capture(*observer.inner_, process.raw()));
   }}
 
  private:
-  explicit NvtxCapture(::rust::Box<::{raw_namespace}::NvtxCapture> inner)
+  explicit ScopedNvtxCapture(::rust::Box<::{raw_namespace}::ScopedNvtxCapture> inner)
       : inner_(std::move(inner)) {{}}
-  ::rust::Box<::{raw_namespace}::NvtxCapture> inner_;
+  ::rust::Box<::{raw_namespace}::ScopedNvtxCapture> inner_;
 }};
 }}  // namespace {namespace}
 "#

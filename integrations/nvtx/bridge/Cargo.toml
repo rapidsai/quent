@@ -9,7 +9,7 @@ publish.workspace = true
 
 [dependencies]
 libc = "0.2"
-quent-nvtx-sink = { path = "../sink" }
+quent-nvtx-events = { path = "../events" }
 nvtx-injection = { path = "../injection" }
 nvtx-sys = { workspace = true }
 quent-events = { path = "../../../crates/events" }

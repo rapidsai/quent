@@ -13,7 +13,7 @@ use crate::{
     nvtx_path,
 };
 
-/// Builds a fixed NVTX sink with a once-only process reference and repeatable events.
+/// Builds a fixed NVTX capture with a once-only process reference and repeatable events.
 #[derive(Default)]
 pub struct NvtxEntityBuilder {
     annotations: Annotations,
@@ -31,7 +31,7 @@ impl NvtxEntityBuilder {
         self
     }
 
-    /// Builds the sink entity without validating its referenced records.
+    /// Builds the capture entity without validating its referenced records.
     ///
     /// Validate the completed schema with [`NvtxConstraint`] before using the entity.
     ///

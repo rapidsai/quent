@@ -223,7 +223,7 @@ fn validate_names(schema: &Schema) -> Result<(), GenerateError> {
                 "Context",
             ]
             .contains(&entity_name.as_str())
-                || entity_name == "NvtxCapture" && nvtx::enabled(schema))
+                || entity_name == "ScopedNvtxCapture" && nvtx::enabled(schema))
         {
             return Err(GenerateError::NameCollision { name: entity_name });
         }

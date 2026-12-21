@@ -1102,8 +1102,8 @@ mod decimal_u64_vec {
 mod tests {
     use quent_events::Event;
     use quent_nvtx_analyzer::NvtxModelBuilder;
-    use quent_nvtx_sink::quent::nvtx::{
-        self, NvtxColor, NvtxEventAttributes, NvtxMessage, SinkEvent,
+    use quent_nvtx_events::quent::nvtx::{
+        self, CaptureEvent, NvtxColor, NvtxEventAttributes, NvtxMessage,
     };
     use uuid::Uuid;
 
@@ -1111,7 +1111,7 @@ mod tests {
 
     const QUERY_START_NS: u64 = 1_750_000_000_000_000_000;
 
-    fn event(timestamp: u64, event: SinkEvent) -> Event<SinkEvent> {
+    fn event(timestamp: u64, event: CaptureEvent) -> Event<CaptureEvent> {
         Event::new(Uuid::nil(), timestamp, event)
     }
 
@@ -1131,11 +1131,11 @@ mod tests {
         to_secs(nanoseconds)
     }
 
-    fn query_event(offset: u64, nvtx_event: SinkEvent) -> Event<SinkEvent> {
+    fn query_event(offset: u64, nvtx_event: CaptureEvent) -> Event<CaptureEvent> {
         event(QUERY_START_NS + offset, nvtx_event)
     }
 
-    fn query_event_signed(offset: i64, nvtx_event: SinkEvent) -> Event<SinkEvent> {
+    fn query_event_signed(offset: i64, nvtx_event: CaptureEvent) -> Event<CaptureEvent> {
         let magnitude = offset.unsigned_abs();
         let timestamp = if offset.is_negative() {
             QUERY_START_NS - magnitude
@@ -1149,7 +1149,7 @@ mod tests {
         NvtxModelBuilder::build(vec![
             query_event(
                 100,
-                SinkEvent::RangePush {
+                CaptureEvent::RangePush {
                     data: nvtx::RangePush {
                         domain: 2,
                         thread_id: 7,
@@ -1159,7 +1159,7 @@ mod tests {
             ),
             query_event(
                 120,
-                SinkEvent::RangePush {
+                CaptureEvent::RangePush {
                     data: nvtx::RangePush {
                         domain: 2,
                         thread_id: 7,
@@ -1176,7 +1176,7 @@ mod tests {
             ),
             query_event(
                 180,
-                SinkEvent::RangePop {
+                CaptureEvent::RangePop {
                     data: nvtx::RangePop {
                         domain: 2,
                         thread_id: 7,
@@ -1185,7 +1185,7 @@ mod tests {
             ),
             query_event(
                 200,
-                SinkEvent::RangePop {
+                CaptureEvent::RangePop {
                     data: nvtx::RangePop {
                         domain: 2,
                         thread_id: 7,
@@ -1194,7 +1194,7 @@ mod tests {
             ),
             query_event(
                 210,
-                SinkEvent::RangeStart {
+                CaptureEvent::RangeStart {
                     data: nvtx::RangeStart {
                         domain: 2,
                         range_id: 9,
@@ -1204,7 +1204,7 @@ mod tests {
             ),
             query_event(
                 250,
-                SinkEvent::Mark {
+                CaptureEvent::Mark {
                     data: nvtx::Mark {
                         domain: 2,
                         attributes: attributes("boundary", 0, None),
@@ -1213,7 +1213,7 @@ mod tests {
             ),
             query_event(
                 250,
-                SinkEvent::RangeStart {
+                CaptureEvent::RangeStart {
                     data: nvtx::RangeStart {
                         domain: 2,
                         range_id: 10,
@@ -1223,7 +1223,7 @@ mod tests {
             ),
             query_event(
                 250,
-                SinkEvent::RangeEnd {
+                CaptureEvent::RangeEnd {
                     data: nvtx::RangeEnd {
                         domain: 2,
                         range_id: 10,
@@ -1249,7 +1249,7 @@ mod tests {
         NvtxModelBuilder::build(vec![
             event(
                 10,
-                SinkEvent::DomainCreate {
+                CaptureEvent::DomainCreate {
                     data: nvtx::DomainCreate {
                         domain: 5,
                         name: "CCCL".to_owned(),
@@ -1258,7 +1258,7 @@ mod tests {
             ),
             event(
                 11,
-                SinkEvent::DomainCreate {
+                CaptureEvent::DomainCreate {
                     data: nvtx::DomainCreate {
                         domain: 172,
                         name: "CCCL".to_owned(),
@@ -1267,7 +1267,7 @@ mod tests {
             ),
             event(
                 12,
-                SinkEvent::NameThread {
+                CaptureEvent::NameThread {
                     data: nvtx::NameThread {
                         thread_id: 42,
                         name: "worker".to_owned(),
@@ -1276,7 +1276,7 @@ mod tests {
             ),
             event(
                 13,
-                SinkEvent::NameCategory {
+                CaptureEvent::NameCategory {
                     data: nvtx::NameCategory {
                         domain: 5,
                         category: 7,
@@ -1286,7 +1286,7 @@ mod tests {
             ),
             event(
                 14,
-                SinkEvent::NameCategory {
+                CaptureEvent::NameCategory {
                     data: nvtx::NameCategory {
                         domain: 172,
                         category: 7,
@@ -1296,7 +1296,7 @@ mod tests {
             ),
             event(
                 15,
-                SinkEvent::NameCategory {
+                CaptureEvent::NameCategory {
                     data: nvtx::NameCategory {
                         domain: 5,
                         category: 9,
@@ -1306,7 +1306,7 @@ mod tests {
             ),
             event(
                 16,
-                SinkEvent::NameCategory {
+                CaptureEvent::NameCategory {
                     data: nvtx::NameCategory {
                         domain: 172,
                         category: 9,
@@ -1316,7 +1316,7 @@ mod tests {
             ),
             event(
                 17,
-                SinkEvent::RegisterString {
+                CaptureEvent::RegisterString {
                     data: nvtx::RegisterString {
                         domain: 5,
                         handle: REGISTERED_HANDLE,
@@ -1326,7 +1326,7 @@ mod tests {
             ),
             event(
                 18,
-                SinkEvent::RegisterString {
+                CaptureEvent::RegisterString {
                     data: nvtx::RegisterString {
                         domain: 172,
                         handle: REGISTERED_HANDLE,
@@ -1336,7 +1336,7 @@ mod tests {
             ),
             event(
                 100,
-                SinkEvent::RangePush {
+                CaptureEvent::RangePush {
                     data: nvtx::RangePush {
                         domain: 5,
                         thread_id: 42,
@@ -1346,7 +1346,7 @@ mod tests {
             ),
             event(
                 110,
-                SinkEvent::RangePush {
+                CaptureEvent::RangePush {
                     data: nvtx::RangePush {
                         domain: 172,
                         thread_id: 42,
@@ -1356,7 +1356,7 @@ mod tests {
             ),
             event(
                 120,
-                SinkEvent::RangePush {
+                CaptureEvent::RangePush {
                     data: nvtx::RangePush {
                         domain: 5,
                         thread_id: 42,
@@ -1366,7 +1366,7 @@ mod tests {
             ),
             event(
                 130,
-                SinkEvent::RangePush {
+                CaptureEvent::RangePush {
                     data: nvtx::RangePush {
                         domain: 172,
                         thread_id: 42,
@@ -1376,7 +1376,7 @@ mod tests {
             ),
             event(
                 140,
-                SinkEvent::RangePop {
+                CaptureEvent::RangePop {
                     data: nvtx::RangePop {
                         domain: 5,
                         thread_id: 42,
@@ -1385,7 +1385,7 @@ mod tests {
             ),
             event(
                 150,
-                SinkEvent::RangePop {
+                CaptureEvent::RangePop {
                     data: nvtx::RangePop {
                         domain: 172,
                         thread_id: 42,
@@ -1394,7 +1394,7 @@ mod tests {
             ),
             event(
                 160,
-                SinkEvent::RangePop {
+                CaptureEvent::RangePop {
                     data: nvtx::RangePop {
                         domain: 5,
                         thread_id: 42,
@@ -1403,7 +1403,7 @@ mod tests {
             ),
             event(
                 170,
-                SinkEvent::RangePop {
+                CaptureEvent::RangePop {
                     data: nvtx::RangePop {
                         domain: 172,
                         thread_id: 42,
@@ -1412,7 +1412,7 @@ mod tests {
             ),
             event(
                 180,
-                SinkEvent::RangeStart {
+                CaptureEvent::RangeStart {
                     data: nvtx::RangeStart {
                         domain: 5,
                         range_id: 99,
@@ -1422,7 +1422,7 @@ mod tests {
             ),
             event(
                 181,
-                SinkEvent::RangeStart {
+                CaptureEvent::RangeStart {
                     data: nvtx::RangeStart {
                         domain: 172,
                         range_id: 99,
@@ -1432,7 +1432,7 @@ mod tests {
             ),
             event(
                 200,
-                SinkEvent::Mark {
+                CaptureEvent::Mark {
                     data: nvtx::Mark {
                         domain: 5,
                         attributes: attributes("five mark", 7, None),
@@ -1441,7 +1441,7 @@ mod tests {
             ),
             event(
                 201,
-                SinkEvent::Mark {
+                CaptureEvent::Mark {
                     data: nvtx::Mark {
                         domain: 172,
                         attributes: attributes("one-seventy-two mark", 7, None),
@@ -1450,7 +1450,7 @@ mod tests {
             ),
             event(
                 220,
-                SinkEvent::RangeEnd {
+                CaptureEvent::RangeEnd {
                     data: nvtx::RangeEnd {
                         domain: 5,
                         range_id: 99,
@@ -1459,7 +1459,7 @@ mod tests {
             ),
             event(
                 230,
-                SinkEvent::RangeEnd {
+                CaptureEvent::RangeEnd {
                     data: nvtx::RangeEnd {
                         domain: 172,
                         range_id: 99,
@@ -1468,7 +1468,7 @@ mod tests {
             ),
             event(
                 240,
-                SinkEvent::RangeStart {
+                CaptureEvent::RangeStart {
                     data: nvtx::RangeStart {
                         domain: 5,
                         range_id: 100,
@@ -1478,7 +1478,7 @@ mod tests {
             ),
             event(
                 241,
-                SinkEvent::RangeStart {
+                CaptureEvent::RangeStart {
                     data: nvtx::RangeStart {
                         domain: 172,
                         range_id: 100,
@@ -1488,7 +1488,7 @@ mod tests {
             ),
             event(
                 260,
-                SinkEvent::RangeEnd {
+                CaptureEvent::RangeEnd {
                     data: nvtx::RangeEnd {
                         domain: 5,
                         range_id: 100,
@@ -1497,7 +1497,7 @@ mod tests {
             ),
             event(
                 261,
-                SinkEvent::RangeEnd {
+                CaptureEvent::RangeEnd {
                     data: nvtx::RangeEnd {
                         domain: 172,
                         range_id: 100,
@@ -1719,7 +1719,7 @@ mod tests {
         let model = NvtxModelBuilder::build(vec![
             event(
                 10,
-                SinkEvent::DomainCreate {
+                CaptureEvent::DomainCreate {
                     data: nvtx::DomainCreate {
                         domain: 5,
                         name: "CCCL".to_owned(),
@@ -1728,7 +1728,7 @@ mod tests {
             ),
             event(
                 11,
-                SinkEvent::RangeStart {
+                CaptureEvent::RangeStart {
                     data: nvtx::RangeStart {
                         domain: 5,
                         range_id: 1,
@@ -1738,7 +1738,7 @@ mod tests {
             ),
             event(
                 20,
-                SinkEvent::RangeEnd {
+                CaptureEvent::RangeEnd {
                     data: nvtx::RangeEnd {
                         domain: 5,
                         range_id: 1,
@@ -1747,13 +1747,13 @@ mod tests {
             ),
             event(
                 21,
-                SinkEvent::DomainDestroy {
+                CaptureEvent::DomainDestroy {
                     data: nvtx::DomainDestroy { domain: 5 },
                 },
             ),
             event(
                 22,
-                SinkEvent::DomainCreate {
+                CaptureEvent::DomainCreate {
                     data: nvtx::DomainCreate {
                         domain: 172,
                         name: "CCCL".to_owned(),
@@ -1762,7 +1762,7 @@ mod tests {
             ),
             event(
                 23,
-                SinkEvent::RangeStart {
+                CaptureEvent::RangeStart {
                     data: nvtx::RangeStart {
                         domain: 172,
                         range_id: 1,
@@ -1772,7 +1772,7 @@ mod tests {
             ),
             event(
                 30,
-                SinkEvent::RangeEnd {
+                CaptureEvent::RangeEnd {
                     data: nvtx::RangeEnd {
                         domain: 172,
                         range_id: 1,
@@ -1781,7 +1781,7 @@ mod tests {
             ),
             event(
                 31,
-                SinkEvent::DomainCreate {
+                CaptureEvent::DomainCreate {
                     data: nvtx::DomainCreate {
                         domain: 6,
                         name: "cccl".to_owned(),
@@ -1790,7 +1790,7 @@ mod tests {
             ),
             event(
                 32,
-                SinkEvent::Mark {
+                CaptureEvent::Mark {
                     data: nvtx::Mark {
                         domain: 6,
                         attributes: attributes("case-sensitive", 0, None),
@@ -1799,7 +1799,7 @@ mod tests {
             ),
             event(
                 33,
-                SinkEvent::Mark {
+                CaptureEvent::Mark {
                     data: nvtx::Mark {
                         domain: 0,
                         attributes: attributes("default", 0, None),
@@ -1808,7 +1808,7 @@ mod tests {
             ),
             event(
                 34,
-                SinkEvent::DomainCreate {
+                CaptureEvent::DomainCreate {
                     data: nvtx::DomainCreate {
                         domain: 9,
                         name: "default domain".to_owned(),
@@ -1817,7 +1817,7 @@ mod tests {
             ),
             event(
                 35,
-                SinkEvent::Mark {
+                CaptureEvent::Mark {
                     data: nvtx::Mark {
                         domain: 9,
                         attributes: attributes("explicit default text", 0, None),
@@ -1826,7 +1826,7 @@ mod tests {
             ),
             event(
                 36,
-                SinkEvent::Mark {
+                CaptureEvent::Mark {
                     data: nvtx::Mark {
                         domain: 40,
                         attributes: attributes("unresolved forty", 0, None),
@@ -1835,7 +1835,7 @@ mod tests {
             ),
             event(
                 37,
-                SinkEvent::Mark {
+                CaptureEvent::Mark {
                     data: nvtx::Mark {
                         domain: 41,
                         attributes: attributes("unresolved forty-one", 0, None),
@@ -1844,7 +1844,7 @@ mod tests {
             ),
             event(
                 40,
-                SinkEvent::DomainCreate {
+                CaptureEvent::DomainCreate {
                     data: nvtx::DomainCreate {
                         domain: 88,
                         name: "repeat".to_owned(),
@@ -1853,7 +1853,7 @@ mod tests {
             ),
             event(
                 41,
-                SinkEvent::RangeStart {
+                CaptureEvent::RangeStart {
                     data: nvtx::RangeStart {
                         domain: 88,
                         range_id: 1,
@@ -1863,7 +1863,7 @@ mod tests {
             ),
             event(
                 42,
-                SinkEvent::RangeEnd {
+                CaptureEvent::RangeEnd {
                     data: nvtx::RangeEnd {
                         domain: 88,
                         range_id: 1,
@@ -1872,13 +1872,13 @@ mod tests {
             ),
             event(
                 43,
-                SinkEvent::DomainDestroy {
+                CaptureEvent::DomainDestroy {
                     data: nvtx::DomainDestroy { domain: 88 },
                 },
             ),
             event(
                 44,
-                SinkEvent::DomainCreate {
+                CaptureEvent::DomainCreate {
                     data: nvtx::DomainCreate {
                         domain: 88,
                         name: "repeat".to_owned(),
@@ -1887,7 +1887,7 @@ mod tests {
             ),
             event(
                 45,
-                SinkEvent::RangeStart {
+                CaptureEvent::RangeStart {
                     data: nvtx::RangeStart {
                         domain: 88,
                         range_id: 2,
@@ -1897,7 +1897,7 @@ mod tests {
             ),
             event(
                 46,
-                SinkEvent::RangeEnd {
+                CaptureEvent::RangeEnd {
                     data: nvtx::RangeEnd {
                         domain: 88,
                         range_id: 2,
@@ -2061,7 +2061,7 @@ mod tests {
         let categorized_model = NvtxModelBuilder::build(vec![
             event(
                 100,
-                SinkEvent::RangePush {
+                CaptureEvent::RangePush {
                     data: nvtx::RangePush {
                         domain: 2,
                         thread_id: 7,
@@ -2071,7 +2071,7 @@ mod tests {
             ),
             event(
                 200,
-                SinkEvent::RangePop {
+                CaptureEvent::RangePop {
                     data: nvtx::RangePop {
                         domain: 2,
                         thread_id: 7,
@@ -2108,7 +2108,7 @@ mod tests {
         let model = NvtxModelBuilder::build(vec![
             event(
                 100,
-                SinkEvent::RangeEnd {
+                CaptureEvent::RangeEnd {
                     data: nvtx::RangeEnd {
                         domain: 2,
                         range_id: 99,
@@ -2117,7 +2117,7 @@ mod tests {
             ),
             event(
                 110,
-                SinkEvent::RangeStart {
+                CaptureEvent::RangeStart {
                     data: nvtx::RangeStart {
                         domain: 2,
                         range_id: 9,
@@ -2127,7 +2127,7 @@ mod tests {
             ),
             event(
                 120,
-                SinkEvent::RangeStart {
+                CaptureEvent::RangeStart {
                     data: nvtx::RangeStart {
                         domain: 2,
                         range_id: 9,
@@ -2290,7 +2290,7 @@ mod tests {
         let model = NvtxModelBuilder::build(vec![
             query_event_signed(
                 -100,
-                SinkEvent::RangeStart {
+                CaptureEvent::RangeStart {
                     data: nvtx::RangeStart {
                         domain: 2,
                         range_id: 9,
@@ -2300,7 +2300,7 @@ mod tests {
             ),
             query_event_signed(
                 100,
-                SinkEvent::RangeEnd {
+                CaptureEvent::RangeEnd {
                     data: nvtx::RangeEnd {
                         domain: 2,
                         range_id: 9,
@@ -2344,7 +2344,7 @@ mod tests {
         let model = NvtxModelBuilder::build(vec![
             event(
                 100,
-                SinkEvent::RangePush {
+                CaptureEvent::RangePush {
                     data: nvtx::RangePush {
                         domain: 1,
                         thread_id: 7,
@@ -2354,7 +2354,7 @@ mod tests {
             ),
             event(
                 200,
-                SinkEvent::RangePop {
+                CaptureEvent::RangePop {
                     data: nvtx::RangePop {
                         domain: 1,
                         thread_id: 7,
@@ -2405,7 +2405,7 @@ mod tests {
         let model = NvtxModelBuilder::build(vec![
             event(
                 100,
-                SinkEvent::RangePush {
+                CaptureEvent::RangePush {
                     data: nvtx::RangePush {
                         domain: 2,
                         thread_id: 7,
@@ -2415,7 +2415,7 @@ mod tests {
             ),
             event(
                 110,
-                SinkEvent::RangePush {
+                CaptureEvent::RangePush {
                     data: nvtx::RangePush {
                         domain: 2,
                         thread_id: 7,
@@ -2425,7 +2425,7 @@ mod tests {
             ),
             event(
                 120,
-                SinkEvent::RangePush {
+                CaptureEvent::RangePush {
                     data: nvtx::RangePush {
                         domain: 2,
                         thread_id: 7,
@@ -2435,7 +2435,7 @@ mod tests {
             ),
             event(
                 130,
-                SinkEvent::RangePop {
+                CaptureEvent::RangePop {
                     data: nvtx::RangePop {
                         domain: 2,
                         thread_id: 7,
@@ -2444,7 +2444,7 @@ mod tests {
             ),
             event(
                 140,
-                SinkEvent::RangePop {
+                CaptureEvent::RangePop {
                     data: nvtx::RangePop {
                         domain: 2,
                         thread_id: 7,
@@ -2453,7 +2453,7 @@ mod tests {
             ),
             event(
                 150,
-                SinkEvent::RangePop {
+                CaptureEvent::RangePop {
                     data: nvtx::RangePop {
                         domain: 2,
                         thread_id: 7,

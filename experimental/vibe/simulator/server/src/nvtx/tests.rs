@@ -19,7 +19,7 @@ use axum::{
 };
 use quent_analyzer::context::index_contexts;
 use quent_events::{EntityRef, Event, EventPayload};
-use quent_nvtx_sink::quent::nvtx::{self, NvtxEventAttributes, NvtxMessage, SinkEvent};
+use quent_nvtx_events::quent::nvtx::{self, CaptureEvent, NvtxEventAttributes, NvtxMessage};
 use quent_query_engine_analyzer::ui::QuentViewer;
 use quent_query_engine_server::{
     analyzer_cache::AnalyzerCache, analyzer_service_router_with_cache,
@@ -55,12 +55,12 @@ async fn get(app: &Router, uri: String) -> (StatusCode, Value) {
 }
 
 #[tokio::test]
-async fn schema_loader_and_cached_application_analysis_serve_independent_nvtx_sinks() {
+async fn schema_loader_and_cached_application_analysis_serve_independent_nvtx_captures() {
     let root = tempfile::tempdir().unwrap();
     let context = Uuid::from_u128(1);
     let engine = Uuid::from_u128(2);
     let process = Uuid::from_u128(3);
-    let sinks = [Uuid::from_u128(4), Uuid::from_u128(5)];
+    let captures = [Uuid::from_u128(4), Uuid::from_u128(5)];
     write_events(
         root.path(),
         context,
@@ -99,25 +99,25 @@ async fn schema_loader_and_cached_application_analysis_serve_independent_nvtx_si
         )],
     );
     let mut events = Vec::new();
-    for (index, sink) in sinks.into_iter().enumerate() {
+    for (index, capture) in captures.into_iter().enumerate() {
         events.extend([
             Event::new(
-                sink,
+                capture,
                 START,
-                SinkEvent::Initialized {
+                CaptureEvent::Initialized {
                     process: EntityRef::new(process, ()),
                 },
             ),
             Event::new(
-                sink,
+                capture,
                 START,
-                SinkEvent::RangeStart {
+                CaptureEvent::RangeStart {
                     data: nvtx::RangeStart {
                         domain: 0,
                         range_id: 1,
                         attributes: NvtxEventAttributes {
                             message: Some(NvtxMessage {
-                                string: Some(format!("sink {index}")),
+                                string: Some(format!("capture {index}")),
                                 registered_handle: None,
                             }),
                             ..Default::default()
@@ -126,9 +126,9 @@ async fn schema_loader_and_cached_application_analysis_serve_independent_nvtx_si
                 },
             ),
             Event::new(
-                sink,
+                capture,
                 START + (index as u64 + 1) * 1_000_000_000,
-                SinkEvent::RangeEnd {
+                CaptureEvent::RangeEnd {
                     data: nvtx::RangeEnd {
                         domain: 0,
                         range_id: 1,
@@ -165,10 +165,10 @@ async fn schema_loader_and_cached_application_analysis_serve_independent_nvtx_si
     let base = format!("/api/engines/{engine}");
     assert_eq!(
         get(&app, format!("{base}/nvtx")).await,
-        (StatusCode::OK, json!(sinks))
+        (StatusCode::OK, json!(captures))
     );
-    for (index, sink) in sinks.into_iter().enumerate() {
-        let uri = format!("{base}/nvtx/{sink}");
+    for (index, capture) in captures.into_iter().enumerate() {
+        let uri = format!("{base}/nvtx/{capture}");
         let (status, catalog) = get(&app, format!("{uri}/catalog?query_start={START}")).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(catalog["trace_end"], (index + 1) as f64);
@@ -184,7 +184,7 @@ async fn schema_loader_and_cached_application_analysis_serve_independent_nvtx_si
                 .unwrap();
         assert_eq!(
             viewport["statistics"][0]["message"],
-            format!("sink {index}")
+            format!("capture {index}")
         );
         assert_eq!(viewport["statistics"].as_array().unwrap().len(), 1);
         assert_eq!(

@@ -26,7 +26,7 @@ use std::collections::BTreeSet;
 
 use rustc_hash::FxHashMap as HashMap;
 
-use quent_nvtx_sink::quent::nvtx::{self, NvtxEventAttributes, NvtxMessage, SinkEvent};
+use quent_nvtx_events::quent::nvtx::{self, CaptureEvent, NvtxEventAttributes, NvtxMessage};
 use quent_time::TimeUnixNanoSec;
 
 use crate::span::{NvtxCategory, NvtxDomain, NvtxThread, category_id};
@@ -109,7 +109,7 @@ pub(crate) struct ResolutionTables {
 impl ResolutionTables {
     /// Resolves handles across the full stream, with the last registration winning.
     pub(crate) fn build<'a>(
-        events: impl Iterator<Item = (TimeUnixNanoSec, &'a SinkEvent)>,
+        events: impl Iterator<Item = (TimeUnixNanoSec, &'a CaptureEvent)>,
     ) -> Self {
         let mut tables = Self::default();
         for (timestamp, event) in events {
@@ -119,9 +119,9 @@ impl ResolutionTables {
     }
 
     /// Fold one event into the tables.
-    fn observe(&mut self, timestamp: TimeUnixNanoSec, event: &SinkEvent) {
+    fn observe(&mut self, timestamp: TimeUnixNanoSec, event: &CaptureEvent) {
         match event {
-            SinkEvent::RangePush {
+            CaptureEvent::RangePush {
                 data:
                     nvtx::RangePush {
                         domain,
@@ -133,28 +133,28 @@ impl ResolutionTables {
                 self.threads_seen.insert(*thread_id);
                 self.see_attributes(*domain, attributes);
             }
-            SinkEvent::RangePop {
+            CaptureEvent::RangePop {
                 data: nvtx::RangePop { domain, thread_id },
             } => {
                 self.see_domain(*domain, timestamp);
                 self.threads_seen.insert(*thread_id);
             }
-            SinkEvent::RangeStart {
+            CaptureEvent::RangeStart {
                 data:
                     nvtx::RangeStart {
                         domain, attributes, ..
                     },
             }
-            | SinkEvent::Mark {
+            | CaptureEvent::Mark {
                 data: nvtx::Mark { domain, attributes },
             } => {
                 self.see_domain(*domain, timestamp);
                 self.see_attributes(*domain, attributes);
             }
-            SinkEvent::RangeEnd {
+            CaptureEvent::RangeEnd {
                 data: nvtx::RangeEnd { domain, .. },
             } => self.see_domain(*domain, timestamp),
-            SinkEvent::DomainCreate {
+            CaptureEvent::DomainCreate {
                 data: nvtx::DomainCreate { domain, name },
             } => {
                 let lifespan = self.lifespan(*domain, timestamp);
@@ -163,13 +163,13 @@ impl ResolutionTables {
                 lifespan.created = Some(lifespan.created.unwrap_or(timestamp).min(timestamp));
                 self.domain_names.insert(*domain, name.clone());
             }
-            SinkEvent::DomainDestroy {
+            CaptureEvent::DomainDestroy {
                 data: nvtx::DomainDestroy { domain },
             } => {
                 let lifespan = self.lifespan(*domain, timestamp);
                 lifespan.destroyed = Some(lifespan.destroyed.unwrap_or(timestamp).max(timestamp));
             }
-            SinkEvent::RegisterString {
+            CaptureEvent::RegisterString {
                 data:
                     nvtx::RegisterString {
                         domain,
@@ -183,7 +183,7 @@ impl ResolutionTables {
                 self.registered_strings
                     .insert((*domain, *handle), string.clone());
             }
-            SinkEvent::NameCategory {
+            CaptureEvent::NameCategory {
                 data:
                     nvtx::NameCategory {
                         domain,
@@ -200,27 +200,27 @@ impl ResolutionTables {
                         .insert((*domain, category), name.clone());
                 }
             }
-            SinkEvent::NameThread {
+            CaptureEvent::NameThread {
                 data: nvtx::NameThread { thread_id, name },
             } => {
                 self.threads_seen.insert(*thread_id);
                 self.thread_names.insert(*thread_id, name.clone());
             }
-            SinkEvent::ResourceCreate {
+            CaptureEvent::ResourceCreate {
                 data: nvtx::ResourceCreate { domain, .. },
             } => self.see_domain(*domain, timestamp),
             // `ResourceDestroy` carries neither a domain nor a message, so it
             // contributes nothing to resolution.
-            SinkEvent::ResourceDestroy { .. } => {}
-            SinkEvent::SchemaRegister {
+            CaptureEvent::ResourceDestroy { .. } => {}
+            CaptureEvent::SchemaRegister {
                 data: nvtx::SchemaRegister { domain, .. },
             }
-            | SinkEvent::EnumRegister {
+            | CaptureEvent::EnumRegister {
                 data: nvtx::EnumRegister { domain, .. },
             } => {
                 self.see_domain(*domain, timestamp);
             }
-            SinkEvent::Initialized { .. } | SinkEvent::BinaryPayload { .. } => {}
+            CaptureEvent::Initialized { .. } | CaptureEvent::BinaryPayload { .. } => {}
         }
     }
 

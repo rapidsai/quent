@@ -14,7 +14,7 @@
 
 use quent_events::Event;
 use quent_nvtx_analyzer::{NvtxModel, NvtxSpan, SpanId};
-use quent_nvtx_sink::quent::nvtx::{self, NvtxEventAttributes, NvtxMessage, SinkEvent};
+use quent_nvtx_events::quent::nvtx::{self, CaptureEvent, NvtxEventAttributes, NvtxMessage};
 use quent_time::TimeUnixNanoSec;
 use uuid::Uuid;
 
@@ -64,8 +64,8 @@ pub fn stream_id() -> Uuid {
     Uuid::nil()
 }
 
-/// Put an [`SinkEvent`] in an event envelope at an exact timestamp.
-pub fn at(timestamp: TimeUnixNanoSec, event: SinkEvent) -> Event<SinkEvent> {
+/// Put an [`CaptureEvent`] in an event envelope at an exact timestamp.
+pub fn at(timestamp: TimeUnixNanoSec, event: CaptureEvent) -> Event<CaptureEvent> {
     Event::new(stream_id(), timestamp, event)
 }
 
@@ -86,10 +86,10 @@ pub fn range_start(
     domain: u64,
     range_id: u64,
     text: &str,
-) -> Event<SinkEvent> {
+) -> Event<CaptureEvent> {
     at(
         timestamp,
-        SinkEvent::RangeStart {
+        CaptureEvent::RangeStart {
             data: nvtx::RangeStart {
                 domain,
                 range_id,
@@ -100,10 +100,10 @@ pub fn range_start(
 }
 
 /// A `nvtxDomainRangeEnd` closing the process-wide range `range_id`.
-pub fn range_end(timestamp: TimeUnixNanoSec, domain: u64, range_id: u64) -> Event<SinkEvent> {
+pub fn range_end(timestamp: TimeUnixNanoSec, domain: u64, range_id: u64) -> Event<CaptureEvent> {
     at(
         timestamp,
-        SinkEvent::RangeEnd {
+        CaptureEvent::RangeEnd {
             data: nvtx::RangeEnd { domain, range_id },
         },
     )
@@ -117,10 +117,10 @@ pub fn range_push(
     domain: u64,
     thread_id: u32,
     text: &str,
-) -> Event<SinkEvent> {
+) -> Event<CaptureEvent> {
     at(
         timestamp,
-        SinkEvent::RangePush {
+        CaptureEvent::RangePush {
             data: nvtx::RangePush {
                 domain,
                 thread_id,
@@ -131,10 +131,10 @@ pub fn range_push(
 }
 
 /// A `nvtxDomainRangePop` closing the innermost push on `thread_id`.
-pub fn range_pop(timestamp: TimeUnixNanoSec, domain: u64, thread_id: u32) -> Event<SinkEvent> {
+pub fn range_pop(timestamp: TimeUnixNanoSec, domain: u64, thread_id: u32) -> Event<CaptureEvent> {
     at(
         timestamp,
-        SinkEvent::RangePop {
+        CaptureEvent::RangePop {
             data: nvtx::RangePop { domain, thread_id },
         },
     )
@@ -148,10 +148,10 @@ pub fn range_push_in_category(
     thread_id: u32,
     category: u32,
     text: &str,
-) -> Event<SinkEvent> {
+) -> Event<CaptureEvent> {
     at(
         timestamp,
-        SinkEvent::RangePush {
+        CaptureEvent::RangePush {
             data: nvtx::RangePush {
                 domain,
                 thread_id,
@@ -175,10 +175,10 @@ pub fn resource_create(
     identifier_type: i32,
     identifier: u64,
     text: &str,
-) -> Event<SinkEvent> {
+) -> Event<CaptureEvent> {
     at(
         timestamp,
-        SinkEvent::ResourceCreate {
+        CaptureEvent::ResourceCreate {
             data: nvtx::ResourceCreate {
                 domain,
                 handle,
@@ -197,10 +197,10 @@ pub fn resource_create(
 ///
 /// Takes no domain because the NVTX event carries none — which is why the
 /// analyzer must match on the handle alone.
-pub fn resource_destroy(timestamp: TimeUnixNanoSec, handle: u64) -> Event<SinkEvent> {
+pub fn resource_destroy(timestamp: TimeUnixNanoSec, handle: u64) -> Event<CaptureEvent> {
     at(
         timestamp,
-        SinkEvent::ResourceDestroy {
+        CaptureEvent::ResourceDestroy {
             data: nvtx::ResourceDestroy { handle },
         },
     )
@@ -208,10 +208,10 @@ pub fn resource_destroy(timestamp: TimeUnixNanoSec, handle: u64) -> Event<SinkEv
 
 /// A `nvtxDomainMarkEx` instant, which also lets a fixture set the trace end
 /// without opening a range.
-pub fn mark(timestamp: TimeUnixNanoSec, domain: u64, text: &str) -> Event<SinkEvent> {
+pub fn mark(timestamp: TimeUnixNanoSec, domain: u64, text: &str) -> Event<CaptureEvent> {
     at(
         timestamp,
-        SinkEvent::Mark {
+        CaptureEvent::Mark {
             data: nvtx::Mark {
                 domain,
                 attributes: message(text),

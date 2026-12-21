@@ -90,24 +90,24 @@ fn regular_entity_file(
     let entity_ty = rust_path(instrumentation, entity.path(), "");
     let observer_ident = format_ident!("{observer_name}");
     let handle_ident = format_ident!("{handle_name}");
-    let capture = if crate::nvtx::is_sink(entity) {
+    let capture = if crate::nvtx::is_capture(entity) {
         extern_body.push_str(&format!(
-            "        type NvtxCapture;\n        fn install_capture(observer: &{observer_name}, process: UUID) -> Result<Box<NvtxCapture>>;\n"
+            "        type ScopedNvtxCapture;\n        fn install_capture(observer: &{observer_name}, process: UUID) -> Result<Box<ScopedNvtxCapture>>;\n"
         ));
         quote! {
-            pub struct NvtxCapture {
-                _inner: ::quent_nvtx_bridge::Capture,
+            pub struct ScopedNvtxCapture {
+                _inner: ::quent_nvtx_bridge::CaptureGuard,
             }
 
             pub fn install_capture(
                 observer: &#observer_ident,
                 process: ffi::UUID,
-            ) -> Result<Box<NvtxCapture>, String> {
-                let capture = ::quent_nvtx_bridge::Capture::install(
+            ) -> Result<Box<ScopedNvtxCapture>, String> {
+                let capture = ::quent_nvtx_bridge::CaptureGuard::install(
                     observer.inner.clone(),
                     #runtime::EntityRef::new(#runtime::Uuid::from(process), ()),
                 ).map_err(|error| error.to_string())?;
-                Ok(Box::new(NvtxCapture { _inner: capture }))
+                Ok(Box::new(ScopedNvtxCapture { _inner: capture }))
             }
         }
     } else {

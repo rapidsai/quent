@@ -9,7 +9,7 @@ import type {
   NvtxViewportRequest,
   NvtxViewportWindow,
 } from '@quent/utils/query-engine';
-import { fetchEngineContexts, fetchNvtxSinks, fetchNvtxCatalog, fetchNvtxViewport } from './api';
+import { fetchEngineContexts, fetchNvtxCaptures, fetchNvtxCatalog, fetchNvtxViewport } from './api';
 import { DEFAULT_STALE_TIME } from './constants';
 export { canonicalizeNvtxRequest, canonicalizeNvtxSelections } from './nvtxCanonical';
 
@@ -83,20 +83,20 @@ export const engineContextsQueryOptions = (engineId: string) =>
 
 export const nvtxCatalogQueryOptions = (
   engineId: string,
-  sinkId: string,
+  captureId: string,
   queryStartUnixNs: bigint
 ) => {
   const queryStartKey = queryStartUnixNs.toString(10);
   return queryOptions({
-    queryKey: ['nvtxCatalog', engineId, sinkId, queryStartKey],
-    queryFn: () => fetchNvtxCatalog(engineId, sinkId, queryStartUnixNs),
+    queryKey: ['nvtxCatalog', engineId, captureId, queryStartKey],
+    queryFn: () => fetchNvtxCatalog(engineId, captureId, queryStartUnixNs),
     staleTime: Infinity,
   });
 };
 
 export const nvtxViewportQueryOptions = (
   engineId: string,
-  sinkId: string,
+  captureId: string,
   queryStartUnixNs: bigint,
   request: NvtxViewportRequest,
   options?: { enabled?: boolean; staleTime?: number }
@@ -111,7 +111,7 @@ export const nvtxViewportQueryOptions = (
     queryKey: [
       'nvtxViewport',
       engineId,
-      sinkId,
+      captureId,
       queryStartKey,
       request.viewport.start,
       request.viewport.end,
@@ -119,7 +119,7 @@ export const nvtxViewportQueryOptions = (
     ],
     // Validation and canonicalization belong to the fetch boundary, where a bad
     // request rejects the query rather than throwing during React render.
-    queryFn: () => fetchNvtxViewport(engineId, sinkId, queryStartUnixNs, request),
+    queryFn: () => fetchNvtxViewport(engineId, captureId, queryStartUnixNs, request),
     enabled: options?.enabled ?? true,
     staleTime: options?.staleTime ?? DEFAULT_STALE_TIME,
     placeholderData: keepPreviousData,
@@ -129,32 +129,32 @@ export const nvtxViewportQueryOptions = (
 export const useEngineContexts = (engineId: string) =>
   useQuery(engineContextsQueryOptions(engineId));
 
-export const useNvtxCatalog = (engineId: string, sinkId: string, queryStartUnixNs: bigint) =>
-  useQuery(nvtxCatalogQueryOptions(engineId, sinkId, queryStartUnixNs));
+export const useNvtxCatalog = (engineId: string, captureId: string, queryStartUnixNs: bigint) =>
+  useQuery(nvtxCatalogQueryOptions(engineId, captureId, queryStartUnixNs));
 
 export const useNvtxViewport = (
   engineId: string,
-  sinkId: string,
+  captureId: string,
   queryStartUnixNs: bigint,
   request: NvtxViewportRequest,
   options?: { enabled?: boolean; staleTime?: number }
-) => useQuery(nvtxViewportQueryOptions(engineId, sinkId, queryStartUnixNs, request, options));
+) => useQuery(nvtxViewportQueryOptions(engineId, captureId, queryStartUnixNs, request, options));
 
-/** First sink whose catalog request returned a model. */
+/** First capture whose catalog request returned a model. */
 export function firstNvtxCatalog(
-  sinkIds: string[],
+  captureIds: string[],
   catalogs: Array<NvtxCatalog | null | undefined>
-): { sinkId: string; catalog: NvtxCatalog } | null {
-  for (let index = 0; index < sinkIds.length; index++) {
+): { captureId: string; catalog: NvtxCatalog } | null {
+  for (let index = 0; index < captureIds.length; index++) {
     const catalog = catalogs[index];
     if (catalog != null) {
-      return { sinkId: sinkIds[index]!, catalog };
+      return { captureId: captureIds[index]!, catalog };
     }
   }
   return null;
 }
 
-/** Resolve an engine's NVTX sink and fetch its catalog and viewport. */
+/** Resolve an engine's NVTX capture and fetch its catalog and viewport. */
 export function useNvtxStream(
   engineId: string,
   queryStartUnixNs: bigint,
@@ -166,21 +166,23 @@ export function useNvtxStream(
     categoryFilters?: ReadonlyMap<string, NvtxCategoryFilter>;
   }
 ) {
-  const sinksQuery = useQuery({
-    queryKey: ['nvtxSinks', engineId],
-    queryFn: () => fetchNvtxSinks(engineId),
+  const capturesQuery = useQuery({
+    queryKey: ['nvtxCaptures', engineId],
+    queryFn: () => fetchNvtxCaptures(engineId),
     staleTime: DEFAULT_STALE_TIME,
   });
-  const sinkIds = sinksQuery.data ?? [];
+  const captureIds = capturesQuery.data ?? [];
   const catalogQueries = useQueries({
-    queries: sinkIds.map(sinkId => nvtxCatalogQueryOptions(engineId, sinkId, queryStartUnixNs)),
+    queries: captureIds.map(captureId =>
+      nvtxCatalogQueryOptions(engineId, captureId, queryStartUnixNs)
+    ),
   });
   const matched = firstNvtxCatalog(
-    sinkIds,
+    captureIds,
     catalogQueries.map(query => query.data)
   );
   const catalog = matched?.catalog ?? null;
-  const sinkId = matched?.sinkId;
+  const captureId = matched?.captureId;
   const selections = useMemo(
     () =>
       catalog
@@ -192,15 +194,15 @@ export function useNvtxStream(
     (): NvtxViewportRequest => ({ viewport, selections }),
     [viewport, selections]
   );
-  const viewportQuery = useNvtxViewport(engineId, sinkId ?? '', queryStartUnixNs, request, {
-    enabled: !!sinkId && selections.length > 0 && (options?.enabled ?? true),
+  const viewportQuery = useNvtxViewport(engineId, captureId ?? '', queryStartUnixNs, request, {
+    enabled: !!captureId && selections.length > 0 && (options?.enabled ?? true),
     staleTime: options?.staleTime,
   });
-  const catalogsPending = sinkIds.length > 0 && catalogQueries.some(query => query.isPending);
+  const catalogsPending = captureIds.length > 0 && catalogQueries.some(query => query.isPending);
   return {
-    sinkId,
+    captureId,
     catalog,
     viewport: viewportQuery.data ?? null,
-    isLoading: sinksQuery.isLoading || catalogsPending,
+    isLoading: capturesQuery.isLoading || catalogsPending,
   };
 }

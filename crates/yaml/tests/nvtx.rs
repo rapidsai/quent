@@ -32,7 +32,7 @@ fn integration_adds_one_canonical_entity_and_its_records() {
             .metadata("quent.codegen.rust.type")
             .unwrap()
             .data(),
-        Some("::quent_nvtx_sink::quent::nvtx::SinkEvent")
+        Some("::quent_nvtx_events::quent::nvtx::CaptureEvent")
     );
     for record in quent_nvtx::canonical_records() {
         assert_eq!(
@@ -43,7 +43,7 @@ fn integration_adds_one_canonical_entity_and_its_records() {
                 .metadata("quent.codegen.rust.type")
                 .unwrap()
                 .data(),
-            Some(format!("::quent_nvtx_sink::quent::nvtx::{}", record.path().name()).as_str())
+            Some(format!("::quent_nvtx_events::quent::nvtx::{}", record.path().name()).as_str())
         );
     }
 }

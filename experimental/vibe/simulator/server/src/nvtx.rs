@@ -23,7 +23,7 @@ struct TimeOrigin {
     query_start: u64,
 }
 
-async fn sinks(
+async fn captures(
     State(state): State<AnalyzerCache<SimulatorUiAnalyzer>>,
     Path(engine_id): Path<Uuid>,
 ) -> ServerResult<Json<Vec<Uuid>>> {
@@ -35,15 +35,15 @@ async fn sinks(
 
 async fn catalog(
     State(state): State<AnalyzerCache<SimulatorUiAnalyzer>>,
-    Path((engine_id, sink_id)): Path<(Uuid, Uuid)>,
+    Path((engine_id, capture_id)): Path<(Uuid, Uuid)>,
     Query(origin): Query<TimeOrigin>,
 ) -> Result<Json<NvtxCatalog>, (StatusCode, String)> {
     let analyzer = state.get(engine_id).await.map_err(server_error)?;
     tokio::task::spawn_blocking(move || {
         let (_, model) = analyzer
             .nvtx_models()
-            .find(|(id, _)| *id == sink_id)
-            .ok_or_else(|| (StatusCode::NOT_FOUND, "NVTX sink not found".to_owned()))?;
+            .find(|(id, _)| *id == capture_id)
+            .ok_or_else(|| (StatusCode::NOT_FOUND, "NVTX capture not found".to_owned()))?;
         Ok(Json(NvtxCatalog::from_model(model, origin.query_start)))
     })
     .await
@@ -52,7 +52,7 @@ async fn catalog(
 
 async fn viewport(
     State(state): State<AnalyzerCache<SimulatorUiAnalyzer>>,
-    Path((engine_id, sink_id)): Path<(Uuid, Uuid)>,
+    Path((engine_id, capture_id)): Path<(Uuid, Uuid)>,
     Query(origin): Query<TimeOrigin>,
     Json(request): Json<NvtxViewportRequest>,
 ) -> Result<Json<NvtxViewportResponse>, (StatusCode, String)> {
@@ -70,8 +70,8 @@ async fn viewport(
     tokio::task::spawn_blocking(move || {
         let (_, model) = analyzer
             .nvtx_models()
-            .find(|(id, _)| *id == sink_id)
-            .ok_or_else(|| (StatusCode::NOT_FOUND, "NVTX sink not found".to_owned()))?;
+            .find(|(id, _)| *id == capture_id)
+            .ok_or_else(|| (StatusCode::NOT_FOUND, "NVTX capture not found".to_owned()))?;
         let catalog = NvtxCatalog::from_model(model, origin.query_start);
         NvtxViewportResponse::from_model_with_catalog(model, &catalog, request)
             .map(Json)
@@ -88,9 +88,9 @@ fn server_error(error: ServerError) -> (StatusCode, String) {
 
 pub(crate) fn routes(state: AnalyzerCache<SimulatorUiAnalyzer>) -> Router {
     Router::new()
-        .route("/{engine_id}/nvtx", get(sinks))
-        .route("/{engine_id}/nvtx/{sink_id}/catalog", get(catalog))
-        .route("/{engine_id}/nvtx/{sink_id}/viewport", post(viewport))
+        .route("/{engine_id}/nvtx", get(captures))
+        .route("/{engine_id}/nvtx/{capture_id}/catalog", get(catalog))
+        .route("/{engine_id}/nvtx/{capture_id}/viewport", post(viewport))
         .layer(DefaultBodyLimit::max(64 * 1024))
         .with_state(state)
 }

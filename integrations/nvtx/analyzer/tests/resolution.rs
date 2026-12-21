@@ -9,7 +9,7 @@ mod fixtures;
 use fixtures::{at, range_end, range_start};
 use quent_events::Event;
 use quent_nvtx_analyzer::{NvtxDomain, NvtxModel, NvtxModelBuilder};
-use quent_nvtx_sink::quent::nvtx::{self, NvtxEventAttributes, NvtxMessage, SinkEvent};
+use quent_nvtx_events::quent::nvtx::{self, CaptureEvent, NvtxEventAttributes, NvtxMessage};
 use quent_time::TimeUnixNanoSec;
 
 /// Attributes naming a previously (or subsequently) registered string.
@@ -29,10 +29,10 @@ fn registered_start(
     domain: u64,
     range_id: u64,
     handle: u64,
-) -> Event<SinkEvent> {
+) -> Event<CaptureEvent> {
     at(
         timestamp,
-        SinkEvent::RangeStart {
+        CaptureEvent::RangeStart {
             data: nvtx::RangeStart {
                 domain,
                 range_id,
@@ -48,10 +48,10 @@ fn register(
     domain: u64,
     handle: u64,
     string: &str,
-) -> Event<SinkEvent> {
+) -> Event<CaptureEvent> {
     at(
         timestamp,
-        SinkEvent::RegisterString {
+        CaptureEvent::RegisterString {
             data: nvtx::RegisterString {
                 domain,
                 handle,
@@ -67,10 +67,10 @@ fn name_category(
     domain: u64,
     category: u32,
     name: &str,
-) -> Event<SinkEvent> {
+) -> Event<CaptureEvent> {
     at(
         timestamp,
-        SinkEvent::NameCategory {
+        CaptureEvent::NameCategory {
             data: nvtx::NameCategory {
                 domain,
                 category,
@@ -171,7 +171,7 @@ fn placeholder_stable() {
             registered_start(100, 0x2A, 7, 0xBEEF),
             at(
                 150,
-                SinkEvent::RangeEnd {
+                CaptureEvent::RangeEnd {
                     data: nvtx::RangeEnd {
                         domain: 0x2A,
                         range_id: 7,
@@ -182,7 +182,7 @@ fn placeholder_stable() {
             // referenced but never named.
             at(
                 200,
-                SinkEvent::Mark {
+                CaptureEvent::Mark {
                     data: nvtx::Mark {
                         domain: 0,
                         attributes: NvtxEventAttributes {
@@ -195,7 +195,7 @@ fn placeholder_stable() {
             // A thread that emits but is never named.
             at(
                 250,
-                SinkEvent::RangePop {
+                CaptureEvent::RangePop {
                     data: nvtx::RangePop {
                         domain: 0x2A,
                         thread_id: 42,
@@ -239,7 +239,7 @@ fn marks_resolve_metadata_and_domains_retain_their_lifetimes() {
     let events = vec![
         at(
             10,
-            SinkEvent::DomainCreate {
+            CaptureEvent::DomainCreate {
                 data: nvtx::DomainCreate {
                     domain: 1,
                     name: "cudf".to_owned(),
@@ -250,7 +250,7 @@ fn marks_resolve_metadata_and_domains_retain_their_lifetimes() {
         name_category(30, 1, 3, "io"),
         at(
             40,
-            SinkEvent::NameThread {
+            CaptureEvent::NameThread {
                 data: nvtx::NameThread {
                     thread_id: 42,
                     name: "worker".to_owned(),
@@ -259,7 +259,7 @@ fn marks_resolve_metadata_and_domains_retain_their_lifetimes() {
         ),
         at(
             50,
-            SinkEvent::Mark {
+            CaptureEvent::Mark {
                 data: nvtx::Mark {
                     domain: 1,
                     attributes: NvtxEventAttributes {
@@ -275,7 +275,7 @@ fn marks_resolve_metadata_and_domains_retain_their_lifetimes() {
         ),
         at(
             90,
-            SinkEvent::DomainDestroy {
+            CaptureEvent::DomainDestroy {
                 data: nvtx::DomainDestroy { domain: 1 },
             },
         ),

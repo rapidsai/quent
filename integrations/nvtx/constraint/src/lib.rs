@@ -22,10 +22,10 @@ use definitions::{EVENTS, ident, path};
 
 /// Returns the canonical NVTX entity path.
 pub fn nvtx_path() -> Path {
-    path("Sink")
+    path("Capture")
 }
 
-/// Validates canonical NVTX records and the fixed `quent::nvtx::Sink` entity contract.
+/// Validates canonical NVTX records and the fixed `quent::nvtx::Capture` entity contract.
 ///
 /// Callers must also check base validation.
 ///
@@ -87,7 +87,7 @@ impl Visitor for NvtxConstraint {
                 if entity.path() == &nvtx_path()
                     || entity.annotations().has_constraint(Self::NAME) =>
             {
-                self.check_sink(entity);
+                self.check_capture(entity);
             }
             Element::Annotations(annotations) if annotations.has_constraint(Self::NAME) => {
                 let valid_location = match cursor.previous() {
@@ -127,19 +127,19 @@ impl Visitor for NvtxConstraint {
 }
 
 impl NvtxConstraint {
-    fn invalid_sink(&mut self, entity: &Entity, message: impl Into<String>) {
-        self.errors.push(NvtxError::InvalidSink {
+    fn invalid_capture(&mut self, entity: &Entity, message: impl Into<String>) {
+        self.errors.push(NvtxError::InvalidCapture {
             entity: entity.path().clone(),
             message: message.into(),
         });
     }
 
-    fn check_sink(&mut self, entity: &Entity) {
+    fn check_capture(&mut self, entity: &Entity) {
         if entity.path() != &nvtx_path() {
-            self.invalid_sink(entity, "NVTX entity must be named `quent::nvtx::Sink`");
+            self.invalid_capture(entity, "NVTX entity must be named `quent::nvtx::Capture`");
         }
         if !entity.annotations().has_constraint(Self::NAME) {
-            self.invalid_sink(
+            self.invalid_capture(
                 entity,
                 format!("NVTX entity must carry constraint `{}`", Self::NAME),
             );
@@ -147,17 +147,17 @@ impl NvtxConstraint {
         self.check_initialization(entity);
         for (name, record) in EVENTS {
             let Some(event) = entity.event(&ident(name)) else {
-                self.invalid_sink(entity, format!("missing event `{name}`"));
+                self.invalid_capture(entity, format!("missing event `{name}`"));
                 continue;
             };
             if event.cardinality() != Cardinality::Multi {
-                self.invalid_sink(entity, format!("event `{name}` must be repeatable"));
+                self.invalid_capture(entity, format!("event `{name}` must be repeatable"));
             }
             if event.fields().count() != 1
                 || event.field(&ident("data")).map(|field| field.ty())
                     != Some(&DataType::Record(path(record)))
             {
-                self.invalid_sink(
+                self.invalid_capture(
                     entity,
                     format!("event `{name}` must contain exactly `data: quent::nvtx::{record}`"),
                 );
@@ -167,18 +167,18 @@ impl NvtxConstraint {
             if event.name() != &ident("initialized")
                 && !EVENTS.iter().any(|(name, _)| event.name() == &ident(name))
             {
-                self.invalid_sink(entity, format!("unexpected event `{}`", event.name()));
+                self.invalid_capture(entity, format!("unexpected event `{}`", event.name()));
             }
         }
     }
 
     fn check_initialization(&mut self, entity: &Entity) {
         let Some(event) = entity.event(&ident("initialized")) else {
-            self.invalid_sink(entity, "missing event `initialized`");
+            self.invalid_capture(entity, "missing event `initialized`");
             return;
         };
         if event.cardinality() != Cardinality::Once {
-            self.invalid_sink(entity, "event `initialized` must have cardinality `Once`");
+            self.invalid_capture(entity, "event `initialized` must have cardinality `Once`");
         }
         let reference = event.field(&ident("process")).map(|field| field.ty());
         let Some(DataType::EntityRef {
@@ -186,14 +186,14 @@ impl NvtxConstraint {
             annotations,
         }) = reference
         else {
-            self.invalid_sink(entity, "event `initialized` must contain exactly one nonoptional reference `process` without data");
+            self.invalid_capture(entity, "event `initialized` must contain exactly one nonoptional reference `process` without data");
             return;
         };
         if event.fields().count() != 1 {
-            self.invalid_sink(entity, "event `initialized` must contain only `process`");
+            self.invalid_capture(entity, "event `initialized` must contain only `process`");
         }
         if annotations.constraints().next().is_some() {
-            self.invalid_sink(entity, "`initialized.process` must be an ordinary type-erased reference without constraints");
+            self.invalid_capture(entity, "`initialized.process` must be an ordinary type-erased reference without constraints");
         }
     }
 }
@@ -208,8 +208,8 @@ pub enum NvtxError {
     MissingAnnotation { record: Path },
     #[error(transparent)]
     InvalidRecord(#[from] RecordValidationError),
-    #[error("NVTX sink `{entity}`: {message}")]
-    InvalidSink { entity: Path, message: String },
+    #[error("NVTX capture `{entity}`: {message}")]
+    InvalidCapture { entity: Path, message: String },
     #[error(
         "{location}: the NVTX constraint is valid only on the canonical NVTX entity and canonical NVTX records"
     )]

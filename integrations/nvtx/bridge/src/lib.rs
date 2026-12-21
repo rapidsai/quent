@@ -6,5 +6,5 @@
 mod capture;
 mod convert;
 
-pub use capture::{Capture, CaptureError};
+pub use capture::{CaptureError, CaptureGuard};
 pub use convert::convert;

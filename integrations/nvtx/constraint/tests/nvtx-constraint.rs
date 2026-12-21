@@ -11,23 +11,24 @@ use quent_schema::{
     test_utils::{event, field, ident, path, record_type, unchecked_schema},
 };
 
-fn sink() -> Entity {
+fn capture() -> Entity {
     NvtxEntityBuilder::new().build().unwrap()
 }
 
-fn errors(sink: Entity, records: Vec<Record>) -> String {
-    validate::<(NvtxConstraint,)>(&unchecked_schema("Application", [sink], records))
+fn errors(capture: Entity, records: Vec<Record>) -> String {
+    validate::<(NvtxConstraint,)>(&unchecked_schema("Application", [capture], records))
         .results
         .0
         .unwrap_err()
         .to_string()
 }
 
-fn replace_event(sink: &Entity, name: &str, replacement: Option<Event>) -> Entity {
-    EntityBuilder::new(sink.path().clone())
-        .with_annotations(sink.annotations().clone())
+fn replace_event(capture: &Entity, name: &str, replacement: Option<Event>) -> Entity {
+    EntityBuilder::new(capture.path().clone())
+        .with_annotations(capture.annotations().clone())
         .with_events(
-            sink.events()
+            capture
+                .events()
                 .filter(|event| event.name() != &ident(name))
                 .cloned(),
         )
@@ -37,8 +38,8 @@ fn replace_event(sink: &Entity, name: &str, replacement: Option<Event>) -> Entit
 }
 
 #[test]
-fn canonical_sink_is_valid_without_an_application_process_type() {
-    let schema = unchecked_schema("Application", [sink()], canonical_records());
+fn canonical_capture_is_valid_without_an_application_process_type() {
+    let schema = unchecked_schema("Application", [capture()], canonical_records());
     let report = validate::<(NvtxConstraint, RefTargetConstraint, RefTreeConstraint)>(&schema);
     assert!(report.base_constraints.is_ok(), "{report:?}");
     assert!(report.unregistered_constraints.is_empty(), "{report:?}");
@@ -50,9 +51,9 @@ fn canonical_sink_is_valid_without_an_application_process_type() {
 
 #[test]
 fn call_events_require_their_canonical_record_and_cardinality() {
-    let sink = sink();
+    let capture = capture();
     assert!(
-        errors(replace_event(&sink, "mark", None), canonical_records())
+        errors(replace_event(&capture, "mark", None), canonical_records())
             .contains("missing event `mark`")
     );
     for (replacement, expected) in [
@@ -70,15 +71,15 @@ fn call_events_require_their_canonical_record_and_cardinality() {
     ] {
         assert!(
             errors(
-                replace_event(&sink, "mark", Some(replacement)),
+                replace_event(&capture, "mark", Some(replacement)),
                 canonical_records()
             )
             .contains(expected)
         );
     }
     let extra = EntityBuilder::new(nvtx_path())
-        .with_annotations(sink.annotations().clone())
-        .with_events(sink.events().cloned())
+        .with_annotations(capture.annotations().clone())
+        .with_events(capture.events().cloned())
         .with_event(event("extra", []))
         .build()
         .unwrap();
@@ -120,17 +121,17 @@ fn canonical_records_require_the_constraint_and_exact_fields() {
                 }
             })
             .collect();
-        assert!(errors(sink(), records).contains(expected));
+        assert!(errors(capture(), records).contains(expected));
     }
 }
 
 #[test]
 fn initialization_requires_a_once_only_ordinary_reference_without_data() {
-    let sink = sink();
-    let original = sink.event(&ident("initialized")).unwrap();
+    let capture = capture();
+    let original = capture.event(&ident("initialized")).unwrap();
     assert!(
         errors(
-            replace_event(&sink, "initialized", None),
+            replace_event(&capture, "initialized", None),
             canonical_records()
         )
         .contains("missing event `initialized`")
@@ -141,7 +142,7 @@ fn initialization_requires_a_once_only_ordinary_reference_without_data() {
         .unwrap();
     assert!(
         errors(
-            replace_event(&sink, "initialized", Some(multi)),
+            replace_event(&capture, "initialized", Some(multi)),
             canonical_records()
         )
         .contains("cardinality `Once`")
@@ -165,7 +166,7 @@ fn initialization_requires_a_once_only_ordinary_reference_without_data() {
         let replacement = event("initialized", [field("process", ty)]);
         assert!(
             !errors(
-                replace_event(&sink, "initialized", Some(replacement)),
+                replace_event(&capture, "initialized", Some(replacement)),
                 canonical_records()
             )
             .is_empty()
@@ -178,7 +179,7 @@ fn initialization_requires_a_once_only_ordinary_reference_without_data() {
         .unwrap();
     assert!(
         errors(
-            replace_event(&sink, "initialized", Some(extra)),
+            replace_event(&capture, "initialized", Some(extra)),
             canonical_records()
         )
         .contains("only `process`")
@@ -191,12 +192,12 @@ fn annotations_reject_payloads_and_misplaced_constraints() {
         .with_constraint(NvtxConstraint::NAME, Some("unexpected".into()))
         .build()
         .unwrap();
-    let annotated_sink = EntityBuilder::new(nvtx_path())
+    let annotated_capture = EntityBuilder::new(nvtx_path())
         .with_annotations(annotations.clone())
-        .with_events(sink().events().cloned())
+        .with_events(capture().events().cloned())
         .build()
         .unwrap();
-    assert!(errors(annotated_sink, canonical_records()).contains("must not carry data"));
+    assert!(errors(annotated_capture, canonical_records()).contains("must not carry data"));
     let mut records = canonical_records();
     records.push(
         RecordBuilder::new(path("Other"))
@@ -205,7 +206,7 @@ fn annotations_reject_payloads_and_misplaced_constraints() {
             .unwrap(),
     );
     assert!(
-        errors(sink(), records)
+        errors(capture(), records)
             .contains("valid only on the canonical NVTX entity and canonical NVTX records")
     );
     let annotated_event = EventBuilder::new(ident("mark"), Cardinality::Multi)
@@ -215,7 +216,7 @@ fn annotations_reject_payloads_and_misplaced_constraints() {
         .unwrap();
     assert!(
         errors(
-            replace_event(&sink(), "mark", Some(annotated_event)),
+            replace_event(&capture(), "mark", Some(annotated_event)),
             canonical_records()
         )
         .contains("valid only")
@@ -224,20 +225,20 @@ fn annotations_reject_payloads_and_misplaced_constraints() {
 
 #[test]
 fn annotated_entities_must_use_the_canonical_nvtx_path() {
-    let canonical = sink();
-    let renamed = EntityBuilder::try_new("CustomSink")
+    let canonical = capture();
+    let renamed = EntityBuilder::try_new("CustomCapture")
         .unwrap()
         .with_annotations(canonical.annotations().clone())
         .with_events(canonical.events().cloned())
         .build()
         .unwrap();
-    assert!(errors(renamed, canonical_records()).contains("must be named `quent::nvtx::Sink`"));
+    assert!(errors(renamed, canonical_records()).contains("must be named `quent::nvtx::Capture`"));
 }
 
 #[test]
 fn canonical_entity_requires_its_constraint() {
     let unannotated = EntityBuilder::new(nvtx_path())
-        .with_events(sink().events().cloned())
+        .with_events(capture().events().cloned())
         .build()
         .unwrap();
     assert!(errors(unannotated, canonical_records()).contains("must carry constraint"));

@@ -8,7 +8,7 @@ publish.workspace = true
 cxx = "1"
 nvtx-injection = { path = "../../../../../../integrations/nvtx/injection", features = ["static-injection"] }
 quent-nvtx-bridge = { path = "../../../../../../integrations/nvtx/bridge" }
-quent-nvtx-sink = { path = "../../../../../../integrations/nvtx/sink" }
+quent-nvtx-events = { path = "../../../../../../integrations/nvtx/events" }
 quent-dynamic-attributes = { path = "../../../../../../crates/dynamic-attributes" }
 quent-instrumentation = { path = "../../../../../../crates/instrumentation", features = ["serde", "io-ndjson"] }
 quent-io = { path = "../../../../../../crates/io", default-features = false, features = ["ndjson"] }

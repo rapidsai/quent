@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use quent_events::Event;
-use quent_nvtx_sink::quent::nvtx::SinkEvent;
+use quent_nvtx_events::quent::nvtx::CaptureEvent;
 use quent_time::{OrderedCollector, TimeUnixNanoSec};
 
 use crate::anomalies::ReconstructionAnomalies;
@@ -169,19 +169,19 @@ impl NvtxModelBuilder {
     /// Events may arrive in any order and may reference handles registered
     /// anywhere in the stream. Incomplete pairs are represented rather than
     /// dropped or guessed — see the crate docs for what each case yields.
-    pub fn build(events: impl IntoIterator<Item = Event<SinkEvent>>) -> NvtxModel {
+    pub fn build(events: impl IntoIterator<Item = Event<CaptureEvent>>) -> NvtxModel {
         let mut collector = OrderedCollector::default();
         collector.extend(events);
         let ordered = collector.into_inner();
         Self::build_ordered(ordered.iter().map(|event| (event.timestamp, &event.data)))
     }
 
-    /// Reconstructs one sink from borrowed events in nondecreasing timestamp order.
+    /// Reconstructs one capture from borrowed events in nondecreasing timestamp order.
     ///
     /// The iterator and its clone must yield the same events in the same order.
     /// The first pass resolves names, including registrations after their first use.
     pub fn build_ordered<'a>(
-        events: impl Iterator<Item = (TimeUnixNanoSec, &'a SinkEvent)> + Clone,
+        events: impl Iterator<Item = (TimeUnixNanoSec, &'a CaptureEvent)> + Clone,
     ) -> NvtxModel {
         let tables = ResolutionTables::build(events.clone());
         let mut ranges = StartEndRanges::default();
@@ -203,7 +203,7 @@ impl NvtxModelBuilder {
             trace_end = timestamp;
 
             match event {
-                SinkEvent::RangeStart { data } => {
+                CaptureEvent::RangeStart { data } => {
                     let name = tables.resolve_message(data.domain, &data.attributes.message);
                     if let Some(span) = ranges.start(
                         data.range_id,
@@ -217,11 +217,11 @@ impl NvtxModelBuilder {
                     }
                 }
                 // Range IDs are process-global, even across domains.
-                SinkEvent::RangeEnd { data } => match ranges.end(data.range_id, timestamp) {
+                CaptureEvent::RangeEnd { data } => match ranges.end(data.range_id, timestamp) {
                     Some(span) => slots.push(Some(span)),
                     None => anomalies.orphan_range_ends += 1,
                 },
-                SinkEvent::RangePush { data } => {
+                CaptureEvent::RangePush { data } => {
                     let name = tables.resolve_message(data.domain, &data.attributes.message);
                     let id = SpanId(slots.len());
                     slots.push(None);
@@ -234,13 +234,13 @@ impl NvtxModelBuilder {
                         timestamp,
                     );
                 }
-                SinkEvent::RangePop { data } => {
+                CaptureEvent::RangePop { data } => {
                     match pushes.pop(data.thread_id, data.domain, timestamp) {
                         Some((id, span)) => fill(&mut slots, id, span),
                         None => anomalies.orphan_range_pops += 1,
                     }
                 }
-                SinkEvent::Mark { data } => marks.push(NvtxMark {
+                CaptureEvent::Mark { data } => marks.push(NvtxMark {
                     domain: data.domain,
                     name: tables.resolve_message(data.domain, &data.attributes.message),
                     category: category_id(data.attributes.category),
@@ -248,7 +248,7 @@ impl NvtxModelBuilder {
                     payload: data.attributes.payload.clone(),
                     timestamp,
                 }),
-                SinkEvent::ResourceCreate { data } => {
+                CaptureEvent::ResourceCreate { data } => {
                     let name = tables.resolve_message(data.domain, &data.message);
                     if let Some(span) = resources.create(
                         data.handle,
@@ -261,7 +261,7 @@ impl NvtxModelBuilder {
                         slots.push(Some(span));
                     }
                 }
-                SinkEvent::ResourceDestroy { data } => {
+                CaptureEvent::ResourceDestroy { data } => {
                     match resources.destroy(data.handle, timestamp) {
                         Some(span) => slots.push(Some(span)),
                         None => anomalies.orphan_resource_destroys += 1,
@@ -269,17 +269,17 @@ impl NvtxModelBuilder {
                 }
                 // Consumed by pass 1; they only advance the trace end here.
                 // Listed explicitly rather than caught by `_`, so a new
-                // `SinkEvent` variant fails to compile instead of being
+                // `CaptureEvent` variant fails to compile instead of being
                 // silently discarded.
-                SinkEvent::DomainCreate { .. }
-                | SinkEvent::DomainDestroy { .. }
-                | SinkEvent::RegisterString { .. }
-                | SinkEvent::NameCategory { .. }
-                | SinkEvent::NameThread { .. }
-                | SinkEvent::Initialized { .. }
-                | SinkEvent::SchemaRegister { .. }
-                | SinkEvent::EnumRegister { .. }
-                | SinkEvent::BinaryPayload { .. } => {}
+                CaptureEvent::DomainCreate { .. }
+                | CaptureEvent::DomainDestroy { .. }
+                | CaptureEvent::RegisterString { .. }
+                | CaptureEvent::NameCategory { .. }
+                | CaptureEvent::NameThread { .. }
+                | CaptureEvent::Initialized { .. }
+                | CaptureEvent::SchemaRegister { .. }
+                | CaptureEvent::EnumRegister { .. }
+                | CaptureEvent::BinaryPayload { .. } => {}
             }
         }
 

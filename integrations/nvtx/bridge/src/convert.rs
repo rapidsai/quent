@@ -4,7 +4,7 @@
 //! Decode owned NVTX records without accessing application memory.
 
 use nvtx_injection::record::{Attributes, Message, Record, String as RecordString};
-use quent_nvtx_sink::quent::nvtx::*;
+use quent_nvtx_events::quent::nvtx::*;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub(crate) fn current_thread_id() -> u32 {
@@ -25,23 +25,26 @@ fn compute_thread_id() -> u32 {
 /// Convert an owned injection record into an NVTX event.
 ///
 /// Push/pop records receive the calling thread's OS ID.
-pub fn convert(record: Record) -> SinkEvent {
+pub fn convert(record: Record) -> CaptureEvent {
     convert_with_thread_id(record, None)
 }
 
-pub(crate) fn convert_with_thread_id(record: Record, caller_thread_id: Option<u32>) -> SinkEvent {
+pub(crate) fn convert_with_thread_id(
+    record: Record,
+    caller_thread_id: Option<u32>,
+) -> CaptureEvent {
     match record {
         Record::RangePush {
             domain,
             attributes: raw,
-        } => SinkEvent::RangePush {
+        } => CaptureEvent::RangePush {
             data: RangePush {
                 domain,
                 thread_id: caller_thread_id.unwrap_or_else(current_thread_id),
                 attributes: attributes(raw),
             },
         },
-        Record::RangePop { domain } => SinkEvent::RangePop {
+        Record::RangePop { domain } => CaptureEvent::RangePop {
             data: RangePop {
                 domain,
                 thread_id: caller_thread_id.unwrap_or_else(current_thread_id),
@@ -51,39 +54,39 @@ pub(crate) fn convert_with_thread_id(record: Record, caller_thread_id: Option<u3
             domain,
             range_id,
             attributes: raw,
-        } => SinkEvent::RangeStart {
+        } => CaptureEvent::RangeStart {
             data: RangeStart {
                 domain,
                 range_id,
                 attributes: attributes(raw),
             },
         },
-        Record::RangeEnd { domain, range_id } => SinkEvent::RangeEnd {
+        Record::RangeEnd { domain, range_id } => CaptureEvent::RangeEnd {
             data: RangeEnd { domain, range_id },
         },
         Record::Mark {
             domain,
             attributes: raw,
-        } => SinkEvent::Mark {
+        } => CaptureEvent::Mark {
             data: Mark {
                 domain,
                 attributes: attributes(raw),
             },
         },
-        Record::DomainCreate { domain, name } => SinkEvent::DomainCreate {
+        Record::DomainCreate { domain, name } => CaptureEvent::DomainCreate {
             data: DomainCreate {
                 domain,
                 name: string(name),
             },
         },
-        Record::DomainDestroy { domain } => SinkEvent::DomainDestroy {
+        Record::DomainDestroy { domain } => CaptureEvent::DomainDestroy {
             data: DomainDestroy { domain },
         },
         Record::RegisterString {
             domain,
             handle,
             string: raw,
-        } => SinkEvent::RegisterString {
+        } => CaptureEvent::RegisterString {
             data: RegisterString {
                 domain,
                 handle,
@@ -94,14 +97,14 @@ pub(crate) fn convert_with_thread_id(record: Record, caller_thread_id: Option<u3
             domain,
             category,
             name,
-        } => SinkEvent::NameCategory {
+        } => CaptureEvent::NameCategory {
             data: NameCategory {
                 domain,
                 category,
                 name: string(name),
             },
         },
-        Record::NameThread { thread_id, name } => SinkEvent::NameThread {
+        Record::NameThread { thread_id, name } => CaptureEvent::NameThread {
             data: NameThread {
                 thread_id,
                 name: string(name),
@@ -113,7 +116,7 @@ pub(crate) fn convert_with_thread_id(record: Record, caller_thread_id: Option<u3
             identifier_type,
             identifier,
             message: raw,
-        } => SinkEvent::ResourceCreate {
+        } => CaptureEvent::ResourceCreate {
             data: ResourceCreate {
                 domain,
                 handle,
@@ -122,7 +125,7 @@ pub(crate) fn convert_with_thread_id(record: Record, caller_thread_id: Option<u3
                 message: raw.map(message),
             },
         },
-        Record::ResourceDestroy { handle } => SinkEvent::ResourceDestroy {
+        Record::ResourceDestroy { handle } => CaptureEvent::ResourceDestroy {
             data: ResourceDestroy { handle },
         },
     }

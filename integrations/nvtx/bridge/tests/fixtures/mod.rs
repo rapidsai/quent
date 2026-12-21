@@ -3,8 +3,8 @@
 
 use quent_events::Event;
 use quent_instrumentation::{Context, EventCallback};
-use quent_nvtx_bridge::Capture;
-use quent_nvtx_sink::quent::nvtx::SinkEvent;
+use quent_nvtx_bridge::CaptureGuard;
+use quent_nvtx_events::quent::nvtx::CaptureEvent;
 
 #[allow(unused)]
 pub mod application {
@@ -12,13 +12,15 @@ pub mod application {
 }
 
 pub type ApplicationContext = Context<application::NvtxCapture>;
-pub use application::quent::nvtx::Sink;
+pub use application::quent::nvtx::Capture;
 
-pub fn context(callback: impl Fn(Event<SinkEvent>) + Send + Sync + 'static) -> ApplicationContext {
+pub fn context(
+    callback: impl Fn(Event<CaptureEvent>) + Send + Sync + 'static,
+) -> ApplicationContext {
     ApplicationContext::try_new(EventCallback::<application::NvtxCaptureEvent>::new(
         move |event| {
             if let application::NvtxCaptureEvent::Quent(application::quent::QuentEvent::Nvtx(
-                application::quent::nvtx::NvtxEvent::Sink(data),
+                application::quent::nvtx::NvtxEvent::Capture(data),
             )) = event.data
             {
                 callback(Event::new(event.id, event.timestamp, data));
@@ -30,10 +32,10 @@ pub fn context(callback: impl Fn(Event<SinkEvent>) + Send + Sync + 'static) -> A
 
 #[allow(dead_code)]
 pub fn start(
-    callback: impl Fn(Event<SinkEvent>) + Send + Sync + 'static,
-) -> (ApplicationContext, Capture) {
+    callback: impl Fn(Event<CaptureEvent>) + Send + Sync + 'static,
+) -> (ApplicationContext, CaptureGuard) {
     let context = context(move |event| {
-        if !matches!(event.data, SinkEvent::Initialized { .. }) {
+        if !matches!(event.data, CaptureEvent::Initialized { .. }) {
             callback(event);
         }
     });
@@ -44,6 +46,6 @@ pub fn start(
         })
         .unwrap();
     let capture =
-        Capture::install(context.observer::<Sink>(), process.as_any_entity_ref()).unwrap();
+        CaptureGuard::install(context.observer::<Capture>(), process.as_any_entity_ref()).unwrap();
     (context, capture)
 }

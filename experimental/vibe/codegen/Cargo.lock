@@ -1517,7 +1517,7 @@ dependencies = [
  "quent-events",
  "quent-instrumentation",
  "quent-instrumentation-build",
- "quent-nvtx-sink",
+ "quent-nvtx-events",
  "quent-time",
  "quent-yaml",
  "thiserror",
@@ -1538,7 +1538,7 @@ dependencies = [
  "quent-instrumentation-build",
  "quent-io",
  "quent-nvtx-bridge",
- "quent-nvtx-sink",
+ "quent-nvtx-events",
  "quent-schema-codegen-cpp",
  "quent-yaml",
  "tempfile",
@@ -1546,7 +1546,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "quent-nvtx-sink"
+name = "quent-nvtx-events"
 version = "0.2.0"
 dependencies = [
  "quent-build-info",

@@ -30,7 +30,7 @@ uuid.workspace = true
 [dev-dependencies]
 quent-instrumentation = { path = "../../../../crates/instrumentation" }
 quent-events.workspace = true
-quent-nvtx-sink = { path = "../../../../integrations/nvtx/sink" }
+quent-nvtx-events = { path = "../../../../integrations/nvtx/events" }
 serde_json.workspace = true
 tempfile = "3"
 tower = { version = "0.5", features = ["util"] }

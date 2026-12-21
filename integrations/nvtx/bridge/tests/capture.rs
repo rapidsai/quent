@@ -3,14 +3,14 @@
 
 use std::sync::{Arc, Barrier, Mutex};
 
-use quent_nvtx_sink::quent::nvtx::SinkEvent;
+use quent_nvtx_events::quent::nvtx::CaptureEvent;
 
 mod fixtures;
 
 #[test]
 fn queued_pushes_and_pops_preserve_the_emitting_threads_ids() {
     const N_THREADS: usize = 4;
-    let collected = Arc::new(Mutex::new(Vec::<SinkEvent>::new()));
+    let collected = Arc::new(Mutex::new(Vec::<CaptureEvent>::new()));
     let (context, capture) = fixtures::start({
         let collected = Arc::clone(&collected);
         move |event| collected.lock().unwrap().push(event.data)
@@ -39,8 +39,8 @@ fn queued_pushes_and_pops_preserve_the_emitting_threads_ids() {
     let mut pops = Vec::new();
     for event in collected.lock().unwrap().iter() {
         match event {
-            SinkEvent::RangePush { data } => pushes.push(data.thread_id),
-            SinkEvent::RangePop { data } => pops.push(data.thread_id),
+            CaptureEvent::RangePush { data } => pushes.push(data.thread_id),
+            CaptureEvent::RangePop { data } => pops.push(data.thread_id),
             _ => {}
         }
     }

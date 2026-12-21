@@ -15,7 +15,7 @@
 
 use rustc_hash::FxHashMap as HashMap;
 
-use quent_nvtx_sink::quent::nvtx::{NvtxColor, NvtxEventAttributes, NvtxPayload};
+use quent_nvtx_events::quent::nvtx::{NvtxColor, NvtxEventAttributes, NvtxPayload};
 use quent_time::TimeUnixNanoSec;
 use tracing::{debug, warn};
 

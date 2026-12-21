@@ -29,20 +29,20 @@ injection crate. The bridge is used only when capturing NVTX events.
 | Crate                 | Path             | Role                                                                                                                                                                                                                                         |
 | --------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `nvtx-injection`      | `injection/`     | The **NVTX C ABI layer**, intended for upstreaming. Fills NVTX's callback tables, copies caller-owned values into `Record`, and calls a `Fn(Record)` hook. Supports in-process `static-injection` only.                              |
-| `quent-nvtx-sink` | `sink/` | Schema-generated NVTX event types used by the bridge. |
-| `quent-nvtx-bridge`   | `bridge/`        | Queues owned `Record` values, converts them to `SinkEvent` on a worker, and forwards them to an observer. Depends on the Linux-only injection crate.                                                                                         |
+| `quent-nvtx-events` | `events/` | Schema-generated NVTX event types used by the bridge. |
+| `quent-nvtx-bridge`   | `bridge/`        | Queues owned `Record` values, converts them to `CaptureEvent` on a worker, and forwards them to an observer. Depends on the Linux-only injection crate.                                                                                         |
 | `quent-nvtx-example`  | `example/`       | A runnable example that forwards NVTX events to an observer.                                                                                                                                                                                 |
 | `quent-nvtx-analyzer` | `analyzer/`      | Reconstructs ranges, names, and resources from recorded NVTX events.                                                                                                                                                                         |
 | `quent-nvtx-ui`       | `ui/`            | Defines the NVTX viewport data and presentation contracts.                                                                                                                                                                                   |
 
 The bridge and analyzer share the schema-generated event types in
-`quent-nvtx-sink`. The filesystem stream is named `quent::nvtx::Sink`.
+`quent-nvtx-events`. The filesystem stream is named `quent::nvtx::Capture`.
 
 NVTX events use the application's generated schema loader. Application analysis
-reconstructs an `NvtxModel` for each sink and exposes it through the simulator
-analyzer's `nvtx_models` method. Application-owned routes serve these models
-using the same analyzer cache as the regular server, without a separate NVTX
-importer or cache. The query-engine domain does not depend on NVTX.
+reconstructs an `NvtxModel` for each capture and exposes it through the
+simulator analyzer's `nvtx_models` method. Application-owned routes serve these
+models using the same analyzer cache as the regular server, without a separate
+NVTX importer or cache. The query-engine domain does not depend on NVTX.
 
 ## How capture works
 
@@ -66,13 +66,13 @@ importer or cache. The query-engine domain does not depend on NVTX.
 
 ## Using it
 
-`Capture::install` accepts a regular `Observer<E>` whose payload is the shared
-`quent_nvtx_sink::quent::nvtx::SinkEvent`, plus a type-erased reference to the
-parent process:
+`CaptureGuard::install` accepts a regular `Observer<E>` whose payload is the
+shared `quent_nvtx_events::quent::nvtx::CaptureEvent`, plus a type-erased
+reference to the parent process:
 
 ```rust
-let capture = Capture::install(
-    context.observer::<instrumentation::quent::nvtx::Sink>(),
+let capture = CaptureGuard::install(
+    context.observer::<instrumentation::quent::nvtx::Capture>(),
     process.as_any_entity_ref(),
 )?;
 ```
@@ -85,9 +85,10 @@ observer. Other observer owners, including handles and generated contexts, must
 also be released before exporter flushing completes.
 
 The [runnable example](example/src/main.rs) creates a process handle and obtains
-the sink observer from a generated application context. Its schema enables
+the `Capture` observer from a generated application context. Its schema enables
 `integrations.nvtx: true`; Rust generation imports the payload and records from
-`quent-nvtx-sink`. The application combined-event enum wraps the shared payload.
+`quent-nvtx-events`. The application combined-event enum wraps the shared
+payload.
 
 ```console
 cargo run -p quent-nvtx-example
@@ -107,6 +108,7 @@ its event may be discarded.
 nvtx = { version = "2", default-features = false, features = ["std"] }
 nvtx-injection = { path = "…/injection", features = ["static-injection"] }
 quent-nvtx-bridge = { path = "…/bridge" }
+quent-nvtx-events = { path = "…/events" }
 ```
 
 Building capture requires `libclang` and a C compiler. Pixi provides both.
@@ -118,11 +120,11 @@ event. Run it without a GPU:
 pixi run cargo run -p quent-nvtx-example
 ```
 
-It prints one line per event — entity `id`, capture `timestamp` (ns), and the
-`SinkEvent`:
+Each line shows the entity ID, timestamp (ns), and application event.
+The application wraps each `CaptureEvent` in `Quent(Nvtx(Capture(…)))`.
 
 ```text
-[019f… @ 1784726504601037528] Mark { domain: 0, attributes: { message: Some(String("startup")), .. } }
+[01a2… @ 1797864352660335008] Quent(Nvtx(Capture(RangePop { data: RangePop { domain: 0, thread_id: 4392 } })))
 ```
 
 ### Test

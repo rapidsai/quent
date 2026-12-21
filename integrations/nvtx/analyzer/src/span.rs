@@ -7,7 +7,7 @@
 //! zero-duration span, or one whose close was never captured, be representable
 //! here — the shared framework would reject or panic on both.
 
-use quent_nvtx_sink::quent::nvtx::{NvtxColor, NvtxPayload};
+use quent_nvtx_events::quent::nvtx::{NvtxColor, NvtxPayload};
 use quent_time::TimeUnixNanoSec;
 
 /// A stable handle to an [`NvtxSpan`] within one reconstructed model.

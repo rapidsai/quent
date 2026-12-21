@@ -2,19 +2,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use quent_events::{EntityRef, Event};
-use quent_nvtx_bridge::Capture;
-use quent_nvtx_sink::quent::nvtx::SinkEvent;
+use quent_nvtx_bridge::CaptureGuard;
+use quent_nvtx_events::quent::nvtx::CaptureEvent;
 use std::sync::{Arc, Mutex};
 mod fixtures;
 
 #[test]
 fn capture_creates_an_instance_linked_to_the_process_and_preserves_callback_timestamp() {
-    let events = Arc::new(Mutex::new(Vec::<Event<SinkEvent>>::new()));
+    let events = Arc::new(Mutex::new(Vec::<Event<CaptureEvent>>::new()));
     let context = fixtures::context({
         let events = Arc::clone(&events);
         move |event| events.lock().unwrap().push(event)
     });
-    let observer = context.observer::<fixtures::Sink>();
+    let observer = context.observer::<fixtures::Capture>();
     let mut process_handle = context
         .observer::<fixtures::application::Process>()
         .handle();
@@ -24,8 +24,8 @@ fn capture_creates_an_instance_linked_to_the_process_and_preserves_callback_time
         })
         .unwrap();
     let process = process_handle.id();
-    let capture = Capture::install(observer.clone(), EntityRef::new(process, ())).unwrap();
-    assert!(Capture::install(observer.clone(), EntityRef::new(process, ())).is_err());
+    let capture = CaptureGuard::install(observer.clone(), EntityRef::new(process, ())).unwrap();
+    assert!(CaptureGuard::install(observer.clone(), EntityRef::new(process, ())).is_err());
     let before = quent_time::timestamp();
     nvtx::mark(c"observer-instance");
     let after = quent_time::timestamp();
@@ -39,9 +39,9 @@ fn capture_creates_an_instance_linked_to_the_process_and_preserves_callback_time
     assert_ne!(id, process);
     assert!(events.iter().all(|event| event.id == id));
     assert!(
-        matches!(&events[0].data, SinkEvent::Initialized { process: reference } if reference.target == process)
+        matches!(&events[0].data, CaptureEvent::Initialized { process: reference } if reference.target == process)
     );
-    let SinkEvent::Mark { data } = &events[1].data else {
+    let CaptureEvent::Mark { data } = &events[1].data else {
         panic!()
     };
     assert_eq!(

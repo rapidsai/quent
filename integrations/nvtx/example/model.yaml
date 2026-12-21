@@ -1,5 +1,5 @@
 quent: '0.2.0'
-model: nvtx_sink
+model: nvtx_example
 
 integrations:
   nvtx: true

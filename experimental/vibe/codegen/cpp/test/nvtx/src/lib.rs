@@ -17,7 +17,7 @@ mod bridge {
 mod tests {
     use quent_events::EventPayload;
     use quent_io::{ImporterOptions, ImporterProvider, filesystem};
-    use quent_nvtx_sink::quent::nvtx::SinkEvent;
+    use quent_nvtx_events::quent::nvtx::CaptureEvent;
     use uuid::Uuid;
 
     unsafe extern "C" {
@@ -44,13 +44,13 @@ mod tests {
             .unwrap()
             .parse()
             .unwrap();
-        let importer = <ImporterOptions as ImporterProvider<SinkEvent>>::create_importer(
+        let importer = <ImporterOptions as ImporterProvider<CaptureEvent>>::create_importer(
             &ImporterOptions::FileSystem(filesystem::importer::Options {
                 format: filesystem::Format::Ndjson,
                 path: output
                     .path()
                     .join(context.to_string())
-                    .join(SinkEvent::NAME),
+                    .join(CaptureEvent::NAME),
             }),
         )
         .unwrap();
@@ -59,12 +59,12 @@ mod tests {
         assert!(events.iter().all(|event| event.id == events[0].id));
         assert_ne!(events[0].id, process);
         assert!(
-            matches!(&events[0].data, SinkEvent::Initialized { process: reference } if reference.target == process)
+            matches!(&events[0].data, CaptureEvent::Initialized { process: reference } if reference.target == process)
         );
         let names: Vec<_> = events
             .iter()
             .filter_map(|event| match &event.data {
-                SinkEvent::Mark { data } => data.attributes.message.as_ref()?.string.as_deref(),
+                CaptureEvent::Mark { data } => data.attributes.message.as_ref()?.string.as_deref(),
                 _ => None,
             })
             .collect();

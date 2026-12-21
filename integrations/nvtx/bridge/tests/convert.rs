@@ -3,9 +3,9 @@
 
 use nvtx_injection::record::{Attributes, Color, Message, Payload, Record, String as RecordString};
 use quent_nvtx_bridge::convert;
-use quent_nvtx_sink::quent::nvtx::*;
+use quent_nvtx_events::quent::nvtx::*;
 
-fn assert_event(actual: SinkEvent, expected: SinkEvent) {
+fn assert_event(actual: CaptureEvent, expected: CaptureEvent) {
     assert_eq!(
         serde_json::to_value(actual).unwrap(),
         serde_json::to_value(expected).unwrap()
@@ -13,7 +13,7 @@ fn assert_event(actual: SinkEvent, expected: SinkEvent) {
 }
 
 fn string(raw: RecordString) -> String {
-    let SinkEvent::DomainCreate {
+    let CaptureEvent::DomainCreate {
         data: DomainCreate { name, .. },
     } = convert(Record::DomainCreate {
         domain: 0,
@@ -32,7 +32,7 @@ fn current_thread_id() -> u32 {
 
 #[test]
 fn push_and_pop_receive_the_converting_threads_id() {
-    let SinkEvent::RangePush {
+    let CaptureEvent::RangePush {
         data:
             RangePush {
                 domain,
@@ -50,7 +50,7 @@ fn push_and_pop_receive_the_converting_threads_id() {
     assert_eq!(thread_id, current_thread_id());
     assert_eq!(attributes, NvtxEventAttributes::default());
 
-    let SinkEvent::RangePop {
+    let CaptureEvent::RangePop {
         data: RangePop { domain, thread_id },
     } = convert(Record::RangePop { domain: 0x1234 })
     else {
@@ -62,7 +62,7 @@ fn push_and_pop_receive_the_converting_threads_id() {
 
 #[test]
 fn attributes_preserve_text_color_and_raw_payload() {
-    let SinkEvent::Mark {
+    let CaptureEvent::Mark {
         data: Mark { domain, attributes },
     } = convert(Record::Mark {
         domain: 17,
@@ -122,7 +122,7 @@ fn strings_decode_utf8_and_wide_text_lossily() {
 
 #[test]
 fn range_ids_and_registered_handles_remain_unchanged() {
-    let SinkEvent::RangeStart {
+    let CaptureEvent::RangeStart {
         data:
             RangeStart {
                 domain,
@@ -150,7 +150,7 @@ fn range_ids_and_registered_handles_remain_unchanged() {
     );
     assert_event(
         convert(Record::RangeEnd { domain, range_id }),
-        SinkEvent::RangeEnd {
+        CaptureEvent::RangeEnd {
             data: RangeEnd { domain, range_id },
         },
     );
@@ -163,7 +163,7 @@ fn names_and_resource_fields_convert_without_resolving_handles() {
             domain: 5,
             name: RecordString::Bytes(b"domain".to_vec()),
         }),
-        SinkEvent::DomainCreate {
+        CaptureEvent::DomainCreate {
             data: DomainCreate {
                 domain: 5,
                 name: "domain".into(),
@@ -172,7 +172,7 @@ fn names_and_resource_fields_convert_without_resolving_handles() {
     );
     assert_event(
         convert(Record::DomainDestroy { domain: 5 }),
-        SinkEvent::DomainDestroy {
+        CaptureEvent::DomainDestroy {
             data: DomainDestroy { domain: 5 },
         },
     );
@@ -182,7 +182,7 @@ fn names_and_resource_fields_convert_without_resolving_handles() {
             handle: 9,
             string: RecordString::Bytes(b"registered".to_vec()),
         }),
-        SinkEvent::RegisterString {
+        CaptureEvent::RegisterString {
             data: RegisterString {
                 domain: 5,
                 handle: 9,
@@ -196,7 +196,7 @@ fn names_and_resource_fields_convert_without_resolving_handles() {
             category: 7,
             name: RecordString::Bytes(b"io".to_vec()),
         }),
-        SinkEvent::NameCategory {
+        CaptureEvent::NameCategory {
             data: NameCategory {
                 domain: 5,
                 category: 7,
@@ -209,7 +209,7 @@ fn names_and_resource_fields_convert_without_resolving_handles() {
             thread_id: 42,
             name: RecordString::Wide(vec![0x1f600]),
         }),
-        SinkEvent::NameThread {
+        CaptureEvent::NameThread {
             data: NameThread {
                 thread_id: 42,
                 name: "😀".into(),
@@ -224,7 +224,7 @@ fn names_and_resource_fields_convert_without_resolving_handles() {
             identifier: 0xabcd,
             message: Some(Message::RegisteredHandle(9)),
         }),
-        SinkEvent::ResourceCreate {
+        CaptureEvent::ResourceCreate {
             data: ResourceCreate {
                 domain: 5,
                 handle: 12,
@@ -239,7 +239,7 @@ fn names_and_resource_fields_convert_without_resolving_handles() {
     );
     assert_event(
         convert(Record::ResourceDestroy { handle: 12 }),
-        SinkEvent::ResourceDestroy {
+        CaptureEvent::ResourceDestroy {
             data: ResourceDestroy { handle: 12 },
         },
     );

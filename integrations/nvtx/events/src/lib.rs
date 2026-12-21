@@ -5,7 +5,7 @@
 
 include!(concat!(env!("OUT_DIR"), "/nvtx_events.rs"));
 
-impl quent_time::OrderKey for quent::nvtx::SinkEvent {
+impl quent_time::OrderKey for quent::nvtx::CaptureEvent {
     type Key = ();
 
     fn order_key(&self) {}

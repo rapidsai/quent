@@ -2828,7 +2828,7 @@ name = "quent-nvtx-analyzer"
 version = "0.2.0"
 dependencies = [
  "quent-events",
- "quent-nvtx-sink",
+ "quent-nvtx-events",
  "quent-time",
  "rustc-hash",
  "tracing",
@@ -2847,7 +2847,7 @@ dependencies = [
  "quent-instrumentation",
  "quent-instrumentation-build",
  "quent-nvtx-analyzer",
- "quent-nvtx-sink",
+ "quent-nvtx-events",
  "quent-time",
  "quent-yaml",
  "serde_json",
@@ -2857,21 +2857,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "quent-nvtx-example"
-version = "0.2.0"
-dependencies = [
- "libc",
- "nvtx",
- "nvtx-injection",
- "quent-instrumentation",
- "quent-instrumentation-build",
- "quent-nvtx-bridge",
- "quent-nvtx-sink",
- "quent-yaml",
-]
-
-[[package]]
-name = "quent-nvtx-sink"
+name = "quent-nvtx-events"
 version = "0.2.0"
 dependencies = [
  "quent-build-info",
@@ -2885,12 +2871,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "quent-nvtx-example"
+version = "0.2.0"
+dependencies = [
+ "libc",
+ "nvtx",
+ "nvtx-injection",
+ "quent-instrumentation",
+ "quent-instrumentation-build",
+ "quent-nvtx-bridge",
+ "quent-nvtx-events",
+ "quent-yaml",
+]
+
+[[package]]
 name = "quent-nvtx-ui"
 version = "0.2.0"
 dependencies = [
  "quent-events",
  "quent-nvtx-analyzer",
- "quent-nvtx-sink",
+ "quent-nvtx-events",
  "quent-time",
  "serde",
  "serde_json",
@@ -3138,7 +3138,7 @@ dependencies = [
  "quent-events",
  "quent-io",
  "quent-nvtx-analyzer",
- "quent-nvtx-sink",
+ "quent-nvtx-events",
  "quent-query-engine-analyzer",
  "quent-query-engine-ui",
  "quent-resource",
@@ -3187,7 +3187,7 @@ dependencies = [
  "quent-instrumentation-build",
  "quent-io",
  "quent-nvtx-analyzer",
- "quent-nvtx-sink",
+ "quent-nvtx-events",
  "quent-yaml",
  "serde",
  "tempfile",
@@ -3205,7 +3205,7 @@ dependencies = [
  "quent-instrumentation",
  "quent-io",
  "quent-mcp",
- "quent-nvtx-sink",
+ "quent-nvtx-events",
  "quent-nvtx-ui",
  "quent-query-engine-analyzer",
  "quent-query-engine-server",

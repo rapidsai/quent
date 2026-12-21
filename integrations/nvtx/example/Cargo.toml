@@ -15,7 +15,7 @@ path = "src/main.rs"
 libc = "0.2"
 nvtx-injection = { path = "../injection", features = ["static-injection"] }
 quent-nvtx-bridge = { path = "../bridge" }
-quent-nvtx-sink = { path = "../sink" }
+quent-nvtx-events = { path = "../events" }
 # `io-callback` selects the callback exporter used to print captured events.
 quent-instrumentation = { path = "../../../crates/instrumentation", features = [
     "io-callback",

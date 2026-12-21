@@ -3,23 +3,26 @@
 
 #[allow(unused)]
 mod instrumentation {
-    include!(concat!(env!("OUT_DIR"), "/nvtx_sink.rs"));
+    include!(concat!(env!("OUT_DIR"), "/nvtx_example.rs"));
 }
 
-use instrumentation::{Context, NvtxSink, NvtxSinkEvent, Process, Thread, quent::nvtx::Sink};
+use instrumentation::{
+    Context, NvtxExample, NvtxExampleEvent, Process, Thread, quent::nvtx::Capture,
+};
 use quent_instrumentation::EventCallback;
-use quent_nvtx_bridge::Capture;
+use quent_nvtx_bridge::CaptureGuard;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let printer = EventCallback::<NvtxSinkEvent>::new(|event| {
+    let printer = EventCallback::<NvtxExampleEvent>::new(|event| {
         println!("[{} @ {}] {:?}", event.id, event.timestamp, event.data);
     });
-    let context = Context::<NvtxSink>::try_new(printer)?;
+    let context = Context::<NvtxExample>::try_new(printer)?;
     let mut process = context.observer::<Process>().handle();
     process.started(instrumentation::quent::os::Process {
         native_id: std::process::id(),
     })?;
-    let capture = Capture::install(context.observer::<Sink>(), process.as_any_entity_ref())?;
+    let capture =
+        CaptureGuard::install(context.observer::<Capture>(), process.as_any_entity_ref())?;
 
     let mut thread = context.observer::<Thread>().handle();
     let process_ref = process.as_entity_ref();

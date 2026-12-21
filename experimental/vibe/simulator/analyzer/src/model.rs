@@ -144,7 +144,7 @@ fn ui_entity_ref(entity: SimulatorEntityId) -> EntityRef {
         | SimulatorEntityId::Gpu(_) => EntityRef::ResourceGroup(uuid),
         SimulatorEntityId::Task(_)
         | SimulatorEntityId::Process(_)
-        | SimulatorEntityId::QuentNvtxSink(_) => EntityRef::Application {
+        | SimulatorEntityId::QuentNvtxCapture(_) => EntityRef::Application {
             type_name: entity.type_name(),
             id: uuid,
         },
@@ -523,13 +523,14 @@ impl SimulatorModel {
         roots.extend(store.entity_ids::<schema::Process>()?.map(|id| id.uuid()));
         roots.extend(
             store
-                .entity_ids::<schema::quent::nvtx::Sink>()?
+                .entity_ids::<schema::quent::nvtx::Capture>()?
                 .map(|id| id.uuid()),
         );
         let roots: HashSet<_> = roots.into_iter().collect();
         if ref_tree.roots().collect::<HashSet<_>>() != roots {
             return Err(AnalyzerError::Validation(
-                "Reference Tree roots must be the engine, OS processes, and NVTX sinks".to_owned(),
+                "Reference Tree roots must be the engine, OS processes, and NVTX captures"
+                    .to_owned(),
             ));
         }
 
@@ -573,15 +574,15 @@ impl SimulatorModel {
         }
 
         let nvtx = store
-            .entities::<schema::quent::nvtx::Sink>()?
-            .map(|sink| {
-                let events = sink
+            .entities::<schema::quent::nvtx::Capture>()?
+            .map(|capture| {
+                let events = capture
                     .event_sequence()
                     .events()
                     .iter()
                     .map(|event| (event.timestamp, &event.data));
                 (
-                    sink.id().uuid(),
+                    capture.id().uuid(),
                     quent_nvtx_analyzer::NvtxModelBuilder::build_ordered(events),
                 )
             })

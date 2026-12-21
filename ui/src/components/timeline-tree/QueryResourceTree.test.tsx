@@ -348,7 +348,7 @@ beforeEach(() => {
   capturedOnExpandChange = undefined;
   capturedLongEntityProps = undefined;
   vi.mocked(clientApi.useNvtxStream).mockReturnValue({
-    sinkId: undefined,
+    captureId: undefined,
     catalog: null,
     viewport: null,
     isLoading: false,
@@ -510,7 +510,7 @@ describe('QueryResourceTree — NVTX filters', () => {
     } as unknown as NvtxCatalog;
     vi.mocked(clientApi.fetchSingleTimeline).mockResolvedValue(makeTimeline(0, DURATION_S));
     vi.mocked(clientApi.useNvtxStream).mockReturnValue({
-      sinkId: 'sink-1',
+      captureId: 'capture-1',
       catalog,
       viewport: null,
       isLoading: false,
@@ -582,7 +582,7 @@ describe('QueryResourceTree — NVTX filters', () => {
     } as unknown as NvtxCatalog;
     vi.mocked(clientApi.fetchSingleTimeline).mockResolvedValue(makeTimeline(0, DURATION_S));
     vi.mocked(clientApi.useNvtxStream).mockReturnValue({
-      sinkId: 'sink-1',
+      captureId: 'capture-1',
       catalog,
       viewport: null,
       isLoading: false,
@@ -642,7 +642,7 @@ describe('QueryResourceTree — NVTX filters', () => {
     } as unknown as NonNullable<ReturnType<typeof clientApi.useNvtxStream>['viewport']>;
     vi.mocked(clientApi.fetchSingleTimeline).mockResolvedValue(makeTimeline(0, DURATION_S));
     vi.mocked(clientApi.useNvtxStream).mockReturnValue({
-      sinkId: 'sink-1',
+      captureId: 'capture-1',
       catalog,
       viewport,
       isLoading: false,
@@ -1086,7 +1086,7 @@ describe('QueryResourceTree — resource filtering', () => {
 
   it('shows an empty state with Show All selected when neither tree has matches', async () => {
     vi.mocked(clientApi.useNvtxStream).mockReturnValue({
-      sinkId: 'sink-1',
+      captureId: 'capture-1',
       catalog: {
         domains: [
           {
@@ -1251,7 +1251,7 @@ describe('QueryResourceTree — pinned rows', () => {
         has_uncategorized: false,
       };
       vi.mocked(clientApi.useNvtxStream).mockReturnValue({
-        sinkId: 'sink-1',
+        captureId: 'capture-1',
         catalog: { domains: [domain] } as unknown as NvtxCatalog,
         viewport: {
           viewport: { start: 0, end: DURATION_S },
@@ -1397,7 +1397,7 @@ describe('QueryResourceTree — pin buttons', () => {
 
   it('offers pinning on resource rows, not on Entities rows, the root group or NVTX rows', () => {
     vi.mocked(clientApi.useNvtxStream).mockReturnValue({
-      sinkId: 'sink-1',
+      captureId: 'capture-1',
       catalog: {
         domains: [
           {
@@ -1609,7 +1609,7 @@ describe('QueryResourceTree — NVTX pinning', () => {
 
   const mockNvtxThread = () => {
     vi.mocked(clientApi.useNvtxStream).mockReturnValue({
-      sinkId: 'sink-1',
+      captureId: 'capture-1',
       catalog: {
         domains: [
           {
