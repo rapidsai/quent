@@ -59,8 +59,8 @@ jobs:
       - run: pixi run pnpm --dir ui install --frozen-lockfile
       - run: pixi run pnpm --dir ui format:check
 
-  lint:
-    name: Lint
+  checks:
+    name: UI Static Checks
     needs: changes
     if: needs.changes.outputs.relevant == 'true'
     runs-on: ubuntu-latest
@@ -69,35 +69,18 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-pixi
-      - run: pixi run pnpm --dir ui install --frozen-lockfile
+      - name: Install UI dependencies
+        id: install
+        run: pixi run pnpm --dir ui install --frozen-lockfile
       - run: pixi run pnpm --dir ui routes:generate
-      - run: pixi run pnpm --dir ui lint
-
-  boundaries:
-    name: UI Boundaries
-    needs: changes
-    if: needs.changes.outputs.relevant == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-pixi
-      - run: pixi run pnpm --dir ui install --frozen-lockfile
-      - run: pixi run pnpm --dir ui boundaries:check
-
-  typecheck:
-    name: Type Check
-    needs: changes
-    if: needs.changes.outputs.relevant == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-pixi
-      - run: pixi run pnpm --dir ui install --frozen-lockfile
-      - run: pixi run pnpm --dir ui typecheck
+      - name: Lint
+        run: pixi run pnpm --dir ui lint
+      - name: UI Boundaries
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pixi run pnpm --dir ui boundaries:check
+      - name: Type Check
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pixi run pnpm --dir ui typecheck
 
   test:
     name: Test
@@ -273,7 +256,7 @@ jobs:
 
   build:
     name: Build
-    needs: [changes, fmt, lint, boundaries, typecheck, test, e2e]
+    needs: [changes, fmt, checks, test, e2e]
     if: needs.changes.outputs.relevant == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -295,9 +278,7 @@ jobs:
     needs:
       - changes
       - fmt
-      - lint
-      - boundaries
-      - typecheck
+      - checks
       - test
       - e2e
       - audit
@@ -311,9 +292,7 @@ jobs:
           CHANGES_RESULT: ${{ needs.changes.result }}
           RELEVANT: ${{ needs.changes.outputs.relevant }}
           FMT_RESULT: ${{ needs.fmt.result }}
-          LINT_RESULT: ${{ needs.lint.result }}
-          BOUNDARIES_RESULT: ${{ needs.boundaries.result }}
-          TYPECHECK_RESULT: ${{ needs.typecheck.result }}
+          CHECKS_RESULT: ${{ needs.checks.result }}
           TEST_RESULT: ${{ needs.test.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
           AUDIT_RESULT: ${{ needs.audit.result }}
@@ -324,9 +303,7 @@ jobs:
           test "$CHANGES_RESULT" = "success"
           if [ "$RELEVANT" = "true" ]; then
             test "$FMT_RESULT" = "success"
-            test "$LINT_RESULT" = "success"
-            test "$BOUNDARIES_RESULT" = "success"
-            test "$TYPECHECK_RESULT" = "success"
+            test "$CHECKS_RESULT" = "success"
             test "$TEST_RESULT" = "success"
             test "$E2E_RESULT" = "success"
             test "$AUDIT_RESULT" = "success"
