@@ -302,6 +302,7 @@ fn checks_transition_pair_ordering() {
         ((10, 1), (10, 1), false),
         ((10, 2), (10, 1), false),
         ((11, 0), (10, 1), false),
+        ((10, u16::MAX), (10, 0), false),
         ((10, u16::MAX), (11, 0), true),
         ((10, 1), (11, 1), true),
     ] {
@@ -379,17 +380,25 @@ fn validates_recordings_without_rejecting_them_from_the_store() {
         (
             "sequence rollover across timestamps",
             true,
-            vec![(10, "type", u16::MAX), (11, "running", 0), (12, "done", 1)],
+            std::iter::once((10, "type", 0))
+                .chain((1..=u16::MAX).map(|seq| (11, "running", seq)))
+                .chain([(12, "done", 0)])
+                .collect(),
         ),
         (
             "sequence reuse across timestamps",
-            true,
+            false,
             vec![(10, "type", 0), (11, "running", 0), (12, "done", 0)],
         ),
         (
-            "alternative final state with sequence gaps",
-            true,
-            vec![(10, "type", 1), (11, "running", 3), (12, "failed", 5)],
+            "nonzero initial sequence",
+            false,
+            vec![(10, "type", 1), (11, "running", 2), (12, "failed", 3)],
+        ),
+        (
+            "sequence gaps on legal edges",
+            false,
+            vec![(10, "type", 0), (11, "running", 1), (12, "failed", 3)],
         ),
     ] {
         let events = events.into_iter().rev().map(|(timestamp, state, seq)| {
