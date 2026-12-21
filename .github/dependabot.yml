@@ -5,7 +5,9 @@ updates:
       prefix: "chore(deps)"
     cooldown:
       default-days: 14
-    directory: "/"
+    directories:
+      - "/"
+      - "/.github/actions/setup-pixi"
     groups:
       github-actions:
         applies-to: version-updates

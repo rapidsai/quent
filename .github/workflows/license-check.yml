@@ -18,8 +18,6 @@ jobs:
           # Shallow clone makes the hook fall back to HEAD and check nothing.
           fetch-depth: 0
           persist-credentials: false
-      - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
-        with:
-          cache: false
+      - uses: ./.github/actions/setup-pixi
       - name: Check SPDX license headers
         run: pixi run pre-commit run verify-copyright --all-files -c .pre-commit-config.ci.yaml

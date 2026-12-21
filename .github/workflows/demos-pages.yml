@@ -20,6 +20,7 @@ on:
       - "ui/**"
       - "pixi.toml"
       - "pixi.lock"
+      - ".github/actions/setup-pixi/**"
       - ".github/workflows/demos-pages.yml"
       - ".github/workflows/benchmarks.yml"
   workflow_dispatch:
@@ -46,9 +47,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
-        with:
-          cache: false
+      - uses: ./.github/actions/setup-pixi
       - name: Install schema explorer dependencies
         run: pixi run --frozen pnpm --dir experimental/vibe/ui install --frozen-lockfile
       - name: Build schema explorer
