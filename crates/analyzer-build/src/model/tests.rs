@@ -30,6 +30,29 @@ fn rejects_model_entity_id_name_conflicts() {
 }
 
 #[test]
+fn rejects_extern_record_aliases_that_conflict_with_model_types() {
+    use quent_schema::builder::{AnnotationsBuilder, RecordBuilder};
+
+    let annotations = AnnotationsBuilder::new()
+        .with_metadata("quent.codegen.rust.type", Some("::shared::Message".into()))
+        .build()
+        .unwrap();
+    for name in ["DemoStore", "DemoEntityId"] {
+        let record = RecordBuilder::try_new(name)
+            .unwrap()
+            .with_annotations(annotations.clone())
+            .build()
+            .unwrap();
+        let model = schema("Demo", [entity("Task", [event("created", [])])], [record]);
+        let result = generate_str(&model, &Options::default());
+        assert!(
+            matches!(result, Err(GenerateError::EntityEventsNameConflict { name: conflict, .. }) if conflict == name),
+            "expected a name conflict for {name}"
+        );
+    }
+}
+
+#[test]
 fn model_store_handles_namespaced_entities_and_field_name_collisions() {
     let source = generate_str(
         &schema(
