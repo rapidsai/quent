@@ -111,14 +111,26 @@ async function httpFetchEngineContexts(
   return apiFetch<EngineContexts>(`/engines/${engineId}/contexts`, undefined, baseUrl);
 }
 
+async function httpFetchNvtxSinks(engineId: string, baseUrl?: string): Promise<string[]> {
+  const response = await apiFetchResponse(`/engines/${engineId}/nvtx`, {}, baseUrl);
+  if (response.status === 404) {
+    return [];
+  }
+  if (!response.ok) {
+    throw new Error(`API Error: ${response.status} ${response.statusText}`);
+  }
+  return parseJsonWithBigInt<string[]>(await response.text());
+}
+
 /** Fetch stable NVTX metadata, resolving a 404 to optional absence. */
 async function httpFetchNvtxCatalog(
-  contextId: string,
+  engineId: string,
+  sinkId: string,
   queryStartUnixNs: bigint,
   baseUrl?: string
 ): Promise<NvtxCatalog | null> {
   const response = await apiFetchResponse(
-    `/nvtx/contexts/${contextId}/catalog`,
+    `/engines/${engineId}/nvtx/${sinkId}/catalog`,
     {
       params: { query_start: queryStartUnixNs },
     },
@@ -134,14 +146,15 @@ async function httpFetchNvtxCatalog(
 }
 
 async function httpFetchNvtxViewport(
-  contextId: string,
+  engineId: string,
+  sinkId: string,
   queryStartUnixNs: bigint,
   request: NvtxViewportRequest,
   baseUrl?: string
 ): Promise<NvtxViewportResponse | null> {
   const canonical = canonicalizeNvtxRequest(request);
   const response = await apiFetchResponse(
-    `/nvtx/contexts/${contextId}/viewport`,
+    `/engines/${engineId}/nvtx/${sinkId}/viewport`,
     {
       params: { query_start: queryStartUnixNs },
       fetchOptions: {
@@ -284,10 +297,11 @@ export function createHttpApiClient(baseUrl?: string): ApiClient {
     fetchQueryBundle: (engineId, queryId) => httpFetchQueryBundle(engineId, queryId, normalized),
     fetchListEngines: () => httpFetchListEngines(normalized),
     fetchEngineContexts: engineId => httpFetchEngineContexts(engineId, normalized),
-    fetchNvtxCatalog: (contextId, queryStartUnixNs) =>
-      httpFetchNvtxCatalog(contextId, queryStartUnixNs, normalized),
-    fetchNvtxViewport: (contextId, queryStartUnixNs, request) =>
-      httpFetchNvtxViewport(contextId, queryStartUnixNs, request, normalized),
+    fetchNvtxSinks: engineId => httpFetchNvtxSinks(engineId, normalized),
+    fetchNvtxCatalog: (engineId, sinkId, queryStartUnixNs) =>
+      httpFetchNvtxCatalog(engineId, sinkId, queryStartUnixNs, normalized),
+    fetchNvtxViewport: (engineId, sinkId, queryStartUnixNs, request) =>
+      httpFetchNvtxViewport(engineId, sinkId, queryStartUnixNs, request, normalized),
     fetchListQueries: engineId => httpFetchListQueries(engineId, normalized),
     fetchSingleTimeline: (engineId, request, durationSeconds) =>
       httpFetchSingleTimeline(engineId, request, durationSeconds, normalized),
@@ -318,6 +332,8 @@ export const fetchListEngines = (...args: Parameters<ApiClient['fetchListEngines
   getApiClient().fetchListEngines(...args);
 export const fetchEngineContexts = (...args: Parameters<ApiClient['fetchEngineContexts']>) =>
   getApiClient().fetchEngineContexts(...args);
+export const fetchNvtxSinks = (...args: Parameters<ApiClient['fetchNvtxSinks']>) =>
+  getApiClient().fetchNvtxSinks(...args);
 export const fetchNvtxCatalog = (...args: Parameters<ApiClient['fetchNvtxCatalog']>) =>
   getApiClient().fetchNvtxCatalog(...args);
 export const fetchNvtxViewport = (...args: Parameters<ApiClient['fetchNvtxViewport']>) =>

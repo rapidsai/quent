@@ -43,6 +43,13 @@ pub struct SimulatorUiAnalyzer {
     pub model: SimulatorModel,
 }
 
+impl SimulatorUiAnalyzer {
+    /// Returns reconstructed NVTX models keyed by sink entity ID.
+    pub fn nvtx_models(&self) -> impl Iterator<Item = (Uuid, &quent_nvtx_analyzer::NvtxModel)> {
+        self.model.nvtx.iter().map(|(&id, model)| (id, model))
+    }
+}
+
 impl UiAnalyzer for SimulatorUiAnalyzer {
     type Event = SimulatorEvent;
     type Model = SimulatorModel;

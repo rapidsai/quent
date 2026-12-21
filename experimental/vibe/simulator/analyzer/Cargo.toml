@@ -5,6 +5,8 @@ edition.workspace =  true
 publish.workspace = true
 
 [dependencies]
+quent-nvtx-analyzer = { path = "../../../../integrations/nvtx/analyzer" }
+quent-nvtx-sink = { path = "../../../../integrations/nvtx/sink" }
 indexmap.workspace = true
 quent-dynamic-attributes = { path = "../../../../crates/dynamic-attributes" }
 quent-events = { workspace = true, features = ["serde"] }

@@ -28,5 +28,5 @@ uuid.workspace = true
 
 [dev-dependencies]
 quent-instrumentation = { workspace = true, features = ["io-ndjson"] }
-quent-schema = { workspace = true, default-features = false, features = ["test-utils"] }
+quent-schema = { workspace = true, features = ["test-utils"] }
 tempfile.workspace = true

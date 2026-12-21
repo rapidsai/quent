@@ -7,7 +7,7 @@ use quent_analyzer::{
     fsm::FsmHandle,
     ref_tree::{RefTreeChildOf, RefTreeEntityMarker, RefTreeError, RefTreeIndex},
 };
-use quent_events::{EntityMarker, EventModel, EventPayload};
+use quent_events::{EntityMarker, Event, EventModel, EventPayload};
 use quent_query_engine_analyzer::{
     AnalyzerError, Edge, Operator, Plan, Port, QueryEngineModel, Result,
 };
@@ -142,8 +142,10 @@ fn ui_entity_ref(entity: SimulatorEntityId) -> EntityRef {
         SimulatorEntityId::TaskExecutor(_)
         | SimulatorEntityId::Network(_)
         | SimulatorEntityId::Gpu(_) => EntityRef::ResourceGroup(uuid),
-        SimulatorEntityId::Task(_) => EntityRef::Application {
-            type_name: Task::TYPE_NAME,
+        SimulatorEntityId::Task(_)
+        | SimulatorEntityId::Process(_)
+        | SimulatorEntityId::QuentNvtxSink(_) => EntityRef::Application {
+            type_name: entity.type_name(),
             id: uuid,
         },
         SimulatorEntityId::HostMemory(_)
@@ -158,6 +160,7 @@ fn ui_entity_ref(entity: SimulatorEntityId) -> EntityRef {
 
 /// A model of the simulator engine.
 pub struct SimulatorModel {
+    pub(crate) nvtx: HashMap<Uuid, quent_nvtx_analyzer::NvtxModel>,
     engine_id: Id<schema::Engine>,
     pub(crate) store: SimulatorStore,
     pub(crate) ref_tree: RefTreeIndex,
@@ -516,9 +519,17 @@ impl SimulatorModel {
         }
         drop(engine_ids);
         let ref_tree = store.build_ref_tree_index()?;
-        if !ref_tree.roots().eq([engine_id.uuid()]) {
+        let mut roots = vec![engine_id.uuid()];
+        roots.extend(store.entity_ids::<schema::Process>()?.map(|id| id.uuid()));
+        roots.extend(
+            store
+                .entity_ids::<schema::quent::nvtx::Sink>()?
+                .map(|id| id.uuid()),
+        );
+        let roots: HashSet<_> = roots.into_iter().collect();
+        if ref_tree.roots().collect::<HashSet<_>>() != roots {
             return Err(AnalyzerError::Validation(
-                "Reference Tree must have the engine as its only root".to_owned(),
+                "Reference Tree roots must be the engine, OS processes, and NVTX sinks".to_owned(),
             ));
         }
 
@@ -561,7 +572,20 @@ impl SimulatorModel {
             validate_fsm(query)?;
         }
 
+        let nvtx = store
+            .entities::<schema::quent::nvtx::Sink>()?
+            .map(|sink| {
+                let id = sink.id().uuid();
+                let events = sink
+                    .event_sequence()
+                    .events()
+                    .iter()
+                    .map(|event| Event::new(id, event.timestamp, event.data.clone()));
+                (id, quent_nvtx_analyzer::NvtxModelBuilder::build(events))
+            })
+            .collect();
         let mut model = SimulatorModel {
+            nvtx,
             engine_id,
             ref_tree,
             resource_tree_entities,

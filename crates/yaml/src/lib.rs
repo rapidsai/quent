@@ -89,6 +89,10 @@ pub fn parse_from_str(src: impl AsRef<str>, source: Option<&str>) -> Result<Pars
         return Err(Error::Invalid(sink));
     }
 
+    extensions::nvtx::validate_processes(&schema, &model, &mut sink);
+    if sink.has_errors() {
+        return Err(Error::Invalid(sink));
+    }
     let warnings = validate_schema(&schema, source).map_err(Error::Invalid)?;
     Ok(Parsed { schema, warnings })
 }
