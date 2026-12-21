@@ -81,6 +81,28 @@ pub(crate) fn entity_event_payload_enum(
     opts: &Options,
     event_runtime: &Runtime,
 ) -> Result<TokenStream, Error> {
+    check_unique_idents(
+        entity
+            .events()
+            .map(|event| (DeclarationKind::Event, event.name())),
+        type_ident,
+        || NameScope::Events {
+            entity: entity.path().clone(),
+        },
+    )?;
+    for event in entity.events() {
+        check_unique_idents(
+            event
+                .fields()
+                .map(|field| (DeclarationKind::Field, field.name())),
+            field_ident,
+            || NameScope::EventFields {
+                entity: entity.path().clone(),
+                event: event.name().clone(),
+            },
+        )?;
+    }
+
     let enum_ident = entity_event_ident(entity);
     if let Some(path) = extern_type(entity)? {
         return Ok(quote! { pub use #path as #enum_ident; });
@@ -96,28 +118,9 @@ pub(crate) fn entity_event_payload_enum(
         opts.serde,
         event_runtime.serde.as_ref(),
     )?;
-    check_unique_idents(
-        entity
-            .events()
-            .map(|event| (DeclarationKind::Event, event.name())),
-        type_ident,
-        || NameScope::Events {
-            entity: entity.path().clone(),
-        },
-    )?;
     let variants = entity
         .events()
         .map(|event| {
-            check_unique_idents(
-                event
-                    .fields()
-                    .map(|field| (DeclarationKind::Field, field.name())),
-                field_ident,
-                || NameScope::EventFields {
-                    entity: entity.path().clone(),
-                    event: event.name().clone(),
-                },
-            )?;
             let variant = type_ident(event.name());
             let variant_docs = doc_attr_or(
                 event.annotations().docs(),

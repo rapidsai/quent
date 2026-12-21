@@ -5,7 +5,7 @@ use quent_constraints::Constraint;
 use quent_ref_target::{RefTargetConstraint, RefTargetError};
 use quent_schema::{
     DataType, Schema,
-    builder::{AnnotationsBuilder, SchemaBuilder},
+    builder::{AnnotationsBuilder, EntityBuilder, RecordBuilder, SchemaBuilder},
     test_utils::{entity, event, field, ident, path, record, schema},
 };
 
@@ -207,6 +207,38 @@ fn rejects_names_that_generate_the_same_rust_identifier() {
             }
             other => panic!("expected a name collision, got {other:?}"),
         }
+    }
+}
+
+#[test]
+fn rejects_name_collisions_in_extern_types() {
+    let annotations = AnnotationsBuilder::new()
+        .with_metadata("quent.codegen.rust.type", Some("::shared::Payload".into()))
+        .build()
+        .unwrap();
+    let task = || EntityBuilder::new(path("Task")).with_annotations(annotations.clone());
+    let events = task()
+        .with_events([event("was_paused", []), event("wasPaused", [])])
+        .build()
+        .unwrap();
+    let fields = || [field("byte", DataType::U8), field("Byte", DataType::U8)];
+    let event_fields = task()
+        .with_event(event("started", fields()))
+        .build()
+        .unwrap();
+    let record_fields = RecordBuilder::new(path("Info"))
+        .with_annotations(annotations)
+        .with_fields(fields())
+        .build()
+        .unwrap();
+
+    for schema in [
+        schema("Demo", [events], []),
+        schema("Demo", [event_fields], []),
+        schema("Demo", [], [record_fields]),
+    ] {
+        let error = generate_str(&schema, &Options::default(), &runtime()).unwrap_err();
+        assert!(matches!(error, Error::NameCollision { .. }), "{error}");
     }
 }
 

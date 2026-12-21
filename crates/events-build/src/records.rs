@@ -23,6 +23,16 @@ pub(crate) fn record_struct(
     opts: &Options,
     event_runtime: &Runtime,
 ) -> Result<TokenStream, Error> {
+    check_unique_idents(
+        record
+            .fields()
+            .map(|field| (DeclarationKind::Field, field.name())),
+        field_ident,
+        || NameScope::RecordFields {
+            record: record.path().clone(),
+        },
+    )?;
+
     let record_pascal = path_name_pascal(record.path());
     let ident = raw_ident(record_pascal.clone());
     if let Some(path) = parse_extern_type(record.path(), record.annotations())? {
@@ -38,15 +48,6 @@ pub(crate) fn record_struct(
         opts.serde,
         opts.serde,
         event_runtime.serde.as_ref(),
-    )?;
-    check_unique_idents(
-        record
-            .fields()
-            .map(|field| (DeclarationKind::Field, field.name())),
-        field_ident,
-        || NameScope::RecordFields {
-            record: record.path().clone(),
-        },
     )?;
     let fields = record
         .fields()
