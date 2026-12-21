@@ -168,6 +168,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       SCCACHE_GHA_ENABLED: "true"
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
     steps:
       - *checkout
       - uses: ./.github/actions/setup-pixi
