@@ -54,6 +54,8 @@ test('local server follows a new complete report and serves its download', { tim
     assert.equal((await fetch(base + latest.latency.url)).status, 404);
     const throughput = await fetch(base + updated.throughput.url);
     assert.deepEqual(await throughput.json(), replacement);
+    assert.equal(latency.headers.get('content-disposition'), 'attachment; filename="latency.json"');
+    assert.equal(throughput.headers.get('content-disposition'), 'attachment; filename="throughput.json"');
   } finally {
     await server.close();
     if (original === undefined) delete process.env.QUENT_BENCH_RESULTS;

@@ -56,9 +56,9 @@ export function liveReports() {
           res.end('Report not found');
           return;
         }
-        const [, entry] = selected;
+        const [kind, entry] = selected;
         res.setHeader('Content-Type', 'application/json');
-        res.setHeader('Content-Disposition', 'attachment; filename="quent-bench-report.json"');
+        res.setHeader('Content-Disposition', `attachment; filename="${kind}.json"`);
         res.setHeader('Cache-Control', 'no-store');
         res.end(JSON.stringify(entry.report));
       });
