@@ -10,17 +10,16 @@
   import type { EChartsType } from 'echarts/core';
   import type { BenchCase, BoxSummary, ThroughputUnit } from './report';
   import type { PlotMode } from './plotPreference.svelte';
-  import { batchAverages, boxSummary, burstRates, byteRateScale, caseAxisLabel, caseLabel, discardedCallCount, frameworkColor, hasDiscardedCalls, implementationName, isNoopCase, throughputRate } from './report';
+  import { batchAverages, boxSummary, burstRates, byteRateScale, caseAxisLabel, caseLabel, discardedCallCount, isNoopCase, plotCategory, throughputRate } from './report';
   import { jitterOffset } from './jitter';
 
   echarts.use([BarChart, BoxplotChart, ScatterChart, GraphicComponent, GridComponent, TooltipComponent, CanvasRenderer]);
 
-  let { cases, title, mode, unit, colors }: {
+  let { cases, title, mode, unit }: {
     cases: BenchCase[];
     title: string;
     mode: PlotMode;
     unit?: ThroughputUnit;
-    colors: ReadonlyMap<string, string>;
   } = $props();
 
   let element: HTMLDivElement;
@@ -42,10 +41,6 @@
     return [summary.low, summary.q1, summary.median, summary.q3, summary.high];
   }
 
-  function caseColor(item: BenchCase, colors: ReadonlyMap<string, string>, lightness?: number): string {
-    return frameworkColor(implementationName(item.implementation), colors, lightness, !unit && hasDiscardedCalls(item) ? 0.4 : 1);
-  }
-
   function render() {
     const scale = unit === 'B/s' ? byteRateScale(Math.max(...averages, ...peaks)) : undefined;
     const axisUnit = scale?.unit ?? unit;
@@ -60,14 +55,13 @@
       style: { fill: 'rgba(107, 114, 128, 0.12)' },
     }] : []);
     const xAxis = { type: 'category', data: labels,
-      axisLabel: { interval: 0, width: Math.min(70, Math.max(24, bandWidth - (unit ? 1 : 4))), overflow: 'break',
+      axisLabel: { interval: 0, width: Math.min(70, Math.max(24, bandWidth - 1)), overflow: 'break',
         fontSize: 10, lineHeight: 12,
         formatter: (label: string) => {
-          const formatted = label.replace(' / ', '\n');
-          if (unit) return formatted.replaceAll('-', '-\n');
-          return formatted.startsWith('⚠ ') ? `{warning|⚠} ${formatted.slice(2)}` : formatted;
+          const formatted = label.replace(' / ', '\n').replaceAll('-', '-\n');
+          return formatted.startsWith('⚠ ') ? `{warning|⚠}\n${formatted.slice(2)}` : formatted;
         },
-        rich: { warning: { color: '#B45309', fontSize: 15, fontWeight: 'bold', lineHeight: 16 } } },
+        rich: { warning: { color: '#882255', fontSize: 15, fontWeight: 'bold', lineHeight: 16 } } },
       axisTick: { alignWithLabel: true } };
     if (mode === 'simple') {
       chart?.setOption({
@@ -91,11 +85,10 @@
           return `${caseLabel(source)}<br/>Average: ${source.latency!.average_ns_per_iteration.toFixed(2)} ns${discarded ? `<br/>Discarded calls: ${discarded}` : ''}`;
         } },
         series: [{ name: axisUnit ?? 'Average', type: 'bar', barMaxWidth: 72,
-          label: { show: true, position: 'top', fontSize: 10, formatter: (params: { value: number }) =>
+          label: { show: true, position: 'top', color: '#263344', fontSize: 10, formatter: (params: { value: number }) =>
             format(params.value) },
           data: cases.map((item, index) => ({ value: averages[index],
-            itemStyle: { color: caseColor(item, colors),
-              opacity: isNoopCase(item) ? 0.55 : 1 } })) }],
+            itemStyle: { color: plotCategory(item).color } })) }],
       }, true);
       return;
     }
@@ -110,8 +103,7 @@
     const logarithmic = !unit && samples.every((values) => values.every((value) => value > 0));
     const dotSize = bandWidth < 30 ? 2 : 3;
     const sampleData = samples.flatMap((values, index) => {
-      const itemStyle = { color: caseColor(cases[index], colors, 80),
-        opacity: isNoopCase(cases[index]) ? 0.5 : 1 };
+      const itemStyle = { color: plotCategory(cases[index]).color, opacity: 1 };
       return values.map((sample, sampleIndex) => ({
         value: [index, sample],
         symbolOffset: [sampleCenter + jitterOffset(`${labels[index]}:${sample}:${sampleIndex}`, sampleWidth, dotSize), 0],
@@ -126,8 +118,10 @@
         position: 'top',
         distance: 5,
         formatter: unit ? format(averages[index]) : averages[index].toFixed(1),
-        color: caseColor(cases[index], colors),
-        opacity: isNoopCase(cases[index]) ? 0.6 : 1,
+        color: '#263344',
+        opacity: 1,
+        textBorderColor: '#FFFFFF',
+        textBorderWidth: 2,
         fontSize: 11,
         fontWeight: 600,
       },
@@ -139,10 +133,9 @@
         data: current.map((summary, index) => ({
           value: coordinates(summary),
           itemStyle: {
-            color: caseColor(cases[index], colors, 69),
-            borderColor: caseColor(cases[index], colors),
+            color: plotCategory(cases[index]).fill,
+            borderColor: plotCategory(cases[index]).color,
             borderWidth: 2,
-            opacity: isNoopCase(cases[index]) ? 0.6 : 1,
           },
         })),
       },

@@ -5,7 +5,7 @@
   import { onMount } from 'svelte';
   import BenchmarkPlot from './BenchmarkPlot.svelte';
   import type { BenchCase, BenchLanguage, BenchReport, ThroughputUnit } from './report';
-  import { availableLanguages, caseLanguage, frameworkColors, hasDiscardedCalls, implementationName, isNoopCase, languageLabel, payloadGroups, sortCasesByAverage, throughputRate } from './report';
+  import { availableLanguages, caseLanguage, hasDiscardedCalls, isNoopCase, languageLabel, payloadGroups, plotLegend, sortCasesByAverage, throughputRate } from './report';
   import { loadPlotPreference, plotPreference, setIncludeDiscarded, setIncludeNoop, setPlotMode } from './plotPreference.svelte';
   import badgerUrl from '../../../../ui/public/logo.svg';
 
@@ -43,7 +43,6 @@
     caseLanguage(item) === selectedLanguage && hasDiscardedCalls(item)) ?? []);
   let visibleDiscarded = $derived(discardedCases.some((item) =>
     (plotPreference.includeNoop || !isNoopCase(item)) && !excludedThreads.includes(item.threads)));
-  let colors = $derived(frameworkColors(current?.cases.map((item) => implementationName(item.implementation)) ?? []));
   let groups = $derived(current ? payloadGroups(current, selectedLanguage,
     plotPreference.includeNoop, plotPreference.includeDiscarded) : []);
   let emptyLoops = $derived(current?.cases.filter((item) => item.event_shape === null &&
@@ -51,6 +50,8 @@
   let threadCounts = $derived([...new Set(current?.cases.filter((item) =>
     caseVisible(item)).map((item) => item.threads) ?? [])].sort((a, b) => a - b));
   let excludedThreads = $derived(threadCounts.length > 1 ? excludedByTab[activeTab] : []);
+  let legend = $derived(plotLegend(current?.cases.filter((item) =>
+    caseVisible(item) && !excludedThreads.includes(item.threads)) ?? []));
   let visibleGroups = $derived(groups.map((group) => ({ ...group,
     threads: group.threads.filter((threads) => !excludedThreads.includes(threads)),
   })).filter((group) => group.threads.length > 0));
@@ -286,7 +287,7 @@
             <legend class="sr-only">Language</legend>
             {#each languages as language}
               <label class="flex cursor-pointer items-center gap-2">
-                <input type="radio" class="radio radio-secondary radio-sm" name="language" value={language} bind:group={selectedLanguage} />
+                <input type="radio" class="radio radio-primary radio-sm" name="language" value={language} bind:group={selectedLanguage} />
                 <span>{languageLabel(language)}</span>
               </label>
             {/each}
@@ -304,13 +305,13 @@
           {:else}
             {#if current.cases.some(hasDiscardedCalls)}
               <label class="flex cursor-pointer items-center gap-3">
-                <input type="checkbox" class="toggle toggle-warning" role="switch" checked={plotPreference.includeDiscarded} onchange={(event) => setIncludeDiscarded(event.currentTarget.checked)} />
+                <input type="checkbox" class="toggle toggle-primary" role="switch" checked={plotPreference.includeDiscarded} onchange={(event) => setIncludeDiscarded(event.currentTarget.checked)} />
                 <span>Include discarded</span>
               </label>
             {/if}
             {#if plotPreference.includeDiscarded && current.cases.some(isNoopCase)}
               <label class="flex cursor-pointer items-center gap-3">
-                <input type="checkbox" class="toggle toggle-secondary" role="switch" checked={plotPreference.includeNoop} onchange={(event) => setIncludeNoop(event.currentTarget.checked)} />
+                <input type="checkbox" class="toggle toggle-primary" role="switch" checked={plotPreference.includeNoop} onchange={(event) => setIncludeNoop(event.currentTarget.checked)} />
                 <span>Include noop</span>
               </label>
             {/if}
@@ -329,7 +330,7 @@
           </fieldset>
         {/if}
         {#if !throughputActive && discardedCases.length && plotPreference.includeDiscarded}
-          <p class="mt-3 text-sm text-base-content/70">⚠ and muted colors mark cases with discarded calls.{#if plotPreference.includeNoop && discardedCases.some(isNoopCase)} Gray bands mark fully discarded cases.{/if}{#if !visibleDiscarded} The current filters hide all such cases.{/if}</p>
+          <p class="mt-3 text-sm text-base-content/70">⚠ marks cases with discarded calls.{#if plotPreference.includeNoop && discardedCases.some(isNoopCase)}{' '}Gray bands mark fully discarded cases.{/if}{#if !visibleDiscarded}{' '}The current filters hide all such cases.{/if}</p>
         {/if}
       </div>
       <section class="grid min-w-0 gap-2 [overflow-wrap:anywhere] @min-[76rem]:grid-cols-[2fr_3fr]" aria-label="Run details">
@@ -357,6 +358,17 @@
           <h2 class="text-base font-semibold">Results by payload</h2>
           <p class="text-xs text-base-content/60">Producer threads across columns</p>
         </div>
+        {#if legend.length}
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+            <span class="font-medium">{throughputActive ? 'Exporter' : 'Channel'}</span>
+            {#each legend as entry}
+              <span class="inline-flex items-center gap-1.5">
+                <span class="size-3 rounded-sm" style:background-color={entry.color}></span>
+                {entry.label}
+              </span>
+            {/each}
+          </div>
+        {/if}
         <div class="flex items-center gap-2" class:hidden={!scrollable}>
           <span class="text-sm font-medium text-base-content/70">Threads</span>
           <div class="join" role="group" aria-label="Thread column navigation">
@@ -406,7 +418,7 @@
                 {#each visibleThreadCounts as threads}
                   <td class="border border-base-300 align-top">
                     {#if group.threads.includes(threads)}
-                      <BenchmarkPlot cases={currentCases(group.name, threads)} title={`${group.name} payload, ${threads} ${threads === 1 ? 'thread' : 'threads'}`} mode={canShowDistribution ? plotPreference.mode : 'simple'} unit={throughputActive ? unit : undefined} {colors} />
+                      <BenchmarkPlot cases={currentCases(group.name, threads)} title={`${group.name} payload, ${threads} ${threads === 1 ? 'thread' : 'threads'}`} mode={canShowDistribution ? plotPreference.mode : 'simple'} unit={throughputActive ? unit : undefined} />
                     {/if}
                   </td>
                 {/each}
@@ -422,7 +434,7 @@
                   {@const item = visibleEmptyLoops.find((loop) => loop.threads === threads)}
                   <td class="border border-base-300 align-top">
                     {#if item}
-                      <BenchmarkPlot cases={[item]} title={`Empty loop, ${threads} ${threads === 1 ? 'thread' : 'threads'}`} mode={plotPreference.mode} {colors} />
+                      <BenchmarkPlot cases={[item]} title={`Empty loop, ${threads} ${threads === 1 ? 'thread' : 'threads'}`} mode={plotPreference.mode} />
                     {/if}
                   </td>
                 {/each}

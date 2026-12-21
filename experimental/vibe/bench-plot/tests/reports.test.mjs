@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { readReports, selectLatestReports, validateReport } from '../scripts/reports.mjs';
-import { availableLanguages, batchAverages, burstRates, byteRateScale, throughputRate, boxSummary, caseAxisLabel, caseLabel, discardedCallCount, frameworkColor, frameworkColors, implementationName, isNoopCase, payloadGroups, sortCasesByAverage } from '../src/report.ts';
+import { availableLanguages, batchAverages, burstRates, byteRateScale, throughputRate, boxSummary, caseAxisLabel, caseLabel, discardedCallCount, plotCategory, plotLegend, implementationName, isNoopCase, payloadGroups, sortCasesByAverage } from '../src/report.ts';
 import { jitterOffset } from '../src/jitter.ts';
 
 function report(time, settings = {}) {
@@ -115,21 +115,29 @@ test('fully discarded cases receive noop treatment', () => {
   assert.equal(payloadGroups({ ...value, cases: [value.cases[0], adapterNoop] }, 'rust', false).length, 0);
 });
 
-test('cases sort by average and framework colors stay stable', () => {
+test('cases sort by average', () => {
   const slow = report(1).cases[0];
   const fast = { ...slow, implementation: 'other-framework', latency: { ...slow.latency, average_ns_per_iteration: 4 } };
   const tie = { ...slow, exporter: 'other' };
   assert.deepEqual(sortCasesByAverage([slow, tie, fast]), [fast, slow, tie]);
-  const names = ['quent', 'fastrace', 'minitrace', 'slog-async', 'spdlog-rs-async',
-    'ticklog', 'tracing', 'opentelemetry', 'empty-loop-rs',
-    ...Array.from({ length: 30 }, (_, index) => `framework-${index}`)];
-  const colors = frameworkColors(names);
-  assert.equal(new Set(colors.values()).size, names.length);
-  assert.equal(frameworkColor('quent', colors), '#76B900');
-  assert.equal(frameworkColor('quent', colors, undefined, 0), 'hsl(82, 0%, 36%)');
-  assert.equal(frameworkColor('quent', colors), frameworkColor(implementationName(slow.implementation), colors));
-  assert.notEqual(frameworkColor('quent', colors), frameworkColor('fastrace', colors));
-  assert.deepEqual([...frameworkColors([...names].reverse())], [...colors]);
+});
+
+test('latency colors follow channels and throughput colors follow exporters', () => {
+  const latency = report(1).cases[0];
+  const perThread = { quent: ['per-thread', 'std'] };
+  const tokio = plotCategory(latency);
+  assert.equal(plotCategory({ ...latency, exporter: 'ndjson', implementation: { quent: ['tokio', 'quanta'] } }), tokio);
+  assert.notEqual(plotCategory({ ...latency, implementation: perThread }).color, tokio.color);
+  const cases = ['postcard', 'msgpack', 'ndjson'].map((exporter) => ({ ...throughputReport(1).cases[0], exporter }));
+  const legend = plotLegend(cases);
+  assert.equal(new Set(legend.map((entry) => entry.color)).size, 3);
+  assert.deepEqual(plotLegend([...cases].reverse()), legend);
+  assert.deepEqual(plotLegend([cases[1]]), [plotCategory(cases[1])]);
+  assert.equal(plotCategory({ ...cases[0], implementation: perThread }), plotCategory(cases[0]));
+  const emptyLoop = { ...latency, event_shape: null };
+  assert.notEqual(plotCategory(emptyLoop).color, tokio.color);
+  assert.deepEqual(plotLegend([latency, emptyLoop]), [tokio]);
+  assert.deepEqual(plotLegend([emptyLoop]), []);
 });
 
 test('newest report is selected regardless of hardware and settings', () => {
