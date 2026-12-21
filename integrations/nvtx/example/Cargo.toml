@@ -12,6 +12,7 @@ name = "nvtx_capture"
 path = "src/main.rs"
 
 [dependencies]
+libc = "0.2"
 nvtx-injection = { path = "../injection", features = ["static-injection"] }
 quent-nvtx-bridge = { path = "../bridge" }
 quent-nvtx-sink = { path = "../sink" }

@@ -10,3 +10,10 @@ entities:
       started:
         attributes:
           - identity: { os: process }
+
+  Thread:
+    events:
+      started:
+        attributes:
+          - identity: { os: thread }
+          - process: { scope-ref: Process }

@@ -6,7 +6,7 @@ mod instrumentation {
     include!(concat!(env!("OUT_DIR"), "/nvtx_sink.rs"));
 }
 
-use instrumentation::{Context, NvtxSink, NvtxSinkEvent, Process, quent::nvtx::Sink};
+use instrumentation::{Context, NvtxSink, NvtxSinkEvent, Process, Thread, quent::nvtx::Sink};
 use quent_instrumentation::EventCallback;
 use quent_nvtx_bridge::Capture;
 
@@ -21,17 +21,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     })?;
     let capture = Capture::install(context.observer::<Sink>(), process.as_any_entity_ref())?;
 
-    let domain = nvtx::Domain::new(c"application");
-    domain.mark(
-        domain
-            .event_attributes_builder()
-            .message(c"started")
-            .payload(1.5_f64)
-            .build(),
-    );
-    let range = domain.range(c"work");
-    drop(range);
-    drop(domain);
+    let mut thread = context.observer::<Thread>().handle();
+    let process_ref = process.as_entity_ref();
+    std::thread::spawn(move || {
+        // SAFETY: SYS_gettid takes no arguments and returns the caller's thread ID.
+        let native_id = unsafe { libc::syscall(libc::SYS_gettid) } as u64;
+        thread.started(
+            instrumentation::quent::os::Thread { native_id },
+            process_ref,
+        )?;
+        nvtx::mark(c"started");
+        let _range = nvtx::LocalRange::new(c"work");
+        Ok::<(), quent_instrumentation::HandleError>(())
+    })
+    .join()
+    .expect("worker panicked")?;
 
     drop(capture);
     Ok(())
