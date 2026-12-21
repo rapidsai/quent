@@ -5,8 +5,8 @@ use std::num::NonZeroU64;
 
 use quent_bench_rust_common::{latency, throughput};
 use quent_bench_types::{
-    BenchmarkArgs, EventShape, Implementation, Language, Latency, Measurement, MeasurementArgs,
-    Throughput,
+    BenchmarkArgs, Burst, EventShape, Implementation, Language, Latency, Measurement,
+    MeasurementArgs, Throughput,
     frameworks::quent::{Channel, Clock, Exporter},
 };
 use quent_instrumentation::{
@@ -130,26 +130,30 @@ where
         benchmark,
         ..
     } = *args;
-    let (context, directory) = match file_format(exporter) {
-        Some(format) => {
-            let parent = args
-                .export_dir
-                .as_deref()
-                .ok_or("file exporters require --export-dir")?;
-            let directory = tempfile::tempdir_in(parent)?;
-            let options = FileSystemExporterOptions::new(format, directory.path().to_path_buf());
-            (
-                Context::<M>::try_new(ExporterOptions::FileSystem(options))?,
-                Some(directory),
-            )
-        }
-        None => (Context::<M>::try_new(Noop)?, None),
+    let new_context = || -> BenchResult<_> {
+        Ok(match file_format(exporter) {
+            Some(format) => {
+                let parent = args
+                    .export_dir
+                    .as_deref()
+                    .ok_or("file exporters require --export-dir")?;
+                let directory = tempfile::tempdir_in(parent)?;
+                let options =
+                    FileSystemExporterOptions::new(format, directory.path().to_path_buf());
+                (
+                    Context::<M>::try_new(ExporterOptions::FileSystem(options))?,
+                    Some(directory),
+                )
+            }
+            None => (Context::<M>::try_new(Noop)?, None),
+        })
     };
-    let root = directory.as_ref().map(|directory| directory.path());
-    let context_id = context.id();
-    let observer = context.observer::<E>();
     match benchmark {
         BenchmarkArgs::Latency(batch) => {
+            let (context, directory) = new_context()?;
+            let root = directory.as_ref().map(|directory| directory.path());
+            let context_id = context.id();
+            let observer = context.observer::<E>();
             let workload = MeasurementArgs { threads, batch };
             let total = workload
                 .total_call_count()
@@ -173,32 +177,40 @@ where
                 Some(discarded),
             )?))
         }
-        BenchmarkArgs::Throughput(burst) => {
-            let events_per_thread = burst.events;
+        BenchmarkArgs::Throughput(throughput) => {
+            let events_per_thread = throughput.events;
             let events = u64::try_from(threads.get())?
                 .checked_mul(events_per_thread.get())
                 .ok_or("throughput event count overflow")?;
-            let start = throughput::emit_burst(
-                threads,
-                events_per_thread,
-                || observer.handle(),
-                prepare,
-                emit,
-            )?;
-            drop(observer);
-            drop(context);
-            let elapsed_ns = NonZeroU64::new(start.elapsed().as_nanos().try_into()?)
-                .ok_or("throughput measurement elapsed time was zero")?;
+            let mut bursts = Vec::new();
+            for index in 0..throughput.bursts.get() {
+                let (context, directory) = new_context()?;
+                let root = directory.as_ref().map(|directory| directory.path());
+                let context_id = context.id();
+                let observer = context.observer::<E>();
+                let start = throughput::emit_burst(
+                    threads,
+                    events_per_thread,
+                    || observer.handle(),
+                    prepare,
+                    emit,
+                )?;
+                drop(observer);
+                drop(context);
+                let elapsed_ns = NonZeroU64::new(start.elapsed().as_nanos().try_into()?)
+                    .ok_or("throughput measurement elapsed time was zero")?;
 
-            let (discarded, bytes) = verify::verify_output(exporter, root, context_id, events)?;
-            if discarded != 0 {
-                return Err(format!("throughput run lost {discarded} of {events} events").into());
+                let (discarded, bytes) = verify::verify_output(exporter, root, context_id, events)?;
+                if discarded != 0 {
+                    return Err(format!(
+                        "throughput burst {} lost {discarded} of {events} events",
+                        index + 1
+                    )
+                    .into());
+                }
+                bursts.push(Burst { bytes, elapsed_ns });
             }
-            Ok(Measurement::Throughput(Throughput {
-                events,
-                bytes,
-                elapsed_ns,
-            }))
+            Ok(Measurement::Throughput(Throughput { events, bursts }))
         }
     }
 }
@@ -210,8 +222,9 @@ mod tests {
     use std::num::NonZeroUsize;
 
     #[test]
-    fn throughput_counts_the_burst_for_each_file_exporter() {
-        let burst = ThroughputArgs {
+    fn throughput_counts_each_burst_for_each_file_exporter() {
+        let throughput = ThroughputArgs {
+            bursts: NonZeroUsize::new(3).unwrap(),
             events: NonZeroU64::new(17).unwrap(),
         };
         for exporter in [Exporter::Ndjson, Exporter::Msgpack, Exporter::Postcard] {
@@ -220,7 +233,7 @@ mod tests {
                 exporter,
                 event_shape: EventShape::U64,
                 threads: NonZeroUsize::MIN,
-                benchmark: BenchmarkArgs::Throughput(burst),
+                benchmark: BenchmarkArgs::Throughput(throughput),
                 export_dir: Some(parent.path().to_path_buf()),
             })
             .unwrap();
@@ -229,7 +242,8 @@ mod tests {
                 panic!("expected throughput")
             };
             assert_eq!(output.events, 17);
-            assert!(output.bytes > 0);
+            assert_eq!(output.bursts.len(), 3);
+            assert!(output.bursts.iter().all(|burst| burst.bytes > 0));
         }
     }
 }

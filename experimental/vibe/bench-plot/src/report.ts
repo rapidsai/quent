@@ -21,7 +21,7 @@ export interface BenchCase {
     thread_batch_elapsed_ns: number[][];
     average_ns_per_iteration: number;
   };
-  throughput?: { events: number; bytes: number; elapsed_ns: number };
+  throughput?: { events: number; bursts: Array<{ bytes: number; elapsed_ns: number }> };
 }
 
 export interface BenchReport {
@@ -97,10 +97,14 @@ export function isNoopCase(value: BenchCase): boolean {
 
 export type ThroughputUnit = 'events/s' | 'B/s';
 
+export function burstRates(item: BenchCase, unit: ThroughputUnit): number[] {
+  const { events, bursts } = item.throughput!;
+  return bursts.map((burst) => (unit === 'events/s' ? events : burst.bytes) * 1e9 / burst.elapsed_ns);
+}
+
 export function throughputRate(item: BenchCase, unit: ThroughputUnit): number {
-  const burst = item.throughput;
-  if (!burst) throw new Error('Missing throughput measurement');
-  return (unit === 'events/s' ? burst.events : burst.bytes) * 1e9 / burst.elapsed_ns;
+  const rates = burstRates(item, unit);
+  return rates.reduce((sum, rate) => sum + rate, 0) / rates.length;
 }
 
 export function byteRateScale(maxRate: number) {
@@ -199,8 +203,8 @@ export function nearestRank(sorted: number[], percentage: number): number {
   return sorted[Math.max(0, Math.ceil(sorted.length * percentage / 100) - 1)];
 }
 
-export function boxSummary(value: BenchCase): BoxSummary {
-  const sorted = batchAverages(value).sort((a, b) => a - b);
+export function boxSummary(samples: number[]): BoxSummary {
+  const sorted = [...samples].sort((a, b) => a - b);
   const q1 = nearestRank(sorted, 25);
   const median = nearestRank(sorted, 50);
   const q3 = nearestRank(sorted, 75);

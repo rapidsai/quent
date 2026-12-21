@@ -190,7 +190,7 @@ fn print_cases(cases: &[ReportedCase]) {
     if latency.is_some() {
         headers.extend(["Calls", "Discarded", "Mean", "SD", "p50", "p95", "p99"]);
     } else {
-        headers.extend(["events/s", "Byte rate"]);
+        headers.extend(["Bursts", "Mean events/s", "Mean byte rate"]);
     }
     table.set_header(headers.into_iter().map(header));
     for result in cases {
@@ -229,6 +229,7 @@ fn print_cases(cases: &[ReportedCase]) {
         if let ReportedMeasurement::Throughput(raw) = &result.measurement {
             let rate = ThroughputStatistics::from(raw);
             row.extend([
+                Cell::new(raw.bursts.len()).set_alignment(CellAlignment::Right),
                 number(rate.events_per_second),
                 Cell::new(format_size_i(rate.bytes_per_second, DECIMAL.suffix("/s")))
                     .set_alignment(CellAlignment::Right),

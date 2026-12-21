@@ -55,10 +55,14 @@ export function validateReport(report) {
       throw new Error('cases need a valid event shape and optional exporter');
     }
     if (!hasLatency) {
-      const { events, bytes, elapsed_ns } = item.throughput;
+      const { events, bursts } = item.throughput;
+      const first = report.cases[0];
       if (!item.exporter || item.exporter === 'noop' ||
-          ![events, bytes, elapsed_ns].every((value) => Number.isSafeInteger(value) && value > 0) ||
-          events % item.threads !== 0) {
+          !Number.isSafeInteger(events) || events <= 0 || events % item.threads !== 0 ||
+          events / item.threads !== first.throughput.events / first.threads ||
+          !Array.isArray(bursts) || !bursts.length || bursts.length !== first.throughput.bursts.length ||
+          bursts.some((burst) => !Number.isSafeInteger(burst?.bytes) || burst.bytes <= 0 ||
+            !Number.isSafeInteger(burst.elapsed_ns) || burst.elapsed_ns <= 0)) {
         throw new Error('invalid file export throughput');
       }
     }

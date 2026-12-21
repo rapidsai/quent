@@ -68,10 +68,17 @@ pub(crate) struct ThroughputStatistics {
 
 impl From<&Throughput> for ThroughputStatistics {
     fn from(raw: &Throughput) -> Self {
-        let elapsed_ns = raw.elapsed_ns.get() as f64;
+        let mut events_per_second = 0.0;
+        let mut bytes_per_second = 0.0;
+        for burst in &raw.bursts {
+            let elapsed_ns = burst.elapsed_ns.get() as f64;
+            events_per_second += raw.events as f64 * 1e9 / elapsed_ns;
+            bytes_per_second += burst.bytes as f64 * 1e9 / elapsed_ns;
+        }
+        let count = raw.bursts.len() as f64;
         Self {
-            events_per_second: raw.events as f64 * 1e9 / elapsed_ns,
-            bytes_per_second: raw.bytes as f64 * 1e9 / elapsed_ns,
+            events_per_second: events_per_second / count,
+            bytes_per_second: bytes_per_second / count,
         }
     }
 }
@@ -102,13 +109,22 @@ mod tests {
     }
 
     #[test]
-    fn throughput_uses_the_same_wall_time_for_both_rates() {
+    fn throughput_averages_individual_burst_rates() {
+        use quent_bench_types::Burst;
         let stats = ThroughputStatistics::from(&Throughput {
-            elapsed_ns: std::num::NonZeroU64::new(400_000_000).unwrap(),
             events: 17,
-            bytes: 640,
+            bursts: vec![
+                Burst {
+                    elapsed_ns: std::num::NonZeroU64::new(400_000_000).unwrap(),
+                    bytes: 640,
+                },
+                Burst {
+                    elapsed_ns: std::num::NonZeroU64::new(200_000_000).unwrap(),
+                    bytes: 600,
+                },
+            ],
         });
-        assert_eq!(stats.events_per_second, 42.5);
-        assert_eq!(stats.bytes_per_second, 1600.0);
+        assert_eq!(stats.events_per_second, 63.75);
+        assert_eq!(stats.bytes_per_second, 2300.0);
     }
 }

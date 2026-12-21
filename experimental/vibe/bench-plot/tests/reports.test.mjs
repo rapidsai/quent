@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { readReports, selectLatestReports, validateReport } from '../scripts/reports.mjs';
-import { availableLanguages, batchAverages, byteRateScale, throughputRate, boxSummary, caseAxisLabel, caseLabel, discardedCallCount, frameworkColor, frameworkColors, implementationName, isNoopCase, payloadGroups, sortCasesByAverage } from '../src/report.ts';
+import { availableLanguages, batchAverages, burstRates, byteRateScale, throughputRate, boxSummary, caseAxisLabel, caseLabel, discardedCallCount, frameworkColor, frameworkColors, implementationName, isNoopCase, payloadGroups, sortCasesByAverage } from '../src/report.ts';
 import { jitterOffset } from '../src/jitter.ts';
 
 function report(time, settings = {}) {
@@ -30,7 +30,7 @@ function report(time, settings = {}) {
 test('batch averages and box plot values use one sample per batch across threads', () => {
   const item = report(1).cases[0];
   assert.deepEqual(batchAverages(item), [1, 2, 3, 4, 30]);
-  assert.deepEqual(boxSummary(item), {
+  assert.deepEqual(boxSummary(batchAverages(item)), {
     low: 1, q1: 2, median: 3, q3: 4, high: 4, outliers: [30],
   });
 });
@@ -193,7 +193,7 @@ test('invalid timing dimensions and duplicate cases are rejected', () => {
 function throughputReport(time) {
   const input = report(time);
   input.cases = [{ implementation: 'quent', exporter: 'postcard', event_shape: 'empty', threads: 2,
-    throughput: { events: 200, bytes: 6400, elapsed_ns: 50000 } }];
+    throughput: { events: 200, bursts: [{ bytes: 6400, elapsed_ns: 50000 }] } }];
   return input;
 }
 
@@ -208,11 +208,30 @@ test('file export throughput requires a complete burst and positive measurements
   const input = throughputReport(1);
   validateReport(input);
   const { throughput } = input.cases[0];
-  for (const change of [{ events: 199 }, { bytes: undefined }, { elapsed_ns: 0 }]) {
+  for (const change of [{ events: 199 }, { bursts: [] }, { bursts: undefined },
+    { bursts: [null] }, { bursts: [{ elapsed_ns: 5 }] },
+    { bursts: [...throughput.bursts, { bytes: 1, elapsed_ns: 0 }] }]) {
     input.cases[0].throughput = { ...throughput, ...change };
     assert.throws(() => validateReport(input), /invalid file export throughput/);
   }
   input.cases[0] = { ...input.cases[0], exporter: 'noop', throughput };
+  assert.throws(() => validateReport(input), /invalid file export throughput/);
+});
+
+test('throughput summarizes independent burst rates in either unit', () => {
+  const input = throughputReport(1);
+  const item = input.cases[0];
+  item.throughput.bursts.push({ bytes: 5000, elapsed_ns: 100000 }, { bytes: 2000, elapsed_ns: 200000 });
+  validateReport(input);
+  const rates = burstRates(item, 'events/s');
+  assert.deepEqual(rates, [4e6, 2e6, 1e6]);
+  assert.equal(throughputRate(item, 'events/s'), 7e6 / 3);
+  assert.equal(boxSummary(rates).median, 2e6);
+  assert.deepEqual(burstRates(item, 'B/s'), [128e6, 50e6, 10e6]);
+  assert.equal(throughputRate(item, 'B/s'), 188e6 / 3);
+  const other = throughputReport(1).cases[0];
+  other.event_shape = 'u64';
+  input.cases.push(other);
   assert.throws(() => validateReport(input), /invalid file export throughput/);
 });
 
@@ -230,7 +249,7 @@ test('reports require exactly one measurement kind', () => {
 
 test('byte rates use decimal SI prefixes based on the fastest configuration', () => {
   const item = throughputReport(1).cases[0];
-  item.throughput = { events: 100, bytes: 750000, elapsed_ns: 500000 };
+  item.throughput = { events: 100, bursts: [{ bytes: 750000, elapsed_ns: 500000 }] };
   assert.equal(throughputRate(item, 'B/s'), 1.5e9);
   assert.deepEqual(byteRateScale(999), { divisor: 1, unit: 'B/s' });
   assert.deepEqual(byteRateScale(1000), { divisor: 1e3, unit: 'kB/s' });

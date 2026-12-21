@@ -62,7 +62,9 @@ paths skip filesystem detection. Runs without file exporters record `null`.
 
 ### Throughput arguments
 
-`--events N` sets the number of events per producer thread (default `100000`).
+`--events N` sets the number of events per producer thread per burst (default
+`100000`). `--bursts N` sets the number of bursts per configuration (default
+`1`). Both counts must be positive.
 The throughput command skips the no-op exporter.
 
 ### Framework-specific options
@@ -181,23 +183,31 @@ result is not subtracted from event measurements.
 To reproduce the CI workload on Linux with a RAM-backed temporary directory:
 
 ```sh
-pixi run --frozen cargo run --release --locked -p quent-bench -- throughput --events 100000
+pixi run --frozen cargo run --release --locked -p quent-bench -- throughput --events 100000 --bursts 30
 ```
 
-Each file exporter case uses a fresh pipeline for throughput. Each thread
-emits one continuous burst of prepared events without preflight, warmup or
-pauses. Wall time starts at the earliest producer's first timed call and ends
+Each configuration runs its bursts sequentially in one process. Every burst
+uses a fresh pipeline, producer threads and temporary directory. Producers
+emit prepared events continuously without preflight, warmup or pauses.
+Wall time starts at the earliest producer's first timed call and ends
 after all producers have joined and the exporter has drained and shut down.
 This includes first-call setup. It does not measure durable disk writes.
 
-After timing, the benchmark verifies that all events were retained and fails
-the run on a count mismatch. The JSON case's `throughput` object records
-`events` across all threads, `bytes` in event files (including framing, excluding
-model metadata), and `elapsed_ns`. The CLI shows events/s and byte rates with
-decimal SI prefixes (e.g. MB/s). It displays RAM with binary IEC prefixes
-(e.g. GiB). Under Instrumentation, the Throughput tab scales the byte rate
-axis of each plot to the largest rate using SI prefixes. Empty loops and
-no-op exporters have no throughput result.
+After timing each burst, the benchmark verifies the exported event count
+and fails the run on a mismatch. The JSON case's `throughput.events` is the
+event count per burst across all threads. Each entry in `throughput.bursts`
+records `elapsed_ns` and `bytes` in event files, including record framing
+and excluding model metadata.
+
+The CLI and simple plot show the arithmetic mean of the individual burst
+rates. The Throughput tab ranks configurations by descending mean rate in
+events/s or bytes/s. With multiple bursts, the advanced plot shows a box plot
+and one dot per burst. These samples show variation within a run. Bursts on
+the same host can share sources of noise.
+
+Byte rates use decimal SI prefixes (e.g. MB/s). The CLI displays RAM with
+binary IEC prefixes (e.g. GiB). Empty loops and no-op exporters have no
+throughput result.
 
 ### Clock sources
 

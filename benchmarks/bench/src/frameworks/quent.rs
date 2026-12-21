@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use quent_bench_types::BenchmarkArgs;
+use quent_bench_types::{BenchmarkArgs, Measurement};
 use std::{
     num::NonZeroUsize,
     path::{Path, PathBuf},
@@ -141,13 +141,29 @@ impl CaseRunner for QuentCase {
         }
         match benchmark {
             BenchmarkArgs::Latency(batch) => batch.append_to_command(command.arg("latency")),
-            BenchmarkArgs::Throughput(burst) => {
+            BenchmarkArgs::Throughput(throughput) => {
                 command
                     .arg("throughput")
                     .arg("--events")
-                    .arg(burst.events.to_string());
+                    .arg(throughput.events.to_string())
+                    .arg("--bursts")
+                    .arg(throughput.bursts.to_string());
             }
         }
-        run_child(command)
+        let result = run_child(command)?;
+        if let BenchmarkArgs::Throughput(args) = benchmark {
+            let Measurement::Throughput(raw) = &result.measurement else {
+                return Err("missing throughput measurement".into());
+            };
+            if raw.bursts.len() != args.bursts.get() {
+                return Err(format!(
+                    "expected {} bursts, received {}",
+                    args.bursts,
+                    raw.bursts.len()
+                )
+                .into());
+            }
+        }
+        Ok(result)
     }
 }

@@ -21,10 +21,13 @@ pub enum BenchmarkArgs {
     Throughput(ThroughputArgs),
 }
 
-/// Settings for one continuous burst per producer.
+/// Settings for independent throughput bursts.
 #[derive(clap::Args, Clone, Copy)]
 pub struct ThroughputArgs {
-    /// Events per producer thread.
+    /// Independent bursts per configuration.
+    #[arg(long, default_value = "1")]
+    pub bursts: NonZeroUsize,
+    /// Events per producer thread in each burst.
     #[arg(long, default_value = "100000")]
     pub events: NonZeroU64,
 }
@@ -197,11 +200,18 @@ pub struct Latency {
     pub thread_batch_elapsed_ns: Vec<Vec<u64>>,
 }
 
-/// File export during a separate burst, including pipeline drain.
+/// File export measurements for one configuration.
 #[derive(Debug, Deserialize, Serialize)]
 pub struct Throughput {
-    pub elapsed_ns: NonZeroU64,
+    /// Verified event count across all producers in each burst.
     pub events: u64,
+    pub bursts: Vec<Burst>,
+}
+
+/// One continuous burst, including pipeline drain.
+#[derive(Debug, Deserialize, Serialize)]
+pub struct Burst {
+    pub elapsed_ns: NonZeroU64,
     pub bytes: u64,
 }
 
@@ -241,9 +251,10 @@ mod tests {
 
     #[test]
     fn throughput_requires_positive_elapsed_nanoseconds() {
-        let mut raw = serde_json::json!({ "events": 17, "bytes": 640, "elapsed_ns": 0 });
+        let mut raw =
+            serde_json::json!({ "events": 17, "bursts": [{ "bytes": 640, "elapsed_ns": 0 }] });
         assert!(serde_json::from_value::<Throughput>(raw.clone()).is_err());
-        raw["elapsed_ns"] = 1.into();
+        raw["bursts"][0]["elapsed_ns"] = 1.into();
         let measurement = serde_json::from_value::<Throughput>(raw.clone()).unwrap();
         assert_eq!(serde_json::to_value(measurement).unwrap(), raw);
     }

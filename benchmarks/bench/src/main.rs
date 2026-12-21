@@ -58,7 +58,7 @@ enum Args {
         #[command(flatten)]
         shared: SharedArgs,
         #[command(flatten)]
-        burst: ThroughputArgs,
+        throughput: ThroughputArgs,
     },
 }
 
@@ -160,7 +160,9 @@ fn main() -> BenchResult<()> {
             batch,
             empty_loop,
         } => (shared, BenchmarkArgs::Latency(batch), empty_loop),
-        Args::Throughput { shared, burst } => (shared, BenchmarkArgs::Throughput(burst), false),
+        Args::Throughput { shared, throughput } => {
+            (shared, BenchmarkArgs::Throughput(throughput), false)
+        }
     };
     let export_storage = if shared.quent.uses_file_exporter() {
         let (directory, storage) = system::export_directory(shared.export_dir.as_deref())?;
@@ -203,7 +205,14 @@ mod tests {
     #[test]
     fn options_are_scoped_to_the_selected_benchmark() {
         assert!(Args::try_parse_from(["quent-bench"]).is_err());
-        assert!(Args::try_parse_from(["quent-bench", "throughput", "--events", "10"]).is_ok());
+        let Args::Throughput { throughput, .. } =
+            Args::parse_from(["quent-bench", "throughput", "--events", "10"])
+        else {
+            unreachable!()
+        };
+        assert_eq!(throughput.bursts.get(), 1);
+        assert!(Args::try_parse_from(["quent-bench", "throughput", "--bursts", "0"]).is_err());
+        assert!(Args::try_parse_from(["quent-bench", "latency", "--bursts", "2"]).is_err());
         assert!(Args::try_parse_from(["quent-bench", "latency", "--events", "10"]).is_err());
         assert!(Args::try_parse_from(["quent-bench", "throughput", "--empty-loop"]).is_err());
         assert!(Args::try_parse_from(["quent-bench", "throughput", "--batch-size", "10"]).is_err());
