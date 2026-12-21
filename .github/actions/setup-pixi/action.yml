@@ -2,9 +2,9 @@ name: Set up Pixi
 description: Install the locked Quent environment for CI
 
 inputs:
-  only:
-    description: Space-separated packages to install with their dependencies. Use pixi run --as-is after a partial install.
-    default: ""
+  environment:
+    description: Pixi environment to install
+    default: default
   working-directory:
     description: Directory containing the Pixi manifest and lockfile
     default: "."
@@ -14,18 +14,8 @@ runs:
   steps:
     - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
       with:
-        run-install: false
+        environments: ${{ inputs.environment }}
+        working-directory: ${{ inputs.working-directory }}
+        locked: true
         # Reserve shared Actions cache space for sccache (see #906).
         cache: false
-    - name: Install locked dependencies
-      shell: bash
-      working-directory: ${{ inputs.working-directory }}
-      env:
-        ONLY: ${{ inputs.only }}
-      run: |
-        read -ra packages <<< "$ONLY"
-        args=()
-        for package in "${packages[@]}"; do
-          args+=(--only "$package")
-        done
-        pixi install --locked "${args[@]}"
