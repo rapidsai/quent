@@ -74,9 +74,9 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-pixi
         with:
-          environment: node
-      - run: pixi run --locked -e node pnpm --dir ui install --frozen-lockfile
-      - run: pixi run --locked -e node pnpm --dir ui format:check
+          only: nodejs pnpm
+      - run: pixi run --as-is pnpm --dir ui install --frozen-lockfile
+      - run: pixi run --as-is pnpm --dir ui format:check
 
   checks:
     name: UI Static Checks
@@ -161,9 +161,9 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-pixi
         with:
-          environment: node
-      - run: pixi run --locked -e node pnpm --dir ui install --frozen-lockfile
-      - run: pixi run --locked -e node pnpm --dir ui audit --audit-level=high
+          only: nodejs pnpm
+      - run: pixi run --as-is pnpm --dir ui install --frozen-lockfile
+      - run: pixi run --as-is pnpm --dir ui audit --audit-level=high
 
   detect-binding-changes:
     name: Detect TS Binding Changes

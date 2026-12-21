@@ -59,16 +59,16 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-pixi
         with:
-          environment: node
+          only: nodejs pnpm
       - name: Download benchmark report
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: benchmark-report
           path: benchmarks/results
       - name: Install benchmark plot dependencies
-        run: pixi run --frozen -e node pnpm --dir experimental/vibe/bench-plot install --frozen-lockfile
+        run: pixi run --as-is pnpm --dir experimental/vibe/bench-plot install --frozen-lockfile
       - name: Build standalone benchmark report
-        run: pixi run --frozen -e node pnpm --dir experimental/vibe/bench-plot build:single --results benchmarks/results --output pages/benchmarks/index.html
+        run: pixi run --as-is pnpm --dir experimental/vibe/bench-plot build:single --results benchmarks/results --output pages/benchmarks/index.html
         env:
           VITE_BENCH_WARNING: >-
             Benchmarks are executed on shared runners. Shared hardware and variable host load can affect results.
