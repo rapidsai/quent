@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use quent_bench_rust_common::measure_threads;
+use quent_bench_rust_common::latency;
 use quent_bench_types::{
     EventShape, Implementation, Language, MeasurementArgs,
     frameworks::quent::{Channel, Clock, Exporter},
@@ -150,7 +150,7 @@ where
     };
     let context_id = context.id();
     let observer = context.observer::<E>();
-    let durations = measure_threads(workload, || observer.handle(), prepare, emit)?;
+    let durations = latency::measure_threads(workload, || observer.handle(), prepare, emit)?;
     let forwarded = observer.num_events_forwarded_to_exporter();
     drop(observer);
     drop(context);

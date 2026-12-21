@@ -4,7 +4,7 @@
 use std::{convert::Infallible, hint::black_box};
 
 use clap::Parser;
-use quent_bench_rust_common::{BenchResult, measure_threads};
+use quent_bench_rust_common::{BenchResult, latency};
 use quent_bench_types::{CaseResult, Implementation, Language, MeasurementArgs};
 
 #[derive(Parser)]
@@ -15,7 +15,7 @@ struct Args {
 
 fn main() -> BenchResult<()> {
     let args = Args::parse();
-    let durations = measure_threads(
+    let durations = latency::measure_threads(
         args.workload,
         || (),
         |_| (),
