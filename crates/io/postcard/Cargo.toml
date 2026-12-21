@@ -6,7 +6,7 @@ publish.workspace = true
 
 [dependencies]
 async-trait.workspace = true
-postcard.workspace = true
+postcard = { workspace = true, features = ["use-std"] }
 quent-events = { path = "../../events", default-features = false, features = ["serde"]}
 quent-io-types = { path = "../types" }
 serde.workspace = true

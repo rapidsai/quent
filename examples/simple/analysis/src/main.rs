@@ -5,7 +5,7 @@
 
 use std::{env, path::Path};
 
-use quent_store::{
+use quent_analyzer::{
     context::ContextSet,
     entity::EntityHandle,
     event::{EventLoader, filesystem},

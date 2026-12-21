@@ -352,6 +352,43 @@ dependencies = [
 ]
 
 [[package]]
+name = "quent-analyzer"
+version = "0.2.0"
+dependencies = [
+ "quent-build-info",
+ "quent-events",
+ "quent-fsm",
+ "quent-io",
+ "quent-ref-tree",
+ "quent-resource",
+ "quent-time",
+ "rustc-hash",
+ "serde",
+ "smallvec",
+ "thiserror",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "quent-analyzer-build"
+version = "0.2.0"
+dependencies = [
+ "prettyplease",
+ "proc-macro2",
+ "quent-constraints",
+ "quent-events-build",
+ "quent-fsm",
+ "quent-ref-target",
+ "quent-ref-tree",
+ "quent-resource",
+ "quent-schema",
+ "quote",
+ "syn 3.0.4",
+ "thiserror",
+]
+
+[[package]]
 name = "quent-build-info"
 version = "0.2.0"
 dependencies = [
@@ -432,8 +469,8 @@ dependencies = [
 name = "quent-full-analysis"
 version = "0.2.0"
 dependencies = [
- "quent-store",
- "quent-store-build",
+ "quent-analyzer",
+ "quent-analyzer-build",
  "quent-yaml",
 ]
 
@@ -600,9 +637,9 @@ dependencies = [
 name = "quent-readme-analysis"
 version = "0.2.0"
 dependencies = [
+ "quent-analyzer",
+ "quent-analyzer-build",
  "quent-readme-instrumentation",
- "quent-store",
- "quent-store-build",
  "quent-yaml",
  "tempfile",
 ]
@@ -669,9 +706,9 @@ dependencies = [
 name = "quent-simple-analysis"
 version = "0.2.0"
 dependencies = [
+ "quent-analyzer",
+ "quent-analyzer-build",
  "quent-simple-instrumentation",
- "quent-store",
- "quent-store-build",
  "quent-yaml",
  "tempfile",
 ]
@@ -683,43 +720,6 @@ dependencies = [
  "quent-instrumentation",
  "quent-instrumentation-build",
  "quent-yaml",
-]
-
-[[package]]
-name = "quent-store"
-version = "0.2.0"
-dependencies = [
- "quent-build-info",
- "quent-events",
- "quent-fsm",
- "quent-io",
- "quent-ref-tree",
- "quent-resource",
- "quent-time",
- "rustc-hash",
- "serde",
- "smallvec",
- "thiserror",
- "tracing",
- "uuid",
-]
-
-[[package]]
-name = "quent-store-build"
-version = "0.2.0"
-dependencies = [
- "prettyplease",
- "proc-macro2",
- "quent-constraints",
- "quent-events-build",
- "quent-fsm",
- "quent-ref-target",
- "quent-ref-tree",
- "quent-resource",
- "quent-schema",
- "quote",
- "syn 3.0.4",
- "thiserror",
 ]
 
 [[package]]

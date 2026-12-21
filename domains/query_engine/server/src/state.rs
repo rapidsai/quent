@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use quent_query_engine_analyzer::{EngineEntity, QueryEngineModel, QueryEntity, ui::UiAnalyzer};
+use quent_query_engine_analyzer::{QueryEngineModel, ui::UiAnalyzer};
 use quent_query_engine_ui::{self as ui, ServerContract};
 use quent_ui::{
     entities::request::EntityListRequest,
@@ -65,7 +65,7 @@ where
 
     async fn engine(&self, engine_id: Uuid) -> ServerResult<ui::Engine> {
         let analyzer = self.analyzers.get(engine_id).await?;
-        Ok(analyzer.query_engine_model().engine()?.to_ui()?)
+        Ok(analyzer.engine()?)
     }
 
     async fn engine_contexts(&self, engine_id: Uuid) -> ServerResult<ui::EngineContexts> {
@@ -77,13 +77,8 @@ where
 
     async fn queries(&self, engine_id: Uuid) -> ServerResult<ui::QueryListResponse> {
         let analyzer = self.analyzers.get(engine_id).await?;
-        let items = analyzer
-            .query_engine_model()
-            .queries()
-            .map(QueryEntity::to_ui)
-            .collect::<Result<Vec<_>, _>>()?;
         Ok(ui::QueryListResponse {
-            items,
+            items: analyzer.queries()?,
             initial_group_by_attribute: analyzer.query_initial_group_by_attribute(),
         })
     }
@@ -99,8 +94,9 @@ where
         request: SingleTimelineRequest<ui::QueryFilter, ui::OperatorFilter>,
     ) -> ServerResult<SingleTimelineResponse> {
         let analyzer = self.analyzers.get(engine_id).await?;
+        let model_duration = analyzer.query_engine_model().time_span().duration();
         self.timelines
-            .cached_single_timeline(analyzer, engine_id, request)
+            .cached_single_timeline(analyzer, engine_id, model_duration, request)
             .await
     }
 
@@ -110,8 +106,9 @@ where
         request: BulkTimelineRequest<ui::QueryFilter, ui::OperatorFilter>,
     ) -> ServerResult<BulkTimelinesResponse> {
         let analyzer = self.analyzers.get(engine_id).await?;
+        let model_duration = analyzer.query_engine_model().time_span().duration();
         self.timelines
-            .cached_bulk_timeline(analyzer, engine_id, request)
+            .cached_bulk_timeline(analyzer, engine_id, model_duration, request)
             .await
     }
 

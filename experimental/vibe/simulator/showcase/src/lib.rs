@@ -946,21 +946,25 @@ fn emit_statistics(context: &SimulatorContext, logical: &PlanSpec, physical: &[P
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use quent_analyzer::event::{CombinedEventLoader, filesystem::Loader};
     use quent_events::Event;
     use quent_instrumentation::{ExporterOptions, FileSystemExporterOptions, FileSystemFormat};
     use quent_query_engine_analyzer::ui::UiAnalyzer;
     use quent_query_engine_ui::{OperatorFilter, QueryFilter};
-    use quent_simulator_analyzer::SimulatorUiAnalyzer;
-    use quent_simulator_store::{Simulator, SimulatorEvent};
-    use quent_store::event::{CombinedEventLoader, filesystem::Loader};
+    use quent_simulator_analyzer::{
+        SimulatorUiAnalyzer,
+        schema::{Simulator, SimulatorEvent},
+    };
     use quent_ui::{
         entities::request::{
             EntityListEntry, EntityListFilter, EntityListRequest, EntityScope, EntitySortKey, Sort,
             SortDir, TimeWindow,
         },
         paginate::PageParams,
+        timeline::{categorical::CategoricalTimelineRequest, request::TimelineConfig},
     };
+
+    use super::*;
 
     fn events() -> Vec<Event<SimulatorEvent>> {
         let output = tempfile::tempdir().unwrap();
@@ -976,7 +980,7 @@ mod tests {
         drop(context);
         let mut events = Loader::<Simulator>::try_new(
             output.path(),
-            quent_store::context::ContextSet::one(CONTEXT_ID),
+            quent_analyzer::context::ContextSet::one(CONTEXT_ID),
         )
         .unwrap()
         .combined_events()
@@ -1016,6 +1020,31 @@ mod tests {
         );
         assert_ne!(first_scan.bytes, first_burst.bytes);
         assert!(final_output.end < 18_300_000_000);
+    }
+
+    /// A task using host and GPU memory contributes bytes to both locations but counts once.
+    #[test]
+    fn data_flow_counts_each_memory_claim() {
+        // Only the first JoinLocal task on worker 0 is computing in this window.
+        let timeline = analyzer()
+            .data_flow_timeline(CategoricalTimelineRequest {
+                app_params: QueryFilter { query_id: QUERY_ID },
+                measures: Vec::new(),
+                config: TimelineConfig {
+                    start: 6.25,
+                    end: 6.32,
+                    num_bins: 1,
+                },
+            })
+            .unwrap();
+        let values = &timeline.operators[&physical_operator_id(0, 5)].values;
+        let bytes = task_profile(0, 5, 0).bytes;
+        let resident = &values["bytes"]["computing"];
+        assert_eq!(resident["Host memory"], [(bytes / 8) as f64]);
+        assert_eq!(resident["GPU 0 memory"], [bytes as f64]);
+        let tasks = &values["tasks"]["computing"];
+        assert_eq!(tasks.len(), 1);
+        assert_eq!(tasks["Host memory"], [1.0]);
     }
 
     #[test]

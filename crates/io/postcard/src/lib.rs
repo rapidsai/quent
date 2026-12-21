@@ -91,12 +91,8 @@ where
         // bad event does not drop the batch.
         batch.clear();
         for event in events.drain(..) {
-            match postcard::to_allocvec(&event) {
-                Ok(payload) => {
-                    batch.extend_from_slice(&(payload.len() as u32).to_be_bytes());
-                    batch.extend_from_slice(&payload);
-                }
-                Err(e) => warn!("unable to serialize event: {e}"),
+            if let Err(e) = append_frame(batch, &event) {
+                warn!("unable to serialize event: {e}");
             }
         }
         writer.write_all(batch).await?;
@@ -110,6 +106,19 @@ where
         writer.flush().await?;
         Ok(())
     }
+}
+
+fn append_frame(batch: &mut Vec<u8>, event: &impl Serialize) -> postcard::Result<()> {
+    let start = batch.len();
+    batch.extend_from_slice(&[0; 4]);
+    let payload = batch.len();
+    if let Err(e) = postcard::to_io(event, &mut *batch) {
+        batch.truncate(start);
+        return Err(e);
+    }
+    let len = (batch.len() - payload) as u32;
+    batch[start..payload].copy_from_slice(&len.to_be_bytes());
+    Ok(())
 }
 
 /// Options for the Postcard importer. `path` is either the directory containing
@@ -192,5 +201,27 @@ impl<T> PostcardImporter<T> {
     fn fail(&mut self, error: quent_io_types::ImporterError) -> Option<ImporterResult<Event<T>>> {
         self.terminated = true;
         Some(Err(error))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_frame_leaves_adjacent_frames_intact() {
+        struct Fail;
+
+        impl Serialize for Fail {
+            fn serialize<S: serde::Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+                Err(serde::ser::Error::custom("invalid payload"))
+            }
+        }
+
+        let mut batch = Vec::new();
+        append_frame(&mut batch, &1u8).unwrap();
+        assert!(append_frame(&mut batch, &(2u8, Fail)).is_err());
+        append_frame(&mut batch, &3u8).unwrap();
+        assert_eq!(batch, [0, 0, 0, 1, 1, 0, 0, 0, 1, 3]);
     }
 }

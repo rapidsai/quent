@@ -6,9 +6,9 @@ publish = false
 
 [dependencies]
 quent-simple-instrumentation = { path = "../instrumentation" }
-quent-store = { path = "../../../crates/store", features = ["serde"] }
+quent-analyzer = { path = "../../../crates/analyzer", features = ["serde"] }
 tempfile.workspace = true
 
 [build-dependencies]
-quent-store-build = { path = "../../../crates/store-build" }
+quent-analyzer-build = { path = "../../../crates/analyzer-build" }
 quent-yaml = { path = "../../../crates/yaml" }

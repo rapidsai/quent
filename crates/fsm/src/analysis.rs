@@ -62,16 +62,19 @@ pub trait FsmHandle: EntityHandle {
     }
 
     /// Returns whether the recording has initial and final transitions, legal
-    /// topology edges, and unique `(timestamp, sequence)` keys.
+    /// topology edges, strictly increasing `(timestamp, sequence)` keys, and
+    /// consecutive wrapping sequence numbers starting at zero.
     fn is_valid(&self) -> bool {
         let mut transitions = self.transitions();
         // `num_events()` is nonzero, and `transitions()` yields every recorded event.
         let mut previous = transitions.next().unwrap();
-        if !previous.is_initial() {
+        if !previous.is_initial() || previous.sequence() != 0 {
             return false;
         }
         for next in transitions {
-            if !previous.is_valid_next(&next) {
+            if next.sequence() != previous.sequence().wrapping_add(1)
+                || !previous.is_valid_next(&next)
+            {
                 return false;
             }
             previous = next;

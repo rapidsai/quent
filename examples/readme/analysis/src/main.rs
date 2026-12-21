@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
-use quent_store::{context::ContextSet, entity::EntityHandle, event::filesystem, fsm::FsmHandle};
+use quent_analyzer::{
+    context::ContextSet, entity::EntityHandle, event::filesystem, fsm::FsmHandle,
+};
 
 #[allow(unused_imports, dead_code)]
 mod store {

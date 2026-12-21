@@ -20,6 +20,8 @@ use thiserror::Error;
 
 #[cfg(feature = "analysis")]
 pub mod analysis;
+#[cfg(feature = "ui")]
+pub mod ui;
 
 mod builder;
 
@@ -218,26 +220,27 @@ impl Fsm {
 /// 6. A state on a cycle has [`Cardinality::Multi`], otherwise
 ///    [`Cardinality::Once`].
 /// 7. Every state event has a `seq` field of type [`DataType::U16`] carrying a
-///    per-instance transition sequence number.
+///    per-instance transition sequence number. Instrumentation must satisfy
+///    the following requirements when recording events, and analysis must
+///    verify them when validating an FSM:
+///    - **7a.** Sequence numbers start at zero.
+///    - **7b.** Each subsequent transition increments the sequence number by
+///      one, wrapping from `u16::MAX` to zero.
+///    - **7c.** Timestamps never decrease and must increase when the sequence
+///      number wraps.
 ///
-/// Analyzers order transitions by timestamp and then by `seq`. The sequence
-/// number disambiguates transitions that share a timestamp because of clock
-/// resolution or batched capture, while the timestamp preserves chronological
-/// order across sequence-number rollover and potential out-of-order exporting.
-/// Producers should use a wrapping counter scoped to each FSM instance,
-/// conventionally beginning at zero.
+/// Events of regular entities are ordered by timestamp alone. Successive
+/// events may share a timestamp when they occur faster than the clock
+/// advances, leaving their original order ambiguous. For FSMs, this ambiguity
+/// matters because each transition determines the state of the FSM until
+/// the next transition. Sequence numbers disambiguate such transitions and
+/// allow analysis to detect missing transitions that would otherwise satisfy
+/// the FSM topology. Timestamps preserve chronological order across
+/// sequence-number rollover.
 ///
-/// Wrapping after 65,536 transitions is explicitly permitted. Ambiguous order
-/// would require one FSM instance to emit a full sequence-number cycle without
-/// its nanosecond-precision timestamp advancing. Equal timestamps are already
-/// uncommon, and that many transitions within one timestamp interval is not
-/// practical on current systems. Exact reconstruction across a rollover
-/// nevertheless requires the transitions on either side to have different
-/// timestamps.
-///
-/// This constraint validates only that every state event declares the field
-/// with the required type. It does not inspect emitted values, so duplicate
-/// values, gaps, and nonzero initial values are not schema violations.
+/// Callers supplying timestamps manually must ensure that they satisfy
+/// requirement 7c, particularly when assigning the same timestamp to
+/// multiple transitions.
 #[derive(Default)]
 pub struct FsmConstraint {
     errors: Vec<FsmError>,

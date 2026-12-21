@@ -1,18 +1,32 @@
 [package]
 name = "quent-analyzer"
 version.workspace = true
-edition.workspace =  true
+edition.workspace = true
 publish.workspace = true
 
+[features]
+default = ["io-ndjson", "io-msgpack", "io-postcard"]
+io-ndjson = ["quent-io/ndjson", "serde"]
+io-msgpack = ["quent-io/msgpack", "serde"]
+io-postcard = ["quent-io/postcard", "serde"]
+serde = ["dep:serde", "quent-events/serde"]
+
 [dependencies]
-quent-dynamic-attributes = { path = "../dynamic-attributes" }
-quent-events = { path = "../events" }
-quent-schema = { path = "../schema" }
-quent-time = { path = "../time" }
+quent-build-info.workspace = true
+quent-events = { workspace = true, features = ["schema-binary"] }
+quent-fsm = { workspace = true, features = ["analysis"] }
+quent-io.workspace = true
+quent-ref-tree = { workspace = true, features = ["analysis"] }
+quent-resource = { workspace = true, features = ["analysis"] }
+quent-time.workspace = true
 rustc-hash.workspace = true
-smallvec = { workspace = true, features = ["serde"] }
+serde = { workspace = true, optional = true }
+smallvec.workspace = true
 thiserror.workspace = true
-uuid.workspace=true
+tracing.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
-tempfile = "3"
+quent-instrumentation = { workspace = true, features = ["io-ndjson"] }
+quent-schema = { workspace = true, default-features = false, features = ["test-utils"] }
+tempfile.workspace = true
