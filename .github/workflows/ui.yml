@@ -135,9 +135,11 @@ jobs:
       - uses: ./.github/actions/setup-pixi
       - run: pixi run pnpm --dir ui install --frozen-lockfile
       - run: pixi run pnpm --dir ui exec playwright install --with-deps chromium
+      - run: pixi run pnpm --dir ui build
       - run: pixi run pnpm --dir ui test:e2e
         env:
           PLAYWRIGHT_CARGO_COMMAND: pixi run cargo
+          PLAYWRIGHT_SKIP_BUILD: "1"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
@@ -148,6 +150,12 @@ jobs:
             ui/.e2e-data/server.log
           include-hidden-files: true
           if-no-files-found: warn
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-dist
+          path: ui/dist/
+          if-no-files-found: error
           retention-days: 7
 
   audit:
@@ -275,24 +283,6 @@ jobs:
           cat ts-bindings.diff >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
-  build:
-    name: Build
-    needs: [changes, fmt, checks, test, e2e]
-    if: needs.changes.outputs.relevant == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-pixi
-      - run: pixi run pnpm --dir ui install --frozen-lockfile
-      - run: pixi run pnpm --dir ui build
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ui-dist
-          path: ui/dist/
-          retention-days: 7
-
   gate:
     name: UI Gate
     if: always() && github.event_name == 'pull_request'
@@ -305,7 +295,6 @@ jobs:
       - audit
       - detect-binding-changes
       - diff-bindings
-      - build
     runs-on: ubuntu-latest
     steps:
       - name: Verify UI jobs
@@ -319,7 +308,6 @@ jobs:
           AUDIT_RESULT: ${{ needs.audit.result }}
           BINDINGS_RESULT: ${{ needs.detect-binding-changes.result }}
           DIFF_BINDINGS_RESULT: ${{ needs.diff-bindings.result }}
-          BUILD_RESULT: ${{ needs.build.result }}
         run: |
           test "$CHANGES_RESULT" = "success"
           if [ "$RELEVANT" = "true" ]; then
@@ -329,7 +317,6 @@ jobs:
             test "$E2E_RESULT" = "success"
             test "$AUDIT_RESULT" = "success"
             test "$BINDINGS_RESULT" = "success"
-            test "$BUILD_RESULT" = "success"
             case "$DIFF_BINDINGS_RESULT" in
               success | skipped) ;;
               *) exit 1 ;;

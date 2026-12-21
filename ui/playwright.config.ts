@@ -5,6 +5,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:5173';
 const apiTarget = process.env.PLAYWRIGHT_API_BASE_URL ?? 'http://127.0.0.1:18080';
+const previewCommand = 'pnpm preview --host 127.0.0.1 --port 5173 --strictPort';
 const isCI = !!process.env.CI;
 
 export default defineConfig({
@@ -24,7 +25,10 @@ export default defineConfig({
   webServer: process.env.PLAYWRIGHT_BASE_URL
     ? undefined
     : {
-        command: 'pnpm build && pnpm preview --host 127.0.0.1 --port 5173 --strictPort',
+        command:
+          process.env.PLAYWRIGHT_SKIP_BUILD === '1'
+            ? previewCommand
+            : `pnpm build && ${previewCommand}`,
         env: {
           ...process.env,
           VITE_API_TARGET: apiTarget,
