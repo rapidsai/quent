@@ -1,8 +1,8 @@
 # `quent-bench`
 
-`quent-bench` measures instrumentation latency and end-to-end file export throughput.
-Use the `latency` and `throughput` subcommands to run the benchmarks separately.
-Throughput requires at least one file exporter.
+`quent-bench` measures instrumentation latency and end-to-end file export
+throughput. Use the `latency` and `throughput` subcommands to run the benchmarks
+separately. Throughput requires at least one file exporter.
 
 ## Run
 
@@ -225,9 +225,9 @@ pyperf would be harder.
 
 ## Plot reports
 
-Select a tab and copy the page URL to link directly to `#instrumentation/latency`
-or `#instrumentation/throughput`. If only one report is available,
-the viewer opens that tab.
+Select a tab and copy the page URL to link directly to
+`#instrumentation/latency` or `#instrumentation/throughput`. If only one report
+is available, the viewer opens that tab.
 
 From the repository root, install the plot page dependencies once and start the
 development server:
