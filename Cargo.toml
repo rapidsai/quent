@@ -131,7 +131,7 @@ indexmap = "2"
 nvtx = { version = "2", default-features = false, features = ["std"] }
 nvtx-sys = { version = "2", default-features = false }
 petgraph = "0.8.3"
-postcard = { version = "1", default-features = false, features = ["alloc"] }
+postcard = { version = "1.0.8", default-features = false, features = ["alloc"] }
 prettyplease = "0.3.0"
 proc-macro2 = "1"
 prost = "0.14.1"
