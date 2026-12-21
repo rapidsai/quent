@@ -46,7 +46,7 @@ function renderTimeline(values = [0, 1, 2], timestamps = [1000, 2000, 3000]) {
   props.onChartReady({
     getDom: () => dom,
     convertFromPixel: (_finder: unknown, x: number) => x,
-  } as EChartsInstance);
+  } as unknown as EChartsInstance);
 
   return {
     series: props.option.series,
