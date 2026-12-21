@@ -5,13 +5,18 @@ use std::path::PathBuf;
 
 use chrono::Local;
 use comfy_table::{Attribute, Cell, CellAlignment, Color, Table, presets::UTF8_FULL};
+use humansize::{BINARY, DECIMAL, format_size, format_size_i};
 use quent_bench_types::{
-    CaseResult as SharedCaseResult, Implementation, frameworks::quent::Channel,
+    CaseResult as SharedCaseResult, Implementation, Language, Latency, Measurement, Throughput,
+    frameworks::quent::Channel,
 };
 use serde::Serialize;
-use statrs::statistics::{Data, OrderStatistics, Statistics};
 
-use crate::{BenchResult, EventShape, system::SystemProperties};
+use crate::{
+    BenchResult, EventShape,
+    statistics::{BatchStatistics, LatencyStatistics, ThroughputStatistics},
+    system::SystemProperties,
+};
 
 pub(crate) type CaseResult = SharedCaseResult<Implementation, String, EventShape>;
 
@@ -33,7 +38,14 @@ pub(crate) fn print_system(system: &SystemProperties) {
         ("Logical CPUs", available(system.logical_cpu_count)),
         ("Physical cores", available(system.physical_core_count)),
         ("Available CPUs", available(system.available_cpu_count)),
-        ("RAM (bytes)", available(system.total_memory_bytes)),
+        (
+            "RAM",
+            available(
+                system
+                    .total_memory_bytes
+                    .map(|bytes| format_size(bytes, BINARY)),
+            ),
+        ),
         ("Rust compiler", available(system.rustc_version.as_deref())),
         ("Rust host", available(system.target_triple.as_deref())),
         ("Build profile", available(system.build_profile)),
@@ -59,17 +71,54 @@ struct Report {
 
 #[derive(Serialize)]
 struct ReportedCase {
+    implementation: Implementation,
+    language: Language,
+    exporter: Option<String>,
+    event_shape: Option<EventShape>,
+    threads: usize,
+    child_pid: u32,
     #[serde(flatten)]
-    result: CaseResult,
-    batch_statistics: BatchStatistics,
+    measurement: ReportedMeasurement,
+    batch_statistics: Option<BatchStatistics>,
 }
 
 #[derive(Serialize)]
-struct BatchStatistics {
-    standard_deviation_ns_per_iteration: f64,
-    p50_ns_per_iteration: f64,
-    p95_ns_per_iteration: f64,
-    p99_ns_per_iteration: f64,
+#[serde(rename_all = "kebab-case")]
+enum ReportedMeasurement {
+    Latency {
+        #[serde(flatten)]
+        raw: Latency,
+        average_ns_per_iteration: f64,
+    },
+    Throughput(Throughput),
+}
+
+impl From<CaseResult> for ReportedCase {
+    fn from(result: CaseResult) -> Self {
+        let (measurement, batch_statistics) = match result.measurement {
+            Measurement::Latency(raw) => {
+                let stats = LatencyStatistics::from(&raw);
+                (
+                    ReportedMeasurement::Latency {
+                        raw,
+                        average_ns_per_iteration: stats.average_ns_per_iteration,
+                    },
+                    Some(stats.batch_statistics),
+                )
+            }
+            Measurement::Throughput(raw) => (ReportedMeasurement::Throughput(raw), None),
+        };
+        Self {
+            implementation: result.implementation,
+            language: result.language,
+            exporter: result.exporter,
+            event_shape: result.event_shape,
+            threads: result.threads,
+            child_pid: result.child_pid,
+            measurement,
+            batch_statistics,
+        }
+    }
 }
 
 pub(crate) fn write(
@@ -79,13 +128,7 @@ pub(crate) fn write(
 ) -> BenchResult<()> {
     let report = Report {
         system,
-        cases: cases
-            .into_iter()
-            .map(|result| ReportedCase {
-                batch_statistics: batch_statistics(&result),
-                result,
-            })
-            .collect(),
+        cases: cases.into_iter().map(ReportedCase::from).collect(),
     };
     let output = match output {
         Some(path) => path,
@@ -104,8 +147,11 @@ pub(crate) fn write(
 }
 
 fn print_cases(cases: &[ReportedCase]) {
-    if let Some(first) = cases.first() {
-        let result = &first.result;
+    let latency = match cases.first().map(|case| &case.measurement) {
+        Some(ReportedMeasurement::Latency { raw, .. }) => Some(raw),
+        _ => None,
+    };
+    if let Some(result) = latency {
         let mut settings = Table::new();
         settings.use_stderr();
         settings.load_style(UTF8_FULL);
@@ -140,27 +186,15 @@ fn print_cases(cases: &[ReportedCase]) {
     let mut table = Table::new();
     table.use_stderr();
     table.load_style(UTF8_FULL);
-    table.set_header(
-        [
-            "Implementation",
-            "Language",
-            "Exporter",
-            "Event",
-            "Threads",
-            "Calls",
-            "Discarded",
-            "Mean",
-            "SD",
-            "p50",
-            "p95",
-            "p99",
-        ]
-        .map(header),
-    );
-    for case in cases {
-        let result = &case.result;
-        let stats = &case.batch_statistics;
-        let row = vec![
+    let mut headers = vec!["Implementation", "Language", "Exporter", "Event", "Threads"];
+    if latency.is_some() {
+        headers.extend(["Calls", "Discarded", "Mean", "SD", "p50", "p95", "p99"]);
+    } else {
+        headers.extend(["events/s", "Byte rate"]);
+    }
+    table.set_header(headers.into_iter().map(header));
+    for result in cases {
+        let mut row = vec![
             Cell::new(result.implementation.to_string()),
             Cell::new(result.language.as_ref()),
             Cell::new(result.exporter.as_deref().unwrap_or("—")),
@@ -172,14 +206,34 @@ fn print_cases(cases: &[ReportedCase]) {
                     .unwrap_or("—"),
             ),
             Cell::new(result.threads).set_alignment(CellAlignment::Right),
-            Cell::new(result.total_call_count).set_alignment(CellAlignment::Right),
-            Cell::new(available(result.discarded_call_count)).set_alignment(CellAlignment::Right),
-            number(result.average_ns_per_iteration),
-            number(stats.standard_deviation_ns_per_iteration),
-            number(stats.p50_ns_per_iteration),
-            number(stats.p95_ns_per_iteration),
-            number(stats.p99_ns_per_iteration),
         ];
+        if let (
+            ReportedMeasurement::Latency {
+                raw: result,
+                average_ns_per_iteration,
+            },
+            Some(stats),
+        ) = (&result.measurement, &result.batch_statistics)
+        {
+            row.extend([
+                Cell::new(result.total_call_count).set_alignment(CellAlignment::Right),
+                Cell::new(available(result.discarded_call_count))
+                    .set_alignment(CellAlignment::Right),
+                number(*average_ns_per_iteration),
+                number(stats.standard_deviation_ns_per_iteration),
+                number(stats.p50_ns_per_iteration),
+                number(stats.p95_ns_per_iteration),
+                number(stats.p99_ns_per_iteration),
+            ]);
+        }
+        if let ReportedMeasurement::Throughput(raw) = &result.measurement {
+            let rate = ThroughputStatistics::from(raw);
+            row.extend([
+                number(rate.events_per_second),
+                Cell::new(format_size_i(rate.bytes_per_second, DECIMAL.suffix("/s")))
+                    .set_alignment(CellAlignment::Right),
+            ]);
+        }
         table.add_row(
             row.into_iter()
                 .map(|cell| cell.fg(implementation_color(result.implementation)))
@@ -187,7 +241,9 @@ fn print_cases(cases: &[ReportedCase]) {
         );
     }
     eprintln!();
-    eprintln!("Batch averages (ns / single instrumentation call; empty loop: ns / iteration):");
+    if latency.is_some() {
+        eprintln!("Batch averages (ns / single instrumentation call; empty loop: ns / iteration):");
+    }
     eprintln!("{table}");
 }
 
@@ -207,34 +263,6 @@ fn implementation_color(implementation: Implementation) -> Color {
 
 fn number(value: f64) -> Cell {
     Cell::new(format!("{value:.2}")).set_alignment(CellAlignment::Right)
-}
-
-fn batch_statistics(case: &CaseResult) -> BatchStatistics {
-    let values = (0..case.num_batches)
-        .map(|batch| {
-            case.thread_batch_elapsed_ns
-                .iter()
-                .map(|thread| thread[batch] as f64)
-                .sum::<f64>()
-                / case.threads as f64
-                / case.batch_size as f64
-        })
-        .collect::<Vec<_>>();
-    let standard_deviation_ns_per_iteration = if values.len() > 1 {
-        values.as_slice().std_dev()
-    } else {
-        0.0
-    };
-    let count = values.len();
-    let mut values = Data::new(values);
-    // Use order statistics to retain nearest-rank percentiles without interpolation.
-    let mut percentile = |percent: usize| values.order_statistic((count * percent).div_ceil(100));
-    BatchStatistics {
-        standard_deviation_ns_per_iteration,
-        p50_ns_per_iteration: percentile(50),
-        p95_ns_per_iteration: percentile(95),
-        p99_ns_per_iteration: percentile(99),
-    }
 }
 
 fn default_output() -> PathBuf {

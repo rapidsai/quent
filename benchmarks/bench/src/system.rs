@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 use std::{
+    path::{Path, PathBuf},
     process::Command,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -36,6 +37,8 @@ pub(crate) struct SystemProperties {
     pub(crate) available_cpu_count: Option<usize>,
     /// Total RAM reported by the host, in bytes.
     pub(crate) total_memory_bytes: Option<u64>,
+    /// Filesystem type of the temporary event directory.
+    pub(crate) export_filesystem: Option<String>,
     /// Output of `rustc --version` at collection time.
     pub(crate) rustc_version: Option<String>,
     /// Host triple reported by `rustc -vV` at collection time.
@@ -48,7 +51,7 @@ pub(crate) struct SystemProperties {
     pub(crate) git_dirty: Option<bool>,
 }
 
-pub(crate) fn properties() -> BenchResult<SystemProperties> {
+pub(crate) fn properties(export_filesystem: Option<String>) -> BenchResult<SystemProperties> {
     let root = env!("CARGO_MANIFEST_DIR");
     let git_commit = Command::new("git")
         .args(["rev-parse", "HEAD"])
@@ -91,6 +94,7 @@ pub(crate) fn properties() -> BenchResult<SystemProperties> {
         total_memory_bytes: system
             .as_ref()
             .and_then(|system| (system.total_memory() > 0).then_some(system.total_memory())),
+        export_filesystem,
         rustc_version: command_output("rustc", &["--version"]),
         target_triple: command_output("rustc", &["-vV"]).and_then(|text| {
             text.lines()
@@ -101,6 +105,28 @@ pub(crate) fn properties() -> BenchResult<SystemProperties> {
         git_commit,
         git_dirty,
     })
+}
+
+/// Resolves the temporary event destination and detects its filesystem when available.
+pub(crate) fn export_directory(requested: Option<&Path>) -> BenchResult<(PathBuf, Option<String>)> {
+    let directory = requested.unwrap_or_else(|| Path::new("/dev/shm"));
+    let filesystem = if cfg!(target_os = "linux") {
+        directory
+            .to_str()
+            .and_then(|path| command_output("findmnt", &["-n", "-o", "FSTYPE", "-T", path]))
+    } else {
+        None
+    };
+    if requested.is_none() && filesystem.as_deref() != Some("tmpfs") {
+        return Err(
+            "cannot verify /dev/shm as tmpfs on this system; specify --export-dir PATH".into(),
+        );
+    }
+    // Fail before building the implementations if the destination isn't writable.
+    tempfile::tempdir_in(directory).map_err(|error| {
+        format!("cannot create temporary event directories under {}: {error}. Specify --export-dir PATH", directory.display())
+    })?;
+    Ok((directory.to_path_buf(), filesystem))
 }
 
 fn command_output(program: &str, args: &[&str]) -> Option<String> {

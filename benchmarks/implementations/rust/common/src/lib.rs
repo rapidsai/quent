@@ -3,5 +3,6 @@
 
 mod barrier;
 pub mod latency;
+pub mod throughput;
 
 pub type BenchResult<T> = Result<T, Box<dyn std::error::Error>>;

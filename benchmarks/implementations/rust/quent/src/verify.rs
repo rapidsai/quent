@@ -9,39 +9,37 @@ use std::{
 
 use quent_instrumentation::Uuid;
 
-use quent_bench_types::MeasurementArgs;
-
 use crate::BenchResult;
 use quent_bench_types::frameworks::quent::Exporter;
 
-pub fn discarded_events(
+pub fn verify_output(
     exporter: Exporter,
     export_root: Option<&Path>,
     context_id: Uuid,
-    workload: MeasurementArgs,
-) -> BenchResult<u64> {
-    let total = workload
-        .total_call_count()
-        .ok_or("total call count overflows u64")?;
+    total: u64,
+) -> BenchResult<(u64, u64)> {
     let (extension, count_file): (&str, fn(File) -> BenchResult<u64>) = match exporter {
-        Exporter::Noop => return Ok(total),
+        Exporter::Noop => return Ok((total, 0)),
         Exporter::Ndjson => ("ndjson", count_ndjson_records),
         Exporter::Msgpack => ("msgpack", count_framed_records),
         Exporter::Postcard => ("postcard", count_framed_records),
     };
     let root = export_root.ok_or("filesystem export root is missing")?;
-    let retained = count_records(&root.join(context_id.to_string()), extension, count_file)?;
-    total
+    let (retained, bytes) =
+        count_records(&root.join(context_id.to_string()), extension, count_file)?;
+    let discarded = total
         .checked_sub(retained)
-        .ok_or_else(|| format!("{extension} event count exceeds attempted call count").into())
+        .ok_or_else(|| format!("{extension} event count exceeds attempted call count"))?;
+    Ok((discarded, bytes))
 }
 
 fn count_records(
     root: &Path,
     extension: &str,
     count_file: fn(File) -> BenchResult<u64>,
-) -> BenchResult<u64> {
+) -> BenchResult<(u64, u64)> {
     let mut count = 0;
+    let mut bytes = 0;
     let mut pending = vec![root.to_path_buf()];
     while let Some(directory) = pending.pop() {
         for entry in std::fs::read_dir(directory)? {
@@ -49,11 +47,13 @@ fn count_records(
             if path.is_dir() {
                 pending.push(path);
             } else if path.extension().is_some_and(|value| value == extension) {
-                count += count_file(File::open(path)?)?;
+                let file = File::open(path)?;
+                bytes += file.metadata()?.len();
+                count += count_file(file)?;
             }
         }
     }
-    Ok(count)
+    Ok((count, bytes))
 }
 
 fn count_ndjson_records(file: File) -> BenchResult<u64> {
