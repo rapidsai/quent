@@ -128,7 +128,7 @@ mod tests {
                 AnnotationsBuilder::new()
                     .with_metadata(
                         "quent.codegen.rust.type",
-                        Some("::shared::SharedMessage".to_owned()),
+                        Some("crate::shared::SharedMessage".to_owned()),
                     )
                     .build()
                     .unwrap(),
@@ -147,14 +147,21 @@ mod tests {
         )
         .unwrap();
 
-        assert!(source.contains("pub use ::shared::SharedMessage as Message;"));
+        assert!(source.contains("pub use crate::shared::SharedMessage as Message;"));
     }
 
     #[test]
     fn invalid_extern_record_metadata_is_a_generation_error() {
         use quent_schema::builder::{AnnotationsBuilder, RecordBuilder};
 
-        for value in [None, Some(""), Some("::"), Some("Vec<u8>")] {
+        for value in [
+            None,
+            Some(""),
+            Some("::"),
+            Some("super::Message"),
+            Some("::shared::crate::Message"),
+            Some("crate::Vec<u8>"),
+        ] {
             let record = RecordBuilder::try_new("Shared::Message")
                 .unwrap()
                 .with_annotations(

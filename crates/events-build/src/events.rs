@@ -163,8 +163,8 @@ pub(crate) fn entity_event_payload_enum(
 ///
 /// # Errors
 ///
-/// Returns an error when the metadata is missing its value or is not a Rust path
-/// without generic arguments.
+/// The metadata must specify a Rust type path starting with `::` or `crate::`
+/// without generic arguments. Other values return [`Error::InvalidExternType`].
 pub fn extern_type(entity: &Entity) -> Result<Option<syn::Path>, Error> {
     crate::common::parse_extern_type(entity.path(), entity.annotations())
 }

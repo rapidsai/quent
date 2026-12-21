@@ -8,7 +8,7 @@ use proc_macro2::{Span, TokenStream};
 use quent_schema::{Annotations, Identifier, Path};
 use quote::{ToTokens, quote};
 use std::collections::{HashMap, HashSet};
-use syn::Ident;
+use syn::{Ident, parse::Parser};
 
 use crate::{Declaration, DeclarationKind, Error, NameScope};
 
@@ -232,16 +232,24 @@ pub(crate) fn parse_extern_type(
     };
     let parse = || {
         let value = metadata.data().unwrap_or_default();
-        let path = syn::parse_str::<syn::Path>(value)?;
-        if path
-            .segments
-            .iter()
-            .any(|segment| !segment.arguments.is_empty())
-        {
+        let path = syn::Path::parse_mod_style.parse_str(value)?;
+        let crate_root = path.leading_colon.is_none();
+        if path.segments.len() < 2 || (crate_root && path.segments[0].ident != "crate") {
             return Err(syn::Error::new_spanned(
                 path,
-                "expected a path without generic arguments",
+                "expected a type path like `::shared::Event` or `crate::Event`",
             ));
+        }
+        for segment in path.segments.iter().skip(usize::from(crate_root)) {
+            if matches!(
+                segment.ident.to_string().as_str(),
+                "crate" | "self" | "super" | "Self" | "gen"
+            ) {
+                return Err(syn::Error::new_spanned(
+                    segment,
+                    "expected a type or module name",
+                ));
+            }
         }
         Ok(path)
     };

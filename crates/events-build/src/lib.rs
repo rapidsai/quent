@@ -42,6 +42,7 @@ pub fn validate_schema(schema: &Schema) -> Result<Vec<String>, Error> {
 /// Record metadata `quent.codegen.rust.type` selects an extern Rust type whose
 /// public fields must match the schema's generated names and types; all schema
 /// fields remain required. The type is re-exported under the schema-generated name.
+/// The same path restrictions apply as for [`extern_type`].
 ///
 /// # Errors
 ///
