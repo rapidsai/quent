@@ -3,22 +3,27 @@
 
 use std::{
     alloc::{GlobalAlloc, Layout, System},
+    cell::Cell,
     num::NonZeroUsize,
-    sync::atomic::{AtomicUsize, Ordering},
 };
 
 use quent_channel::{mpsc::unbounded_channel_with_config, spsc::Config};
 
 struct CountingAllocator;
 
-static ALLOCATIONS: AtomicUsize = AtomicUsize::new(0);
+thread_local! {
+    // Sends and drains run entirely on the test thread. A process-wide counter
+    // would also count unrelated allocations by the test harness on other
+    // threads.
+    static ALLOCATIONS: Cell<usize> = const { Cell::new(0) };
+}
 
 #[global_allocator]
 static ALLOCATOR: CountingAllocator = CountingAllocator;
 
 unsafe impl GlobalAlloc for CountingAllocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        ALLOCATIONS.fetch_add(1, Ordering::Relaxed);
+        ALLOCATIONS.with(|count| count.set(count.get() + 1));
         unsafe { System.alloc(layout) }
     }
 
@@ -42,7 +47,7 @@ fn warmed_pushes_and_recycled_switches_do_not_allocate() {
     let mut output = Vec::with_capacity(2_001);
     while receiver.drain_into(&mut output, NonZeroUsize::new(2).unwrap()) != 0 {}
     output.clear();
-    let before = ALLOCATIONS.load(Ordering::Relaxed);
+    let before = ALLOCATIONS.get();
     for batch in 0..500 {
         for offset in 0..4 {
             sender.send(batch * 4 + offset).unwrap();
@@ -56,7 +61,7 @@ fn warmed_pushes_and_recycled_switches_do_not_allocate() {
             2
         );
     }
-    let after = ALLOCATIONS.load(Ordering::Relaxed);
+    let after = ALLOCATIONS.get();
     assert_eq!(after, before);
     assert_eq!(output, (0..2_000).collect::<Vec<_>>());
 }
