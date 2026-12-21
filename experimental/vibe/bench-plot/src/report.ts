@@ -29,7 +29,7 @@ export interface BenchReport {
     captured_at_unix_seconds: number;
     os: string;
     architecture: string;
-    export_filesystem?: string | null;
+    export_storage?: 'ram-backed' | 'unspecified' | null;
     cpu_model: string | null;
     available_cpu_count: number | null;
     build_profile: string | null;

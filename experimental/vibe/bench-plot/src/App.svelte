@@ -327,12 +327,8 @@
         {:else if latency}
           <strong>{latency.num_batches} batches × {latency.batch_size} calls</strong><small class="text-base-content/60">Warmup: {latency.num_warmup_batches} batches · pause: {latency.batch_pause_interval_us} µs</small>
         {/if}
-        {#if current.system.export_filesystem && current.cases.some((item) => item.exporter && item.exporter !== 'noop')}
-          {#if current.system.export_filesystem === 'tmpfs'}
-            <small>Event files were written to a RAM-backed filesystem (tmpfs) to exclude physical disk write performance from the benchmark.</small>
-          {:else}
-            <small>Event files were written to {current.system.export_filesystem}.</small>
-          {/if}
+        {#if current.system.export_storage === 'ram-backed'}
+          <small>Event files were written to a RAM-backed filesystem.</small>
         {/if}
       </div></div>
     </section>

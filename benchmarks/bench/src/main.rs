@@ -162,14 +162,14 @@ fn main() -> BenchResult<()> {
         } => (shared, BenchmarkArgs::Latency(batch), empty_loop),
         Args::Throughput { shared, burst } => (shared, BenchmarkArgs::Throughput(burst), false),
     };
-    let export_filesystem = if shared.quent.uses_file_exporter() {
-        let (directory, filesystem) = system::export_directory(shared.export_dir.as_deref())?;
+    let export_storage = if shared.quent.uses_file_exporter() {
+        let (directory, storage) = system::export_directory(shared.export_dir.as_deref())?;
         shared.export_dir = Some(directory);
-        filesystem
+        Some(storage)
     } else {
         None
     };
-    let system = system::properties(export_filesystem)?;
+    let system = system::properties(export_storage)?;
     let available = system
         .available_cpu_count
         .ok_or("cannot determine available parallelism")?;

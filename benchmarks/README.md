@@ -45,7 +45,9 @@ pixi run cargo run --release -p quent-bench -- throughput --export-dir /mnt/nvme
 
 Each case writes to its own temporary subdirectory and removes it after
 verification. Allow enough space for the largest case. Filesystem caching
-still applies. The report records the filesystem type when available.
+still applies. The report records `system.export_storage` as `ram-backed` for
+the verified default and `unspecified` for any explicit `--export-dir`. Explicit
+paths skip filesystem detection. Runs without file exporters record `null`.
 
 ### Latency arguments
 

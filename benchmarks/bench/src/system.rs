@@ -12,6 +12,13 @@ use sysinfo::{CpuRefreshKind, MemoryRefreshKind, RefreshKind, System};
 
 use crate::BenchResult;
 
+#[derive(Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum ExportStorage {
+    RamBacked,
+    Unspecified,
+}
+
 /// Describes the machine, toolchain, and source state recorded with a run.
 ///
 /// Optional fields are `None` when their values could not be obtained.
@@ -37,8 +44,8 @@ pub(crate) struct SystemProperties {
     pub(crate) available_cpu_count: Option<usize>,
     /// Total RAM reported by the host, in bytes.
     pub(crate) total_memory_bytes: Option<u64>,
-    /// Filesystem type of the temporary event directory.
-    pub(crate) export_filesystem: Option<String>,
+    /// Storage selected for event files, or `None` if no file exporter ran.
+    pub(crate) export_storage: Option<ExportStorage>,
     /// Output of `rustc --version` at collection time.
     pub(crate) rustc_version: Option<String>,
     /// Host triple reported by `rustc -vV` at collection time.
@@ -51,7 +58,7 @@ pub(crate) struct SystemProperties {
     pub(crate) git_dirty: Option<bool>,
 }
 
-pub(crate) fn properties(export_filesystem: Option<String>) -> BenchResult<SystemProperties> {
+pub(crate) fn properties(export_storage: Option<ExportStorage>) -> BenchResult<SystemProperties> {
     let root = env!("CARGO_MANIFEST_DIR");
     let git_commit = Command::new("git")
         .args(["rev-parse", "HEAD"])
@@ -94,7 +101,7 @@ pub(crate) fn properties(export_filesystem: Option<String>) -> BenchResult<Syste
         total_memory_bytes: system
             .as_ref()
             .and_then(|system| (system.total_memory() > 0).then_some(system.total_memory())),
-        export_filesystem,
+        export_storage,
         rustc_version: command_output("rustc", &["--version"]),
         target_triple: command_output("rustc", &["-vV"]).and_then(|text| {
             text.lines()
@@ -107,26 +114,27 @@ pub(crate) fn properties(export_filesystem: Option<String>) -> BenchResult<Syste
     })
 }
 
-/// Resolves the temporary event destination and detects its filesystem when available.
-pub(crate) fn export_directory(requested: Option<&Path>) -> BenchResult<(PathBuf, Option<String>)> {
-    let directory = requested.unwrap_or_else(|| Path::new("/dev/shm"));
-    let filesystem = if cfg!(target_os = "linux") {
-        directory
-            .to_str()
-            .and_then(|path| command_output("findmnt", &["-n", "-o", "FSTYPE", "-T", path]))
+/// Verifies the RAM-backed default and checks that the destination is writable.
+pub(crate) fn export_directory(requested: Option<&Path>) -> BenchResult<(PathBuf, ExportStorage)> {
+    let (directory, storage) = if let Some(path) = requested {
+        (path, ExportStorage::Unspecified)
     } else {
-        None
+        const DEFAULT: &str = "/dev/shm";
+        if !cfg!(target_os = "linux")
+            || command_output("findmnt", &["-n", "-o", "FSTYPE", "-T", DEFAULT]).as_deref()
+                != Some("tmpfs")
+        {
+            return Err(
+                "cannot verify /dev/shm as tmpfs on this system; specify --export-dir PATH".into(),
+            );
+        }
+        (Path::new(DEFAULT), ExportStorage::RamBacked)
     };
-    if requested.is_none() && filesystem.as_deref() != Some("tmpfs") {
-        return Err(
-            "cannot verify /dev/shm as tmpfs on this system; specify --export-dir PATH".into(),
-        );
-    }
     // Fail before building the implementations if the destination isn't writable.
     tempfile::tempdir_in(directory).map_err(|error| {
         format!("cannot create temporary event directories under {}: {error}. Specify --export-dir PATH", directory.display())
     })?;
-    Ok((directory.to_path_buf(), filesystem))
+    Ok((directory.to_path_buf(), storage))
 }
 
 fn command_output(program: &str, args: &[&str]) -> Option<String> {
@@ -135,4 +143,17 @@ fn command_output(program: &str, args: &[&str]) -> Option<String> {
         return None;
     }
     Some(String::from_utf8(output.stdout).ok()?.trim().to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn explicit_directory_leaves_storage_unspecified() {
+        let parent = tempfile::tempdir().unwrap();
+        let (directory, storage) = export_directory(Some(parent.path())).unwrap();
+        assert_eq!(directory, parent.path());
+        assert!(matches!(storage, ExportStorage::Unspecified));
+    }
 }
