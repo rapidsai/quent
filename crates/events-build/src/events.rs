@@ -157,17 +157,23 @@ pub(crate) fn entity_event_payload_enum(
     })
 }
 
-/// Returns an entity's extern type from `quent.codegen.rust.type`, if present.
+/// Returns an entity's extern payload type, if present.
 ///
-/// The schema must retain all events and fields. The extern enum must match
-/// their generated names and types and supply the required traits, including
-/// `EventPayload` with `NAME` equal to the entity's schema path.
+/// The schema must still define all events and fields of the extern payload
+/// type. The extern enum must match their generated names and types and
+/// supply the required traits, including `EventPayload` with `NAME` equal to
+/// the entity's schema path.
 /// It is re-exported under the schema-generated payload name.
+///
+/// [Typed entity references](struct@quent_ref_target::RefTargetConstraint) require
+/// the same Rust marker type in both schemas. Use untyped references when
+/// the schemas generate their markers independently.
 ///
 /// # Errors
 ///
-/// The metadata must specify a Rust type path starting with `::` or `crate::`
-/// without generic arguments. Other values return [`Error::InvalidExternType`].
+/// Returns [`Error::InvalidExternType`] if the extern payload declaration
+/// lacks a valid Rust path. The path must start with `::` or `crate::` and
+/// contain no generic arguments.
 pub fn extern_type(entity: &Entity) -> Result<Option<syn::Path>, Error> {
     crate::common::parse_extern_type(entity.path(), entity.annotations())
 }
