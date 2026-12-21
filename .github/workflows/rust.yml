@@ -70,6 +70,12 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-pixi
+      - &trace-sccache
+        name: Enable temporary sccache diagnostics
+        if: github.event.pull_request.number == 1118
+        run: |
+          echo "SCCACHE_ERROR_LOG=$RUNNER_TEMP/sccache-errors.log" >> "$GITHUB_ENV"
+          echo 'SCCACHE_LOG=sccache::server=debug,sccache::cache::cache=warn/^(Error executing cache write:|Got unexpected error:)' >> "$GITHUB_ENV"
       - &setup-sccache
         uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
         with:
@@ -103,6 +109,40 @@ jobs:
         run: |
           context_id="$(pixi run cargo run --manifest-path examples/Cargo.toml -p quent-full-instrumentation --locked)"
           pixi run cargo run --manifest-path examples/Cargo.toml -p quent-full-analysis --locked -- events "$context_id"
+      - &report-sccache
+        name: Summarize sccache errors by UTC minute
+        if: always() && github.event.pull_request.number == 1118
+        continue-on-error: true
+        shell: python
+        run: |
+          import os
+          import re
+          from collections import Counter
+          from pathlib import Path
+
+          log = Path(os.environ["RUNNER_TEMP"]) / "sccache-errors.log"
+          if not log.exists():
+              print("No sccache log available")
+              raise SystemExit
+
+          # Raw errors may include signed URLs and headers. Only print known categories.
+          pattern = re.compile(
+              r"^\[\d{4}-\d\d-\d\dT(\d\d:\d\d):[^]]+\] "
+              r"(Error executing cache write|Got unexpected error): (\w+)"
+          )
+          counts = Counter()
+          with log.open(errors="replace") as lines:
+              for line in lines:
+                  if match := pattern.match(line):
+                      minute, message, kind = match.groups()
+                      operation = "write" if message == "Error executing cache write" else "read"
+                      if kind not in {"AlreadyExists", "RateLimited", "PermissionDenied", "Unexpected"}:
+                          kind = "Other"
+                      counts[minute, operation, kind] += 1
+          print("UTC operation error count")
+          for key, count in sorted(counts.items()):
+              print(*key, count)
+          print("Total sccache errors logged", sum(counts.values()))
 
   release:
     name: Rust release
@@ -114,10 +154,12 @@ jobs:
     steps:
       - *checkout
       - uses: ./.github/actions/setup-pixi
+      - *trace-sccache
       - *setup-sccache
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with: *cargo-cache
       - run: pixi run cargo build --workspace --all-features --locked --release
+      - *report-sccache
 
   codegen:
     name: Code generation
@@ -129,6 +171,7 @@ jobs:
     steps:
       - *checkout
       - uses: ./.github/actions/setup-pixi
+      - *trace-sccache
       - *setup-sccache
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with: *cargo-cache
@@ -144,6 +187,7 @@ jobs:
       - run: pixi run cargo fmt --manifest-path experimental/vibe/codegen/Cargo.toml --all -- --check
       - run: pixi run cargo clippy --manifest-path experimental/vibe/codegen/Cargo.toml --workspace --all-targets --locked -- -D warnings
       - run: pixi run cargo test --manifest-path experimental/vibe/codegen/Cargo.toml --workspace --locked
+      - *report-sccache
 
   # Regression gate for `quent-open` backward compatibility: build a viewer for
   # a sidecar pinning the previous quent commit (the PR's base commit, or the
