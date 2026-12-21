@@ -3,6 +3,7 @@
 
 use quent_bench_types::{BenchmarkArgs, Measurement};
 use std::{
+    ffi::OsString,
     num::NonZeroUsize,
     path::{Path, PathBuf},
     process::Command,
@@ -137,7 +138,9 @@ impl CaseRunner for QuentCase {
             .args(["--event-shape", self.event_shape.as_ref()]);
         command.arg("--threads").arg(self.threads.to_string());
         if let Some(directory) = &self.export_dir {
-            command.arg("--export-dir").arg(directory);
+            let mut argument = OsString::from("--export-dir=");
+            argument.push(directory);
+            command.arg(argument);
         }
         match benchmark {
             BenchmarkArgs::Latency(batch) => batch.append_to_command(command.arg("latency")),
