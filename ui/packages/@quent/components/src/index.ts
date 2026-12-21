@@ -200,6 +200,7 @@ export {
   computeEdgeWidthConfig,
 } from './query-engine/query-plan/dagFieldProcessing';
 export {
+  getAllPlanNodes,
   getPlanDAG,
   getTreeData,
   getSelectedOperatorCountsByPlan,
@@ -251,6 +252,8 @@ export { ResourceTimeline } from './timeline/ResourceTimeline';
 export { DAGChart } from './dag/DAGChart';
 export { DAGControls } from './dag/DAGControls';
 export { DAGSettingsPopover } from './dag/DAGSettingsPopover';
+export { DAGSelectionPopover } from './query-engine/dag-selection/DAGSelectionPopover';
+export { useOperatorRuleSelection } from './query-engine/dag-selection/useOperatorRuleSelection';
 export { DAGLegend } from './dag/DAGLegend';
 export { DAGNodeInfoPanel } from './dag/DAGNodeInfoPanel';
 export { DagPlayhead } from './dag/DagPlayhead';

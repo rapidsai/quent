@@ -44,6 +44,18 @@ export function captureTimeline(
   });
 }
 
+function captureRule(
+  rule: NonNullable<SerializableViewState['selection']['rule']>
+): NonNullable<NonNullable<ViewStateV3['selection']>['rule']> {
+  return {
+    search: rule.search,
+    typeNames: [...rule.typeNames],
+    plans: [...rule.plans],
+    workers: [...rule.workers],
+    statConditions: rule.statConditions.map(condition => ({ ...condition })),
+  };
+}
+
 export function captureSelection(
   shared: SerializableViewState['selection']
 ): ViewStateV3['selection'] {
@@ -51,6 +63,8 @@ export function captureSelection(
     ...(shared.planId ? { planId: shared.planId } : {}),
     ...(shared.pipes?.length ? { pipes: [...shared.pipes] } : {}),
     ...(shared.operatorNodeIds.length > 0 ? { operatorNodeIds: shared.operatorNodeIds } : {}),
+    ...(shared.rule ? { rule: captureRule(shared.rule) } : {}),
+    ...(shared.ruleNodeIds?.length ? { ruleNodeIds: shared.ruleNodeIds } : {}),
   });
 }
 

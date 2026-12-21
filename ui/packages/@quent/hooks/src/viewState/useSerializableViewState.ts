@@ -15,9 +15,12 @@ import {
 } from '@quent/utils';
 import {
   operatorSelectionActionAtom,
+  operatorSelectionAtom,
   selectedOperatorIdsAtom,
   selectedPlanIdAtom,
 } from '../atoms/dag';
+import { operatorRuleAtom, ruleSelectedNodeIdsAtom } from '../atoms/operatorRule';
+import { EMPTY_OPERATOR_RULE, isOperatorRuleEmpty, type OperatorRule } from '../dag/operatorRule';
 import {
   dataFlowEnabledAtom,
   dataFlowIsPlayingAtom,
@@ -84,6 +87,10 @@ export interface SerializableViewState {
   selection: {
     planId: string;
     operatorNodeIds: string[];
+    /** The active Selection rule, when one is set. */
+    rule?: OperatorRule;
+    /** The selected nodes the rule added, as opposed to ones the user picked by hand. */
+    ruleNodeIds?: string[];
     pipes?: readonly PipeRef[];
   };
   dag: SerializableDagControls;
@@ -96,6 +103,8 @@ export interface HydratableViewState {
   selection?: {
     planId?: string;
     operatorNodeIds?: readonly string[];
+    rule?: OperatorRule;
+    ruleNodeIds?: readonly string[];
     pipes?: readonly PipeRef[];
   };
   dag?: Partial<SerializableDagControls>;
@@ -122,11 +131,15 @@ export function useSerializableViewState({
     const statOrder = store.get(statOrderAtomFamily(operatorTablePersistKey));
     const orderedStats = statOrder ?? (selectedStats ? [...selectedStats] : null);
     const enabledIndices = store.get(enabledIndicesAtomFamily(operatorTablePersistKey));
+    const rule = store.get(operatorRuleAtom);
+    const ruleNodeIds = [...store.get(ruleSelectedNodeIdsAtom)].sort();
 
     return {
       selection: {
         planId: store.get(selectedPlanIdAtom),
         operatorNodeIds: [...store.get(selectedOperatorIdsAtom)].sort(),
+        ...(isOperatorRuleEmpty(rule) ? {} : { rule }),
+        ...(ruleNodeIds.length > 0 ? { ruleNodeIds } : {}),
         ...(store.get(inspectedPipeRefsAtom).length > 0
           ? { pipes: store.get(inspectedPipeRefsAtom) }
           : {}),
@@ -179,12 +192,28 @@ export function useSerializableViewState({
       if (state.selection?.planId !== undefined) {
         store.set(selectedPlanIdAtom, state.selection.planId);
       }
-      if (state.selection?.operatorNodeIds !== undefined) {
+      const { operatorNodeIds, rule, ruleNodeIds } = state.selection ?? {};
+      // A link with a selection section is a full restore, and capture leaves out an empty
+      // selection and rule, so anything it omits must be cleared. Callers with no selection
+      // section are partial updates and leave the current selection alone.
+      if (state.selection !== undefined) {
         store.set(operatorSelectionActionAtom, {
           type: 'replace',
-          selections: resolveSelectedOperatorSelections(operators, state.selection.operatorNodeIds),
+          selections: resolveSelectedOperatorSelections(operators, operatorNodeIds ?? []),
           detailAttention: 'none',
         });
+        // The restored selection replaces the old one, so a rule the link omits must not linger.
+        store.set(operatorRuleAtom, rule ?? EMPTY_OPERATOR_RULE);
+        // Keep every owned node that still exists, selected or not: an unselected one is a node
+        // the user turned off, and dropping it would let the rule select it again.
+        const restored = store.get(operatorSelectionAtom).selections;
+        const knownIds = new Set(operators.map(operator => operator.id));
+        store.set(
+          ruleSelectedNodeIdsAtom,
+          new Set(
+            (ruleNodeIds ?? []).filter(nodeId => restored.has(nodeId) || knownIds.has(nodeId))
+          )
+        );
       }
 
       if (state.selection?.pipes) {

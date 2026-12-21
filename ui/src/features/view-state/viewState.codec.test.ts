@@ -508,6 +508,47 @@ it('round trips pipe inspection independently of operator selection and nested m
   expect(restored.dag?.edgeWidthField).toBe(shared.dag?.edgeWidthField);
 });
 
+it('round trips the selection rule and which nodes it owns', () => {
+  const shared: ViewStateV3 = {
+    ...state,
+    selection: {
+      planId: 'p',
+      operatorNodeIds: ['by-hand', 'by-rule'],
+      rule: {
+        search: 'scan',
+        typeNames: ['Scan'],
+        plans: [],
+        workers: [],
+        statConditions: [{ field: 'rows', mode: 'topN', value: 5 }],
+      },
+      ruleNodeIds: ['by-rule'],
+    },
+  };
+  const encoded = encodeViewState(shared);
+  expect(encoded.ok).toBe(true);
+  if (!encoded.ok) {
+    return;
+  }
+  const decoded = decodeViewState(encoded.value);
+  expect(decoded.ok).toBe(true);
+  if (!decoded.ok) {
+    return;
+  }
+  expect(ViewStateV3Schema.parse(decoded.value.data).selection).toEqual(shared.selection);
+});
+
+it('rejects a rule with an unknown condition mode', () => {
+  const rule = { search: '', typeNames: [], plans: [], workers: [] };
+  expect(
+    ViewStateV3Schema.validate({
+      ...state,
+      selection: {
+        rule: { ...rule, statConditions: [{ field: 'rows', mode: 'bogus', value: 1 }] },
+      },
+    })
+  ).toBe(false);
+});
+
 describe('deep-link collapsed default rows', () => {
   it('round-trips collapsed row ids', () => {
     const shared: ViewStateV3 = {

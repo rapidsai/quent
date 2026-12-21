@@ -20,8 +20,10 @@ import {
 } from '@quent/hooks';
 import {
   DAGNodeInfoPanel,
+  DAGSelectionPopover,
   DAGSettingsPopover,
   DagPlayhead,
+  useOperatorRuleSelection,
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
@@ -46,7 +48,7 @@ import {
   computeEdgeWidthConfig,
   computeEdgeColoring,
 } from '@quent/components';
-import { DataText } from '@quent/components';
+import { DataText, getAllPlanNodes } from '@quent/components';
 import { readPanelSize, writePanelSize } from '@/hooks/usePanelLayout';
 import { useQuerySchema } from '@/contexts/QuerySchemaContext';
 import { useQuerySchemaSettled } from '@/contexts/QuerySchemaGate';
@@ -60,6 +62,9 @@ const OPERATOR_DETAILS_COLLAPSED_HEIGHT = 32;
 const OPERATOR_DETAILS_DEFAULT_HEIGHT = 224;
 const OPERATOR_DETAILS_HEIGHT_KEY = 'query-plan-operator-details-height';
 
+const DAG_PANEL = { SELECTION: 'selection', SETTINGS: 'settings' } as const;
+type DagPanel = (typeof DAG_PANEL)[keyof typeof DAG_PANEL];
+
 export function QueryPlan({ queryId, engineId }: { queryId: string; engineId: string }) {
   const { theme } = useTheme();
   const { fsmStateNames, error: schemaError, isReady: schemaReady } = useQuerySchema();
@@ -70,7 +75,7 @@ export function QueryPlan({ queryId, engineId }: { queryId: string; engineId: st
   const setPlanId = useSetSelectedPlanId();
   const setHoveredWorkerId = useSetHoveredWorkerId();
   const selectedOperatorIds = useSelectedOperatorIds();
-  const [dagSettingsOpen, setDagSettingsOpen] = useState(false);
+  const [openDagPanel, setOpenDagPanel] = useState<DagPanel | null>(null);
   const [operatorDetailsExpanded, setOperatorDetailsExpanded] = useState(false);
   const operatorDetailsPanelRef = useRef<PanelImperativeHandle | null>(null);
   const operatorDetailsExpandedHeightRef = useRef(
@@ -138,9 +143,25 @@ export function QueryPlan({ queryId, engineId }: { queryId: string; engineId: st
   useDagEdgeColoring(dagData.edges, computeEdgeColoring);
   const operatorStatFields = useOperatorStatFields(dagData.nodes);
   const portStatFields = usePortStatFields(dagData.edges);
+  // Rules cover every plan in the query, so switching plans never changes what they match.
+  const allPlanNodes = useMemo(() => {
+    try {
+      return queryBundle ? getAllPlanNodes(queryBundle) : [];
+    } catch (error) {
+      console.error('Error collecting nodes from all plans:', error);
+      return [];
+    }
+  }, [queryBundle]);
+  const { operators: ruleOperators, selectedNodeCount } = useOperatorRuleSelection(
+    allPlanNodes,
+    dagData.nodes
+  );
+  const ruleStatFields = useOperatorStatFields(allPlanNodes);
 
   const handlePlanSelect = (item: QueryPlanDataItem) => setPlanId(item.id);
-  const closeDagSettings = useCallback(() => setDagSettingsOpen(false), []);
+  const closeDagPanel = useCallback(() => setOpenDagPanel(null), []);
+  const handleDagPanelOpenChange = (panel: DagPanel) => (open: boolean) =>
+    setOpenDagPanel(open ? panel : null);
 
   useEffect(() => {
     const panel = operatorDetailsPanelRef.current;
@@ -276,12 +297,19 @@ export function QueryPlan({ queryId, engineId }: { queryId: string; engineId: st
           triggerClassName="overflow-hidden"
           contentClassName={`min-w-64 ${thinScrollbarClass}`}
         />
+        <DAGSelectionPopover
+          operators={ruleOperators}
+          operatorStatFields={ruleStatFields}
+          selectedNodeCount={selectedNodeCount}
+          open={openDagPanel === DAG_PANEL.SELECTION}
+          onOpenChange={handleDagPanelOpenChange(DAG_PANEL.SELECTION)}
+        />
         <DAGSettingsPopover
           operatorStatFields={operatorStatFields}
           portStatFields={portStatFields}
           isDark={isDark}
-          open={dagSettingsOpen}
-          onOpenChange={setDagSettingsOpen}
+          open={openDagPanel === DAG_PANEL.SETTINGS}
+          onOpenChange={handleDagPanelOpenChange(DAG_PANEL.SETTINGS)}
         />
       </section>
 
@@ -301,7 +329,7 @@ export function QueryPlan({ queryId, engineId }: { queryId: string; engineId: st
                   height="100%"
                   isDark={isDark}
                   operators={operators}
-                  onBackgroundClick={closeDagSettings}
+                  onBackgroundClick={closeDagPanel}
                 />
               </Suspense>
             </div>

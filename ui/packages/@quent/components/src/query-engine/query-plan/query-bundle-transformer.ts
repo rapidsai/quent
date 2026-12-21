@@ -313,3 +313,26 @@ export const getPlanDAG = (
     edges,
   };
 };
+
+/**
+ * The DAG nodes of every plan in the bundle, with each node listed once. Rules
+ * match against these so they cover the whole query, not just the plan on screen.
+ */
+export const getAllPlanNodes = (bundle: QueryBundle<EntityRef>): DAGNode[] => {
+  if (!validateQueryBundle(bundle)) {
+    throw new Error('Invalid QueryBundle format');
+  }
+
+  const nodesById = new Map<string, DAGNode>();
+  for (const plan of Object.values(bundle.entities.plans)) {
+    if (!plan) {
+      continue;
+    }
+    for (const node of getPlanDAG(bundle, plan.id).nodes) {
+      if (!nodesById.has(node.id)) {
+        nodesById.set(node.id, node);
+      }
+    }
+  }
+  return Array.from(nodesById.values());
+};
