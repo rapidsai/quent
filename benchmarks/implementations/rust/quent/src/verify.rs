@@ -57,10 +57,15 @@ fn count_records(
 }
 
 fn count_ndjson_records(file: File) -> BenchResult<u64> {
+    let mut reader = BufReader::new(file);
+    let mut line = String::new();
     let mut count = 0;
-    for line in BufReader::new(file).lines() {
-        line?;
+    while reader.read_line(&mut line)? != 0 {
+        if !line.ends_with('\n') {
+            return Err("truncated NDJSON record".into());
+        }
         count += 1;
+        line.clear();
     }
     Ok(count)
 }
@@ -81,4 +86,20 @@ fn count_framed_records(file: File) -> BenchResult<u64> {
         count += 1;
     }
     Ok(count)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn ndjson_requires_a_newline_after_the_last_record() {
+        let mut file = tempfile::NamedTempFile::new().unwrap();
+        file.write_all(b"{}\n{}\n").unwrap();
+        assert_eq!(count_ndjson_records(file.reopen().unwrap()).unwrap(), 2);
+
+        file.write_all(b"{").unwrap();
+        assert!(count_ndjson_records(file.reopen().unwrap()).is_err());
+    }
 }
