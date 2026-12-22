@@ -148,9 +148,26 @@ pub(crate) fn check_unique_idents<'a>(
     ident: impl Fn(&Identifier) -> Ident,
     scope: impl FnOnce() -> NameScope,
 ) -> Result<(), Error> {
+    check_unique_generated_idents(
+        names
+            .into_iter()
+            .map(|(kind, name)| (kind, name, ident(name))),
+        scope,
+    )
+}
+
+/// Rejects declarations in `scope` whose generated Rust identifiers collide.
+///
+/// # Errors
+///
+/// Returns [`Error::NameCollision`] for the first pair of colliding names.
+pub(crate) fn check_unique_generated_idents<'a>(
+    names: impl IntoIterator<Item = (DeclarationKind, &'a Identifier, Ident)>,
+    scope: impl FnOnce() -> NameScope,
+) -> Result<(), Error> {
     let mut seen = HashMap::new();
-    for (kind, name) in names {
-        let generated = ident(name).to_string();
+    for (kind, name, ident) in names {
+        let generated = ident.to_string();
         if let Some((first_kind, first)) = seen.insert(generated.clone(), (kind, name)) {
             return Err(Error::NameCollision {
                 scope: Box::new(scope()),
