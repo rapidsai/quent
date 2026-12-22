@@ -81,6 +81,41 @@ function restoreLayout() {
   }
 }
 
+describe('TreeTable header width', () => {
+  const headerColumns: Column<Row>[] = [
+    { ...columns[0], headerContent: <span>Name</span> },
+    {
+      key: 'usage',
+      label: 'Usage',
+      widthIndex: 1,
+      headerContent: <span>Usage</span>,
+      render: () => null,
+    },
+  ];
+
+  function headerWidth() {
+    return screen.getByText('Usage').closest<HTMLElement>('[style*="position: sticky"]')?.style
+      .width;
+  }
+
+  it('fills the scroller before any layout measurement on each query mount', () => {
+    const { rerender } = render(
+      <TreeTable key="query-a" data={[]} columns={headerColumns} columnWidths={[300, 'auto']} />
+    );
+    expect(headerWidth()).toBe('100%');
+
+    rerender(
+      <TreeTable key="query-b" data={[]} columns={headerColumns} columnWidths={[300, 'auto']} />
+    );
+    expect(headerWidth()).toBe('100%');
+  });
+
+  it('retains horizontal overflow for fixed-width columns', () => {
+    render(<TreeTable data={[]} columns={headerColumns} columnWidths={[300, 500]} />);
+    expect(headerWidth()).toBe('800px');
+  });
+});
+
 describe('TreeTable row placement', () => {
   beforeEach(mockLayout);
   afterEach(restoreLayout);
