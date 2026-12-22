@@ -13,6 +13,7 @@ on:
       - "**/*.proto"
       - "pixi.toml"
       - "pixi.lock"
+      - ".github/actions/setup-pixi/**"
       - "ui/pnpm-lock.yaml"
       - "ui/package.json"
       - ".github/workflows/rust.yml"
@@ -50,31 +51,32 @@ jobs:
               - "**/*.proto"
               - "pixi.toml"
               - "pixi.lock"
+              - ".github/actions/setup-pixi/**"
               - "ui/pnpm-lock.yaml"
               - "ui/package.json"
               - ".github/workflows/rust.yml"
               - "deny.toml"
 
   rust:
-    name: Rust
+    name: Rust checks and examples
     needs: changes
     if: needs.changes.outputs.relevant == 'true'
     runs-on: ubuntu-latest
     env:
       SCCACHE_GHA_ENABLED: "true"
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
-        with:
-          cache: false
-      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+      - uses: ./.github/actions/setup-pixi
+      - &setup-sccache
+        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
         with:
           version: v0.18.0
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.event_name == 'pull_request'
-        with:
+        with: &cargo-cache
           path: |
             ~/.cargo/registry/index/
             ~/.cargo/registry/cache/
@@ -83,20 +85,13 @@ jobs:
           restore-keys: ${{ runner.os }}-cargo-
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: github.event_name == 'push'
-        with:
-          path: |
-            ~/.cargo/registry/index/
-            ~/.cargo/registry/cache/
-            ~/.cargo/git/db/
-          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-cargo-
+        with: *cargo-cache
       - run: pixi run cargo fmt --all -- --check
       - run: pixi run cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - run: pixi run cargo test --workspace --all-features --locked --all-targets
       - run: pixi run cargo clippy -p quent-instrumentation --all-targets --locked -- -D warnings
       - run: pixi run cargo test -p quent-instrumentation --locked
       - run: pixi run cargo test -p quent-analyzer --no-default-features --features io-ndjson --locked
-      - run: pixi run cargo build --workspace --all-features --locked --release
       - run: pixi run cargo fmt --manifest-path examples/Cargo.toml --all -- --check
       - run: pixi run cargo clippy --manifest-path examples/Cargo.toml --workspace --all-targets --locked -- -D warnings
       - run: pixi run cargo test --manifest-path examples/Cargo.toml --workspace --locked
@@ -108,6 +103,37 @@ jobs:
         run: |
           context_id="$(pixi run cargo run --manifest-path examples/Cargo.toml -p quent-full-instrumentation --locked)"
           pixi run cargo run --manifest-path examples/Cargo.toml -p quent-full-analysis --locked -- events "$context_id"
+
+  release:
+    name: Rust release
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true'
+    runs-on: ubuntu-latest
+    env:
+      SCCACHE_GHA_ENABLED: "true"
+    steps:
+      - *checkout
+      - uses: ./.github/actions/setup-pixi
+      - *setup-sccache
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: *cargo-cache
+      - run: pixi run cargo build --workspace --all-features --locked --release
+
+  codegen:
+    name: Code generation
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true'
+    runs-on: ubuntu-latest
+    env:
+      SCCACHE_GHA_ENABLED: "true"
+      # Reuse compiled dependencies across workspaces to reduce remote sccache lookups.
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+    steps:
+      - *checkout
+      - uses: ./.github/actions/setup-pixi
+      - *setup-sccache
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: *cargo-cache
       - run: pixi run cargo fmt --manifest-path crates/instrumentation-build/tests/instrumentation/Cargo.toml -- --check
       - run: pixi run cargo clippy --manifest-path crates/instrumentation-build/tests/instrumentation/Cargo.toml --all-targets --locked -- -D warnings
       - run: pixi run cargo test --manifest-path crates/instrumentation-build/tests/instrumentation/Cargo.toml --locked
@@ -167,9 +193,8 @@ jobs:
           ref: ${{ steps.previous.outputs.commit }}
           path: compat
           persist-credentials: false
-      - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
+      - uses: ./.github/actions/setup-pixi
         with:
-          cache: false
           working-directory: compat
       - run: pixi run --manifest-path compat/pixi.toml cargo test --package quent-open --locked -- --ignored opens_artifacts_built_by_a_previous_quent_commit
         env:
@@ -185,15 +210,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
-        with:
-          cache: false
+      - uses: ./.github/actions/setup-pixi
       - run: pixi run cargo deny check
 
   gate:
     name: Rust Gate
     if: always() && github.event_name == 'pull_request'
-    needs: [changes, rust, open-compat, deny]
+    needs: [changes, rust, release, codegen, open-compat, deny]
     runs-on: ubuntu-latest
     steps:
       - name: Verify Rust jobs
@@ -201,12 +224,16 @@ jobs:
           CHANGES_RESULT: ${{ needs.changes.result }}
           RELEVANT: ${{ needs.changes.outputs.relevant }}
           RUST_RESULT: ${{ needs.rust.result }}
+          RELEASE_RESULT: ${{ needs.release.result }}
+          CODEGEN_RESULT: ${{ needs.codegen.result }}
           OPEN_COMPAT_RESULT: ${{ needs.open-compat.result }}
           DENY_RESULT: ${{ needs.deny.result }}
         run: |
           test "$CHANGES_RESULT" = "success"
           if [ "$RELEVANT" = "true" ]; then
             test "$RUST_RESULT" = "success"
+            test "$RELEASE_RESULT" = "success"
+            test "$CODEGEN_RESULT" = "success"
             test "$OPEN_COMPAT_RESULT" = "success"
             test "$DENY_RESULT" = "success"
           fi

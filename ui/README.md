@@ -118,8 +118,12 @@ Run the Playwright smoke tests:
 pnpm test:e2e
 ```
 
-Playwright starts the Vite dev server on `http://127.0.0.1:5173` automatically
-unless `PLAYWRIGHT_BASE_URL` is set. The E2E global setup also starts
+By default, Playwright builds the UI and starts the Vite preview server on
+`http://127.0.0.1:5173`. Set `PLAYWRIGHT_SKIP_BUILD=1` to preview an existing
+production build, as CI does. Set `PLAYWRIGHT_BASE_URL` to test an existing
+server without building or starting a local preview.
+
+The E2E global setup also starts
 `quent-simulator-server` on `http://127.0.0.1:18080`, runs the deterministic
 `quent-simulator-fixed` emitter into its collector on `127.0.0.1:17836`, and
 stores generated event data in `ui/.e2e-data/`.

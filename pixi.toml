@@ -4,13 +4,19 @@ channels = ["conda-forge"]
 platforms = ["linux-64", "linux-aarch64", "osx-arm64", "osx-64"]
 requires-pixi = ">=0.68"
 
+[environments]
+default = { features = ["node"], solve-group = "default" }
+node = { features = ["node"], no-default-feature = true, solve-group = "default" }
+
+[feature.node.dependencies]
+nodejs = ">=24.11.0"
+pnpm = ">=11.19.0"
+
 [dependencies]
 rust = "=1.100.1"
 rust-src = "=1.100.1"
 cargo-deny = "=0.20.2"
 sccache = "=0.18.0" # Keep in sync with the CI action version.
-nodejs = ">=24.11.0"
-pnpm = ">=11.19.0"
 cmake = ">=3.24"
 cxx-compiler = ">=1"
 clang-format = "=23.1.1"

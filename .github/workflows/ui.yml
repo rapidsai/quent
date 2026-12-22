@@ -7,12 +7,22 @@ on:
       - "ui/**"
       - "crates/schema/ts/**"
       - "experimental/vibe/quent-cli/src/deepLink.compatibility.ts"
-      - "**/*.rs"
+      # Rust inputs cover generated bindings, schema WASM and the E2E simulator.
+      - "crates/**/*.rs"
+      - "domains/**/*.rs"
+      - "integrations/**/*.rs"
+      - "proto/**/*.rs"
+      - "experimental/vibe/quent-mcp/**/*.rs"
+      - "experimental/vibe/simulator/**/*.rs"
+      - "experimental/vibe/simulator/model.yaml"
       - "**/Cargo.toml"
       - "**/Cargo.lock"
       - "**/*.proto"
+      - ".cargo/**"
+      - "integrations/nvtx/activate-bindgen.sh"
       - "pixi.toml"
       - "pixi.lock"
+      - ".github/actions/setup-pixi/**"
       - ".github/workflows/ui.yml"
   pull_request:
 
@@ -36,12 +46,21 @@ jobs:
               - "ui/**"
               - "crates/schema/ts/**"
               - "experimental/vibe/quent-cli/src/deepLink.compatibility.ts"
-              - "**/*.rs"
+              - "crates/**/*.rs"
+              - "domains/**/*.rs"
+              - "integrations/**/*.rs"
+              - "proto/**/*.rs"
+              - "experimental/vibe/quent-mcp/**/*.rs"
+              - "experimental/vibe/simulator/**/*.rs"
+              - "experimental/vibe/simulator/model.yaml"
               - "**/Cargo.toml"
               - "**/Cargo.lock"
               - "**/*.proto"
+              - ".cargo/**"
+              - "integrations/nvtx/activate-bindgen.sh"
               - "pixi.toml"
               - "pixi.lock"
+              - ".github/actions/setup-pixi/**"
               - ".github/workflows/ui.yml"
 
   fmt:
@@ -53,14 +72,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
+      - uses: ./.github/actions/setup-pixi
         with:
-          cache: false
-      - run: pixi run pnpm --dir ui install --frozen-lockfile
-      - run: pixi run pnpm --dir ui format:check
+          environment: node
+      - run: pixi run --locked -e node pnpm --dir ui install --frozen-lockfile
+      - run: pixi run --locked -e node pnpm --dir ui format:check
 
-  lint:
-    name: Lint
+  checks:
+    name: UI Static Checks
     needs: changes
     if: needs.changes.outputs.relevant == 'true'
     runs-on: ubuntu-latest
@@ -68,42 +87,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
-        with:
-          cache: false
-      - run: pixi run pnpm --dir ui install --frozen-lockfile
+      - uses: ./.github/actions/setup-pixi
+      - name: Install UI dependencies
+        id: install
+        run: pixi run pnpm --dir ui install --frozen-lockfile
       - run: pixi run pnpm --dir ui routes:generate
-      - run: pixi run pnpm --dir ui lint
-
-  boundaries:
-    name: UI Boundaries
-    needs: changes
-    if: needs.changes.outputs.relevant == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
-        with:
-          cache: false
-      - run: pixi run pnpm --dir ui install --frozen-lockfile
-      - run: pixi run pnpm --dir ui boundaries:check
-
-  typecheck:
-    name: Type Check
-    needs: changes
-    if: needs.changes.outputs.relevant == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
-        with:
-          cache: false
-      - run: pixi run pnpm --dir ui install --frozen-lockfile
-      - run: pixi run pnpm --dir ui typecheck
+      - name: Lint
+        run: pixi run pnpm --dir ui lint
+      - name: UI Boundaries
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pixi run pnpm --dir ui boundaries:check
+      - name: Type Check
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pixi run pnpm --dir ui typecheck
 
   test:
     name: Test
@@ -114,9 +110,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
-        with:
-          cache: false
+      - uses: ./.github/actions/setup-pixi
       - run: pixi run pnpm --dir ui install --frozen-lockfile
       - run: pixi run pnpm --dir ui bindings
       - run: pixi run pnpm --dir ui routes:generate
@@ -138,14 +132,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
-        with:
-          cache: false
+      - uses: ./.github/actions/setup-pixi
       - run: pixi run pnpm --dir ui install --frozen-lockfile
       - run: pixi run pnpm --dir ui exec playwright install --with-deps chromium
+      - run: pixi run pnpm --dir ui build
       - run: pixi run pnpm --dir ui test:e2e
         env:
           PLAYWRIGHT_CARGO_COMMAND: pixi run cargo
+          PLAYWRIGHT_SKIP_BUILD: "1"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
@@ -157,6 +151,12 @@ jobs:
           include-hidden-files: true
           if-no-files-found: warn
           retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ui-dist
+          path: ui/dist/
+          if-no-files-found: error
+          retention-days: 7
 
   audit:
     name: Audit
@@ -167,11 +167,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
+      - uses: ./.github/actions/setup-pixi
         with:
-          cache: false
-      - run: pixi run pnpm --dir ui install --frozen-lockfile
-      - run: pixi run pnpm --dir ui audit --audit-level=high
+          environment: node
+      - run: pixi run --locked -e node pnpm --dir ui install --frozen-lockfile
+      - run: pixi run --locked -e node pnpm --dir ui audit --audit-level=high
 
   detect-binding-changes:
     name: Detect TS Binding Changes
@@ -189,9 +189,7 @@ jobs:
           ref: ${{ github.event.pull_request.base.sha }}
           path: base
           persist-credentials: false
-      - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
-        with:
-          cache: false
+      - uses: ./.github/actions/setup-pixi
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -285,41 +283,18 @@ jobs:
           cat ts-bindings.diff >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
 
-  build:
-    name: Build
-    needs: [changes, fmt, lint, boundaries, typecheck, test, e2e]
-    if: needs.changes.outputs.relevant == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
-        with:
-          cache: false
-      - run: pixi run pnpm --dir ui install --frozen-lockfile
-      - run: pixi run pnpm --dir ui build
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ui-dist
-          path: ui/dist/
-          retention-days: 7
-
   gate:
     name: UI Gate
     if: always() && github.event_name == 'pull_request'
     needs:
       - changes
       - fmt
-      - lint
-      - boundaries
-      - typecheck
+      - checks
       - test
       - e2e
       - audit
       - detect-binding-changes
       - diff-bindings
-      - build
     runs-on: ubuntu-latest
     steps:
       - name: Verify UI jobs
@@ -327,27 +302,21 @@ jobs:
           CHANGES_RESULT: ${{ needs.changes.result }}
           RELEVANT: ${{ needs.changes.outputs.relevant }}
           FMT_RESULT: ${{ needs.fmt.result }}
-          LINT_RESULT: ${{ needs.lint.result }}
-          BOUNDARIES_RESULT: ${{ needs.boundaries.result }}
-          TYPECHECK_RESULT: ${{ needs.typecheck.result }}
+          CHECKS_RESULT: ${{ needs.checks.result }}
           TEST_RESULT: ${{ needs.test.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
           AUDIT_RESULT: ${{ needs.audit.result }}
           BINDINGS_RESULT: ${{ needs.detect-binding-changes.result }}
           DIFF_BINDINGS_RESULT: ${{ needs.diff-bindings.result }}
-          BUILD_RESULT: ${{ needs.build.result }}
         run: |
           test "$CHANGES_RESULT" = "success"
           if [ "$RELEVANT" = "true" ]; then
             test "$FMT_RESULT" = "success"
-            test "$LINT_RESULT" = "success"
-            test "$BOUNDARIES_RESULT" = "success"
-            test "$TYPECHECK_RESULT" = "success"
+            test "$CHECKS_RESULT" = "success"
             test "$TEST_RESULT" = "success"
             test "$E2E_RESULT" = "success"
             test "$AUDIT_RESULT" = "success"
             test "$BINDINGS_RESULT" = "success"
-            test "$BUILD_RESULT" = "success"
             case "$DIFF_BINDINGS_RESULT" in
               success | skipped) ;;
               *) exit 1 ;;

@@ -23,9 +23,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
-        with:
-          cache: false
+      - uses: ./.github/actions/setup-pixi
       - run: pixi run --frozen pnpm --dir ui install --frozen-lockfile
       - run: pixi run --frozen pnpm --dir ui exec playwright install --with-deps chromium
       - run: pixi run --frozen pnpm --dir ui demo:gif

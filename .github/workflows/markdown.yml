@@ -13,6 +13,7 @@ on:
       - ".github/workflows/markdown.yml"
       - "pixi.toml"
       - "pixi.lock"
+      - ".github/actions/setup-pixi/**"
   pull_request:
     paths:
       - "**/*.md"
@@ -24,6 +25,7 @@ on:
       - ".github/workflows/markdown.yml"
       - "pixi.toml"
       - "pixi.lock"
+      - ".github/actions/setup-pixi/**"
 
 permissions:
   contents: read
@@ -36,8 +38,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
-        with:
-          cache: false
+      - uses: ./.github/actions/setup-pixi
       - run: pixi run --frozen rumdl check --diff
       - run: pixi run --frozen bash docs/tutorial/build.sh

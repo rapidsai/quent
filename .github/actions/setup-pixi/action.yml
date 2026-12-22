@@ -1,0 +1,21 @@
+name: Set up Pixi
+description: Install the locked Quent environment for CI
+
+inputs:
+  environment:
+    description: Pixi environment to install
+    default: default
+  working-directory:
+    description: Directory containing the Pixi manifest and lockfile
+    default: "."
+
+runs:
+  using: composite
+  steps:
+    - uses: prefix-dev/setup-pixi@9936258fee697aff89b3fed6ca1f80a382ef694e # v0.11.3
+      with:
+        environments: ${{ inputs.environment }}
+        working-directory: ${{ inputs.working-directory }}
+        locked: true
+        # Reserve shared Actions cache space for sccache (see #906).
+        cache: false
