@@ -98,8 +98,11 @@ export function encodeViewState(
     return invalidState(parsed.error, 'The current shared view state is invalid.');
   }
 
-  const json = JSON.stringify(parsed.data);
-  const compressed = gzipSync(strToU8(json), { level: 9, mtime: 0 });
+  const bytes = strToU8(JSON.stringify(parsed.data));
+  if (bytes.length > MAX_DECOMPRESSED_STATE_LENGTH) {
+    return failure('payload-too-large', 'The decoded view state would be too large.');
+  }
+  const compressed = gzipSync(bytes, { level: 9, mtime: 0 });
   const encoded = `${CURRENT_VIEW_STATE_VERSION}.${bytesToBase64Url(compressed)}`;
 
   if (encoded.length > maxEncodedLength) {

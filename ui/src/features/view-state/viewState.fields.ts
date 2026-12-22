@@ -24,6 +24,7 @@ export type ViewStateFields = {
   dataFlow: ViewStateV3['dataFlow'];
   operatorTable: ViewStateV3['operatorTable'];
   entities: ViewStateV3['entities'];
+  summary: ViewStateV3['summary'];
 };
 
 export type ViewStateFieldKey = keyof ViewStateFields;
@@ -54,6 +55,7 @@ function readFields<TState>(
     dataFlow: readers.dataFlow?.(state),
     operatorTable: readers.operatorTable?.(state),
     entities: readers.entities?.(state),
+    summary: readers.summary?.(state),
   };
 }
 
@@ -111,6 +113,7 @@ export const SUPPORTED_VIEW_STATE_SCHEMAS = [
       dataFlow: state => state.dataFlow,
       operatorTable: state => state.operatorTable,
       entities: state => state.entities,
+      summary: state => state.summary,
     },
   }),
 ] as const;

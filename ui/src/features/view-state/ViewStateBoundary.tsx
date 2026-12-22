@@ -13,10 +13,12 @@ import {
 import type { Operator } from '@quent/utils';
 import { entitiesTableStateAtom } from '@/atoms/entitiesTable';
 import { expandedIdsAtom, selectedTimelineEntityIdAtom } from '@/atoms/resourceTree';
+import { summaryStatisticCardsAtom } from '@/atoms/summaryStatistics';
 import {
   OPERATOR_TABLE_INDEX_ORDER,
   OPERATOR_TABLE_PERSIST_KEY,
 } from '@/components/operator-table/types';
+import { getQueryWideRanks, type SummaryEntities } from '@/lib/queryStatistics';
 import { decodeViewState, encodeViewState, type ViewStateCodecOptions } from './viewState.codec';
 import {
   ENCODED_VIEW_STATE_FAILURE,
@@ -38,7 +40,7 @@ import { captureResources } from './viewState.capture.resources';
 import { readViewStateFields, type ViewStateFields } from './viewState.fields';
 import { hydrateEntitiesState, hydrateResources, toHydratableViewState } from './viewState.hydrate';
 import { normalizeZoomRange, resolveCapturedZoomRange } from './viewState.normalize';
-import type { ViewStateV3, ViewStateTab } from './viewState.schema';
+import type { SummaryStatisticCard, ViewStateV3, ViewStateTab } from './viewState.schema';
 
 interface ViewStateBoundaryProps {
   children: ReactNode;
@@ -49,6 +51,7 @@ interface ViewStateBoundaryProps {
   durationSeconds: number;
   defaultRootResourceType?: string | null;
   operators: readonly Operator[];
+  summaryEntities?: SummaryEntities;
   encodedState?: string;
   /** Size limit of the source `encodedState` came from. Defaults to the shared-link limit. */
   maxEncodedLength?: number;
@@ -82,6 +85,14 @@ function captureFailure(message: string): ViewFailure {
   };
 }
 
+function availableSummaryCards(cards: SummaryStatisticCard[], entities?: SummaryEntities) {
+  if (!entities || !cards.length) {
+    return cards;
+  }
+  const { statisticKeys } = getQueryWideRanks(entities);
+  return cards.filter(({ key }) => statisticKeys.has(key));
+}
+
 export function ViewStateBoundary({
   children,
   engineId,
@@ -91,6 +102,7 @@ export function ViewStateBoundary({
   durationSeconds,
   defaultRootResourceType = null,
   operators,
+  summaryEntities,
   encodedState,
   maxEncodedLength,
   isQueryReady,
@@ -220,6 +232,10 @@ export function ViewStateBoundary({
     if (intake.fields) {
       hydrateResources(store, intake.fields.resources);
       hydrateSerializableViewState(toHydratableViewState(intake.fields));
+      store.set(
+        summaryStatisticCardsAtom,
+        availableSummaryCards(intake.fields.summary?.statistics ?? [], summaryEntities)
+      );
       if (intake.fields.entities) {
         store.set(
           entitiesTableStateAtom,
@@ -239,6 +255,7 @@ export function ViewStateBoundary({
     setDebouncedZoomRange,
     setZoomRange,
     store,
+    summaryEntities,
   ]);
 
   const captureState = useCallback((): CaptureStateResult => {
@@ -246,10 +263,11 @@ export function ViewStateBoundary({
       return captureFailure('Select a query tab before capturing view state.');
     }
     const isEntitiesTab = activeTab === 'entities';
-    const capturedRange = isEntitiesTab
-      ? null
-      : resolveCapturedZoomRange(readZoomRange(), durationSeconds);
-    if (!capturedRange && !isEntitiesTab) {
+    const requiresTimeline = activeTab === 'timeline' || activeTab === 'operators';
+    const capturedRange = requiresTimeline
+      ? resolveCapturedZoomRange(readZoomRange(), durationSeconds)
+      : null;
+    if (!capturedRange && requiresTimeline) {
       return captureFailure('The timeline viewport is not available yet.');
     }
     const entitiesState = isEntitiesTab
@@ -269,6 +287,7 @@ export function ViewStateBoundary({
     const dataFlow = captureDataFlow(sharedView.dataFlow, capturedRange);
     const operatorTable = captureOperatorTable(sharedView.operatorTable);
     const entities = entitiesState && nonEmpty(entitiesState);
+    const statistics = availableSummaryCards(store.get(summaryStatisticCardsAtom), summaryEntities);
 
     return {
       ok: true,
@@ -281,6 +300,7 @@ export function ViewStateBoundary({
         ...(dataFlow && { dataFlow }),
         ...(operatorTable && { operatorTable }),
         ...(entities && { entities }),
+        ...(statistics.length && { summary: { statistics } }),
       },
     };
   }, [
@@ -292,6 +312,7 @@ export function ViewStateBoundary({
     readSerializableViewState,
     readZoomRange,
     store,
+    summaryEntities,
   ]);
 
   const captureEncodedState = useCallback(

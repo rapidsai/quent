@@ -857,6 +857,31 @@ describe('ViewStateBoundary', () => {
     });
   });
 
+  it('omits a previously populated timeline viewport from Summary links', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    window.history.replaceState(null, '', '/profile/engine/e/query/q/summary');
+    render(
+      <JotaiProvider>
+        <ViewStateBoundary {...BOUNDARY_PROPS} activeTab="summary">
+          <SeedViewport start={10} end={40} />
+          <CopyLinkButton />
+        </ViewStateBoundary>
+      </JotaiProvider>
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Copy Link' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+    const encoded = new URL(writeText.mock.calls[0][0] as string).searchParams.get('s');
+    expect(decodeViewState(encoded!)).toEqual({
+      ok: true,
+      value: { version: 'v3', data: { route: { engineId: 'e', queryId: 'q', tab: 'summary' } } },
+    });
+  });
+
   it('copies entity filters without requiring timeline state', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', {

@@ -76,13 +76,19 @@ function ProfileLayout() {
     from: '/profile/engine/$engineId/query/$queryId/entities',
     shouldThrow: false,
   });
+  const summaryMatch = useMatch({
+    from: '/profile/engine/$engineId/query/$queryId/summary',
+    shouldThrow: false,
+  });
   const activeTab = timelineMatch
     ? 'timeline'
     : operatorsMatch
       ? 'operators'
       : entitiesMatch
         ? 'entities'
-        : undefined;
+        : summaryMatch
+          ? 'summary'
+          : undefined;
   const hasQuery = queryId !== undefined;
   const isQueryReady = !hasQuery || queryMatch?.status === 'success';
   const providerScopeKey = queryId ? `${engineId}:${queryId}` : null;
@@ -136,6 +142,7 @@ function ProfileLayout() {
       durationSeconds={queryBundle?.duration_s ?? 0}
       defaultRootResourceType={defaultRootResourceType(queryBundle)}
       operators={operators}
+      summaryEntities={queryBundle?.entities}
       encodedState={resolvedState}
       maxEncodedLength={
         stateResolution.status === 'ready' ? stateResolution.maxEncodedLength : undefined
@@ -154,7 +161,7 @@ function ProfileLayout() {
             restoring={stateResolution.sourceId === applicationViewStateRepository.id}
           />
         )}
-        {queryId && (
+        {activeTab && (
           <QueryToolbar>
             <CopyLinkButton />
           </QueryToolbar>
@@ -186,9 +193,14 @@ function ProfileLayout() {
             minSize="20%"
             collapsible
             collapsedSize="0%"
-            className="min-w-0 overflow-x-hidden overflow-y-auto"
+            className={
+              summaryMatch ? 'relative min-w-0' : 'min-w-0 overflow-x-hidden overflow-y-auto'
+            }
+            style={summaryMatch ? { height: '100%', overflow: 'hidden' } : undefined}
           >
-            <Outlet />
+            <div className={summaryMatch ? 'absolute inset-0 overflow-hidden' : 'contents'}>
+              <Outlet />
+            </div>
           </ResizablePanel>
         </ResizablePanelGroup>
       </div>
