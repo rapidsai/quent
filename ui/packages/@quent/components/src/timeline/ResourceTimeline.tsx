@@ -137,6 +137,7 @@ export function ResourceTimeline({
   );
   /* oxlint-enable react-hooks/refs */
 
+  const isGroup = resourceType === EntityTypeKey.ResourceGroup;
   const {
     data: fetchedData,
     isLoading,
@@ -152,7 +153,6 @@ export function ResourceTimeline({
       zoomRange,
     ],
     queryFn: () => {
-      const isGroup = resourceType === EntityTypeKey.ResourceGroup;
       const start = zoomRange?.start ?? 0;
       const end = zoomRange?.end ?? durationSeconds;
       const config = {
@@ -186,7 +186,7 @@ export function ResourceTimeline({
       return fetchSingleTimeline(engineId, request, durationSeconds);
     },
     staleTime: DEFAULT_STALE_TIME,
-    enabled: deferredReady && !preloadedData && bulkInitialized,
+    enabled: deferredReady && !preloadedData && bulkInitialized && (!isGroup || !!resourceTypeName),
     placeholderData: keepPreviousData,
   });
 
