@@ -60,26 +60,45 @@ pub fn generate_namespace(
     namespace: &namespace::Namespace<'_>,
     runtime: &Runtime,
 ) -> Result<NamespaceCode, Error> {
-    let model = namespace
-        .path()
-        .is_empty()
-        .then(|| (DeclarationKind::Model, schema.name()));
-    common::check_unique_idents(
+    let model = namespace.path().is_empty().then(|| {
+        (
+            DeclarationKind::Model,
+            schema.name(),
+            common::type_ident(schema.name()),
+        )
+    });
+    let combined = model::emits_combined_event(opts, namespace).then(|| {
+        let (kind, name) = match namespace.path().last() {
+            Some(name) => (DeclarationKind::Namespace, name),
+            None => (DeclarationKind::Model, schema.name()),
+        };
+        (kind, name, model::event_ident(schema, namespace))
+    });
+    common::check_unique_generated_idents(
         model
             .into_iter()
-            .chain(
-                namespace
-                    .records()
-                    .iter()
-                    .map(|record| (DeclarationKind::Record, record.path().name())),
-            )
-            .chain(
-                namespace
-                    .entities()
-                    .iter()
-                    .map(|entity| (DeclarationKind::Entity, entity.path().name())),
-            ),
-        common::type_ident,
+            .chain(namespace.records().iter().map(|record| {
+                (
+                    DeclarationKind::Record,
+                    record.path().name(),
+                    common::type_ident(record.path().name()),
+                )
+            }))
+            .chain(namespace.entities().iter().map(|entity| {
+                (
+                    DeclarationKind::Entity,
+                    entity.path().name(),
+                    common::type_ident(entity.path().name()),
+                )
+            }))
+            .chain(namespace.entities().iter().map(|entity| {
+                (
+                    DeclarationKind::Entity,
+                    entity.path().name(),
+                    events::entity_event_ident(entity),
+                )
+            }))
+            .chain(combined),
         || NameScope::Types {
             namespace: namespace.path().to_vec(),
         },

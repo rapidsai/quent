@@ -250,6 +250,98 @@ fn rejects_combined_event_enum_name_collision() {
     assert!(generate_str(&colliding, &Options::default(), &runtime()).is_ok());
 }
 
+#[test]
+fn rejects_generated_event_enum_type_collisions() {
+    let combined = Options {
+        combined_event: true,
+        ..Options::default()
+    };
+    let cases: [(Schema, Options, NameScope, &str, &str, &str); 5] = [
+        (
+            schema(
+                "Demo",
+                [entity("Task", [event("started", [])])],
+                [record("TaskEvent", [])],
+            ),
+            Options::default(),
+            NameScope::Types { namespace: vec![] },
+            "record `TaskEvent`",
+            "entity `Task`",
+            "TaskEvent",
+        ),
+        (
+            schema(
+                "Demo",
+                [
+                    entity("Task", [event("started", [])]),
+                    entity("TaskEvent", [event("started", [])]),
+                ],
+                [],
+            ),
+            Options::default(),
+            NameScope::Types { namespace: vec![] },
+            "entity `TaskEvent`",
+            "entity `Task`",
+            "TaskEvent",
+        ),
+        (
+            schema("TaskEvent", [entity("Task", [event("started", [])])], []),
+            Options::default(),
+            NameScope::Types { namespace: vec![] },
+            "model `TaskEvent`",
+            "entity `Task`",
+            "TaskEvent",
+        ),
+        (
+            schema("Demo", [], [record("DemoEvent", [])]),
+            Options {
+                combined_event: true,
+                ..Options::default()
+            },
+            NameScope::Types { namespace: vec![] },
+            "record `DemoEvent`",
+            "model `Demo`",
+            "DemoEvent",
+        ),
+        (
+            schema(
+                "Demo",
+                [entity("Foo::FooEvent", [event("started", [])])],
+                [],
+            ),
+            combined,
+            NameScope::Types {
+                namespace: vec![ident("Foo")],
+            },
+            "entity `FooEvent`",
+            "namespace `Foo`",
+            "FooEvent",
+        ),
+    ];
+
+    for (schema, opts, expected_scope, expected_first, expected_second, expected_generated) in cases
+    {
+        match generate_str(&schema, &opts, &runtime()) {
+            Err(Error::NameCollision {
+                scope,
+                first,
+                second,
+                generated,
+            }) => {
+                assert_eq!(*scope, expected_scope);
+                assert_eq!(first.to_string(), expected_first);
+                assert_eq!(second.to_string(), expected_second);
+                assert_eq!(generated, expected_generated);
+            }
+            other => panic!("expected a name collision for {expected_generated}, got {other:?}"),
+        }
+    }
+
+    // Without combined_event, DemoEvent is not generated for the model.
+    let no_combined = schema("Demo", [], [record("DemoEvent", [])]);
+    assert!(generate_str(&no_combined, &Options::default(), &runtime()).is_ok());
+}
+
 pub(crate) fn runtime() -> crate::Runtime {
     crate::Runtime {
         events: syn::parse_quote!(::quent_events),

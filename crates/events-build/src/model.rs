@@ -10,7 +10,7 @@ use quote::quote;
 use syn::Ident;
 
 use crate::{
-    Declaration, DeclarationKind, Error, NameScope, Options, Runtime,
+    DeclarationKind, Error, NameScope, Options, Runtime,
     common::{
         check_unique_idents, derive_attr, module_ident, path_name_pascal, raw_ident,
         relative_type_path, to_case, type_ident,
@@ -18,6 +18,11 @@ use crate::{
     events::entity_event_ident,
     namespace::Namespace,
 };
+
+/// Returns whether a combined event enum is emitted for `namespace`.
+pub(crate) fn emits_combined_event(opts: &Options, namespace: &Namespace<'_>) -> bool {
+    opts.combined_event && (namespace.path().is_empty() || namespace.has_entities())
+}
 
 /// Generates the schema's Rust marker type (the "model" marker) at the root
 /// namespace.
@@ -31,12 +36,11 @@ pub(crate) fn generate(
     event_runtime: &Runtime,
 ) -> Result<TokenStream, Error> {
     let model = generate_model(schema, namespace, event_runtime)?;
-    let combined =
-        if opts.combined_event && (namespace.path().is_empty() || namespace.has_entities()) {
-            generate_combined(schema, namespace, opts, event_runtime)?
-        } else {
-            quote! {}
-        };
+    let combined = if emits_combined_event(opts, namespace) {
+        generate_combined(schema, namespace, opts, event_runtime)?
+    } else {
+        quote! {}
+    };
 
     Ok(quote! {
         #combined
@@ -69,33 +73,6 @@ fn generate_combined(
         },
     )?;
     let event = event_ident(schema, namespace);
-    if let Some(entity) = namespace
-        .entities()
-        .iter()
-        .find(|entity| entity_event_ident(entity) == event)
-    {
-        let second = match namespace.path().last() {
-            Some(name) => Declaration {
-                kind: DeclarationKind::Namespace,
-                name: name.clone(),
-            },
-            None => Declaration {
-                kind: DeclarationKind::Model,
-                name: schema.name().clone(),
-            },
-        };
-        return Err(Error::NameCollision {
-            scope: Box::new(NameScope::Types {
-                namespace: namespace.path().to_vec(),
-            }),
-            first: Declaration {
-                kind: DeclarationKind::Entity,
-                name: entity.path().name().clone(),
-            },
-            second,
-            generated: event.to_string(),
-        });
-    }
     let docs = if namespace.path().is_empty() {
         format!("Events emitted by the `{}` model.", schema.name())
     } else {
@@ -265,7 +242,7 @@ fn generate_model(
 }
 
 /// Returns the Rust name of a schema namespace's combined event payload enum.
-fn event_ident(schema: &Schema, namespace: &Namespace<'_>) -> Ident {
+pub(crate) fn event_ident(schema: &Schema, namespace: &Namespace<'_>) -> Ident {
     let name = namespace.path().last().unwrap_or_else(|| schema.name());
     raw_ident(format!("{}Event", to_case(name, Case::Pascal)))
 }
