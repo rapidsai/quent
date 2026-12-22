@@ -4,40 +4,54 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import BenchmarkPlot from './BenchmarkPlot.svelte';
-  import type { BenchCase, BenchLanguage, BenchReport } from './report';
-  import { availableLanguages, caseLanguage, frameworkColors, hasDiscardedCalls, implementationName, isNoopCase, languageLabel, payloadGroups, sortCasesByAverage } from './report';
+  import type { BenchCase, BenchLanguage, BenchReport, ThroughputUnit } from './report';
+  import { availableLanguages, caseLanguage, hasDiscardedCalls, isNoopCase, languageLabel, payloadGroups, plotLegend, sortCasesByAverage, throughputRate } from './report';
   import { loadPlotPreference, plotPreference, setIncludeDiscarded, setIncludeNoop, setPlotMode } from './plotPreference.svelte';
   import badgerUrl from '../../../../ui/public/logo.svg';
 
   const payloadColumnWidth = 72;
   const benchmarkWarning = import.meta.env.VITE_BENCH_WARNING?.trim() ?? '';
-  interface Selection { current: { url: string; version: string } | null }
-  let current = $state<BenchReport | null>(null);
-  let currentUrl = $state<string | null>(null);
+  type Reports<T> = Partial<Record<'latency' | 'throughput', T>>;
+  let reports = $state.raw<Reports<BenchReport>>({});
+  let urls = $state<Reports<string>>({});
   let error = $state('');
   let loading = $state(true);
   let selectedLanguage = $state<BenchLanguage>('rust');
-  let excludedThreads = $state<number[]>([]);
+  let excludedByTab = $state<Record<'latency' | 'throughput', number[]>>({ latency: [], throughput: [] });
   let plotGridElement = $state<HTMLDivElement | undefined>(undefined);
   let plotScrollbarElement = $state<HTMLDivElement | undefined>(undefined);
   let plotScrollLeft = $state(0);
   let canScrollLeft = $state(false);
   let canScrollRight = $state(false);
+  let scrollable = $derived(canScrollLeft || canScrollRight);
   let busy = false;
   let selectionVersion = '';
 
+  const latencyHash = '#instrumentation/latency';
+  const throughputHash = '#instrumentation/throughput';
+  let tabHash = $state(window.location.hash);
+  let unit = $state<ThroughputUnit>('events/s');
+  let throughputActive = $derived((tabHash === throughputHash || !reports.latency) && !!reports.throughput);
+  let activeTab: 'latency' | 'throughput' = $derived(throughputActive ? 'throughput' : 'latency');
+  let current = $derived(reports[activeTab]);
+  let currentUrl = $derived(urls[activeTab]);
+  let latency = $derived(current?.cases[0]?.latency);
+  let burstCount = $derived(current?.cases[0]?.throughput?.bursts.length ?? 0);
+  let canShowDistribution = $derived(!throughputActive || burstCount > 1);
   let languages = $derived(current ? availableLanguages(current) : []);
   let discardedCases = $derived(current?.cases.filter((item) =>
     caseLanguage(item) === selectedLanguage && hasDiscardedCalls(item)) ?? []);
   let visibleDiscarded = $derived(discardedCases.some((item) =>
     (plotPreference.includeNoop || !isNoopCase(item)) && !excludedThreads.includes(item.threads)));
-  let colors = $derived(frameworkColors(current?.cases.map((item) => implementationName(item.implementation)) ?? []));
-  let groups = $derived(current ? payloadGroups(current, selectedLanguage, plotPreference.includeNoop,
-    plotPreference.includeDiscarded) : []);
+  let groups = $derived(current ? payloadGroups(current, selectedLanguage,
+    plotPreference.includeNoop, plotPreference.includeDiscarded) : []);
   let emptyLoops = $derived(current?.cases.filter((item) => item.event_shape === null &&
     caseVisible(item)) ?? []);
   let threadCounts = $derived([...new Set(current?.cases.filter((item) =>
     caseVisible(item)).map((item) => item.threads) ?? [])].sort((a, b) => a - b));
+  let excludedThreads = $derived(threadCounts.length > 1 ? excludedByTab[activeTab] : []);
+  let legend = $derived(plotLegend(current?.cases.filter((item) =>
+    caseVisible(item) && !excludedThreads.includes(item.threads)) ?? []));
   let visibleGroups = $derived(groups.map((group) => ({ ...group,
     threads: group.threads.filter((threads) => !excludedThreads.includes(threads)),
   })).filter((group) => group.threads.length > 0));
@@ -46,7 +60,8 @@
   let threadWidths = $derived(new Map(visibleThreadCounts.map((threads) => [threads,
     Math.max(320, ...visibleGroups.filter((group) => group.threads.includes(threads))
       .map((group) => currentCases(group.name, threads).length * 44 + 110))])));
-  let plotWidth = $derived(payloadColumnWidth + [...threadWidths.values()].reduce((sum, width) => sum + width, 0));
+  // The collapsed table borders add half a pixel at each outer edge.
+  let plotWidth = $derived(payloadColumnWidth + [...threadWidths.values()].reduce((sum, width) => sum + width, 0) + 1);
 
   function threadStops(): number[] {
     let offset = 0;
@@ -110,18 +125,22 @@
   });
 
   function setThreadVisible(threads: number, visible: boolean): void {
-    excludedThreads = visible ? excludedThreads.filter((value) => value !== threads) : [...excludedThreads, threads];
+    excludedByTab[activeTab] = visible ? excludedThreads.filter((value) => value !== threads) : [...excludedThreads, threads];
   }
 
   function caseVisible(item: BenchCase): boolean {
+    if (throughputActive) return !!item.throughput && caseLanguage(item) === selectedLanguage;
     return caseLanguage(item) === selectedLanguage &&
       (plotPreference.includeNoop || !isNoopCase(item)) &&
       (plotPreference.includeDiscarded || !hasDiscardedCalls(item));
   }
 
   function currentCases(payload: string, threads: number): BenchCase[] {
-    return sortCasesByAverage(current?.cases.filter((item) => caseVisible(item) &&
-      item.event_shape === payload && item.threads === threads) ?? []);
+    const cases = current?.cases.filter((item) => caseVisible(item) &&
+      item.event_shape === payload && item.threads === threads) ?? [];
+    return throughputActive
+      ? cases.sort((a, b) => throughputRate(b, unit) - throughputRate(a, unit))
+      : sortCasesByAverage(cases);
   }
 
   async function refresh() {
@@ -130,31 +149,35 @@
     try {
       const embeddedReport = document.getElementById('quent-bench-report')?.textContent;
       if (embeddedReport) {
-        const report = JSON.parse(embeddedReport) as BenchReport;
-        const reportLanguages = availableLanguages(report);
-        if (!reportLanguages.includes(selectedLanguage)) selectedLanguage = reportLanguages[0] ?? 'rust';
-        current = report;
-        currentUrl = URL.createObjectURL(new Blob([embeddedReport], { type: 'application/json' }));
-        error = '';
+        const embedded = JSON.parse(embeddedReport) as Reports<BenchReport>;
+        for (const kind of ['latency', 'throughput'] as const) {
+          if (embedded[kind]) {
+            urls[kind] = URL.createObjectURL(new Blob([JSON.stringify(embedded[kind])], { type: 'application/json' }));
+          }
+        }
+        reports = embedded;
         return;
       }
       const selectionUrl = import.meta.env.DEV ? '/api/selection' : './selection.json';
       const response = await fetch(selectionUrl, { cache: 'no-store' });
-      if (!response.ok) throw new Error(`Report list: HTTP ${response.status}`);
-      const selection: Selection = await response.json();
+      if (!response.ok) throw new Error(`Report list: ${response.status}`);
+      const selection: Reports<{ url: string; version: string }> = await response.json();
       const version = JSON.stringify(selection);
       if (version === selectionVersion) return;
-      if (!selection.current) {
-        current = null; currentUrl = null;
-      } else {
-        const reportResponse = await fetch(selection.current.url, { cache: 'no-store' });
-        if (!reportResponse.ok) throw new Error(`Report: HTTP ${reportResponse.status}`);
-        const report = await reportResponse.json() as BenchReport;
-        const reportLanguages = availableLanguages(report);
-        if (!reportLanguages.includes(selectedLanguage)) selectedLanguage = reportLanguages[0] ?? 'rust';
-        current = report;
-        currentUrl = selection.current.url;
+      const next: Reports<BenchReport> = {};
+      const nextUrls: Reports<string> = {};
+      for (const kind of ['latency', 'throughput'] as const) {
+        const entry = selection[kind];
+        if (!entry) continue;
+        const reportResponse = await fetch(entry.url, { cache: 'no-store' });
+        // A live report can be replaced between selection and download. Retry on the next poll.
+        if (import.meta.env.DEV && reportResponse.status === 404) return;
+        if (!reportResponse.ok) throw new Error(`Report: ${reportResponse.status}`);
+        next[kind] = await reportResponse.json();
+        nextUrls[kind] = entry.url;
       }
+      reports = next;
+      urls = nextUrls;
       selectionVersion = version;
       error = '';
     } catch (cause) {
@@ -168,24 +191,33 @@
   onMount(() => {
     loadPlotPreference();
     void refresh();
-    if (import.meta.env.DEV) {
-      const timer = setInterval(() => void refresh(), 2500);
-      return () => { clearInterval(timer); if (currentUrl?.startsWith('blob:')) URL.revokeObjectURL(currentUrl); };
-    }
-    return () => { if (currentUrl?.startsWith('blob:')) URL.revokeObjectURL(currentUrl); };
+    const timer = import.meta.env.DEV ? setInterval(() => void refresh(), 2500) : undefined;
+    return () => {
+      clearInterval(timer);
+      for (const url of Object.values(urls)) {
+        if (url.startsWith('blob:')) URL.revokeObjectURL(url);
+      }
+    };
+  });
+
+  $effect(() => {
+    if (languages.length && !languages.includes(selectedLanguage)) selectedLanguage = languages[0];
   });
 
   function date(seconds: number): string { return new Date(seconds * 1000).toLocaleString(); }
   function shortCommit(commit: string | null): string { return commit ? commit.slice(0, 12) : 'Unavailable'; }
 </script>
 
+<svelte:window onhashchange={() => tabHash = window.location.hash} />
+
 <svelte:head>
   <title>Quent Benchmark Plot</title>
-  <meta name="description" content="Quent instrumentation latency benchmark results" />
+  <meta name="description" content="Quent instrumentation latency and throughput" />
 </svelte:head>
 
-<div class="min-h-screen bg-base-200 text-base-content">
-  <header class="flex min-w-0 flex-wrap items-center gap-3 p-4 sm:px-6">
+<div class="grid min-h-screen content-start justify-center bg-base-200 px-4 text-base-content sm:px-6"
+  style:grid-template-columns={visibleThreadCounts.length ? `minmax(0, ${plotWidth + 2}px)` : 'minmax(0, 1fr)'}>
+  <header class="flex min-w-0 flex-wrap items-center gap-3 py-4">
     <img class="h-8 w-8 shrink-0 opacity-70" src={badgerUrl} alt="Quent badger" />
     <h1 class="truncate text-xl font-semibold">Quent Benchmarks</h1>
     <div class="ml-auto flex min-w-0 max-w-full flex-wrap items-center gap-3">
@@ -194,69 +226,36 @@
           <span class="max-w-full break-all font-mono text-xs leading-none whitespace-normal">Quent {shortCommit(current.system.git_commit)}{current.system.git_dirty ? ' (dirty)' : ''}</span>
           <time class="text-xs leading-none" datetime={new Date(current.system.captured_at_unix_seconds * 1000).toISOString()} title="Report time in your local timezone">report: {date(current.system.captured_at_unix_seconds)}</time>
         </div>
-        {#if currentUrl}<a class="btn btn-sm" href={currentUrl} download>Download JSON</a>{/if}
+        {#if currentUrl}<a class="btn btn-sm" href={currentUrl} download={`${activeTab}.json`}>Download JSON</a>{/if}
       {/if}
     </div>
   </header>
   {#if benchmarkWarning}
-    <aside class="alert alert-warning mx-4 sm:mx-6" aria-label="Benchmark warning">
+    <aside class="alert alert-warning" aria-label="Benchmark warning">
       <span>
         {benchmarkWarning}
         <a class="link" href="https://github.com/rapidsai/quent/blob/main/benchmarks/README.md">Run benchmarks and the viewer locally.</a>
       </span>
     </aside>
   {/if}
-  <div class="tabs tabs-border px-4 sm:px-6" role="tablist" aria-label="Measurement type">
-    <button id="latency-tab" class="tab tab-active" type="button" role="tab" aria-selected="true" aria-controls="latency-panel">Instrumentation latency</button>
+  <div class="tabs tabs-border" role="tablist" aria-label="Benchmark category">
+    <button id="instrumentation-tab" class="tab tab-active font-semibold" type="button" role="tab"
+      aria-selected="true" aria-controls="instrumentation-panel">Instrumentation</button>
   </div>
-  <main class="w-full px-4 py-4 sm:px-6">
-    <div id="latency-panel" role="tabpanel" aria-labelledby="latency-tab">
-    <p class="leading-relaxed text-base-content/70">Batch-average time per instrumentation call. Lower latency is better. Plots are ordered by average latency; values above boxes or bars show average ns/call.</p>
-    <div class="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2">
-      <label class="flex cursor-pointer items-center gap-3">
-        <span>Simple plot</span>
-        <input type="checkbox" class="toggle toggle-primary" role="switch" aria-label="Advanced plot" checked={plotPreference.mode === 'advanced'} onchange={(event) => setPlotMode(event.currentTarget.checked ? 'advanced' : 'simple')} />
-        <span>Advanced plot</span>
-      </label>
-      {#if current?.cases.some(hasDiscardedCalls)}
-        <label class="flex cursor-pointer items-center gap-3">
-          <input type="checkbox" class="toggle toggle-warning" role="switch" checked={plotPreference.includeDiscarded} onchange={(event) => setIncludeDiscarded(event.currentTarget.checked)} />
-          <span>Include discarded</span>
-        </label>
-      {/if}
-      {#if plotPreference.includeDiscarded && current?.cases.some(isNoopCase)}
-        <label class="flex cursor-pointer items-center gap-3">
-          <input type="checkbox" class="toggle toggle-secondary" role="switch" checked={plotPreference.includeNoop} onchange={(event) => setIncludeNoop(event.currentTarget.checked)} />
-          <span>Include noop</span>
-        </label>
-      {/if}
-      {#if current}
-        <fieldset class="flex flex-wrap items-center gap-4">
-          <legend class="sr-only">Language</legend>
-          {#each languages as language}
-            <label class="flex cursor-pointer items-center gap-2">
-              <input type="radio" class="radio radio-secondary radio-sm" name="language" value={language} bind:group={selectedLanguage} />
-              <span>{languageLabel(language)}</span>
-            </label>
-          {/each}
-        </fieldset>
-      {/if}
-    </div>
-    {#if discardedCases.length && plotPreference.includeDiscarded}
-      <p class="mt-3 text-sm text-base-content/70">⚠ and muted colors mark cases with discarded calls.{#if plotPreference.includeNoop && discardedCases.some(isNoopCase)} Gray bands mark fully discarded cases.{/if}{#if !visibleDiscarded} The current filters hide all such cases.{/if}</p>
-    {/if}
-    {#if threadCounts.length > 1}
-      <fieldset class="mt-3">
-        <legend class="mb-1 text-sm font-medium">Threads</legend>
-        <div class="filter" aria-label="Thread count filter">
-          {#each threadCounts as threads}
-            <input type="checkbox" class="btn btn-sm" aria-label={`${threads} ${threads === 1 ? 'thread' : 'threads'}`}
-              checked={!excludedThreads.includes(threads)}
-              onchange={(event) => setThreadVisible(threads, event.currentTarget.checked)} />
-          {/each}
-        </div>
-      </fieldset>
-    {/if}
+  <main class="min-w-0 py-4">
+    <div id="instrumentation-panel" role="tabpanel" aria-labelledby="instrumentation-tab">
+      <div class="tabs tabs-box mb-3 w-fit bg-base-100" role="tablist" aria-label="Instrumentation measurement">
+        {#if reports.latency}
+          <a id="latency-tab" href={latencyHash} class="tab" class:tab-active={!throughputActive}
+            role="tab" aria-selected={!throughputActive} aria-controls="latency-panel">Latency</a>
+        {/if}
+        {#if reports.throughput}
+          <a id="throughput-tab" href={throughputHash} class="tab" class:tab-active={throughputActive}
+            role="tab" aria-selected={throughputActive} aria-controls="throughput-panel">Throughput</a>
+        {/if}
+      </div>
+    <div class="@container" id={throughputActive ? 'throughput-panel' : 'latency-panel'} role="tabpanel"
+      aria-labelledby={throughputActive ? 'throughput-tab' : 'latency-tab'}>
   {#if loading}
     <p class="flex items-center gap-3" role="status"><span class="loading loading-spinner loading-sm"></span>Loading reports…</p>
   {:else if error}
@@ -264,10 +263,92 @@
   {:else if !current}
     <p class="alert alert-info" role="status">No benchmark reports found. Run <code>quent-bench</code> to create one.</p>
   {:else}
-    <section class="mb-4 grid gap-2 md:grid-cols-2" aria-label="Run details">
-      <div class="card card-border bg-base-100 shadow-sm"><div class="card-body gap-1 p-3"><span class="badge badge-outline">Environment</span><strong>{current.system.cpu_model ?? 'Unknown CPU'}</strong><small class="text-base-content/60">{current.system.os} · {current.system.architecture} · {current.system.available_cpu_count ?? '?'} available CPUs</small>{#if selectedLanguage === 'rust'}<small class="text-base-content/60">{current.system.rustc_version ?? 'Rust version unavailable'}</small>{/if}</div></div>
-      <div class="card card-border bg-base-100 shadow-sm"><div class="card-body gap-1 p-3"><span class="badge badge-outline">Measurement</span><strong>{current.cases[0]?.num_batches} batches × {current.cases[0]?.batch_size} calls</strong><small class="text-base-content/60">Warmup: {current.cases[0]?.num_warmup_batches} batches · pause: {current.cases[0]?.batch_pause_interval_us} µs</small></div></div>
-    </section>
+    <div class="grid items-start gap-4 @min-[46rem]:grid-cols-[minmax(0,1fr)_20rem] @min-[76rem]:grid-cols-[minmax(0,1fr)_min(54%,52rem)]">
+      <div class="min-w-0">
+        {#if throughputActive}
+          <p class="leading-relaxed text-base-content/70">
+            Throughput across all producers includes serialization, file export and shutdown. Highest mean rate first.
+            {#if burstCount > 1 && plotPreference.mode === 'advanced'}
+              Each dot represents one burst. Labels show mean rates.
+            {/if}
+          </p>
+        {:else}
+          <p class="leading-relaxed text-base-content/70">Batch-average time per instrumentation call. Lower latency is better. Plots are ordered by average latency; values above boxes or bars show average ns/call.</p>
+        {/if}
+        <div class="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2">
+          {#if canShowDistribution}
+            <label class="flex cursor-pointer items-center gap-3">
+              <span>Simple plot</span>
+              <input type="checkbox" class="toggle toggle-primary" role="switch" aria-label="Advanced plot" checked={plotPreference.mode === 'advanced'} onchange={(event) => setPlotMode(event.currentTarget.checked ? 'advanced' : 'simple')} />
+              <span>Advanced plot</span>
+            </label>
+          {/if}
+          <fieldset class="flex flex-wrap items-center gap-4">
+            <legend class="sr-only">Language</legend>
+            {#each languages as language}
+              <label class="flex cursor-pointer items-center gap-2">
+                <input type="radio" class="radio radio-primary radio-sm" name="language" value={language} bind:group={selectedLanguage} />
+                <span>{languageLabel(language)}</span>
+              </label>
+            {/each}
+          </fieldset>
+          {#if throughputActive}
+            <fieldset class="flex items-center gap-4">
+              <legend class="sr-only">Throughput unit</legend>
+              {#each ['events/s', 'B/s'] as option}
+                <label class="flex cursor-pointer items-center gap-2">
+                  <input type="radio" class="radio radio-primary radio-sm" name="unit" value={option} bind:group={unit} />
+                  {option}
+                </label>
+              {/each}
+            </fieldset>
+          {:else}
+            {#if current.cases.some(hasDiscardedCalls)}
+              <label class="flex cursor-pointer items-center gap-3">
+                <input type="checkbox" class="toggle toggle-primary" role="switch" checked={plotPreference.includeDiscarded} onchange={(event) => setIncludeDiscarded(event.currentTarget.checked)} />
+                <span>Include discarded</span>
+              </label>
+            {/if}
+            {#if plotPreference.includeDiscarded && current.cases.some(isNoopCase)}
+              <label class="flex cursor-pointer items-center gap-3">
+                <input type="checkbox" class="toggle toggle-primary" role="switch" checked={plotPreference.includeNoop} onchange={(event) => setIncludeNoop(event.currentTarget.checked)} />
+                <span>Include noop</span>
+              </label>
+            {/if}
+          {/if}
+        </div>
+        {#if threadCounts.length > 1}
+          <fieldset class="mt-3">
+            <legend class="mb-1 text-sm font-medium">Threads</legend>
+            <div class="filter" aria-label="Thread count filter">
+              {#each threadCounts as threads}
+                <input type="checkbox" class="btn btn-sm" aria-label={`${threads} ${threads === 1 ? 'thread' : 'threads'}`}
+                  checked={!excludedThreads.includes(threads)}
+                  onchange={(event) => setThreadVisible(threads, event.currentTarget.checked)} />
+              {/each}
+            </div>
+          </fieldset>
+        {/if}
+        {#if !throughputActive && discardedCases.length && plotPreference.includeDiscarded}
+          <p class="mt-3 text-sm text-base-content/70">⚠ marks cases with discarded calls.{#if plotPreference.includeNoop && discardedCases.some(isNoopCase)}{' '}Gray bands mark fully discarded cases.{/if}{#if !visibleDiscarded}{' '}The current filters hide all such cases.{/if}</p>
+        {/if}
+      </div>
+      <section class="grid min-w-0 gap-2 [overflow-wrap:anywhere] @min-[76rem]:grid-cols-[2fr_3fr]" aria-label="Run details">
+        <div class="card card-border bg-base-100 shadow-sm"><div class="card-body gap-1 p-3"><span class="badge badge-outline">Environment</span><strong>{current.system.cpu_model ?? 'Unknown CPU'}</strong><small class="text-base-content/60">{current.system.os} · {current.system.architecture} · {current.system.available_cpu_count ?? '?'} available CPUs</small>{#if selectedLanguage === 'rust'}<small class="text-base-content/60">{current.system.rustc_version ?? 'Rust version unavailable'}</small>{/if}</div></div>
+        <div class="card card-border bg-base-100 shadow-sm"><div class="card-body gap-1 p-3"><span class="badge badge-outline">Measurement</span>
+          {#if throughputActive}
+            {@const first = current.cases[0]}
+            <strong>{burstCount} {burstCount === 1 ? 'burst' : 'bursts'} × {(first.throughput!.events / first.threads).toLocaleString()} events per thread</strong>
+            <small>Each burst includes exporter drain. Byte counts include record framing.</small>
+          {:else if latency}
+            <strong>{latency.num_batches} batches × {latency.batch_size} calls</strong><small class="text-base-content/60">Warmup: {latency.num_warmup_batches} batches · pause: {latency.batch_pause_interval_us} µs</small>
+          {/if}
+          {#if current.system.export_storage === 'ram-backed'}
+            <small>Event files were written to a RAM-backed filesystem.</small>
+          {/if}
+        </div></div>
+      </section>
+    </div>
     {#if !visibleGroups.length && !visibleEmptyLoops.length}
       <p class="alert alert-info" role="status">No benchmark cases match the selected filters.</p>
     {/if}
@@ -277,7 +358,18 @@
           <h2 class="text-base font-semibold">Results by payload</h2>
           <p class="text-xs text-base-content/60">Producer threads across columns</p>
         </div>
-        <div class="flex items-center gap-2">
+        {#if legend.length}
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+            <span class="font-medium">{throughputActive ? 'Exporter' : 'Channel'}</span>
+            {#each legend as entry}
+              <span class="inline-flex items-center gap-1.5">
+                <span class="size-3 rounded-sm" style:background-color={entry.color}></span>
+                {entry.label}
+              </span>
+            {/each}
+          </div>
+        {/if}
+        <div class="flex items-center gap-2" class:hidden={!scrollable}>
           <span class="text-sm font-medium text-base-content/70">Threads</span>
           <div class="join" role="group" aria-label="Thread column navigation">
             <button type="button" class="btn btn-sm join-item" aria-label="Previous thread column" title="Previous thread column"
@@ -303,7 +395,7 @@
           </div>
         </div>
         <!-- svelte-ignore a11y_no_noninteractive_tabindex: the plot grid must be keyboard-scrollable -->
-        <div class="plot-grid-body overflow-x-auto overflow-y-hidden border-x border-base-300 bg-base-100" role="region" aria-label="Instrumentation latency plots" tabindex="0" bind:this={plotGridElement} onscroll={syncGridScroll}>
+        <div class="plot-grid-body overflow-x-auto overflow-y-hidden border-x border-base-300 bg-base-100" class:rounded-b-box={!scrollable} role="region" aria-label={throughputActive ? "Instrumentation throughput plots" : "Instrumentation latency plots"} tabindex={scrollable ? 0 : undefined} bind:this={plotGridElement} onscroll={syncGridScroll}>
         <table class="table-fixed border-collapse" style:width={`${plotWidth}px`}>
           <colgroup>
             <col style:width={`${payloadColumnWidth}px`} />
@@ -326,7 +418,7 @@
                 {#each visibleThreadCounts as threads}
                   <td class="border border-base-300 align-top">
                     {#if group.threads.includes(threads)}
-                      <BenchmarkPlot cases={currentCases(group.name, threads)} title={`${group.name} payload, ${threads} ${threads === 1 ? 'thread' : 'threads'}`} mode={plotPreference.mode} {colors} />
+                      <BenchmarkPlot cases={currentCases(group.name, threads)} title={`${group.name} payload, ${threads} ${threads === 1 ? 'thread' : 'threads'}`} mode={canShowDistribution ? plotPreference.mode : 'simple'} unit={throughputActive ? unit : undefined} />
                     {/if}
                   </td>
                 {/each}
@@ -342,7 +434,7 @@
                   {@const item = visibleEmptyLoops.find((loop) => loop.threads === threads)}
                   <td class="border border-base-300 align-top">
                     {#if item}
-                      <BenchmarkPlot cases={[item]} title={`Empty loop, ${threads} ${threads === 1 ? 'thread' : 'threads'}`} mode={plotPreference.mode} {colors} />
+                      <BenchmarkPlot cases={[item]} title={`Empty loop, ${threads} ${threads === 1 ? 'thread' : 'threads'}`} mode={plotPreference.mode} />
                     {/if}
                   </td>
                 {/each}
@@ -351,12 +443,13 @@
           </tbody>
         </table>
         </div>
-        <div class="plot-grid-scroll sticky bottom-0 z-30 h-5 overflow-x-scroll overflow-y-hidden rounded-b-box border border-base-300 bg-base-200" bind:this={plotScrollbarElement} onscroll={syncScrollbarScroll}>
+        <div class="plot-grid-scroll sticky bottom-0 z-30 h-5 overflow-x-scroll overflow-y-hidden rounded-b-box border border-base-300 bg-base-200" class:hidden={!scrollable} bind:this={plotScrollbarElement} onscroll={syncScrollbarScroll}>
           <div class="h-px" style:width={`${plotWidth}px`}></div>
         </div>
       </div>
     {/if}
   {/if}
+    </div>
     </div>
   </main>
 </div>

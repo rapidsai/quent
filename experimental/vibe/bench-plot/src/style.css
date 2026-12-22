@@ -8,6 +8,11 @@
   themes: light --default;
 }
 
+[data-theme="light"], :root {
+  --color-primary: #117733;
+  --color-primary-content: #FFFFFF;
+}
+
 .plot-grid-scroll {
   scrollbar-color: color-mix(in srgb, var(--color-base-content) 35%, var(--color-base-300)) var(--color-base-300);
 }

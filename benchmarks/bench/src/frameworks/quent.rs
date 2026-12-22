@@ -1,7 +1,9 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+use quent_bench_types::{BenchmarkArgs, Measurement};
 use std::{
+    ffi::OsString,
     num::NonZeroUsize,
     path::{Path, PathBuf},
     process::Command,
@@ -45,6 +47,12 @@ pub(crate) struct Args {
 }
 
 impl Args {
+    pub(crate) fn uses_file_exporter(&self) -> bool {
+        self.exporter
+            .iter()
+            .any(|exporter| *exporter != Exporter::Noop)
+    }
+
     pub(crate) fn build_count(&self) -> usize {
         self.channel.len() * self.clock.len()
     }
@@ -53,10 +61,22 @@ impl Args {
 /// Defines one case for each requested exporter, event shape, and thread count.
 pub(crate) fn cases(
     shared: &SharedArgs,
-    options: &Args,
+    benchmark: BenchmarkArgs,
     binaries: &Path,
     progress: &mut BuildProgress,
 ) -> BenchResult<Vec<Box<dyn CaseRunner>>> {
+    let options = &shared.quent;
+    let exporters = options
+        .exporter
+        .iter()
+        .copied()
+        .filter(|exporter| {
+            matches!(benchmark, BenchmarkArgs::Latency(_)) || *exporter != Exporter::Noop
+        })
+        .collect::<Vec<_>>();
+    if exporters.is_empty() {
+        return Err("throughput requires a file exporter (ndjson, msgpack or postcard)".into());
+    }
     let mut cases = Vec::new();
     for channel in &options.channel {
         for clock in &options.clock {
@@ -70,11 +90,12 @@ pub(crate) fn cases(
             // private copy of each binary until all cases have finished.
             let saved = binaries.join(format!("{variant}{}", std::env::consts::EXE_SUFFIX));
             std::fs::copy(executable, &saved)?;
-            for exporter in &options.exporter {
+            for exporter in &exporters {
                 for event_shape in &shared.event_shape {
                     for threads in &shared.threads {
                         cases.push(Box::new(QuentCase {
                             executable: saved.clone(),
+                            export_dir: shared.export_dir.clone(),
                             channel: *channel,
                             clock: *clock,
                             exporter: *exporter,
@@ -91,6 +112,7 @@ pub(crate) fn cases(
 
 struct QuentCase {
     executable: PathBuf,
+    export_dir: Option<PathBuf>,
     channel: Channel,
     clock: Clock,
     exporter: Exporter,
@@ -109,12 +131,42 @@ impl CaseRunner for QuentCase {
         )
     }
 
-    fn run(&self, shared: &SharedArgs) -> BenchResult<CaseResult> {
+    fn run(&self, benchmark: BenchmarkArgs) -> BenchResult<CaseResult> {
         let mut command = Command::new(&self.executable);
         command
             .args(["--exporter", self.exporter.as_str()])
             .args(["--event-shape", self.event_shape.as_ref()]);
-        shared.apply_workload(&mut command, self.threads);
-        run_child(command)
+        command.arg("--threads").arg(self.threads.to_string());
+        if let Some(directory) = &self.export_dir {
+            let mut argument = OsString::from("--export-dir=");
+            argument.push(directory);
+            command.arg(argument);
+        }
+        match benchmark {
+            BenchmarkArgs::Latency(batch) => batch.append_to_command(command.arg("latency")),
+            BenchmarkArgs::Throughput(throughput) => {
+                command
+                    .arg("throughput")
+                    .arg("--events")
+                    .arg(throughput.events.to_string())
+                    .arg("--bursts")
+                    .arg(throughput.bursts.to_string());
+            }
+        }
+        let result = run_child(command)?;
+        if let BenchmarkArgs::Throughput(args) = benchmark {
+            let Measurement::Throughput(raw) = &result.measurement else {
+                return Err("missing throughput measurement".into());
+            };
+            if raw.bursts.len() != args.bursts.get() {
+                return Err(format!(
+                    "expected {} bursts, received {}",
+                    args.bursts,
+                    raw.bursts.len()
+                )
+                .into());
+            }
+        }
+        Ok(result)
     }
 }

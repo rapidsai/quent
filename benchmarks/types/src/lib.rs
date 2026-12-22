@@ -14,6 +14,24 @@ pub mod frameworks;
 
 use frameworks::quent::{Channel, Clock, variant_label};
 
+/// Workload for one benchmark implementation.
+#[derive(clap::Subcommand, Clone, Copy)]
+pub enum BenchmarkArgs {
+    Latency(BatchArgs),
+    Throughput(ThroughputArgs),
+}
+
+/// Settings for independent throughput bursts.
+#[derive(clap::Args, Clone, Copy)]
+pub struct ThroughputArgs {
+    /// Independent bursts per configuration.
+    #[arg(long, default_value = "1")]
+    pub bursts: NonZeroUsize,
+    /// Events per producer thread in each burst.
+    #[arg(long, default_value = "100000")]
+    pub events: NonZeroU64,
+}
+
 /// Shared batch settings for benchmark command-line interfaces.
 #[derive(clap::Args, Clone, Copy)]
 pub struct BatchArgs {
@@ -89,6 +107,8 @@ impl MeasurementArgs {
 #[strum(serialize_all = "kebab-case")]
 pub enum Language {
     Rust,
+    // TODO(johanpel): Add language variants as benchmarks for other bindings
+    // become available.
 }
 
 /// Identifies the implementation that produced a benchmark result.
@@ -130,7 +150,7 @@ pub enum EventShape {
     All,
 }
 
-/// Records the settings and measured batch durations of one child-process case.
+/// Records the settings and measurements of one child-process case.
 ///
 /// - `I`: Implementation identifier type.
 /// - `E`: Event exporting mechanism identifier type.
@@ -147,6 +167,23 @@ pub struct CaseResult<I, E, S> {
     pub event_shape: Option<S>,
     /// Number of threads making concurrent calls.
     pub threads: usize,
+    /// Process ID of the child that measured this case.
+    pub child_pid: u32,
+    #[serde(flatten)]
+    pub measurement: Measurement,
+}
+
+/// Result of the selected benchmark.
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Measurement {
+    Latency(Latency),
+    Throughput(Throughput),
+}
+
+/// Batch timings and call counts for a latency measurement.
+#[derive(Debug, Deserialize, Serialize)]
+pub struct Latency {
     /// Number of batches retained in the measurements.
     pub num_batches: usize,
     /// Number of calls or empty-loop iterations per thread in each batch.
@@ -157,29 +194,36 @@ pub struct CaseResult<I, E, S> {
     pub batch_pause_interval_us: u64,
     /// Whether each thread made one untimed call or empty-loop iteration before batching.
     pub preflight_call: bool,
-    /// Process ID of the child that measured this case.
-    pub child_pid: u32,
     /// Attempted calls or empty-loop iterations across all threads, including warmup and preflight.
     pub total_call_count: u64,
     /// Calls whose events were not retained; `None` for empty loops or unknown counts.
     pub discarded_call_count: Option<u64>,
     /// Elapsed nanoseconds for each measured batch, grouped by thread in spawn order.
     pub thread_batch_elapsed_ns: Vec<Vec<u64>>,
-    /// Sum of measured batch durations divided by `threads * num_batches * batch_size`.
-    pub average_ns_per_iteration: f64,
 }
 
-impl<I, E, S> CaseResult<I, E, S> {
-    /// Builds a case result from the workload and measured batch durations.
+/// File export measurements for one configuration.
+#[derive(Debug, Deserialize, Serialize)]
+pub struct Throughput {
+    /// Verified event count across all producers in each burst.
+    pub events: u64,
+    pub bursts: Vec<Burst>,
+}
+
+/// One continuous burst, including pipeline drain.
+#[derive(Debug, Deserialize, Serialize)]
+pub struct Burst {
+    pub elapsed_ns: NonZeroU64,
+    pub bytes: u64,
+}
+
+impl Latency {
+    /// Builds a latency result from the workload and measured batch durations.
     ///
     /// # Errors
     ///
     /// Returns an error if the total call count overflows `u64` or the discarded count exceeds it.
     pub fn try_new(
-        implementation: I,
-        language: Language,
-        exporter: Option<E>,
-        event_shape: Option<S>,
         workload: MeasurementArgs,
         thread_batch_elapsed_ns: Vec<Vec<u64>>,
         discarded_call_count: Option<u64>,
@@ -190,37 +234,32 @@ impl<I, E, S> CaseResult<I, E, S> {
         if discarded_call_count.is_some_and(|count| count > total_call_count) {
             return Err("discarded call count exceeds total call count");
         }
-        let average_ns_per_iteration = thread_batch_elapsed_ns
-            .iter()
-            .flatten()
-            .map(|duration| *duration as f64)
-            .sum::<f64>()
-            / workload.threads.get() as f64
-            / workload.batch.num_batches.get() as f64
-            / workload.batch.batch_size.get() as f64;
         Ok(Self {
-            implementation,
-            language,
-            exporter,
-            event_shape,
-            threads: workload.threads.get(),
             num_batches: workload.batch.num_batches.get(),
             batch_size: workload.batch.batch_size.get(),
             num_warmup_batches: workload.batch.num_warmup_batches,
             batch_pause_interval_us: workload.batch.batch_pause_interval_us,
             preflight_call: !workload.batch.no_preflight_call,
-            child_pid: std::process::id(),
             total_call_count,
             discarded_call_count,
             thread_batch_elapsed_ns,
-            average_ns_per_iteration,
         })
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Channel, Clock, Implementation};
+    use super::{Channel, Clock, Implementation, Throughput};
+
+    #[test]
+    fn throughput_requires_positive_elapsed_nanoseconds() {
+        let mut raw =
+            serde_json::json!({ "events": 17, "bursts": [{ "bytes": 640, "elapsed_ns": 0 }] });
+        assert!(serde_json::from_value::<Throughput>(raw.clone()).is_err());
+        raw["bursts"][0]["elapsed_ns"] = 1.into();
+        let measurement = serde_json::from_value::<Throughput>(raw.clone()).unwrap();
+        assert_eq!(serde_json::to_value(measurement).unwrap(), raw);
+    }
 
     #[test]
     fn implementation_round_trips_with_derived_serde() {

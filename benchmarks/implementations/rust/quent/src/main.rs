@@ -8,7 +8,7 @@ mod verify;
 use clap::Parser;
 use quent_bench_rust_common::BenchResult;
 use quent_bench_types::{
-    CaseResult as SharedCaseResult, EventShape, Implementation, MeasurementArgs,
+    BenchmarkArgs, CaseResult as SharedCaseResult, EventShape, Implementation,
     frameworks::quent::Exporter,
 };
 
@@ -18,21 +18,19 @@ type CaseResult = SharedCaseResult<Implementation, Exporter, EventShape>;
 struct Args {
     #[arg(long, value_enum)]
     event_shape: EventShape,
-    #[command(flatten)]
-    workload: MeasurementArgs,
-    #[command(flatten)]
-    quent: QuentArgs,
-}
-
-#[derive(clap::Args)]
-struct QuentArgs {
+    #[arg(long)]
+    threads: std::num::NonZeroUsize,
     #[arg(long, value_enum)]
     exporter: Exporter,
+    #[arg(long)]
+    export_dir: Option<std::path::PathBuf>,
+    #[command(subcommand)]
+    benchmark: BenchmarkArgs,
 }
 
 fn main() -> BenchResult<()> {
     let args = Args::parse();
-    let result = measure::run_case(args.quent.exporter, args.event_shape, args.workload)?;
+    let result = measure::run_case(&args)?;
     println!("{}", serde_json::to_string(&result)?);
     Ok(())
 }
