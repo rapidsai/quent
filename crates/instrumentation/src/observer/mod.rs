@@ -3,6 +3,9 @@
 
 //! Shared event forwarding state for entity observers.
 
+#[cfg(feature = "channel-per-thread-indexed")]
+pub mod indexed;
+
 use crate::context::Runtime;
 use quent_events::{Event, EventPayload};
 use quent_io::Exporter;
@@ -23,8 +26,14 @@ use tracing::warn;
 #[cfg(not(feature = "channel-per-thread"))]
 type TransportSender<T> = UnboundedSender<Event<T>>;
 
-#[cfg(feature = "channel-per-thread")]
+#[cfg(all(
+    feature = "channel-per-thread",
+    not(feature = "channel-per-thread-indexed")
+))]
 type TransportSender<T> = quent_channel::mpsc::Sender<Event<T>>;
+
+#[cfg(feature = "channel-per-thread-indexed")]
+use indexed::Sender as TransportSender;
 
 /// Backs an entity observer with event forwarding and exporter lifecycle management.
 ///
@@ -35,7 +44,7 @@ type TransportSender<T> = quent_channel::mpsc::Sender<Event<T>>;
 /// Hidden because generated `Observer<E>` and `Handle<E>` types expose this
 /// lifecycle.
 #[doc(hidden)]
-pub struct ObserverInner<T> {
+pub struct ObserverInner<T: 'static> {
     /// Queues events for export, or discards them for a no-op observer.
     tx: Option<TransportSender<T>>,
     /// Suppresses repeated send errors across all handles.
@@ -56,7 +65,7 @@ pub struct ObserverInner<T> {
     runtime: Option<Arc<Runtime>>,
 }
 
-impl<T> ObserverInner<T> {
+impl<T: 'static> ObserverInner<T> {
     pub(crate) fn num_events_forwarded_to_exporter(&self) -> u64 {
         self.forwarded
             .as_ref()
@@ -98,9 +107,9 @@ impl<T: Send + 'static> ObserverInner<T> {
         payload: P,
         make_event: impl FnOnce(P) -> Event<T>,
     ) {
-        if tx.send(make_event(payload)).is_err()
-            && !self.disable_error_log.swap(true, Ordering::Relaxed)
-        {
+        let event = make_event(payload);
+        let result = tx.send(event);
+        if result.is_err() && !self.disable_error_log.swap(true, Ordering::Relaxed) {
             tracing::error!("unable to send event, suppressing further errors");
         }
     }
@@ -131,6 +140,7 @@ impl<T> Drop for ObserverInner<T> {
 pub(crate) fn spawn_forwarder<T>(
     runtime: &Arc<Runtime>,
     mut exporter: Box<dyn Exporter<T>>,
+    #[cfg(feature = "channel-per-thread-indexed")] index: indexed::Index<T>,
 ) -> ObserverInner<T>
 where
     T: Send + EventPayload + 'static,
@@ -146,6 +156,12 @@ where
     let (events_sender, mut events_receiver) = unbounded_channel();
     #[cfg(feature = "channel-per-thread")]
     let (events_sender, mut events_receiver) = quent_channel::mpsc::unbounded_channel();
+
+    #[cfg(feature = "channel-per-thread-indexed")]
+    let events_sender = indexed::Sender {
+        tx: events_sender,
+        index,
+    };
 
     // Each active observer has one forwarder task, so it can publish its
     // local count with a store instead of an atomic read-modify-write.
@@ -398,7 +414,7 @@ mod tests {
         let provider = TimestampRecordingProvider(Arc::clone(&recorded));
         let context = crate::ContextInner::try_new(Uuid::now_v7()).unwrap();
         let observer = context
-            .block_on(async { context.observer::<TestEvent>(&provider).await })
+            .block_on(crate::entity_observer!(TestEvent, context, &provider))
             .unwrap();
 
         observer.send_with(TestEvent, |event| {
@@ -472,7 +488,7 @@ mod tests {
         let provider = RecordingProvider(Arc::clone(&recorded));
         let context = crate::ContextInner::try_new(Uuid::now_v7()).unwrap();
         let observer = context
-            .block_on(async { context.observer::<SequenceEvent>(&provider).await })
+            .block_on(crate::entity_observer!(SequenceEvent, context, &provider))
             .unwrap();
         let (started, pushes) = std::sync::mpsc::channel();
         recorded.lock().unwrap().fail_push = Some(started);
@@ -508,7 +524,7 @@ mod tests {
         let provider = RecordingProvider(Arc::clone(&recorded));
         let context = crate::ContextInner::try_new(Uuid::now_v7()).unwrap();
         let observer = context
-            .block_on(async { context.observer::<SequenceEvent>(&provider).await })
+            .block_on(crate::entity_observer!(SequenceEvent, context, &provider))
             .unwrap();
 
         // Wait for the first export so the forwarder cannot prefetch the remaining
@@ -542,9 +558,12 @@ mod tests {
         let provider = RecordingProvider(Arc::clone(&recorded));
         let context = crate::ContextInner::try_new(Uuid::now_v7()).unwrap();
         let observer = context
-            .block_on(async { context.observer::<SequenceEvent>(&provider).await })
+            .block_on(crate::entity_observer!(SequenceEvent, context, &provider))
             .unwrap();
-        let sender = observer.tx.clone().unwrap();
+        let sender = observer.tx.as_ref().unwrap();
+        #[cfg(feature = "channel-per-thread-indexed")]
+        let sender = &sender.tx;
+        let sender = sender.clone();
         std::thread::scope(|scope| {
             let observer = &observer;
             for thread in 0..THREADS {

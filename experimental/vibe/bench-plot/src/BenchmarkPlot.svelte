@@ -8,41 +8,44 @@
   import { GraphicComponent, GridComponent, TooltipComponent } from 'echarts/components';
   import { CanvasRenderer } from 'echarts/renderers';
   import type { EChartsType } from 'echarts/core';
-  import type { BenchCase, BoxSummary } from './report';
+  import type { BenchCase, BoxSummary, ThroughputUnit } from './report';
   import type { PlotMode } from './plotPreference.svelte';
-  import { batchAverages, boxSummary, caseAxisLabel, caseLabel, discardedCallCount, frameworkColor, hasDiscardedCalls, implementationName, isNoopCase } from './report';
+  import { batchAverages, boxSummary, burstRates, byteRateScale, caseAxisLabel, caseLabel, discardedCallCount, isNoopCase, plotCategory, throughputRate } from './report';
   import { jitterOffset } from './jitter';
 
   echarts.use([BarChart, BoxplotChart, ScatterChart, GraphicComponent, GridComponent, TooltipComponent, CanvasRenderer]);
 
-  let { cases, title, mode, colors }: {
+  let { cases, title, mode, unit }: {
     cases: BenchCase[];
     title: string;
     mode: PlotMode;
-    colors: ReadonlyMap<string, string>;
+    unit?: ThroughputUnit;
   } = $props();
 
   let element: HTMLDivElement;
   let chart = $state<EChartsType | undefined>(undefined);
 
-  let labels = $derived(cases.map(caseAxisLabel));
-  let current = $derived(mode === 'advanced' ? cases.map(boxSummary) : []);
-  let samples = $derived(mode === 'advanced' ? cases.map(batchAverages) : []);
+  let labels = $derived(cases.map((item) => unit ? caseLabel(item) : caseAxisLabel(item)));
+  let samples = $derived(mode === 'advanced'
+    ? cases.map((item) => unit ? burstRates(item, unit) : batchAverages(item)) : []);
+  let current = $derived(samples.map(boxSummary));
+  let peaks = $derived(unit ? samples.map((rates) => rates.reduce((max, rate) => Math.max(max, rate), 0)) : []);
+  let averages = $derived(cases.map((item) => unit ? throughputRate(item, unit) : item.latency!.average_ns_per_iteration));
   const tickFormatter = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 3 });
+  const rateFormatter = new Intl.NumberFormat('en-US', { notation: 'compact', maximumSignificantDigits: 3 });
   $effect(() => {
-    if (chart) render(current, samples, labels, mode, colors);
+    if (chart) render();
   });
 
   function coordinates(summary: BoxSummary): number[] {
     return [summary.low, summary.q1, summary.median, summary.q3, summary.high];
   }
 
-  function caseColor(item: BenchCase, colors: ReadonlyMap<string, string>, lightness?: number): string {
-    return frameworkColor(implementationName(item.implementation), colors, lightness, hasDiscardedCalls(item) ? 0.4 : 1);
-  }
-
-  function render(current: BoxSummary[], samples: number[][], labels: string[], mode: PlotMode,
-    colors: ReadonlyMap<string, string>) {
+  function render() {
+    const scale = unit === 'B/s' ? byteRateScale(Math.max(...averages, ...peaks)) : undefined;
+    const axisUnit = scale?.unit ?? unit;
+    const format = (value: number) => unit === 'events/s'
+      ? rateFormatter.format(value) : tickFormatter.format(value / (scale?.divisor ?? 1));
     const grid = { left: 60, right: 14, top: 30, bottom: 84 };
     const bandWidth = Math.max(1, (element.clientWidth - grid.left - grid.right) / Math.max(1, labels.length));
     const noopBackgrounds = cases.flatMap((item, index) => isNoopCase(item) ? [{
@@ -52,13 +55,13 @@
       style: { fill: 'rgba(107, 114, 128, 0.12)' },
     }] : []);
     const xAxis = { type: 'category', data: labels,
-      axisLabel: { interval: 0, width: Math.min(70, Math.max(24, bandWidth - 4)), overflow: 'break',
+      axisLabel: { interval: 0, width: Math.min(70, Math.max(24, bandWidth - 1)), overflow: 'break',
         fontSize: 10, lineHeight: 12,
         formatter: (label: string) => {
-          const formatted = label.replace(' / ', '\n');
-          return formatted.startsWith('⚠ ') ? `{warning|⚠} ${formatted.slice(2)}` : formatted;
+          const formatted = label.replace(' / ', '\n').replaceAll('-', '-\n');
+          return formatted.startsWith('⚠ ') ? `{warning|⚠}\n${formatted.slice(2)}` : formatted;
         },
-        rich: { warning: { color: '#B45309', fontSize: 15, fontWeight: 'bold', lineHeight: 16 } } },
+        rich: { warning: { color: '#882255', fontSize: 15, fontWeight: 'bold', lineHeight: 16 } } },
       axisTick: { alignWithLabel: true } };
     if (mode === 'simple') {
       chart?.setOption({
@@ -67,20 +70,25 @@
         graphic: noopBackgrounds,
         xAxis,
         yAxis: { type: 'value', min: 0, max: ({ max }: { max: number }) => max > 0 ? max * 1.15 : 1,
-          name: 'Average ns / call', nameLocation: 'middle', nameGap: 44,
-          axisLabel: { formatter: (value: number) => tickFormatter.format(value) } },
+          name: axisUnit ?? 'Average ns / call', nameLocation: 'middle', nameGap: 44,
+          axisLabel: { formatter: format } },
         tooltip: { trigger: 'item', formatter: (params: { dataIndex: number }) => {
           const source = cases[params.dataIndex];
           if (!source) return '';
+          if (unit) {
+            const events = Math.round(throughputRate(source, 'events/s')).toLocaleString();
+            const bytes = throughputRate(source, 'B/s');
+            const { divisor, unit: byteUnit } = byteRateScale(bytes);
+            return `${caseLabel(source)}<br/>${events} events/s<br/>${(bytes / divisor).toFixed(2)} ${byteUnit}`;
+          }
           const discarded = discardedCallCount(source);
-          return `${caseLabel(source)}<br/>Average: ${source.average_ns_per_iteration.toFixed(2)} ns${discarded ? `<br/>Discarded calls: ${discarded}` : ''}`;
+          return `${caseLabel(source)}<br/>Average: ${source.latency!.average_ns_per_iteration.toFixed(2)} ns${discarded ? `<br/>Discarded calls: ${discarded}` : ''}`;
         } },
-        series: [{ name: 'Average', type: 'bar', barMaxWidth: 72,
-          label: { show: true, position: 'top', fontSize: 10, formatter: (params: { value: number }) =>
-            tickFormatter.format(params.value) },
-          data: cases.map((item) => ({ value: item.average_ns_per_iteration,
-            itemStyle: { color: caseColor(item, colors),
-              opacity: isNoopCase(item) ? 0.55 : 1 } })) }],
+        series: [{ name: axisUnit ?? 'Average', type: 'bar', barMaxWidth: 72,
+          label: { show: true, position: 'top', color: '#263344', fontSize: 10, formatter: (params: { value: number }) =>
+            format(params.value) },
+          data: cases.map((item, index) => ({ value: averages[index],
+            itemStyle: { color: plotCategory(item).color } })) }],
       }, true);
       return;
     }
@@ -92,11 +100,10 @@
     const sampleRight = availableWidth / 2;
     const sampleCenter = (sampleLeft + sampleRight) / 2;
     const sampleWidth = Math.max(2, sampleRight - sampleLeft);
-    const logarithmic = samples.every((values) => values.every((value) => value > 0));
+    const logarithmic = !unit && samples.every((values) => values.every((value) => value > 0));
     const dotSize = bandWidth < 30 ? 2 : 3;
     const sampleData = samples.flatMap((values, index) => {
-      const itemStyle = { color: caseColor(cases[index], colors, 80),
-        opacity: isNoopCase(cases[index]) ? 0.5 : 1 };
+      const itemStyle = { color: plotCategory(cases[index]).color, opacity: 1 };
       return values.map((sample, sampleIndex) => ({
         value: [index, sample],
         symbolOffset: [sampleCenter + jitterOffset(`${labels[index]}:${sample}:${sampleIndex}`, sampleWidth, dotSize), 0],
@@ -104,15 +111,17 @@
       }));
     });
     const averageLabels = current.map((summary, index) => ({
-      value: [index, summary.high],
+      value: [index, peaks[index] ?? summary.high],
       symbolOffset: [boxCenter, 0],
       label: {
         show: true,
         position: 'top',
         distance: 5,
-        formatter: cases[index].average_ns_per_iteration.toFixed(1),
-        color: caseColor(cases[index], colors),
-        opacity: isNoopCase(cases[index]) ? 0.6 : 1,
+        formatter: unit ? format(averages[index]) : averages[index].toFixed(1),
+        color: '#263344',
+        opacity: 1,
+        textBorderColor: '#FFFFFF',
+        textBorderWidth: 2,
         fontSize: 11,
         fontWeight: 600,
       },
@@ -124,10 +133,9 @@
         data: current.map((summary, index) => ({
           value: coordinates(summary),
           itemStyle: {
-            color: caseColor(cases[index], colors, 69),
-            borderColor: caseColor(cases[index], colors),
+            color: plotCategory(cases[index]).fill,
+            borderColor: plotCategory(cases[index]).color,
             borderWidth: 2,
-            opacity: isNoopCase(cases[index]) ? 0.6 : 1,
           },
         })),
       },
@@ -136,7 +144,7 @@
         data: cases.map(() => '-'),
       },
       {
-        name: 'Batch samples', type: 'scatter', z: 2, symbolSize: dotSize,
+        name: unit ? 'Burst samples' : 'Batch samples', type: 'scatter', z: 2, symbolSize: dotSize,
         progressive: 2000, progressiveThreshold: 5000,
         data: sampleData,
         tooltip: { show: false },
@@ -155,14 +163,18 @@
       yAxis: { type: logarithmic ? 'log' : 'value', logBase: 10,
         min: logarithmic ? ({ min }: { min: number }) => min / 1.2 : 0,
         max: ({ max }: { max: number }) => max > 0 ? max * 1.2 : 1,
-        name: logarithmic ? 'ns / call (log scale)' : 'ns / call', nameLocation: 'middle', nameGap: 44,
-        axisLabel: { formatter: (value: number) => tickFormatter.format(value) } },
+        name: axisUnit ?? (logarithmic ? 'ns / call (log scale)' : 'ns / call'), nameLocation: 'middle', nameGap: 44,
+        axisLabel: { formatter: format } },
       tooltip: { trigger: 'item', formatter: (params: { dataIndex: number }) => {
         const summary = current[params.dataIndex];
         const source = cases[params.dataIndex];
         if (!summary || !source) return '';
+        if (unit) {
+          const rate = (value: number) => (value / (scale?.divisor ?? 1)).toLocaleString('en-US', { maximumFractionDigits: 2 });
+          return `${caseLabel(source)}<br/>Mean: ${rate(averages[params.dataIndex])} ${axisUnit}<br/>Median: ${rate(summary.median)} ${axisUnit}<br/>${samples[params.dataIndex].length} bursts`;
+        }
         const discarded = discardedCallCount(source);
-        return `${caseLabel(source)}<br/>Average: ${source.average_ns_per_iteration.toFixed(2)} ns<br/>Median: ${summary.median.toFixed(2)} ns${discarded ? `<br/>Discarded calls: ${discarded}` : ''}`;
+        return `${caseLabel(source)}<br/>Average: ${source.latency!.average_ns_per_iteration.toFixed(2)} ns<br/>Median: ${summary.median.toFixed(2)} ns${discarded ? `<br/>Discarded calls: ${discarded}` : ''}`;
       } },
       series,
     }, true);
@@ -170,11 +182,11 @@
 
   onMount(() => {
     chart = echarts.init(element, undefined, { renderer: 'canvas' });
-    const observer = new ResizeObserver(() => { chart?.resize(); render(current, samples, labels, mode, colors); });
+    const observer = new ResizeObserver(() => { chart?.resize(); render(); });
     observer.observe(element);
     return () => { observer.disconnect(); chart?.dispose(); };
   });
 </script>
 
-<div class="h-[280px] w-full min-w-0" bind:this={element} role="img" aria-label={`${title}: ${mode === 'advanced' ? 'box plots' : 'bars of average latency'} by framework and exporter`}>
+<div class="h-[280px] w-full min-w-0" bind:this={element} role="img" aria-label={`${title}: ${mode === 'advanced' ? 'box plots' : 'bars'} of ${unit ? unit + ' in descending order' : 'latency'} by framework and exporter`}>
 </div>

@@ -85,7 +85,9 @@ fn collector_client_flushes_all_events_on_drop() {
     let options = ExporterOptions::Collector(CollectorExporterOptions::new(address));
     {
         let observer = ctx
-            .block_on(async { ctx.observer::<TestEvent>(&options).await })
+            .block_on(quent_instrumentation::entity_observer!(
+                TestEvent, ctx, &options
+            ))
             .unwrap();
         for _ in 0..EVENTS {
             observer.send_with(TestEvent, |event| Event::new_now(Uuid::now_v7(), event));

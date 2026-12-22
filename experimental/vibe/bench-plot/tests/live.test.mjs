@@ -24,22 +24,38 @@ test('local server follows a new complete report and serves its download', { tim
     const address = server.httpServer.address();
     const base = `http://127.0.0.1:${address.port}`;
     const selection = () => fetch(`${base}/api/selection`).then((response) => response.json());
-    assert.match((await selection()).current.url, /old\.json/);
+    const initial = await selection();
+    assert.match(initial.latency.url, /old\.json/);
     await writeFile(path.join(directory, 'new.json'), '{');
     await new Promise((resolve) => setTimeout(resolve, 150));
-    assert.match((await selection()).current.url, /old\.json/);
+    assert.match((await selection()).latency.url, /old\.json/);
     fixture.system.captured_at_unix_seconds += 1;
     await writeFile(path.join(directory, 'new.json'), JSON.stringify(fixture));
-    let latest;
-    for (let attempt = 0; attempt < 30; attempt++) {
-      latest = await selection();
-      if (latest.current.url.includes('new.json')) break;
-      await new Promise((resolve) => setTimeout(resolve, 100));
+    async function waitForSelection(matches) {
+      for (let attempt = 0; attempt < 30; attempt++) {
+        const latest = await selection();
+        if (matches(latest)) return latest;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      assert.fail('Timed out waiting for the report selection');
     }
-    assert.match(latest.current.url, /new\.json/);
-    assert.deepEqual(Object.keys(latest), ['current']);
-    assert.equal((await fetch(`${base}${latest.current.url}`)).status, 200);
-    assert.equal((await fetch(`${base}/api/report/old.json`)).status, 404);
+    const latest = await waitForSelection((reports) => reports.latency?.url.includes('new.json'));
+    assert.deepEqual(Object.keys(latest), ['latency']);
+    const latency = await fetch(base + latest.latency.url);
+    assert.deepEqual(await latency.json(), fixture);
+    assert.equal((await fetch(base + initial.latency.url)).status, 404);
+
+    const replacement = { system: fixture.system, cases: [{
+      implementation: 'quent', exporter: 'postcard', event_shape: 'empty', threads: 1,
+      throughput: { events: 20, bursts: [{ elapsed_ns: 1000, bytes: 640 }] },
+    }] };
+    await writeFile(path.join(directory, 'new.json'), JSON.stringify(replacement));
+    const updated = await waitForSelection((reports) => reports.throughput);
+    assert.equal((await fetch(base + latest.latency.url)).status, 404);
+    const throughput = await fetch(base + updated.throughput.url);
+    assert.deepEqual(await throughput.json(), replacement);
+    assert.equal(latency.headers.get('content-disposition'), 'attachment; filename="latency.json"');
+    assert.equal(throughput.headers.get('content-disposition'), 'attachment; filename="throughput.json"');
   } finally {
     await server.close();
     if (original === undefined) delete process.env.QUENT_BENCH_RESULTS;

@@ -10,16 +10,18 @@ export interface BenchCase {
   exporter: string | null;
   event_shape: string | null;
   threads: number;
-  num_batches: number;
-  batch_size: number;
-  num_warmup_batches: number;
-  batch_pause_interval_us: number;
-  preflight_call: boolean;
-  total_call_count?: number;
-  discarded_call_count?: number | null;
-  record_counts?: { attempted: number; observed: number } | null;
-  thread_batch_elapsed_ns: number[][];
-  average_ns_per_iteration: number;
+  latency?: {
+    num_batches: number;
+    batch_size: number;
+    num_warmup_batches: number;
+    batch_pause_interval_us: number;
+    preflight_call: boolean;
+    total_call_count: number;
+    discarded_call_count: number | null;
+    thread_batch_elapsed_ns: number[][];
+    average_ns_per_iteration: number;
+  };
+  throughput?: { events: number; bursts: Array<{ bytes: number; elapsed_ns: number }> };
 }
 
 export interface BenchReport {
@@ -27,6 +29,7 @@ export interface BenchReport {
     captured_at_unix_seconds: number;
     os: string;
     architecture: string;
+    export_storage?: 'ram-backed' | 'unspecified' | null;
     cpu_model: string | null;
     available_cpu_count: number | null;
     build_profile: string | null;
@@ -76,9 +79,7 @@ export function caseLabel(value: BenchCase): string {
 }
 
 export function discardedCallCount(value: BenchCase): number | null {
-  if (value.discarded_call_count != null) return value.discarded_call_count;
-  const counts = value.record_counts;
-  return counts ? Math.max(0, counts.attempted - counts.observed) : null;
+  return value.latency?.discarded_call_count ?? null;
 }
 
 export function hasDiscardedCalls(value: BenchCase): boolean {
@@ -90,100 +91,77 @@ export function caseAxisLabel(value: BenchCase): string {
 }
 
 export function isNoopCase(value: BenchCase): boolean {
-  return value.total_call_count != null && value.total_call_count > 0 &&
-    discardedCallCount(value) === value.total_call_count;
+  const latency = value.latency;
+  return latency !== undefined && latency.total_call_count > 0 && latency.discarded_call_count === latency.total_call_count;
+}
+
+export type ThroughputUnit = 'events/s' | 'B/s';
+
+export function burstRates(item: BenchCase, unit: ThroughputUnit): number[] {
+  const { events, bursts } = item.throughput!;
+  return bursts.map((burst) => (unit === 'events/s' ? events : burst.bytes) * 1e9 / burst.elapsed_ns);
+}
+
+export function throughputRate(item: BenchCase, unit: ThroughputUnit): number {
+  const rates = burstRates(item, unit);
+  return rates.reduce((sum, rate) => sum + rate, 0) / rates.length;
+}
+
+export function byteRateScale(maxRate: number) {
+  const prefixes = ['', 'k', 'M', 'G', 'T', 'P', 'E', 'Z', 'Y'];
+  let index = 0;
+  while (index + 1 < prefixes.length && maxRate >= 1000 ** (index + 1)) index++;
+  return { divisor: 1000 ** index, unit: `${prefixes[index]}B/s` };
 }
 
 export function sortCasesByAverage(cases: BenchCase[]): BenchCase[] {
-  return [...cases].sort((a, b) => a.average_ns_per_iteration - b.average_ns_per_iteration ||
+  return [...cases].sort((a, b) => a.latency!.average_ns_per_iteration - b.latency!.average_ns_per_iteration ||
     caseLabel(a).localeCompare(caseLabel(b)));
 }
 
-const fixedFrameworkColors: Record<string, string> = {
-  quent: '#76B900',
-  fastrace: '#332288',
-  minitrace: '#44AA99',
-  'slog-async': '#88CCEE',
-  'spdlog-rs-async': '#DDCC77',
-  ticklog: '#CC6677',
-  tracing: '#AA4499',
-  opentelemetry: '#882255',
-  'empty-loop-rs': '#565656',
+const indigo = { color: '#332288', fill: '#88CCEE' };
+const rose = { color: '#CC6677', fill: '#DDCC77' };
+const green = { color: '#117733', fill: '#44AA99' };
+const gray = { color: '#525966', fill: '#D5D9DF' };
+
+const categories = {
+  tokio: { label: 'Tokio (quent)', ...green },
+  'per-thread': { label: 'Per-thread (quent-pt)', ...rose },
+  postcard: { label: 'Postcard', ...green },
+  msgpack: { label: 'MessagePack', ...rose },
+  ndjson: { label: 'NDJSON', ...indigo },
+  empty: { label: 'Empty loop', ...gray },
+  other: { label: 'Other', ...gray },
 };
 
-const extraColors = [
-  '#F6222E', '#3283FE', '#FEAF16', '#B00068', '#1CFFCE', '#90AD1C',
-  '#2ED9FF', '#DEA0FD', '#AA0DFE', '#F8A19F', '#325A9B', '#C4451C',
-  '#1C8356', '#85660D', '#B10DA1', '#FBE426', '#1CBE4F', '#FA0087',
-  '#FC1CBF', '#F7E1A0', '#C075A6', '#782AB6', '#BDCDFF', '#822E1C',
-  '#B5EFB5', '#7ED7D1', '#1C7F93', '#D85FF7', '#683B79', '#66B0FF',
-];
-
-function generatedColor(index: number): string {
-  const hue = (index * 137.508) % 360;
-  const lightness = index % 2 ? 43 : 58;
-  const saturation = 65;
-  const channel = (offset: number): string => {
-    const k = (offset + hue / 30) % 12;
-    const a = saturation * Math.min(lightness, 100 - lightness) / 100;
-    return Math.round((lightness - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))) * 2.55)
-      .toString(16).padStart(2, '0');
-  };
-  return `#${channel(0)}${channel(8)}${channel(4)}`;
+export function plotCategory(item: BenchCase) {
+  if (item.event_shape === null) return categories.empty;
+  if (item.throughput) {
+    const exporter = item.exporter;
+    return exporter === 'postcard' || exporter === 'msgpack' || exporter === 'ndjson'
+      ? categories[exporter] : categories.other;
+  }
+  return typeof item.implementation === 'string' ? categories.other : categories[item.implementation.quent[0]];
 }
 
-export function frameworkColors(implementations: Iterable<string>): ReadonlyMap<string, string> {
-  const colors = new Map<string, string>();
-  const used = new Set(Object.values(fixedFrameworkColors).map((color) => color.toLowerCase()));
-  let next = 0;
-  for (const implementation of [...new Set(implementations)].sort()) {
-    if (Object.hasOwn(fixedFrameworkColors, implementation)) {
-      colors.set(implementation, fixedFrameworkColors[implementation]);
-      continue;
-    }
-    let color: string;
-    do {
-      color = extraColors[next] ?? generatedColor(next - extraColors.length);
-      next++;
-    } while (used.has(color.toLowerCase()));
-    colors.set(implementation, color);
-    used.add(color.toLowerCase());
-  }
-  return colors;
-}
-
-export function frameworkColor(implementation: string, colors: ReadonlyMap<string, string>, lightness?: number,
-  saturationScale = 1): string {
-  const color = colors.get(implementation);
-  if (!color) throw new Error(`Missing color for ${implementation}`);
-  if (lightness === undefined && saturationScale === 1) return color;
-  const [red, green, blue] = [1, 3, 5].map((position) => parseInt(color.slice(position, position + 2), 16) / 255);
-  const high = Math.max(red, green, blue);
-  const low = Math.min(red, green, blue);
-  const delta = high - low;
-  const baseLightness = (high + low) / 2;
-  const saturation = delta === 0 ? 0 : delta / (1 - Math.abs(2 * baseLightness - 1));
-  let hue = 0;
-  if (delta > 0) {
-    if (high === red) hue = ((green - blue) / delta) % 6;
-    else if (high === green) hue = (blue - red) / delta + 2;
-    else hue = (red - green) / delta + 4;
-  }
-  return `hsl(${Math.round((hue + 6) % 6 * 60)}, ${Math.round(saturation * 100 * saturationScale)}%, ${lightness ?? Math.round(baseLightness * 100)}%)`;
+export function plotLegend(cases: BenchCase[]) {
+  const visible = new Set(cases.map(plotCategory));
+  return Object.values(categories).filter((category) => category !== categories.empty && visible.has(category));
 }
 
 export function batchAverages(value: BenchCase): number[] {
-  return Array.from({ length: value.num_batches }, (_, batch) =>
-    value.thread_batch_elapsed_ns.reduce((sum, thread) => sum + thread[batch], 0) /
-    value.threads / value.batch_size);
+  const latency = value.latency!;
+  return Array.from({ length: latency.num_batches }, (_, batch) =>
+    latency.thread_batch_elapsed_ns.reduce((sum, thread) => sum + thread[batch], 0) /
+    value.threads / latency.batch_size);
 }
 
 export function nearestRank(sorted: number[], percentage: number): number {
   return sorted[Math.max(0, Math.ceil(sorted.length * percentage / 100) - 1)];
 }
 
-export function boxSummary(value: BenchCase): BoxSummary {
-  const sorted = batchAverages(value).sort((a, b) => a - b);
+export function boxSummary(samples: number[]): BoxSummary {
+  const sorted = [...samples].sort((a, b) => a - b);
   const q1 = nearestRank(sorted, 25);
   const median = nearestRank(sorted, 50);
   const q3 = nearestRank(sorted, 75);

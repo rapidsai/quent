@@ -29,7 +29,9 @@ fn exporter_emitted_nvtx_does_not_deadlock_shutdown() {
     let session = Uuid::now_v7();
     let context = ContextInner::try_new(session).unwrap();
     let observer = context
-        .block_on(async { context.observer::<NvtxEvent>(&exporter).await })
+        .block_on(quent_instrumentation::entity_observer!(
+            NvtxEvent, context, &exporter
+        ))
         .unwrap();
     let capture = Capture::install(session, observer).unwrap();
 

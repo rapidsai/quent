@@ -79,9 +79,9 @@ fn validate_timestamped_methods(
 pub(crate) fn generate_model(
     schema: &Schema,
     namespaces: &crate::namespace::Namespace<'_>,
-    collector_sink: bool,
+    opts: &crate::Options,
 ) -> TokenStream {
-    context::schema_model(schema, namespaces, collector_sink)
+    context::schema_model(schema, namespaces, opts)
 }
 
 pub(crate) fn observer_storage(
@@ -255,7 +255,7 @@ mod tests {
             &crate::event_runtime(),
         )
         .unwrap();
-        let model = generate_model(&s, &namespaces, false);
+        let model = generate_model(&s, &namespaces, &Options::default());
         let src = pretty(quote! {
             #event_types
             #entity_types
@@ -300,14 +300,15 @@ mod tests {
             .unwrap();
         let namespaces = crate::namespace::Namespace::root(&schema);
 
-        let src = pretty(generate_model(&schema, &namespaces, false));
+        let src = pretty(generate_model(&schema, &namespaces, &Options::default()));
 
         assert!(src.contains("P: ::quent_instrumentation::ExporterProvider<foo::QueryEvent>"));
         assert!(
             src.contains("P: ::quent_instrumentation::ExporterProvider<foo::nested::TaskEvent>")
         );
-        assert!(src.contains("context.observer::<foo::QueryEvent>(provider)"));
-        assert!(src.contains("context.observer::<foo::nested::TaskEvent>(provider)"));
+        let src = src.split_whitespace().collect::<String>();
+        assert!(src.contains("entity_observer!(foo::QueryEvent,context,provider,"));
+        assert!(src.contains("entity_observer!(foo::nested::TaskEvent,context,provider,"));
         assert!(src.contains("foo::FooObservers"));
         assert!(src.contains("foo::nested::NestedObservers"));
     }

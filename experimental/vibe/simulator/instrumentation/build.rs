@@ -24,6 +24,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             },
             analyzer_package: Some("quent-simulator-analyzer".to_owned()),
             collector_sink: cfg!(feature = "collector"),
+            // Parallel tests and concurrent collector sources each need their
+            // own context. Keep the NVTX observer capacity in sync.
+            channel_slots: 16,
             ..Options::default()
         },
     )?;

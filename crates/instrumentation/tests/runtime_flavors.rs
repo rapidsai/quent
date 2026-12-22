@@ -30,8 +30,16 @@ fn active(root: &Path) -> (ContextInner, ExporterOptions, Uuid) {
 
 /// Creates an observer using the context's synchronous bridge.
 fn build(ctx: &ContextInner, exporter_opts: &ExporterOptions) -> ObserverInner<TestEvent> {
-    ctx.block_on(async { ctx.observer::<TestEvent>(exporter_opts).await })
-        .unwrap()
+    ctx.block_on(quent_instrumentation::entity_observer!(
+        TestEvent,
+        ctx,
+        exporter_opts,
+        A,
+        B,
+        C,
+        D
+    ))
+    .unwrap()
 }
 
 /// Assert the observer flushed one non-empty ndjson batch under `<root>/<id>/`.

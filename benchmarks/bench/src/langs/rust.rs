@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) 2026, NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 // SPDX-License-Identifier: Apache-2.0
 
+use quent_bench_types::BenchmarkArgs;
 use std::{num::NonZeroUsize, path::PathBuf, process::Command};
 
 use crate::{
@@ -88,9 +89,16 @@ impl CaseRunner for EmptyLoopCase {
         format!("empty-loop-rs, threads={}", self.threads)
     }
 
-    fn run(&self, shared: &SharedArgs) -> BenchResult<CaseResult> {
+    fn run(&self, benchmark: BenchmarkArgs) -> BenchResult<CaseResult> {
         let mut command = Command::new(&self.executable);
-        shared.apply_workload(&mut command, self.threads);
+        let BenchmarkArgs::Latency(batch) = benchmark else {
+            return Err("empty loops require latency".into());
+        };
+        quent_bench_types::MeasurementArgs {
+            threads: self.threads,
+            batch,
+        }
+        .append_to_command(&mut command);
         run_child(command)
     }
 }

@@ -4,8 +4,10 @@
 use std::{convert::Infallible, hint::black_box};
 
 use clap::Parser;
-use quent_bench_rust_common::{BenchResult, measure_threads};
-use quent_bench_types::{CaseResult, Implementation, Language, MeasurementArgs};
+use quent_bench_rust_common::{BenchResult, latency};
+use quent_bench_types::{
+    CaseResult, Implementation, Language, Latency, Measurement, MeasurementArgs,
+};
 
 #[derive(Parser)]
 struct Args {
@@ -15,7 +17,7 @@ struct Args {
 
 fn main() -> BenchResult<()> {
     let args = Args::parse();
-    let durations = measure_threads(
+    let durations = latency::measure_threads(
         args.workload,
         || (),
         |_| (),
@@ -24,15 +26,15 @@ fn main() -> BenchResult<()> {
             Ok::<(), Infallible>(())
         },
     )?;
-    let result: CaseResult<Implementation, &str, &str> = CaseResult::try_new(
-        Implementation::EmptyLoopRs,
-        Language::Rust,
-        None,
-        None,
-        args.workload,
-        durations,
-        None,
-    )?;
+    let result: CaseResult<Implementation, &str, &str> = CaseResult {
+        implementation: Implementation::EmptyLoopRs,
+        language: Language::Rust,
+        exporter: None,
+        event_shape: None,
+        threads: args.workload.threads.get(),
+        child_pid: std::process::id(),
+        measurement: Measurement::Latency(Latency::try_new(args.workload, durations, None)?),
+    };
     println!("{}", serde_json::to_string(&result)?);
     Ok(())
 }
