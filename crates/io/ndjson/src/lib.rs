@@ -40,7 +40,7 @@ pub struct NdjsonExporter {
     /// `None` once [`shutdown`](Exporter::shutdown) has flushed and released it.
     writer: Option<BufWriter<File>>,
     /// Line buffer reused across [`drain_events`](Exporter::drain_events).
-    batch: String,
+    batch: Vec<u8>,
 }
 
 impl NdjsonExporter {
@@ -57,7 +57,7 @@ impl NdjsonExporter {
 
         Ok(Self {
             writer: Some(BufWriter::new(file)),
-            batch: String::new(),
+            batch: Vec::new(),
         })
     }
 }
@@ -88,15 +88,11 @@ where
         // so one bad event does not drop the batch.
         batch.clear();
         for event in events.drain(..) {
-            match serde_json::to_string(&event) {
-                Ok(line) => {
-                    batch.push_str(&line);
-                    batch.push('\n');
-                }
-                Err(e) => warn!("unable to serialize event: {e}"),
+            if let Err(e) = append_line(batch, &event) {
+                warn!("unable to serialize event: {e}");
             }
         }
-        writer.write_all(batch.as_bytes()).await?;
+        writer.write_all(batch).await?;
         Ok(())
     }
 
@@ -107,6 +103,16 @@ where
         writer.flush().await?;
         Ok(())
     }
+}
+
+fn append_line(batch: &mut Vec<u8>, event: &impl Serialize) -> serde_json::Result<()> {
+    let start = batch.len();
+    if let Err(e) = serde_json::to_writer(&mut *batch, event) {
+        batch.truncate(start);
+        return Err(e);
+    }
+    batch.push(b'\n');
+    Ok(())
 }
 
 /// Options for the ndjson importer. `path` is either the directory containing
@@ -160,5 +166,27 @@ where
                 Some(Err(e.into()))
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_line_leaves_adjacent_lines_intact() {
+        struct Fail;
+
+        impl Serialize for Fail {
+            fn serialize<S: serde::Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+                Err(serde::ser::Error::custom("invalid payload"))
+            }
+        }
+
+        let mut batch = Vec::new();
+        append_line(&mut batch, &1u8).unwrap();
+        assert!(append_line(&mut batch, &(2u8, Fail)).is_err());
+        append_line(&mut batch, &3u8).unwrap();
+        assert_eq!(batch, b"1\n3\n");
     }
 }

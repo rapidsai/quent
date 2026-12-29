@@ -89,12 +89,8 @@ where
         // bad event does not drop the batch.
         batch.clear();
         for event in events.drain(..) {
-            match rmp_serde::to_vec(&event) {
-                Ok(payload) => {
-                    batch.extend_from_slice(&(payload.len() as u32).to_be_bytes());
-                    batch.extend_from_slice(&payload);
-                }
-                Err(e) => warn!("unable to serialize event: {e}"),
+            if let Err(e) = append_frame(batch, &event) {
+                warn!("unable to serialize event: {e}");
             }
         }
         writer.write_all(batch).await?;
@@ -108,6 +104,22 @@ where
         writer.flush().await?;
         Ok(())
     }
+}
+
+fn append_frame(
+    batch: &mut Vec<u8>,
+    event: &impl Serialize,
+) -> Result<(), rmp_serde::encode::Error> {
+    let start = batch.len();
+    batch.extend_from_slice(&[0; 4]);
+    let payload = batch.len();
+    if let Err(e) = rmp_serde::encode::write(&mut *batch, event) {
+        batch.truncate(start);
+        return Err(e);
+    }
+    let len = (batch.len() - payload) as u32;
+    batch[start..payload].copy_from_slice(&len.to_be_bytes());
+    Ok(())
 }
 
 /// Options for the MessagePack importer. `path` is either the directory
@@ -191,5 +203,34 @@ impl<T> MsgpackImporter<T> {
     fn fail(&mut self, error: quent_io_types::ImporterError) -> Option<ImporterResult<Event<T>>> {
         self.terminated = true;
         Some(Err(error))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_frame_leaves_adjacent_frames_intact() {
+        struct Fail;
+
+        impl Serialize for Fail {
+            fn serialize<S: serde::Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+                Err(serde::ser::Error::custom("invalid payload"))
+            }
+        }
+
+        let mut batch = Vec::new();
+        append_frame(&mut batch, &1u8).unwrap();
+        assert!(append_frame(&mut batch, &(2u8, Fail)).is_err());
+        append_frame(&mut batch, &3u8).unwrap();
+
+        let mut expected = Vec::new();
+        for v in [1u8, 3u8] {
+            let payload = rmp_serde::to_vec(&v).unwrap();
+            expected.extend_from_slice(&(payload.len() as u32).to_be_bytes());
+            expected.extend_from_slice(&payload);
+        }
+        assert_eq!(batch, expected);
     }
 }
